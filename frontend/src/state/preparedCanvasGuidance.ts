@@ -8,28 +8,37 @@ type PreparedGuidance = Pick<
   "preparedGraphFingerprint" | "unchosenSourceRoles"
 >;
 
-/** Sample the committed host identity and publish readiness without an event-loop yield. */
+/**
+ * Sample the committed host identity and publish readiness without an event-loop yield.
+ *
+ * The identity is the canvas structure identity (the serialized graph without the host's
+ * camera), sampled for every preparation: the readiness itself lives until it changes
+ * (`reduceShellState`). The source reminder is the part that exists only while source roles
+ * remain unchosen.
+ */
 export function preparedCanvasState(
   inputs: AppModeInputs,
-  readIdentity: () => { graphFingerprint: string } | undefined,
+  readIdentity: () => { structureFingerprint: string } | undefined,
 ): ShellState {
   const roles = unchosenPreparationRoles(inputs);
-  const graphFingerprint = roles.length
-    ? readIdentity()?.graphFingerprint
-    : undefined;
+  const structureFingerprint = readIdentity()?.structureFingerprint;
   return {
     status: "interactive",
     reason: "canvas_ready",
     existingGraph: true,
-    ...(graphFingerprint
+    ...(structureFingerprint
       ? {
-          preparedGraphFingerprint: graphFingerprint,
-          unchosenSourceRoles: roles,
+          preparedGraphFingerprint: structureFingerprint,
+          ...(roles.length ? { unchosenSourceRoles: roles } : {}),
         }
       : {}),
   };
 }
 
+/**
+ * The reminder of a state that already left `canvas_ready` with it. A rescan of an unchanged
+ * `canvas_ready` state never reaches this: it keeps the whole state first (`reduceShellState`).
+ */
 export function retainPreparedCanvasGuidance(
   state: ShellState,
   inspection: GraphInspection,

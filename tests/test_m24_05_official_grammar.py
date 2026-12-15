@@ -92,17 +92,19 @@ class OfficialGrammarTests(unittest.TestCase):
             intent_graph=graph,
         )
 
+        #  A2 (OWNER-353): a generic `REFERENCE` image or video is a reference-slot asset,
+        # so it declares "reference generation" and nothing else. Presence alone still invents
+        # none of the frame, edit, continuation or audio tasks, which have roles of their own.
         summary = render_full_reference_prompt(unbound).sections[1].body
-        self.assertTrue(summary.startswith("The task relationship is not explicitly declared."))
+        self.assertTrue(summary.startswith("[reference generation] "))
         for official_task in (
             "keyframe completion",
-            "reference generation",
             "video editing",
             "video continuation",
             "audio reuse",
             "audio reference",
         ):
-            self.assertNotIn(f"[{official_task}]", summary)
+            self.assertNotIn(official_task, summary.split("]", 1)[0])
 
     def test_current_graph_preserves_denotation_scope_and_detects_marker_mutation(self) -> None:
         plan = full_plan()

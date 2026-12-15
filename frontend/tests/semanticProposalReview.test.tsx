@@ -361,11 +361,9 @@ describe("semantic proposal review", () => {
     expect(screen.getByText("Synthetic safe summary")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /edit/i })).toBeNull();
     expect(screen.queryByRole("button", { name: /regenerate/i })).toBeNull();
-    fireEvent.click(
-      screen.getByRole("button", { name: /close intent review/i }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: /close idea review/i }));
     expect(screen.queryByText("Synthetic safe summary")).toBeNull();
-    expect(screen.getByRole("button", { name: /understand intent/i })).toBe(
+    expect(screen.getByRole("button", { name: /understand the idea/i })).toBe(
       document.activeElement,
     );
   });

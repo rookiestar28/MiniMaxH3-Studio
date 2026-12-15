@@ -110,6 +110,10 @@ RUNTIME_ALLOWED_FORBIDDEN_IMPORTS = {
     # executable pin moved out of av_reconstruction_media so discovery shares the same primitive.
     "adapters/executable_admission.py": frozenset({"ctypes"}),
     "adapters/media_subprocess.py": frozenset({"ctypes", "subprocess"}),
+    # CRITICAL: Linux containment launches only the isolated stdlib supervisor and admitted
+    # root-owned systemd helpers; prctl/fork stay in that single-threaded supervisor process.
+    "adapters/posix_containment.py": frozenset({"subprocess"}),
+    "adapters/posix_job_supervisor.py": frozenset({"ctypes"}),
     # CRITICAL: media runtime discovery. The worker asks Win32 only for a candidate's drive type so
     # network shares are refused before any read; it never loads or executes a candidate. The
     # resolver spawns that worker as a fixed-argv isolated interpreter with no shell and a minimal
@@ -136,6 +140,12 @@ RUNTIME_ALLOWED_FORBIDDEN_IMPORTS = {
     "adapters/durable_state_store.py": frozenset({"ctypes"}),
     "adapters/managed_artifact_scopes.py": frozenset({"ctypes"}),
     "adapters/recovery_owner.py": frozenset({"ctypes"}),
+    # CRITICAL: the Linux private-storage seams bind two fixed libc symbols from function-local
+    # imports and nothing else: `renameat2` for no-replace directory publication and `fstatfs`
+    # for filesystem qualification. Neither opens a process, network or shell boundary, and the
+    # neighboring posix modules stay closed.
+    "adapters/posix_filesystem_qualifier.py": frozenset({"ctypes"}),
+    "adapters/posix_storage_ops.py": frozenset({"ctypes"}),
 }
 FORBIDDEN_IMPORT_PREFIXES = frozenset(
     {

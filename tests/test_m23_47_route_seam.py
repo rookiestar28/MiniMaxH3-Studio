@@ -81,6 +81,9 @@ ABSENT_ORIGIN_ROUTES = frozenset(
         "/h3-context/v1/authoring/render/{handle}",
         "/h3-context/v1/authoring/output/{handle}/preview",
         "/h3-context/v1/authoring/output/{handle}/download",
+        # the assembled film is saved by the same native download navigation. It is
+        # read-only, rejects foreign fetch metadata and names one workspace revision.
+        "/h3-context/v1/production/film/{output_handle}",
         # Media status admits same-origin fetch GETs without Origin and rejects foreign fetch
         # metadata. It may run bounded local discovery; manual setup has no job projection.
         "/h3-context/v1/media-runtime",

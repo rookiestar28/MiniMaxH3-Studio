@@ -1,4 +1,4 @@
-"""The committed production lineages of the two native structure scopes, as data.
+"""The committed production lineages of the three native structure scopes, as data.
 
 These rows need no upstream source: they pin the second lineage's fingerprints and state how each
 scope's second table differs from its first. Admission of real upstream sources is maintainer
@@ -32,7 +32,7 @@ class _Scope:
     first: str
     second: str
     # Literal constants the second source carries that the first one did not, pinned like every
-    # other module-level literal.
+    # other module-level literal. The reference scope pins only the constants its rows read.
     added_constants: frozenset[str]
 
 
@@ -52,6 +52,14 @@ SCOPES = (
         "sha256:61c1ff85ea8d0f4de3d046b387770bb738705cf4e0d33cc0e4f1d290524690bf",
         "sha256:baa041e6b6809b072190e953f4a5f6eb251e2d0de298ed1f1681dd53dfbb4006",
         frozenset({"PH3_IMAGE_EDIT", "PH3_IMAGE_SIZE", "PH3_IMAGE_VISION_PIXELS"}),
+    ),
+    _Scope(
+        "reference",
+        "NativeReferenceStructureVerdict",
+        "ReferenceStructureReason",
+        "sha256:561f208cc1b7a11ec8b9919d4adfd61e00e6937f26596146353f7924af9d9f6e",
+        "sha256:993ce658c214dea653bee6172e70a3a8925786f23ab55e300b8b164c26be577d",
+        frozenset(),
     ),
 )
 IDS = [scope.name for scope in SCOPES]
@@ -113,7 +121,7 @@ def test_each_generated_module_is_what_the_renderer_makes_from_its_manifests() -
     from comfyui_h3_context.core import native_t2va_structure as structure
     from scripts import native_t2va_structure as tool
 
-    assert [scope.name for scope in tool.SCOPES] == ["t2va", "keyframe"]
+    assert [scope.name for scope in tool.SCOPES] == ["t2va", "keyframe", "reference"]
     second = {scope.name: scope.lineages[1] for scope in tool.SCOPES}
     committed = Path(str(lineage_module.__file__)).read_bytes()
     assert tool.render_lineage(second, "split-latent").encode("utf-8") == committed
@@ -124,8 +132,8 @@ def test_each_generated_module_is_what_the_renderer_makes_from_its_manifests() -
 def test_the_tool_skips_a_scope_the_checkout_lacks_and_surfaces_any_other_failure(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # A release line that lacks a scope has its module simply absent, and the tool reports fewer
-    # scopes. A different import failure inside an existing module is a real fault.
+    # An older release line has no reference scope: its module is simply absent and the tool
+    # reports fewer scopes. A different import failure inside an existing module is a real fault.
     from scripts import native_t2va_structure as tool
 
     assert tool._optional_scope("no_such_scope", "derive_no_such_manifest") is None
@@ -138,9 +146,9 @@ def test_the_tool_skips_a_scope_the_checkout_lacks_and_surfaces_any_other_failur
         tool._optional_scope("keyframe", "derive_keyframe_manifest")
 
 
-def test_the_lineage_module_holds_exactly_the_two_scope_tables() -> None:
+def test_the_lineage_module_holds_exactly_the_three_scope_tables() -> None:
     names = {name for name in vars(lineage_module) if name.endswith("_DATA")}
-    assert names == {"T2VA_DATA", "KEYFRAME_DATA"}
+    assert names == {"T2VA_DATA", "KEYFRAME_DATA", "REFERENCE_DATA"}
     keys = {tuple(sorted(getattr(lineage_module, name))) for name in names}
     assert len(keys) == 1
 

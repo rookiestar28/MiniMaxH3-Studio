@@ -42,7 +42,9 @@ describe("M15-12 open-box RED contract", () => {
 
   it("RED-M15-12-01: opens an interactive form on an empty canvas", () => {
     render(<H3Sidebar state={initialShellState} appMode={readyAppMode} />);
-    expect(screen.getByRole("textbox", { name: /intent/i })).toBeTruthy();
+    expect(
+      screen.getByRole("textbox", { name: /any good ideas\?/i }),
+    ).toBeTruthy();
     expect(
       screen.getByRole("button", { name: /start h3 app mode/i }),
     ).toBeTruthy();
@@ -53,7 +55,9 @@ describe("M15-12 open-box RED contract", () => {
     fireEvent.click(
       screen.getByRole("button", { name: /continue with native nodes/i }),
     );
-    expect(screen.getByRole("textbox", { name: /intent/i })).toBeTruthy();
+    expect(
+      screen.getByRole("textbox", { name: /any good ideas\?/i }),
+    ).toBeTruthy();
     expect(
       screen.getByRole("button", { name: /return to h3 app mode/i }),
     ).toBeTruthy();

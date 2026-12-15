@@ -7,6 +7,7 @@ import pickle
 import struct
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -228,7 +229,9 @@ def test_job_lease_is_opaque_and_not_copyable(image_bound: Any) -> None:
         job.release()
 
 
-def video_bound(root: Path) -> tuple[Path, AuthoringSourceBindingReceipt, BoundAuthoringRenderPlan]:
+def video_bound(
+    root: Path, *, edit_snapshot: Callable[[dict[str, Any]], None] | None = None
+) -> tuple[Path, AuthoringSourceBindingReceipt, BoundAuthoringRenderPlan]:
     # Real bounded file authority/rehash, synthetic measured media facts. This unit fixture
     # deliberately cannot qualify a codec, source probe, renderer or final artifact.
     path, receipt, _source, verification = _video_source(root, b"synthetic-video-source")
@@ -238,6 +241,8 @@ def video_bound(root: Path) -> tuple[Path, AuthoringSourceBindingReceipt, BoundA
     wire["tracks"] = wire["tracks"][:1]
     wire["clips"] = wire["clips"][:1]
     wire["clips"][0]["asset_id"] = "video_1"
+    if edit_snapshot is not None:
+        edit_snapshot(wire)
     wire["public_fingerprint"] = public_snapshot_fingerprint(wire)
     snapshot = decode_public_snapshot(wire)
     profile = canonical_fingerprint({"unit": "video-profile"})
@@ -292,6 +297,34 @@ def test_video_survives_workspace_release_and_rehash_detects_same_stat_replaceme
         assert job.source_bytes == 0
     finally:
         job.release()
+        receipt.release()
+
+
+def test_render_lease_carries_only_admitted_video_timing(tmp_path: Path) -> None:
+    _, receipt, bound = video_bound(tmp_path)
+    history = bound._history
+    claim = history.sources[0]
+    asset = claim.asset
+    try:
+        job = acquire(bound)
+        try:
+            timing = job.source_timing(asset.asset_id)
+            assert timing.frame_count == asset.source_frame_count
+            assert timing.sample_count == asset.source_sample_count
+            assert timing.landmarks == asset.landmarks
+        finally:
+            job.release()
+
+        forged_asset = replace(asset, source_sample_count=1)
+        forged_history = PreparedAuthoringHistory(
+            history.snapshot,
+            receipt.generation,
+            (replace(claim, asset=forged_asset),),
+            history.fonts,
+        )
+        with pytest.raises(leases().RenderSourceLeaseError, match="source_unavailable"):
+            acquire(replace(bound, _history=forged_history))
+    finally:
         receipt.release()
 
 

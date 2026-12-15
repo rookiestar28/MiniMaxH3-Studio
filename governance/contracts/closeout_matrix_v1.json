@@ -1,5 +1,5 @@
 {
-  "fingerprint": "sha256:9800ef388417af63edf099c7c043e7be09dd99987006614d9e5c637c9420443d",
+  "fingerprint": "sha256:5589a3bdcef51567dd8aa7d3d95953aac7f1c072b9d1ef420b9a2ed2448b8f2f",
   "metrics": [
     {
       "baseline": 13,
@@ -22,7 +22,7 @@
       "unit": "identities"
     },
     {
-      "baseline": 250286,
+      "baseline": 257938,
       "baseline_commit": "15db3061b5d1c386db46551196a6d164f114baff",
       "evidence": "the v1 bindings and reachability sections, sized on the shipped manifest",
       "final": 0,
@@ -32,10 +32,10 @@
       "unit": "bytes"
     },
     {
-      "baseline": 326273,
+      "baseline": 336647,
       "baseline_commit": "15db3061b5d1c386db46551196a6d164f114baff",
       "evidence": "the shipped v1 wire against the v2 it projects from, sized here not copied",
-      "final": 78696,
+      "final": 81791,
       "final_commit": "15db3061b5d1c386db46551196a6d164f114baff",
       "metric_id": "public_manifest_wire_bytes",
       "moved": true,

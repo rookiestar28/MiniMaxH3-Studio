@@ -1,6 +1,7 @@
 import type { Locale } from "../i18n/catalog";
 import type { PerceptionHostBinding } from "../state/perceptionHostState";
 import { useEffect } from "react";
+import { NleActionIcon } from "./nle/NleIconActions";
 
 const copy = {
   en: {
@@ -80,6 +81,16 @@ export function PerceptionHostStatus({
           : state.busy
             ? text.loading
             : text.failed;
+  const tone =
+    status?.state === "configured"
+      ? "ok"
+      : status?.state === "not_configured"
+        ? undefined
+        : status?.state === "refused"
+          ? "danger"
+          : state.busy
+            ? "info"
+            : "warn";
   return (
     <section
       className="h3s-pv"
@@ -87,41 +98,63 @@ export function PerceptionHostStatus({
       data-perception-state={disposition}
       aria-busy={state.busy}
     >
-      <h3 id="h3-perception-title" className="h3ta">
-        {text.title}
-      </h3>
-      <p className="h3ds">{text.explanation}</p>
-      <p role="status" aria-live="polite">
-        {summary}
-      </p>
-      <div className="h3s-r">
-        <span>{text.visual}</span>
-        <span role="status" aria-label={text.visual}>
-          {status?.visual ? text.ready : text.unavailable}
-        </span>
+      <div className="h3s-head">
+        <h3 id="h3-perception-title" className="h3ta">
+          {text.title}
+        </h3>
+        <p
+          role="status"
+          aria-live="polite"
+          className="h3-nle-chip"
+          data-tone={tone}
+        >
+          {summary}
+        </p>
+        <button
+          type="button"
+          className="h3-icon-button"
+          data-hue="info"
+          title={text.refresh}
+          aria-label={text.refresh}
+          disabled={state.busy}
+          onClick={() => {
+            void refresh();
+          }}
+        >
+          <NleActionIcon name="refresh" />
+        </button>
       </div>
-      <div className="h3s-r">
-        <span>{text.audio}</span>
-        <span role="status" aria-label={text.audio}>
-          {status?.audio ? text.ready : text.unavailable}
-        </span>
+      <p className="h3ds">{text.explanation}</p>
+      <div className="h3s-rows">
+        <div className="h3s-r">
+          <span>{text.visual}</span>
+          <span
+            role="status"
+            aria-label={text.visual}
+            className="h3-nle-chip"
+            data-tone={status?.visual ? "ok" : undefined}
+          >
+            {status?.visual ? text.ready : text.unavailable}
+          </span>
+        </div>
+        <div className="h3s-r">
+          <span>{text.audio}</span>
+          <span
+            role="status"
+            aria-label={text.audio}
+            className="h3-nle-chip"
+            data-tone={status?.audio ? "ok" : undefined}
+          >
+            {status?.audio ? text.ready : text.unavailable}
+          </span>
+        </div>
       </div>
       {status?.state === "configured" && !status.cancellation_observed ? (
-        <p>{text.cancellation}</p>
+        <p className="h3-meta">{text.cancellation}</p>
       ) : null}
       {status !== null && status.state !== "configured" ? (
-        <p>{text.remedy}</p>
+        <p className="h3-meta">{text.remedy}</p>
       ) : null}
-      <button
-        type="button"
-        className="h3bt"
-        disabled={state.busy}
-        onClick={() => {
-          void refresh();
-        }}
-      >
-        {text.refresh}
-      </button>
     </section>
   );
 }

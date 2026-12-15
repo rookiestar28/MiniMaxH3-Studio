@@ -149,7 +149,14 @@ class WorkspaceStateService:
         if self._store is None:
             self._owner = owner
             self._store = DurableStateStore(
-                owner.private_root, owner.owner_id, clock_ms=self._clock_ms
+                owner.private_root,
+                owner.owner_id,
+                clock_ms=self._clock_ms,
+                prepare_opt_in=(
+                    (lambda: self.owner_port.prepare_opt_in(owner))
+                    if isinstance(self.owner_port, RecoveryOwnerPort)
+                    else None
+                ),
             )
         return self._store
 

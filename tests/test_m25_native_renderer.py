@@ -385,6 +385,11 @@ _UNBOUND_SUBJECT_IMPORTS = frozenset(
         ("adapters/av_reconstruction_media.py", "core/m26_assembly.py"),
         ("adapters/av_reconstruction_media.py", "core/seam_observation.py"),
         ("adapters/segment_artifact_store.py", "core/segment_artifacts.py"),
+        # The Linux storage boundary asks this qualifier only whether a storage chain is trusted
+        # before it creates a directory. It raises or returns; it never reads, transforms or
+        # writes a render's bytes, and its live probes write only its own probe entries, so it
+        # cannot change rendered output.
+        ("adapters/posix_storage_ops.py", "adapters/posix_filesystem_qualifier.py"),
         # Retained authority rechecks the descriptor read's bytes/identity against bound facts;
         # this storage primitive supplies no render transform or source-time arithmetic.
         ("adapters/retained_asset_use.py", "adapters/durable_state_store.py"),

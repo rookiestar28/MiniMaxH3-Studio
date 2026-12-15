@@ -19,7 +19,7 @@ from ..core.render_planner import RenderPlanV1
 from ..core.safe_paths import UnsafePathError, _native_io_path, validate_regular_file
 from .authoring_fonts import AuthoringFontError, PackagedFontManifest, require_text_coverage
 from .authoring_image_source import IMAGE_SOURCE_PROFILE
-from .authoring_render_leases import AuthoringRenderJobSources
+from .authoring_render_leases import AuthoringRenderJobSources, RenderSourceTiming
 from .authoring_render_process import (
     PinnedRenderExecutable,
     ProcessControl,
@@ -157,6 +157,7 @@ class PreparedRenderMedia:
     height: int
     source_fingerprint: str
     staged_fingerprint: str
+    timing: RenderSourceTiming | None = None
 
     def __repr__(self) -> str:
         return "<PreparedRenderMedia opaque>"
@@ -348,6 +349,7 @@ def prepare_render_assets(
                 height=fact.height,
                 source_fingerprint=fact.source_fingerprint,
                 staged_fingerprint="sha256:" + hashlib.sha256(payload).hexdigest(),
+                timing=sources.source_timing(asset_id),
             )
         )
     texts = tuple(

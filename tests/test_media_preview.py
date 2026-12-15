@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import json
 import os
@@ -13,7 +14,7 @@ from dataclasses import replace
 from fractions import Fraction
 from pathlib import Path
 from types import SimpleNamespace
-from typing import cast
+from typing import Any, cast
 
 import pytest
 from test_av_reconstruction import (
@@ -83,6 +84,8 @@ from comfyui_h3_context.core.av_reconstruction import (
     AVReconstructionReceipt,
     approve_av_reconstruction_plan,
     build_av_reconstruction_plan,
+    native_av_target_profile,
+    qualified_av_target_profile,
 )
 from comfyui_h3_context.core.errors import MediaProcessError
 from comfyui_h3_context.core.generation_sequence import (
@@ -574,6 +577,7 @@ def test_segment_preview_builder_joins_exact_member_and_closes_eligibility_ladde
 
         with monkeypatch.context() as bounded:
             bounded.setattr(preview_authority_module, "MAX_MEDIA_PREVIEW_SOURCE_BYTES", 1)
+            bounded.setattr(preview_authority_module, "MAX_MEDIA_PREVIEW_AGGREGATE_SOURCE_BYTES", 1)
             with pytest.raises(ValueError, match="media_preview_source_ineligible"):
                 builder(
                     plan=plan,
@@ -752,22 +756,25 @@ def test_preview_adapter_runs_closed_three_phase_profile_and_cleans_scratch(
         adapter = _adapter(root, monkeypatch, clock_ms=lambda: 100)
         probe_calls: list[Path] = []
         invocation_values: list[MediaProcessInvocation] = []
+        byte_bounds: list[object] = []
 
         def copy_selected(
             _self: PrivateAVReconstructionStore,
             _receipt_value: object,
             _handle: str,
             destination: OwnedOutputLease,
-            **_kwargs: object,
+            **kwargs: object,
         ) -> object:
+            byte_bounds.append(kwargs["maximum_bytes"])
             destination.path.write_bytes(source_payload)
             return SimpleNamespace(byte_length=len(source_payload))
 
         def probe(
             _self: QualifiedAVMediaAdapter,
             path: Path,
-            **_kwargs: object,
+            **kwargs: object,
         ) -> dict[str, object]:
+            byte_bounds.append(kwargs["maximum_bytes"])
             probe_calls.append(path)
             source = len(probe_calls) == 1
             return {
@@ -810,12 +817,15 @@ def test_preview_adapter_runs_closed_three_phase_profile_and_cleans_scratch(
             store=store,
             receipt=receipt,
             output_handle=receipt.outputs[0].handle,
+            target_profile=qualified_av_target_profile(),
             deadline=time.monotonic() + 10.0,
         )
 
         assert body == proxy_payload
         assert len(probe_calls) == 2
         assert len(invocation_values) == 1
+        # The copy and the source probe take the assembled film's bound; the proxy keeps 8 MiB.
+        assert byte_bounds == [128 * 1024 * 1024, 128 * 1024 * 1024, 8 * 1024 * 1024]
         invocation = invocation_values[0]
         assert invocation.max_owned_output_bytes == 8 * 1024 * 1024
         assert "-format_whitelist" in invocation.argv
@@ -859,6 +869,7 @@ def test_preview_adapter_rejects_before_allocating_scratch(
                 store=store,
                 receipt=receipt,
                 output_handle=receipt.outputs[0].handle,
+                target_profile=qualified_av_target_profile(),
                 deadline=time.monotonic() - 1.0 if expired else time.monotonic() + 10.0,
                 cancellation=cancellation,
             )
@@ -898,6 +909,7 @@ def test_preview_adapter_releases_first_lease_when_second_allocation_fails(
                 store=store,
                 receipt=receipt,
                 output_handle=receipt.outputs[0].handle,
+                target_profile=qualified_av_target_profile(),
                 deadline=time.monotonic() + 10.0,
             )
 
@@ -931,15 +943,17 @@ def test_preview_probe_rejects_non_mp4_and_non_stereo_source() -> None:
             },
         ],
     }
-    assert QualifiedAVMediaAdapter._validate_preview_probe(value, source=True) == 1000
+    target = qualified_av_target_profile()
+    validate = QualifiedAVMediaAdapter._validate_preview_probe
+    assert validate(value, source=True, target=target) == 1000
     wrong_container = json.loads(json.dumps(value))
     wrong_container["format"]["format_name"] = "matroska,webm"
     with pytest.raises(AVMediaAdapterError, match="media_output_invalid"):
-        QualifiedAVMediaAdapter._validate_preview_probe(wrong_container, source=True)
+        validate(wrong_container, source=True, target=target)
     wrong_layout = json.loads(json.dumps(value))
     wrong_layout["streams"][1]["channel_layout"] = "unknown"
     with pytest.raises(AVMediaAdapterError, match="media_output_invalid"):
-        QualifiedAVMediaAdapter._validate_preview_probe(wrong_layout, source=True)
+        validate(wrong_layout, source=True, target=target)
 
 
 @pytest.mark.parametrize("source", (True, False))
@@ -966,24 +980,28 @@ def test_aggregate_preview_accepts_only_qualified_audio_rate_sentinel(source: bo
         ],
     }
     original = json.dumps(value)
-    assert QualifiedAVMediaAdapter._validate_preview_probe(value, source=source) == 1000
+    target = qualified_av_target_profile() if source else None
+    validate = functools.partial(
+        QualifiedAVMediaAdapter._validate_preview_probe, source=source, target=target
+    )
+    assert validate(value) == 1000
     assert json.dumps(value) == original
     for invalid in ("15/1", "0/1", "", 0, None):
         changed = json.loads(original)
         changed["streams"][1]["avg_frame_rate"] = invalid
         with pytest.raises(AVMediaAdapterError, match="media_output_invalid"):
-            QualifiedAVMediaAdapter._validate_preview_probe(changed, source=source)
+            validate(changed)
     for sentinel in (True, False):
         changed = json.loads(original)
         if not sentinel:
             changed["streams"][1].pop("avg_frame_rate")
         changed["streams"][1]["unowned"] = None
         with pytest.raises(AVMediaAdapterError, match="media_output_invalid"):
-            QualifiedAVMediaAdapter._validate_preview_probe(changed, source=source)
+            validate(changed)
     too_long = json.loads(original)
-    too_long["format"]["duration"] = "30.001"
+    too_long["format"]["duration"] = "60.001"
     with pytest.raises(AVMediaAdapterError, match="media_output_invalid"):
-        QualifiedAVMediaAdapter._validate_preview_probe(too_long, source=source)
+        validate(too_long)
 
 
 @pytest.mark.parametrize("seconds", (1, 15, 30))
@@ -1081,6 +1099,7 @@ def test_real_aggregate_preview_keeps_playable_audio_extent(tmp_path: Path, seco
             store=store,
             receipt=receipt,
             output_handle=output.handle,
+            target_profile=qualified_av_target_profile(),
             deadline=time.monotonic() + 43.0,
         )
         preview = tmp_path / "preview.mp4"
@@ -1655,6 +1674,7 @@ def test_clip_preview_user_journey_attach_select_and_admit_each_current_output(
 
         monkeypatch.setattr(route_module, "ensure_media_preview_route_registered", lambda: True)
         monkeypatch.setattr(preview_authority_module, "MAX_MEDIA_PREVIEW_SOURCE_BYTES", 1)
+        monkeypatch.setattr(preview_authority_module, "MAX_MEDIA_PREVIEW_AGGREGATE_SOURCE_BYTES", 1)
         ineligible_receipt = execute_production_av_reconstruction(
             store=store,
             adapter=adapter,
@@ -1781,3 +1801,333 @@ def test_valid_selective_reuse_returns_receipt_without_mutating_production(
     assert isinstance(after, ProductionWorkbenchProjection)
     assert after.to_wire() == before.to_wire()
     assert "preview_output" not in after.allowed_actions
+
+
+def _preview_probe_value(
+    *,
+    width: int,
+    height: int,
+    rate: str,
+    sample_rate: str,
+    duration: str = "1",
+    channels: int = 2,
+    layout: str = "stereo",
+) -> dict[str, object]:
+    return {
+        "format": {"format_name": "mov,mp4,m4a,3gp,3g2,mj2", "duration": duration},
+        "streams": [
+            {
+                "codec_type": "video",
+                "codec_name": "h264",
+                "width": width,
+                "height": height,
+                "pix_fmt": "yuv420p",
+                "avg_frame_rate": rate,
+            },
+            {
+                "codec_type": "audio",
+                "codec_name": "aac",
+                "sample_rate": sample_rate,
+                "channels": channels,
+                "channel_layout": layout,
+            },
+        ],
+    }
+
+
+def test_preview_source_is_checked_against_the_assembled_target_profile() -> None:
+    validate = QualifiedAVMediaAdapter._validate_preview_probe
+    target = native_av_target_profile(864, 480)
+    shape: dict[str, Any] = {"width": 864, "height": 480, "rate": "24/1", "sample_rate": "32000"}
+    assert validate(_preview_probe_value(**shape), source=True, target=target) == 1000
+    drifts: tuple[dict[str, Any], ...] = (
+        {"width": 866},
+        {"height": 482},
+        {"rate": "30/1"},
+        {"sample_rate": "48000"},
+        {"channels": 1, "layout": "mono"},
+    )
+    for drift in drifts:
+        with pytest.raises(AVMediaAdapterError, match="media_output_invalid"):
+            validate(_preview_probe_value(**{**shape, **drift}), source=True, target=target)
+    # A source with no target is refused outright rather than judged by a remembered shape.
+    with pytest.raises(AVMediaAdapterError, match="preview_source_unavailable"):
+        validate(_preview_probe_value(**shape), source=True)
+
+
+@pytest.mark.parametrize(
+    ("duration", "admitted"), (("30.001", True), ("60", True), ("60.001", False))
+)
+def test_preview_proxy_probe_admits_up_to_sixty_seconds(duration: str, admitted: bool) -> None:
+    proxy = _preview_probe_value(
+        width=320,
+        height=320,
+        rate="15/1",
+        sample_rate="48000",
+        duration=duration,
+        channels=1,
+        layout="mono",
+    )
+    if admitted:
+        milliseconds = int(Fraction(duration) * 1000)
+        assert QualifiedAVMediaAdapter._validate_preview_probe(proxy, source=False) == milliseconds
+    else:
+        with pytest.raises(AVMediaAdapterError, match="media_output_invalid"):
+            QualifiedAVMediaAdapter._validate_preview_probe(proxy, source=False)
+
+
+@pytest.mark.parametrize(
+    ("milliseconds", "video_rate", "buffer_size"),
+    ((30_000, "1500k", "3000k"), (30_001, "900k", "1800k"), (60_000, "900k", "1800k")),
+)
+def test_preview_lowers_its_video_rate_only_beyond_thirty_seconds(
+    monkeypatch: pytest.MonkeyPatch,
+    milliseconds: int,
+    video_rate: str,
+    buffer_size: str,
+) -> None:
+    with tempfile.TemporaryDirectory() as temporary:
+        root = Path(temporary).resolve()
+        adapter = _adapter(root, monkeypatch, clock_ms=lambda: 100)
+        source = root / "source.mp4"
+        source.write_bytes(b"synthetic-private-source")
+        output = create_output_lease(root, suffix=".mp4")
+        try:
+            argv = adapter._preview_transcode_invocation(
+                source,
+                output,
+                deadline=time.monotonic() + 10.0,
+                source_duration_ms=milliseconds,
+            ).argv
+        finally:
+            output.release()
+    assert argv[argv.index("-b:v") + 1] == video_rate
+    assert argv[argv.index("-maxrate") + 1] == video_rate
+    assert argv[argv.index("-bufsize") + 1] == buffer_size
+
+
+def _stub_verified_member(
+    monkeypatch: pytest.MonkeyPatch,
+    store: PrivateAVReconstructionStore,
+    receipt: AVReconstructionReceipt,
+) -> None:
+    def verify_selected(_receipt: object, output_handle: str, **_kwargs: object) -> SimpleNamespace:
+        selected = next(item for item in receipt.outputs if item.handle == output_handle)
+        return SimpleNamespace(
+            byte_length=selected.byte_length,
+            content_fingerprint=selected.content_fingerprint,
+        )
+
+    monkeypatch.setattr(store, "verify_selected_output", verify_selected)
+
+
+@pytest.mark.parametrize(
+    ("milliseconds", "admitted"), ((30_001, True), (60_000, True), (60_001, False))
+)
+def test_aggregate_preview_is_offered_up_to_sixty_seconds(
+    monkeypatch: pytest.MonkeyPatch,
+    milliseconds: int,
+    admitted: bool,
+) -> None:
+    plan, _approval, _sequence, _artifacts = _all_current_production_plan(
+        b"duration-bound-source",
+        derive_segment=True,
+    )
+    end = plan.segments[0].output_start.fraction + Fraction(milliseconds, 1000)
+    object.__setattr__(plan.segments[-1], "output_end", AVRational(end.numerator, end.denominator))
+    with tempfile.TemporaryDirectory() as temporary:
+        store = PrivateAVReconstructionStore(
+            Path(temporary) / "store", policy=_pipeline_policy(), clock_ms=lambda: 400
+        )
+        receipt = _segment_preview_receipt(plan)
+        _stub_verified_member(monkeypatch, store, receipt)
+
+        def build() -> preview_authority_module.MediaPreviewSourceAuthority:
+            return preview_authority_module.build_media_preview_source_authority(
+                plan=plan,
+                receipt=receipt,
+                store=store,
+                adapter=object.__new__(QualifiedAVMediaAdapter),
+                opaque_output_handle="out_" + "e" * 40,
+                deadline=1.0,
+                clock=lambda: 0.0,
+            )
+
+        if admitted:
+            assert build().duration_ms == milliseconds
+        else:
+            with pytest.raises(ValueError, match="media_preview_source_ineligible"):
+                build()
+
+
+@pytest.mark.parametrize(
+    ("member", "bound"),
+    (("aggregate", 128 * 1024 * 1024), ("segment", 64 * 1024 * 1024)),
+)
+def test_preview_source_byte_bound_is_larger_for_the_aggregate_only(
+    monkeypatch: pytest.MonkeyPatch,
+    member: str,
+    bound: int,
+) -> None:
+    plan, _approval, _sequence, _artifacts = _all_current_production_plan(
+        b"byte-bound-source",
+        derive_segment=True,
+    )
+    index = 0 if member == "aggregate" else 1
+    with tempfile.TemporaryDirectory() as temporary:
+        store = PrivateAVReconstructionStore(
+            Path(temporary) / "store", policy=_pipeline_policy(), clock_ms=lambda: 400
+        )
+        for extra in (0, 1):
+            receipt = _segment_preview_receipt(plan)
+            object.__setattr__(receipt.outputs[index], "byte_length", bound + extra)
+            _stub_verified_member(monkeypatch, store, receipt)
+            arguments: dict[str, Any] = {
+                "plan": plan,
+                "receipt": receipt,
+                "store": store,
+                "adapter": object.__new__(QualifiedAVMediaAdapter),
+                "opaque_output_handle": "out_" + "e" * 40,
+                "deadline": 1.0,
+                "clock": lambda: 0.0,
+            }
+            if member == "aggregate":
+                builder: Callable[..., object] = (
+                    preview_authority_module.build_media_preview_source_authority
+                )
+            else:
+                builder = preview_authority_module.build_segment_media_preview_source_authority
+                arguments["segment_id"] = plan.segments[0].segment_id
+            if extra == 0:
+                builder(**arguments)
+            else:
+                with pytest.raises(ValueError, match="media_preview_source_ineligible"):
+                    builder(**arguments)
+
+
+@pytest.mark.parametrize(("seconds", "dense"), ((2, False), (60, True)))
+def test_real_preview_plays_a_native_size_assembled_film(
+    tmp_path: Path, seconds: int, dense: bool
+) -> None:
+    ffmpeg_value = os.environ.get("H3_CONTEXT_AUTHORIZED_FFMPEG_PATH")
+    ffprobe_value = os.environ.get("H3_CONTEXT_AUTHORIZED_FFPROBE_PATH")
+    if not ffmpeg_value or not ffprobe_value:
+        pytest.skip("exact authorized media tool paths were not explicitly supplied")
+    ffmpeg, ffprobe = (
+        Path(ffmpeg_value).resolve(strict=True),
+        Path(ffprobe_value).resolve(strict=True),
+    )
+    adapter = QualifiedAVMediaAdapter(
+        ffmpeg_path=ffmpeg,
+        ffprobe_path=ffprobe,
+        scratch_root=tmp_path / "scratch",
+        clock_ms=lambda: 100,
+    )
+    source = tmp_path / "source.mp4"
+    # Dense content fills the proxy's rate control, so the 8 MiB response bound is really tested.
+    picture = (
+        f"testsrc2=size=216x120:rate=24:duration={seconds},noise=alls=100:allf=t+u,"
+        "scale=864:480:flags=neighbor"
+        if dense
+        else f"color=c=blue:size=864x480:rate=24:duration={seconds}"
+    )
+    subprocess.run(
+        [
+            str(ffmpeg),
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-nostdin",
+            "-f",
+            "lavfi",
+            "-i",
+            picture,
+            "-f",
+            "lavfi",
+            "-i",
+            f"sine=frequency=701:sample_rate=32000:duration={seconds}",
+            "-c:v",
+            "libx264",
+            "-preset",
+            "ultrafast",
+            "-b:v",
+            "8M",
+            "-maxrate",
+            "8M",
+            "-bufsize",
+            "16M",
+            "-pix_fmt",
+            "yuv420p",
+            "-c:a",
+            "aac",
+            "-ac",
+            "2",
+            "-n",
+            str(source),
+        ],
+        check=True,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+        timeout=120,
+    )
+    payload = source.read_bytes()
+    original = _receipt(payload)
+    segment = original.segment_results[0]
+    frames, samples = seconds * 24, seconds * 32_000
+    receipt = replace(
+        original,
+        segment_results=(
+            replace(
+                segment,
+                output_end=AVRational(seconds, 1),
+                accounting=replace(
+                    segment.accounting,
+                    decoded_frames=frames,
+                    carried_frames=frames,
+                    emitted_frames=frames,
+                    decoded_samples=samples,
+                    carried_samples=samples,
+                    emitted_samples=samples,
+                ),
+            ),
+        ),
+        outputs=(
+            replace(
+                original.outputs[0],
+                video_frame_count=frames,
+                audio_sample_count=samples,
+                duration=AVRational(seconds, 1),
+            ),
+        ),
+        receipt_fingerprint=None,
+    )
+    store = PrivateAVReconstructionStore(
+        tmp_path / "store",
+        policy=_policy(max_member_bytes=128 * 1024 * 1024, max_total_bytes=256 * 1024 * 1024),
+        clock_ms=lambda: 100,
+    )
+    transaction = _begin(store)
+    output = receipt.outputs[0]
+    lease = store.allocate_output(transaction, handle=output.handle, kind=output.kind)
+    lease.path.write_bytes(payload)
+    store.commit(transaction, receipt, output_leases=((output.handle, lease),))
+
+    body = adapter.execute_preview(
+        store=store,
+        receipt=receipt,
+        output_handle=output.handle,
+        target_profile=native_av_target_profile(864, 480),
+        deadline=time.monotonic() + 43.0,
+    )
+
+    assert len(body) <= 8 * 1024 * 1024
+    preview = tmp_path / "preview.mp4"
+    preview.write_bytes(body)
+    probe = adapter._preview_probe(
+        preview,
+        maximum_bytes=8 * 1024 * 1024,
+        deadline=time.monotonic() + 30.0,
+        cancellation=None,
+    )
+    assert adapter._validate_preview_probe(probe, source=False) == seconds * 1000

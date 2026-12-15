@@ -19,6 +19,8 @@ export type FamilyOverride = {
   disposition: string;
   remediation: string;
   unsatisfied_slots?: string[];
+  /** The Lightning LoRA status the backend reports for the basis; installed when omitted. */
+  turbo_lora?: string;
 };
 
 /**
@@ -63,6 +65,7 @@ function basis(
     disposition: override?.disposition ?? "available",
     remediation: override?.remediation ?? "none",
     unsatisfied_slots: override?.unsatisfied_slots ?? [],
+    turbo_lora: override?.turbo_lora ?? "present",
   };
 }
 
@@ -103,6 +106,21 @@ export const TEMPLATE_DRIFT: FamilyOverride = {
 export const UNSUPPORTED_HOST: FamilyOverride = {
   disposition: "unsupported_host",
   remediation: "upgrade_host",
+};
+/**
+ * A basis that is ready to generate whose Lightning LoRA is not installed, and one
+ * whose LoRA resolves under another name or folder. The LoRA is advisory, so
+ * neither changes the basis's disposition.
+ */
+export const TURBO_ABSENT: FamilyOverride = {
+  disposition: "available",
+  remediation: "none",
+  turbo_lora: "absent",
+};
+export const TURBO_RELOCATED: FamilyOverride = {
+  disposition: "available",
+  remediation: "none",
+  turbo_lora: "relocated",
 };
 
 export function generationProfile(

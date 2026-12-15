@@ -68,8 +68,12 @@ const supportedHost = [
 
 describe("M17-00 static architecture and privacy boundaries", () => {
   it("uses the supported setting seam and live root update path", () => {
-    expect(registration).toContain(
-      "settings: [createLanguageSetting(deps.localeStore)]",
+    //  registers the two fast generation settings beside the language setting. The pin keeps
+    // the language registration first and exact, and pins the added registration by name; a hidden
+    // third setting or a reordered list fails it. adds the model file settings after them,
+    // pinned by name the same way.
+    expect(registration).toMatch(
+      /settings:\s*\[\s*createLanguageSetting\(deps\.localeStore\),\s*\.\.\.createFastGenerationSettings\(\),\s*\.\.\.createModelFileSettings\(\),?\s*\]/,
     );
     expect(registration).toMatch(
       /bindLocaleStoreToHost\(\s*deps\.localeStore,\s*settings,?\s*\)/,

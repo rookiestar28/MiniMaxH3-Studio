@@ -1,5 +1,7 @@
 import { stdout } from "node:process";
+import { CONTINUOUS_TASK_MODES } from "../src/contracts/productionPlanningCodec";
 import { describe, expect, it, vi } from "vitest";
+import type { SegmentSeedRoute } from "../src/host/segmentSeed";
 
 import {
   canonicalStringFingerprint,
@@ -9,6 +11,7 @@ import {
   PRODUCTION_CANONICAL_LOWERING_SCHEMA,
   graphFingerprint,
 } from "../src/host/appMode";
+import { validatePreparedMaterializationInputs } from "../src/host/appModeContract";
 import {
   MANAGED_SEQUENCE_ROUTE,
   ManagedSequenceClientError,
@@ -24,7 +27,18 @@ import {
   createProductionManagedChildResolver,
   decodeProductionManagedPreparedContext,
 } from "../src/host/productionManagedChildResolver";
+import {
+  CAPTURE_HANDLE,
+  CONSUME_HANDLE,
+  continuationContextWire,
+} from "./support/continuationFixtures";
 import { fixtureBackedAppModeHost } from "./support/hostSeamTestDouble";
+import {
+  PROMPT,
+  VISUAL_SETS,
+  visualLowering,
+  visualPreparedContextWire,
+} from "./support/visualReferenceFixtures";
 
 const fp = (digit: string) => `sha256:${digit.repeat(64)}`;
 const prompt = "A blue sphere turns slowly.";
@@ -166,6 +180,9 @@ function preparedContext(
     ordered_references: [],
     reference_registry_fingerprint: fp("5"),
     native_binding_fingerprint: fp("6"),
+    generation_acceleration: {
+      image_to_video: { mode: "lightning", steps: 6 },
+    },
     canonical_lowering: {
       schema: PRODUCTION_CANONICAL_LOWERING_SCHEMA,
       base_report_fingerprint: fp("7"),
@@ -356,7 +373,10 @@ describe("private prepared V2 binding contract", () => {
   });
 });
 
-function environment(responseValue = preparedContext()) {
+function environment(
+  responseValue = preparedContext(),
+  referenceRoute: SegmentSeedRoute = "other",
+) {
   let visible: unknown = graph();
   const loadGraphData = vi.fn();
   const fetchApi = vi.fn(async () => ({
@@ -387,6 +407,7 @@ function environment(responseValue = preparedContext()) {
       app: bound.app,
       fetchApi,
       currentOwnedGraphReference,
+      referenceRoute,
     }),
     setVisible(next: unknown) {
       visible = next;
@@ -546,6 +567,7 @@ function deferredEnvironment() {
     app: bound.app,
     fetchApi,
     currentOwnedGraphReference: () => referenceAuthority,
+    referenceRoute: "other",
   });
   return {
     app: bound.app,
@@ -803,6 +825,100 @@ describe("Production managed child resolver", () => {
     expect(subject.loadGraphData).not.toHaveBeenCalled();
   });
 
+  it.each(VISUAL_SETS.map((kinds) => [kinds.join("+"), kinds] as const))(
+    "resolves a visual %s child from its retained set without a canvas write",
+    async (_name, kinds) => {
+      const wire = visualPreparedContextWire(kinds);
+      const decoded = decodeProductionManagedPreparedContext(wire);
+      expect(decoded.task_mode).toBe("ref2va");
+      const subject = environment(wire);
+      const plan = await subject.resolver(
+        execution(),
+        contextWorkspaceHandle,
+        0,
+      );
+      const rows = (
+        wire.media_bindings as {
+          entries: { kind: string; loader_node_id: string }[];
+        }
+      ).entries;
+      const images = rows.filter((row) => row.kind === "image");
+      const videos = rows.filter((row) => row.kind === "video");
+      // The retained loader ids are selectors only; the retained set supplies every source.
+      expect(plan.inputs).toEqual({
+        task_mode: "ref2va",
+        user_intent: PROMPT,
+        duration_milliseconds: 8_000,
+        frame_count: 192,
+        ...(images.length
+          ? { reference_image_sources: images.map((r) => r.loader_node_id) }
+          : {}),
+        ...(videos.length
+          ? {
+              reference_video_sources: videos.map((r) => r.loader_node_id),
+              reference_video_soundtrack: "excluded",
+            }
+          : {}),
+      });
+      expect(Object.isFrozen(plan.inputs)).toBe(true);
+      expect(plan.preparedSequenceMedia).toEqual({
+        sequenceTaskMode: "ref2va",
+        bindings: (decoded as { media_bindings: unknown }).media_bindings,
+        geometryDonorAssetId: null,
+      });
+      expect(Object.isFrozen(plan.preparedSequenceMedia)).toBe(true);
+      expect(plan.canonicalLowering).toMatchObject({
+        taskMode: "ref2va",
+        canonicalPrompt: PROMPT,
+        baseReportRevision: 0,
+        overrideRevision: 1,
+      });
+      expect(plan.options).not.toHaveProperty("preparedSequenceMedia");
+      expect(subject.loadGraphData).not.toHaveBeenCalled();
+      // The plan must also be a start the App Mode validator admits, not only a decodable one.
+      expect(() =>
+        validatePreparedMaterializationInputs(plan.inputs, {
+          ...plan.options,
+          preparedCanonicalPrompt: plan.canonicalLowering,
+          preparedSequenceMedia: plan.preparedSequenceMedia,
+          prepareManaged: vi.fn(),
+        } as never),
+      ).not.toThrow();
+    },
+  );
+
+  it.each([
+    [
+      "a lowering revision that is not the Production one",
+      {
+        canonical_lowering: visualLowering(["image"], { override_revision: 2 }),
+      },
+    ],
+    [
+      "a canonical prompt beyond the private Unicode bound",
+      {
+        canonical_prompt: "🌟".repeat(4097),
+        canonical_prompt_fingerprint: canonicalStringFingerprint(
+          "🌟".repeat(4097),
+        ),
+      },
+    ],
+  ])(
+    "refuses a visual child with %s before any canvas write",
+    async (_name, overrides) => {
+      const subject = environment(
+        visualPreparedContextWire(["image"], overrides),
+      );
+      await expect(
+        subject.resolver(execution(), contextWorkspaceHandle, 0),
+      ).rejects.toMatchObject({
+        code: "unsupported_prepared_context",
+        status: 422,
+      });
+      expect(subject.loadGraphData).not.toHaveBeenCalled();
+    },
+  );
+
   it.each([
     ["parent_sequence_id", "managed.foreign"],
     ["parent_revision", 5],
@@ -871,6 +987,76 @@ describe("Production managed child resolver", () => {
         ManagedSequenceClientError,
       );
   });
+
+  // . The backend echoes the sequence's authorized generation record in every prepared
+  // context. The decoder admits exactly the closed per-group record, with no coercion, and the
+  // resolver hands the decoded value to the runner as part of the child plan.
+  const group = (mode: string, steps: unknown) => ({
+    image_to_video: { mode, steps },
+  });
+
+  it.each([
+    [group("lightning", 1)],
+    [group("lightning", 50)],
+    [group("standard", 20)],
+    [
+      {
+        image_to_video: { mode: "lightning", steps: 8 },
+        reference_to_video: { mode: "standard", steps: 30 },
+      },
+    ],
+  ])("decodes the closed acceleration echo %j", (value) => {
+    const decoded = decodeProductionManagedPreparedContext(
+      preparedContext({ generation_acceleration: value }),
+    );
+    expect(decoded.generation_acceleration).toEqual(value);
+    expect(Object.isFrozen(decoded.generation_acceleration)).toBe(true);
+  });
+
+  it.each([
+    ["is missing", "missing"],
+    ["is null", null],
+    ["is a string", "lightning"],
+    ["is an array", []],
+    ["is empty", {}],
+    ["is the single value of before", { mode: "lightning", steps: 6 }],
+    ["names an unknown group", { text_to_video: group("lightning", 6) }],
+    ["has no step count", { image_to_video: { mode: "standard" } }],
+    ["has a zero step count", group("lightning", 0)],
+    ["has a fifty-first step", group("standard", 51)],
+    ["has a fractional step count", group("lightning", 5.5)],
+    ["has a textual step count", group("lightning", "6")],
+    ["has a Boolean step count", group("lightning", true)],
+    ["carries an extra key", { ...group("standard", 20), extra: 1 }],
+    ["names an unknown mode", group("turbo", 6)],
+  ])(
+    "refuses a prepared context whose acceleration echo %s",
+    (_title, value) => {
+      const wire = preparedContext({ generation_acceleration: value });
+      if (value === "missing") delete wire.generation_acceleration;
+      expect(() => decodeProductionManagedPreparedContext(wire)).toThrow(
+        ManagedSequenceClientError,
+      );
+    },
+  );
+
+  it.each([[group("lightning", 4)], [group("standard", 20)]])(
+    "puts the decoded acceleration %j into the child plan",
+    async (value) => {
+      const subject = environment(
+        preparedContext({ generation_acceleration: value }),
+      );
+      const result = await subject.resolver(
+        execution(),
+        contextWorkspaceHandle,
+        0,
+      );
+      expect(result.generationAcceleration).toEqual(value);
+      expect(Object.isFrozen(result.generationAcceleration)).toBe(true);
+      // The plan's options stay free of any fast-generation request: the runner alone builds it.
+      expect(Object.hasOwn(result.options ?? {}, "fastGeneration")).toBe(false);
+    },
+  );
 
   it.each([
     preparedContext({
@@ -961,6 +1147,7 @@ describe("Production managed child resolver", () => {
       app: bound.app,
       fetchApi,
       currentOwnedGraphReference: () => ownedReference,
+      referenceRoute: "other",
     });
     const pending = resolver(execution(), contextWorkspaceHandle, 0);
     visible = graph("foreign edit");
@@ -1069,6 +1256,7 @@ describe("Production managed child resolver", () => {
       app: bound.app,
       fetchApi,
       currentOwnedGraphReference: () => referenceAuthority,
+      referenceRoute: "other",
     });
     const pending = resolver(execution(), contextWorkspaceHandle, 0);
     referenceAuthority = Object.freeze({
@@ -1147,6 +1335,7 @@ describe("Production managed child resolver", () => {
       app: bound.app,
       fetchApi,
       currentOwnedGraphReference: () => ownedReference,
+      referenceRoute: "other",
     });
 
     await expect(
@@ -1158,5 +1347,321 @@ describe("Production managed child resolver", () => {
     expect(json).not.toHaveBeenCalled();
     expect(loadGraphData).not.toHaveBeenCalled();
     expect(queuePrompt).not.toHaveBeenCalled();
+  });
+});
+
+describe("continuation child (route R-G/L)", () => {
+  // A text-only child runs with its join: the plan carries it to App Mode, whose splice builds the
+  // pin guide and the two handle nodes. The resolver itself writes nothing to the canvas.
+  it.each([true, false])(
+    "resolves a text-only child and hands its join to App Mode (joined to a predecessor: %s)",
+    async (pinned) => {
+      const wire = continuationContextWire(pinned);
+      const subject = environment(wire);
+      const result = await subject.resolver(
+        execution(),
+        contextWorkspaceHandle,
+        0,
+      );
+      expect(result.inputs).toEqual({
+        task_mode: "t2va",
+        user_intent: wire.canonical_prompt,
+        duration_milliseconds: wire.duration_milliseconds,
+        // The shown cut count stays the request's; the join's own counts travel beside it.
+        frame_count: wire.frame_count,
+      });
+      expect(result.options).toEqual({
+        replaceExisting: true,
+        artifactScope: `managed.${execution().fingerprint.slice(-32)}`,
+        preparedContinuation: {
+          join_policy: pinned ? "continuation_v1" : "cut",
+          route: "r_g_l",
+          pin_frames: pinned ? 39 : 0,
+          head_trim_frames: pinned ? 39 : 0,
+          generated_frames: pinned ? 175 : 158,
+          expected_frames: pinned ? 136 : 158,
+          pin_guide: pinned ? "continuation_pin" : null,
+          capture_handle: CAPTURE_HANDLE,
+          consume_handle: pinned ? CONSUME_HANDLE : null,
+        },
+      });
+      expect(Object.isFrozen(result.options?.preparedContinuation)).toBe(true);
+      expect(subject.fetchApi).toHaveBeenCalledTimes(1);
+      expect(subject.loadGraphData).not.toHaveBeenCalled();
+    },
+  );
+
+  // A Ref2VA child of a Ref2VA plan runs with its join. A frame plan has no measured seam, so a
+  // child of one that carries a join, in any shape, keeps the closed code.
+  const JOIN_KEYS = [
+    "schema",
+    "join_policy",
+    "route",
+    "pin_frames",
+    "head_trim_frames",
+    "generated_frames",
+    "expected_frames",
+    "pin_guide",
+    "capture_handle",
+    "consume_handle",
+    "frame_count",
+    "duration_milliseconds",
+  ] as const;
+  const withJoin = (wire: object, pinned: boolean) => {
+    const join = continuationContextWire(pinned) as Record<string, unknown>;
+    return {
+      ...wire,
+      ...Object.fromEntries(JOIN_KEYS.map((key) => [key, join[key]])),
+    };
+  };
+  const startOptions = (
+    plan: Awaited<ReturnType<ReturnType<typeof environment>["resolver"]>>,
+  ) => ({
+    ...plan.options,
+    preparedCanonicalPrompt: plan.canonicalLowering,
+    preparedSequenceMedia: plan.preparedSequenceMedia,
+    prepareManaged: vi.fn(),
+  });
+
+  it.each([true, false])(
+    "runs a Ref2VA child with its join (pinned: %s)",
+    async (pinned) => {
+      const wire = withJoin(visualPreparedContextWire(["image"]), pinned);
+      const subject = environment(wire);
+      const plan = await subject.resolver(
+        execution(),
+        contextWorkspaceHandle,
+        0,
+      );
+      expect(plan.inputs.task_mode).toBe("ref2va");
+      expect(plan.preparedSequenceMedia).toMatchObject({
+        sequenceTaskMode: "ref2va",
+      });
+      expect(plan.options?.preparedContinuation?.join_policy).toBe(
+        pinned ? "continuation_v1" : "cut",
+      );
+      expect(() =>
+        validatePreparedMaterializationInputs(
+          plan.inputs,
+          startOptions(plan) as never,
+        ),
+      ).not.toThrow();
+      // The kept conditions still refuse: no managed owner, a canvas-only preparation, an
+      // adopted canvas.
+      for (const kept of [
+        { prepareManaged: undefined },
+        { prepareOnly: true },
+        { useExisting: true },
+      ])
+        expect(() =>
+          validatePreparedMaterializationInputs(plan.inputs, {
+            ...startOptions(plan),
+            ...kept,
+          } as never),
+        ).toThrow();
+      expect(subject.loadGraphData).not.toHaveBeenCalled();
+    },
+  );
+
+  // A long film's segments must not share one noise seed: the resolver hands each Ref2VA child of a
+  // plan on the reference route its own position, and App Mode derives the seed from it. The
+  // position is the runner's index. The route is the session's, from the proposal's descriptor;
+  // the context version is not a sign of it (plan revision 14, F1).
+  it.each([
+    [0, true],
+    [3, true],
+    [3, false],
+  ] as const)(
+    "hands a joined Ref2VA child its position %s for the seed (pinned: %s)",
+    async (index, pinned) => {
+      const wire = withJoin(visualPreparedContextWire(["image"]), pinned);
+      const plan = await environment(wire, "reference").resolver(
+        execution(),
+        contextWorkspaceHandle,
+        index,
+      );
+      expect(plan.options?.segmentSeedIndex).toBe(index);
+    },
+  );
+
+  // F1: a film cut at every boundary has no join on either side, so every child is a V2 context
+  // with no handles. Each of them still takes its own position, the first included.
+  it.each([0, 1, 2, 5, 14])(
+    "hands a Ref2VA child cut on both sides (a V2 context) its position %s",
+    async (index) => {
+      const wire = visualPreparedContextWire(["image"]);
+      expect(decodeProductionManagedPreparedContext(wire).schema).toBe(
+        "h3.context.managed_prepared_context.v2",
+      );
+      const plan = await environment(wire, "reference").resolver(
+        execution(),
+        contextWorkspaceHandle,
+        index,
+      );
+      expect(plan.options?.segmentSeedIndex).toBe(index);
+      expect(plan.options).not.toHaveProperty("preparedContinuation");
+    },
+  );
+
+  it("gives every child of a reference-route plan cut at every boundary its own position", async () => {
+    const positions: unknown[] = [];
+    for (let index = 0; index < 6; index += 1) {
+      const plan = await environment(
+        visualPreparedContextWire(["image", "video"]),
+        "reference",
+      ).resolver(execution(), contextWorkspaceHandle, index);
+      positions.push(plan.options?.segmentSeedIndex);
+    }
+    expect(positions).toEqual([0, 1, 2, 3, 4, 5]);
+  });
+
+  it("keeps every other plan on the template's seed, byte for byte", async () => {
+    // A text-only child with a join, on the reference route: no media, so no seed.
+    const textOnly = await environment(
+      continuationContextWire(true),
+      "reference",
+    ).resolver(execution(), contextWorkspaceHandle, 2);
+    expect(textOnly.options).not.toHaveProperty("segmentSeedIndex");
+    // A Ref2VA child of a plan that is not on the reference route, V2 or V3, and one built without
+    // any route given: the earlier plans keep their bytes.
+    for (const route of ["other", undefined] as const) {
+      for (const wire of [
+        visualPreparedContextWire(["image"]),
+        withJoin(visualPreparedContextWire(["image"]), true),
+      ]) {
+        const plan = await environment(wire, route).resolver(
+          execution(),
+          contextWorkspaceHandle,
+          2,
+        );
+        expect(plan.options).not.toHaveProperty("segmentSeedIndex");
+      }
+    }
+  });
+
+  // A page reload leaves no proposal to read (plan revision 15). A recovered sequence's Ref2VA
+  // children take their positional seeds exactly as on the reference route: never a refusal, which
+  // would stop every recovered long film, and never the template's seed. A text-only child is not
+  // seeded, as everywhere.
+  it.each([
+    ["a V2 context", visualPreparedContextWire(["image"])],
+    ["a V3 context", withJoin(visualPreparedContextWire(["image"]), true)],
+  ])(
+    "seeds %s of a Ref2VA child by its position when the route is unknown",
+    async (_name, wire) => {
+      for (const index of [0, 1, 4]) {
+        const plan = await environment(wire, "unknown").resolver(
+          execution(),
+          contextWorkspaceHandle,
+          index,
+        );
+        expect(plan.options?.segmentSeedIndex).toBe(index);
+      }
+    },
+  );
+
+  it("does not seed a text-only child when the route is unknown", async () => {
+    const plan = await environment(
+      continuationContextWire(true),
+      "unknown",
+    ).resolver(execution(), contextWorkspaceHandle, 1);
+    expect(plan.options).not.toHaveProperty("segmentSeedIndex");
+  });
+
+  it.each([
+    // [local, global, pinned]
+    ["t2va", "i2va", true],
+    ["t2va", "fl2va", true],
+    ["i2va", "i2va", true],
+    ["l2va", "l2va", true],
+    ["fl2va", "fl2va", true],
+    ["i2va", "i2va", false],
+    ["l2va", "l2va", false],
+  ] as const)(
+    "refuses a %s child of a %s plan that carries a join (pinned: %s) and writes nothing",
+    async (task, global, pinned) => {
+      const wire = withJoin(reservedFrameContext(task, global, PROMPT), pinned);
+      expect(decodeProductionManagedPreparedContext(wire).schema).toBe(
+        "h3.context.managed_prepared_context.v3",
+      );
+      const subject = environment(wire);
+      await expect(
+        subject.resolver(execution(), contextWorkspaceHandle, 0),
+      ).rejects.toMatchObject({
+        code: "unsupported_prepared_context",
+        status: 422,
+      });
+      expect(subject.loadGraphData).not.toHaveBeenCalled();
+    },
+  );
+
+  it("refuses a child of a mode taken out of the table", async () => {
+    const table = CONTINUOUS_TASK_MODES as string[];
+    const index = table.indexOf("ref2va");
+    table.splice(index, 1);
+    try {
+      const subject = environment(
+        withJoin(visualPreparedContextWire(["image"]), true),
+      );
+      await expect(
+        subject.resolver(execution(), contextWorkspaceHandle, 0),
+      ).rejects.toMatchObject({
+        code: "unsupported_prepared_context",
+        status: 422,
+      });
+    } finally {
+      table.splice(index, 0, "ref2va");
+    }
+  });
+
+  it("keeps the join check every child has: a context of another segment is refused", async () => {
+    const wrong = continuationContextWire(true, { segment_id: "segment.9" });
+    const subject = environment(wrong);
+    await expect(
+      subject.resolver(execution(), contextWorkspaceHandle, 0),
+    ).rejects.toMatchObject({ code: "cross_prepared_context_authority" });
+    expect(subject.loadGraphData).not.toHaveBeenCalled();
+  });
+});
+
+describe("prepared context chosen-file digest", () => {
+  const digest = fp("5");
+
+  it("is absent from a context of an automatic parent", () => {
+    const decoded = decodeProductionManagedPreparedContext(preparedContext());
+    expect(Object.hasOwn(decoded, "asset_choice_fingerprint")).toBe(false);
+  });
+
+  it("is decoded when the backend echoes it", () => {
+    const decoded = decodeProductionManagedPreparedContext(
+      preparedContext({ asset_choice_fingerprint: digest }),
+    );
+    expect(decoded.asset_choice_fingerprint).toBe(digest);
+  });
+
+  it.each([
+    ["is null", null],
+    ["is empty", ""],
+    ["is a file name", "my-model.safetensors"],
+    ["is a number", 5],
+  ])("is refused when it %s", (_title, value) => {
+    expect(() =>
+      decodeProductionManagedPreparedContext(
+        preparedContext({ asset_choice_fingerprint: value }),
+      ),
+    ).toThrow(ManagedSequenceClientError);
+  });
+
+  it("reaches the child plan", async () => {
+    const subject = environment(
+      preparedContext({ asset_choice_fingerprint: digest }),
+    );
+    const result = await subject.resolver(
+      execution(),
+      contextWorkspaceHandle,
+      0,
+    );
+    expect(result.assetChoiceFingerprint).toBe(digest);
+    expect(Object.hasOwn(result.options ?? {}, "modelFiles")).toBe(false);
   });
 });

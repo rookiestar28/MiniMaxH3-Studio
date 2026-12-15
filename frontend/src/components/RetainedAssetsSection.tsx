@@ -6,7 +6,12 @@ import {
   retainSelectionKey,
   type RetainSelection,
 } from "../contracts/retainedAssetsCodec";
-import { NleActionIcon, type NleIconName } from "./nle/NleIconActions";
+import {
+  NleActionIcon,
+  type NleIconHue,
+  type NleIconName,
+} from "./nle/NleIconActions";
+import { plainReason } from "./plainReasons";
 
 const COPY = {
   en: {
@@ -133,8 +138,11 @@ const COPY = {
 function errorText(
   text: (typeof COPY)[Locale],
   error: RetainedAssetsBinding["state"]["error"],
+  locale: Locale,
 ): string | null {
   if (error === null) return null;
+  if (error === "filesystem_unqualified" || error === "storage_unsafe")
+    return plainReason(locale, "recoveryStorage", error);
   if (error === "outcome_unknown") return text.unknown;
   if (
     [
@@ -147,15 +155,7 @@ function errorText(
     ].includes(error)
   )
     return text.relink;
-  if (
-    [
-      "host_unqualified",
-      "filesystem_unqualified",
-      "owner_changed",
-      "owner_mismatch",
-      "storage_unsafe",
-    ].includes(error)
-  )
+  if (["host_unqualified", "owner_changed", "owner_mismatch"].includes(error))
     return text.unavailable;
   if (error === "revision_conflict") return text.conflict;
   if (error.startsWith("quota_") || error === "lease_bound")
@@ -167,12 +167,14 @@ function errorText(
 function IconAction({
   name,
   icon,
+  hue = "info",
   disabled,
   focusKey,
   run,
 }: {
   name: string;
   icon: NleIconName;
+  hue?: NleIconHue;
   disabled: boolean;
   focusKey: string;
   run(): void;
@@ -181,7 +183,7 @@ function IconAction({
     <button
       type="button"
       className="h3-icon-button"
-      data-hue="info"
+      data-hue={hue}
       title={name}
       aria-label={name}
       aria-disabled={disabled || undefined}
@@ -220,17 +222,46 @@ export function RetainedAssetsSection({
     setConfirming(false);
     opener.current?.focus();
   };
-  const message = errorText(text, state.error);
+  const message = errorText(text, state.error, locale);
+  const tone = busy
+    ? "info"
+    : message !== null
+      ? "danger"
+      : !projection?.supported
+        ? "warn"
+        : projection.enabled
+          ? "ok"
+          : undefined;
   return (
     <section
       className="h3s-recovery"
       data-h3-retained-assets="true"
       aria-labelledby="h3-retained-title"
     >
-      <h3 id="h3-retained-title">{text.title}</h3>
+      <div className="h3s-head">
+        <h3 id="h3-retained-title">{text.title}</h3>
+        <p
+          role="status"
+          aria-live="polite"
+          className="h3s-recovery-state h3-nle-chip"
+          data-tone={tone}
+        >
+          {busy
+            ? state.busy === "status"
+              ? text.loading
+              : text.working
+            : (message ??
+              (projection?.supported
+                ? projection.enabled
+                  ? text.ready
+                  : text.disabled
+                : text.unavailable))}
+        </p>
+      </div>
       <label className="h3s-recovery-toggle">
         <input
           type="checkbox"
+          role="switch"
           checked={projection?.enabled ?? false}
           disabled={!mutable}
           data-h3-focus-key="settings-retained-enable"
@@ -240,122 +271,47 @@ export function RetainedAssetsSection({
         />
         {text.enabled}
       </label>
-      <p role="status" aria-live="polite" className="h3s-recovery-state">
-        {busy
-          ? state.busy === "status"
-            ? text.loading
-            : text.working
-          : (message ??
-            (projection?.supported
-              ? projection.enabled
-                ? text.ready
-                : text.disabled
-              : text.unavailable))}
-      </p>
       {projection !== null ? (
         <div className="h3-meta h3-retained-inventory">
+          {/* Board 07 draws each figure as a label with its value at the right. The hidden colon
+              keeps the line reading as one sentence to a screen reader. */}
           <p>
-            {text.used}:{" "}
-            {(projection.charged_bytes / (1024 * 1024)).toLocaleString(locale, {
-              maximumFractionDigits: 2,
-            })}{" "}
-            / 256 MiB
+            <span>
+              {text.used}
+              <span className="h3s-sr">: </span>
+            </span>
+            <span>
+              {(projection.charged_bytes / (1024 * 1024)).toLocaleString(
+                locale,
+                { maximumFractionDigits: 2 },
+              )}{" "}
+              / 256 MiB
+            </span>
           </p>
           <p>
-            {text.asset}: {projection.count} / 16
+            <span>
+              {text.asset}
+              <span className="h3s-sr">: </span>
+            </span>
+            <span>{projection.count} / 16</span>
           </p>
           <p>
-            {text.policy}: {text.days}
+            <span>
+              {text.policy}
+              <span className="h3s-sr">: </span>
+            </span>
+            <span>{text.days}</span>
           </p>
           {projection.remnant_count > 0 ? (
             <p>
-              {text.remnants}: {projection.remnant_count}
+              <span>
+                {text.remnants}
+                <span className="h3s-sr">: </span>
+              </span>
+              <span>{projection.remnant_count}</span>
             </p>
           ) : null}
         </div>
-      ) : null}
-      <div
-        className="h3s-recovery-actions"
-        role="group"
-        aria-label={text.title}
-      >
-        <IconAction
-          name={text.refresh}
-          icon="refresh"
-          disabled={busy}
-          focusKey="settings-retained-refresh"
-          run={() => void binding.refresh()}
-        />
-        <IconAction
-          name={text.restore}
-          icon="import"
-          disabled={
-            !mutable ||
-            !projection?.enabled ||
-            state.selected === null ||
-            state.restored !== null
-          }
-          focusKey="settings-retained-restore"
-          run={() => void binding.restore()}
-        />
-        <IconAction
-          name={text.preview}
-          icon="preview"
-          disabled={!mutable || !state.restored?.preview_available}
-          focusKey="settings-retained-preview"
-          run={() => void binding.preview()}
-        />
-        <IconAction
-          name={text.release}
-          icon="release"
-          disabled={state.restored === null}
-          focusKey="settings-retained-release"
-          run={() => void binding.releaseUse()}
-        />
-        <IconAction
-          name={text.collect}
-          icon="delete"
-          disabled={!mutable}
-          focusKey="settings-retained-collect"
-          run={() => void binding.collect()}
-        />
-        <button
-          ref={opener}
-          type="button"
-          className="h3-icon-button"
-          data-hue="audit"
-          title={text.clear}
-          aria-label={text.clear}
-          aria-disabled={!mutable || undefined}
-          data-h3-focus-key="settings-retained-clear"
-          onClick={() => {
-            if (mutable) setConfirming(true);
-          }}
-        >
-          <NleActionIcon name="reset" />
-        </button>
-      </div>
-      {confirming ? (
-        <fieldset className="h3s-recovery-confirm">
-          <legend>{text.confirmation}</legend>
-          <button
-            type="button"
-            disabled={!mutable}
-            data-h3-focus-key="settings-retained-confirm"
-            onClick={() => void binding.clear().then(cancel)}
-          >
-            {text.confirm}
-          </button>
-          <button
-            ref={cancelButton}
-            type="button"
-            disabled={busy}
-            data-h3-focus-key="settings-retained-cancel"
-            onClick={cancel}
-          >
-            {text.cancel}
-          </button>
-        </fieldset>
       ) : null}
       <div className="h3s-r">
         <label htmlFor="h3-retained-asset">{text.asset}</label>
@@ -388,6 +344,92 @@ export function RetainedAssetsSection({
           ))}
         </select>
       </div>
+      <div
+        className="h3s-recovery-actions"
+        role="group"
+        aria-label={text.title}
+      >
+        <IconAction
+          name={text.refresh}
+          icon="refresh"
+          disabled={busy}
+          focusKey="settings-retained-refresh"
+          run={() => void binding.refresh()}
+        />
+        <IconAction
+          name={text.restore}
+          icon="history"
+          hue="edit"
+          disabled={
+            !mutable ||
+            !projection?.enabled ||
+            state.selected === null ||
+            state.restored !== null
+          }
+          focusKey="settings-retained-restore"
+          run={() => void binding.restore()}
+        />
+        <IconAction
+          name={text.preview}
+          icon="eye"
+          hue="understand"
+          disabled={!mutable || !state.restored?.preview_available}
+          focusKey="settings-retained-preview"
+          run={() => void binding.preview()}
+        />
+        <IconAction
+          name={text.release}
+          icon="release"
+          disabled={state.restored === null}
+          focusKey="settings-retained-release"
+          run={() => void binding.releaseUse()}
+        />
+        <IconAction
+          name={text.collect}
+          icon="clock"
+          hue="audit"
+          disabled={!mutable}
+          focusKey="settings-retained-collect"
+          run={() => void binding.collect()}
+        />
+        <button
+          ref={opener}
+          type="button"
+          className="h3-icon-button"
+          data-hue="danger"
+          title={text.clear}
+          aria-label={text.clear}
+          aria-disabled={!mutable || undefined}
+          data-h3-focus-key="settings-retained-clear"
+          onClick={() => {
+            if (mutable) setConfirming(true);
+          }}
+        >
+          <NleActionIcon name="delete" />
+        </button>
+      </div>
+      {confirming ? (
+        <fieldset className="h3s-recovery-confirm h3-button-row">
+          <legend>{text.confirmation}</legend>
+          <button
+            type="button"
+            disabled={!mutable}
+            data-h3-focus-key="settings-retained-confirm"
+            onClick={() => void binding.clear().then(cancel)}
+          >
+            {text.confirm}
+          </button>
+          <button
+            ref={cancelButton}
+            type="button"
+            disabled={busy}
+            data-h3-focus-key="settings-retained-cancel"
+            onClick={cancel}
+          >
+            {text.cancel}
+          </button>
+        </fieldset>
+      ) : null}
       {state.cleanup !== null ? (
         <p role="status">
           {text.removed}: {state.cleanup.removed} / {text.protected}:{" "}
@@ -467,13 +509,37 @@ export function RetainOutputAction({
     selection !== null &&
     state.retainedId !== null &&
     state.retainedKey === retainSelectionKey(selection);
+  const tone =
+    state.error !== null
+      ? "danger"
+      : retained || state.projection?.enabled
+        ? "ok"
+        : "idle";
   return (
     <section
-      className="h3s-recovery h3-retain-output"
+      className="h3p-card h3-retain-output"
       data-h3-retain-output="true"
       aria-label={text.title}
     >
-      <div className="h3s-recovery-actions">
+      <div className="h3p-rh">
+        <h3>{text.title}</h3>
+        <p
+          role="status"
+          aria-live="polite"
+          className="h3-nle-chip"
+          data-tone={state.busy !== null ? "info" : tone}
+        >
+          {state.busy !== null
+            ? text.working
+            : (errorText(text, state.error, locale) ??
+              (retained
+                ? text.retained
+                : state.projection?.enabled
+                  ? text.ready
+                  : text.disabled))}
+        </p>
+      </div>
+      <div className="h3-icon-row">
         <IconAction
           name={text.retain}
           icon="keep"
@@ -490,16 +556,6 @@ export function RetainOutputAction({
           focusKey="production-retained-refresh"
           run={() => void binding.refresh()}
         />
-        <p role="status" aria-live="polite">
-          {state.busy !== null
-            ? text.working
-            : (errorText(text, state.error) ??
-              (retained
-                ? text.retained
-                : state.projection?.enabled
-                  ? text.ready
-                  : text.disabled))}
-        </p>
       </div>
     </section>
   );

@@ -1,3 +1,208 @@
+# Release 1.4.8
+
+## Studio and Clip editor
+
+- The sidebar and Clip editor share a graphite palette, larger type and raised controls.
+- Hints, notices and read-only values look the same across the sidebar and the Clip editor:
+  hints are quieter, warnings and errors sit on tinted plates, and values sit in value boxes.
+  The Clip editor's clip header shows **Start**, **End** and **Duration** in one box.
+- The frosted sidebar title bar contains the page switch. The Context page has numbered stage
+  keys, Production uses underlined tabs for its views, and Settings groups related controls.
+- The first Context stage is **Any good ideas? / Mode**. Enter your description in
+  **Any good ideas?** and open **Idea proposal** with **Understand the idea**.
+- The editable prompt in the **Audit / Validate** stage now shows its syntax colours. Before, the
+  text was drawn in one colour.
+- On/off controls are switches. Use the segment checkboxes to select segments in Production.
+  **Inspect**, **Compose from Context**, **Relationship** and **Remove** identify the segment actions.
+- Final export uses less memory for eligible non-overlapping placements of a clip with the same
+  visual settings on one track. Consecutive clips that use the same audio excerpt can also
+  share processing when they have no per-clip audio adjustments.
+- When none of the selected segments kept an idea proposal, **Inspect** says so once in a status
+  line. Before, each segment showed a warning card reading "Proposal source unavailable".
+
+## Model files
+
+- In **Settings → Models**, choose the files Studio uses from ComfyUI's lists or leave a row
+  on **Automatic (official names)**. **Text and frame modes** has **Video model** and
+  **Lightning LoRA**. **Reference mode** has **Reference video model** and its own **Lightning
+  LoRA**. Under **All modes**, choose the shared **Text encoder**, **Video VAE** and **Audio VAE**.
+- **Steps for this LoRA** is shown for each LoRA group. It is the accelerated step count of that
+  group, from 1 to 50 (8 by default).
+
+## Fast generation
+
+- Fast generation is on by default. When the mode's **Lightning LoRA** is available, an official
+  template in H3 App Mode and in a longer video runs accelerated, at that group's
+  **Steps for this LoRA**.
+- With fast generation off, or without the LoRA, the run uses normal mode: 20 steps by default,
+  from 1 to 50, set with **Normal-mode steps** in **Settings → Fast generation**.
+- The first Context stage shows the next run's count beside **Clip duration (seconds)**, as
+  **Steps (accelerated)** or **Steps (normal mode)**, and you can change it there. When a run would
+  use your own canvas, the canvas's step settings are used and the stage says so.
+- A status line beside **Start** and **Execute** names the result and the step count, for example
+  **Fast generation: 8 steps** or **Fast generation: unavailable, 20 steps**. When the LoRA is
+  not found, a notice says to download it or change the steps.
+- A longer video decides each group at **Start** and keeps that decision. If the host can no
+  longer supply fast generation partway through, the sequence stops with a notice, and you start
+  it again.
+
+## Assisted authoring
+
+- With a local Ollama model, **Optimize prompt** and **Refine prompt** no longer stop at a fixed
+  time limit. Studio loads the model once for the action, waits for it to answer, and unloads it
+  when the action ends. The action ends when the model answers, when you cancel, or with an error
+  if Ollama stops responding. A slow first load on a large model no longer ends the action.
+- A model that reports a thinking capability is asked to think before it answers. Only its final
+  answer is used. Models that do not report it are asked as before.
+- A suggestion that lost a heading the prompt needs is sent back for one repair before it is
+  offered. A suggestion that is still incomplete after the repair is not offered.
+- A reference image or video you connect in a reference workflow, or add to a film, is now declared
+  as `[reference generation]` at the start of the summary of the prompt. Before, the summary said
+  the task relationship was not declared.
+
+## Longer videos
+
+- Text to Video plans default to continuous joins inside a shot and cuts at shot changes.
+  Choose **Cut here** in the proposal to cut a single boundary or **Cuts only** for the whole plan.
+  A Reference set (Ref2VA) plan of two or more segments joins in the same way and keeps your
+  references at every boundary; when the host cannot continue a segment, it cuts at every boundary
+  instead. Frame modes cut at every segment boundary.
+- A Text to Video plan of two or more segments that joins continuously is made consistent by a
+  reference picture: when you import the plan, one picture is made from the text of the first
+  segment, and every segment carries it. Each segment takes longer. When the picture cannot be
+  used, for example because a model file is missing, the plan runs without it and says why.
+- **Download film** on the aggregate row under **Outputs** on the **Production** page saves the
+  whole assembled film, at any length, as stored. The film is kept only while its project is:
+  changing the project's segments, about 15 minutes without activity, releasing the project or a
+  ComfyUI restart removes it, so download it to keep it. The aggregate preview now covers films up
+  to 60 seconds, up from 30. A film over 30 seconds is previewed at a lower video bitrate.
+- Reference set (Ref2VA) plans can be generated as longer videos, with one reference image, one
+  reference video or both per segment. Version 1.4.6 could propose and review these plans but
+  not generate them. Ordinary references apply to every segment, and a first or last frame only
+  to the opening or closing segment. A segment supports at most one image and one video, and a
+  frame counts as an image in its own segment. A plan that needs more is refused when it is
+  proposed. Keep the declared **Load Image** and **Load Video** nodes, their media and crops
+  available throughout generation: Studio checks them when generation starts and before each
+  segment.
+- **Automatic storyboard** keeps each segment at least 10 seconds long wherever the shot timing
+  allows it. A shorter segment remains only where no split avoids it. Fixed segment lengths are
+  unchanged.
+- The proposed segments appear as cards. Each card shows its prompt in labelled blocks, such as
+  **Subjects**, **Scene**, **Sound** and **Music**, instead of one run of text. A block shows up to
+  four lines, and **Show full scene** opens the rest. A block with nothing to say is left out, and
+  **Sound** reads **Silent** when you asked for a video without sound. A segment whose prompt is
+  exactly the previous segment's says **Same scene as segment N** and opens on request.
+- The join or cut between two proposed segments sits on a strip between their cards, with its
+  **Cut here** or **Restore join** button.
+- A storyboard shot you type that holds a line of exact dialogue between `<d>` and `</d>` is kept
+  whole, as shots loaded from the Context are: no segment boundary falls inside it. If it is too
+  long for one segment, shorten it or move the line into a shot of its own.
+- Seam labels reflect the boundary that actually ran. Continuous joins are measured against nearby
+  frame changes. Cuts also use the brightness change across the boundary.
+- **Check readiness** identifies hard constraints from **H3 Hard Constraint Producer**, subjects
+  declared by **H3 Intent Graph Producer**, and segment prompts over 4,096 characters including
+  generated labels. Follow the message to revise the shot rows or remove the relevant node input.
+- Sequence assembly on Windows supports a ComfyUI user folder at an absolute path of up to 150
+  characters with long paths disabled. If assembly fails, the ComfyUI log records the cause and
+  stage for troubleshooting.
+- Two nodes carry a continuous join between segments: **H3 Context Sequence Continuation Tail**
+  supplies the previous segment's picture and audio ending, and **H3 Context Sequence
+  Continuation Finish** trims the generated lead-in when needed and keeps the end available for
+  the next segment. Sequence preparation supplies their temporary inputs.
+
+## Project recovery on Linux
+
+- On a qualified single-user Linux host, use **Keep recovery metadata** in Settings and
+  **Save draft recovery** under **Project file** in Production. Both options are off by default.
+- Keeping verified generated clips still requires the Windows media tools. Linux recovery covers
+  workspace metadata and editable Production drafts.
+- The host must be reachable only through loopback with CORS disabled and no public-origin
+  override. Its private user folder must pass ownership and filesystem checks. See
+  [Project files](docs/PROJECT_FILES.md#optional-server-recovery) for the supported storage setup.
+- A saved recovery covers the acknowledged revision. Select **Restore as a new project** after
+  reconnecting to recover that draft.
+
+## Fixed
+
+- Clicking a segment in the Production timeline now focuses it without changing the selection or
+  stopping a running sequence. Selection stays disabled while the sequence runs or its assembly is
+  pending.
+- Assembling a long sequence no longer fails when its segments take more than about a minute to
+  process. The time allowed for assembly now follows the size of the plan.
+- In the Clip editor, while an icon button's description is open from hovering, **Escape**
+  dismisses it. A second **Escape** closes the editor.
+- Final export no longer fails with a memory error when one clip is placed many times on a
+  track with the same visual settings.
+- A plan of ten or more segments, and a later film in the same ComfyUI session, no longer stop
+  part-way with an unspecific failure. A finished film's records are released when the next film
+  starts.
+- A longer video is no longer refused with a generic message once earlier films have filled the
+  temporary store of generated copies. The store now holds up to 256 copies and 4 GiB, and a
+  full store says so in its own message.
+- With ComfyUI frontend 1.61.6 and later, which keeps a separate graph for each open workflow,
+  the sidebar follows the workflow you are viewing. Before, it kept watching the workflow you
+  left and its inspection went stale. Opening or restoring another workflow no longer abandons a
+  generation you did not touch.
+- On ComfyUI frontend 1.61, dragging the sidebar's edge to widen it moves the panel from the
+  first pixel. Before, the first stretch of the drag, about 330 px in a layout 1,860 px wide,
+  moved nothing.
+- With ComfyUI frontend 1.61.2 and later, a value Studio sets on a template, such as the
+  duration, the loader media, the size scale, a cleared prompt or the output location, is no
+  longer put back to its earlier value when the workflow loads.
+- **Preview aggregate output** works for an assembled sequence with the default output settings.
+  Before, the button was offered, and the preview was refused for a sequence assembled with them.
+- Importing more videos into the Clip editor than it holds now says so, in words. Before, it said
+  "Only ready segment outputs can be imported."
+- Documentation corrections: the guides now state correctly how the paths in the local
+  perception settings file are checked, what a project file saves, where a video is retained,
+  when a request to a remote provider is repeated, and two developer steps. These statements
+  were already wrong in earlier releases.
+
+## Compatibility
+
+- These are the combinations this release was tested on. They are tested combinations, not
+  minimum versions. The same list is in the README's [Compatibility](README.md#compatibility)
+  section.
+  - Longer Text to Video (T2VA) plans were generated on ComfyUI 0.47.0 (v0.47.0 plus 18 commits)
+    with frontend 1.60.3: three 5-second segments, with cuts and with continuous joins, assembled
+    and imported, and five-segment, 60-second films at 6 steps.
+  - Longer videos were also generated and assembled at 8 steps on ComfyUI 0.47.0: Text to Video
+    plans of 20 and 60 seconds with a reference picture, with continuous joins and with cuts, and a
+    27-second Reference set (Ref2VA) plan with user-supplied references.
+  - App Mode, Production, longer videos, the clip editor and Settings were exercised on ComfyUI
+    0.47.0 (v0.47.0 plus 18 commits) with frontend 1.60.3, with three clips generated.
+  - Fast generation at 6 steps was run on ComfyUI 0.46.0 (v0.46.0 plus 39 commits) with frontend
+    1.59.11, for a single T2VA clip and for a two-segment reference-set sequence.
+  - Reference-set (Ref2VA) longer videos were generated and assembled at 4 steps on
+    ComfyUI 0.42.0 (v0.42.0 plus 50 commits) with frontend 1.57.1: two 5-second segments from one
+    image, and three from an image and a video.
+  - The sidebar layout was checked, without generating a video, on ComfyUI 0.46.0 (v0.46.0 plus 39
+    commits) with frontends 1.59.11 and 1.61.7.
+  - Optional recovery on Linux was checked, without generating a video, on a WSL2 distribution with
+    an ext4 file system, ComfyUI 0.46.0 and frontend 1.59.15.
+
+## Known issues
+
+- The direction of travel may not carry across a designed cut. It was seen once, in a 60-second
+  film.
+- The Clip editor takes at most 3 videos per project, counting Context reference videos, so a film
+  of more than three segments cannot be edited or rendered there. Use **Download film** to keep a
+  longer film.
+- Colour can shift over a long film. In the one case measured, a segment of a film made from
+  user-supplied references turned slightly cooler, and the next segment recovered.
+- After **New project**, the **Project title** field keeps the previous project's name until you
+  change it, and saving uses that name.
+- With an older workflow template that has no fast generation switch, the step count shown before
+  a run can differ from what runs: the run uses the template's own steps.
+
+## Upgrade and limits
+
+Replace the complete package, restart ComfyUI and refresh the browser. A proposal made with a
+reference picture, or with continuous Reference set joins, is refused by 1.4.6 and earlier;
+proposals made before 1.4.8 keep running as they are. A saved workflow with an
+**H3 Context Audit Override** made before 1.4.8 on a graph with plain reference connections asks
+for the audit preview to be applied again, because the override reports a stale report.
+
 # Release 1.4.6
 
 ## Longer videos on ComfyUI 0.44 and later
@@ -13,8 +218,8 @@
 
 ## Compatibility
 
-- A two-segment T2VA longer video was generated on ComfyUI 0.46.0 with frontend 1.59.11, using
-  a 4-step turbo LoRA. This is a tested combination, not a minimum version.
+- A two-segment text-to-video-with-audio sequence was generated on ComfyUI 0.46.0 with frontend
+  1.59.11, using a 4-step turbo LoRA. This is a tested combination, not a minimum version.
 
 # Release 1.4.5
 

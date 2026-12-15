@@ -134,8 +134,12 @@ def test_inventory_drift_repairs_once_against_the_required_order(
     )
     from comfyui_h3_context.core.prompt_model_provider import PromptModelOutcomeId
 
-    correct = "<Picture 1> <Picture 2> " + CLEAN_TEXT
-    first = broken + " " + CLEAN_TEXT
+    # the labels go inside the description. Put in front of the template on the same
+    # line they hid its first heading, and a draft without its heading is now repaired before
+    # it is offered.
+    heading = "integrated_multimodal_description: "
+    correct = CLEAN_TEXT.replace(heading, heading + "<Picture 1> <Picture 2> ", 1)
+    first = CLEAN_TEXT.replace(heading, heading + broken + " ", 1)
     model = RecordingModel(
         DraftCandidate(first), DraftCandidate(correct if repair_succeeds else first)
     )
@@ -397,7 +401,7 @@ def test_refine_and_optimize_bind_exact_fixed_system_bytes_and_distinct_headers(
             exchange_factory=selected_exchange,
         )
         binding.model("Synthetic instruction", shape=None)
-        payload = exchange.calls[-1][2]
+        payload = exchange.content_calls[-1][2]
         assert isinstance(payload, dict)
         assert payload["messages"][0]["content"].encode("utf-8") == expected.encode("utf-8")
     instruction = "Push in with warmer lighting."

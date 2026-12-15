@@ -131,6 +131,20 @@ class Exchange:
         self.answers = list(answers)
         self.calls: list[tuple[str, str, object]] = []
 
+    @property
+    def content_calls(self) -> list[tuple[str, str, object]]:
+        """Identity and chat calls only: the load and the unload are not content calls."""
+
+        return [
+            call
+            for call in self.calls
+            if not (
+                call[1] == "/api/chat"
+                and isinstance(call[2], Mapping)
+                and call[2]["messages"] == []
+            )
+        ]
+
     def request(
         self,
         method: str,
@@ -141,6 +155,15 @@ class Exchange:
     ) -> Mapping[str, object]:
         del timeout_seconds
         self.calls.append((method, path, payload))
+        if path == "/api/chat" and isinstance(payload, Mapping) and payload["messages"] == []:
+            # the Ollama draft loads its model once and unloads it when the action ends.
+            # Those control requests carry no prompt, so they take no scripted answer.
+            return {
+                "model": MODEL_ID,
+                "done": True,
+                "done_reason": "unload" if payload["keep_alive"] == 0 else "load",
+                "message": {},
+            }
         if path == "/api/tags":
             return {
                 "models": [
@@ -206,8 +229,23 @@ class RealSessionBindingTests(unittest.TestCase):
         exchange = Exchange(self.report.prompt_document.text)
         result = self._run(exchange)
         self.assertTrue(result.usable)
-        self.assertEqual([call[1] for call in exchange.calls], ["/api/tags", "/api/chat"])
-        chat = exchange.calls[1][2]
+        self.assertEqual([call[1] for call in exchange.content_calls], ["/api/tags", "/api/chat"])
+        # one load after identity, then the content call, then one unload.
+        self.assertEqual(
+            [
+                (call[1], "load" if call[2]["keep_alive"] else "unload")
+                if isinstance(call[2], Mapping) and call[2]["messages"] == []
+                else (call[1], "content")
+                for call in exchange.calls
+            ],
+            [
+                ("/api/tags", "content"),
+                ("/api/chat", "load"),
+                ("/api/chat", "content"),
+                ("/api/chat", "unload"),
+            ],
+        )
+        chat = exchange.content_calls[1][2]
         assert isinstance(chat, Mapping)
         options = chat["options"]
         assert isinstance(options, Mapping)
@@ -228,7 +266,7 @@ class RealSessionBindingTests(unittest.TestCase):
         self.assertFalse(result.usable)
         self.assertIs(result.outcome.outcome_id, PromptModelOutcomeId.AUTHENTICATION)
         self.assertEqual(
-            [call[1] for call in exchange.calls],
+            [call[1] for call in exchange.content_calls],
             ["/api/tags", "/api/chat", "/api/chat"],
         )
         self.assertNotIn("private upstream", json.dumps(result.to_wire()))
@@ -543,7 +581,7 @@ class RealSessionBindingTests(unittest.TestCase):
         assert isinstance(validated, SidebarWorkspaceProjection)
         self.assertEqual(validated.to_wire()["validation_status"], "passed")
         self.assertEqual(
-            [call[1] for call in exchange.calls], ["/api/tags", "/api/chat", "/api/chat"]
+            [call[1] for call in exchange.content_calls], ["/api/tags", "/api/chat", "/api/chat"]
         )
 
     def test_refine_conflict_repairs_once_then_returns_a_content_free_audit_failure(self) -> None:
@@ -628,7 +666,7 @@ class RealSessionBindingTests(unittest.TestCase):
         self.assertEqual(result["state"], "proposal")
         projected = cast(dict[str, Any], result["proposal"])
         self.assertEqual(projected["candidate_text"], candidate)
-        chat = exchange.calls[-1][2]
+        chat = exchange.content_calls[-1][2]
         assert isinstance(chat, Mapping)
         messages = chat["messages"]
         assert isinstance(messages, list)

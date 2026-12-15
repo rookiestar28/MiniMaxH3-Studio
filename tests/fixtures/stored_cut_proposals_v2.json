@@ -1,0 +1,1308 @@
+{
+ "about": "Frozen at the base tree by the product's own builder and importer, before the continuous-join change. A stored or imported proposal must decode and run exactly as it did: every boundary a cut, every id unchanged, no join re-derived. The rebuild case is a cut plan whose bytes must not change.",
+ "authorization_inputs": {
+  "compiler_fingerprint": "sha256:8888888888888888888888888888888888888888888888888888888888888888",
+  "generation_plan_fingerprint": "sha256:7777777777777777777777777777777777777777777777777777777777777777",
+  "lightning_steps": 6,
+  "sequence_id": "managed.sequence.stored"
+ },
+ "cut_plan_rebuild": {
+  "admission": {
+   "admission_id": "admission_d87f8e05885e7c11f2828b81",
+   "cut_milliseconds": [
+    10000
+   ],
+   "fingerprint": "sha256:599ce98cc696020f0b4636751a25c6e338b5167f733679bf22b105b038a4cfbd",
+   "optimized_candidate_id": "candidate_semantics",
+   "optimized_candidate_text_fingerprint": "sha256:1b43198809c7b1cecf6da67e4cd62b372460e626ac2dc791b6646d720aaf6658",
+   "planning_context_fingerprint": "sha256:60991cfeb4455de65931cc03b6d78c819e2296165aec264e7c21f2c09291f451",
+   "planning_context_id": "planning_semantics",
+   "planning_context_revision": 1,
+   "production_duration_intent_fingerprint": "sha256:382d1405baa1ca1ccf908a760e71123e088033b25a46af8313dc85c0a67803e8",
+   "request_fingerprint": "sha256:f94b06759c53096f69ad55e31442b77007e2bbbb3afd8640c061b665bfd35fdb",
+   "request_id": "request_semantics",
+   "schema": "h3.context.storyboard_admission.v2",
+   "semantic_authority": {
+    "forbidden_cut_intervals_milliseconds": [],
+    "global_fields": [
+     {
+      "asset_ids": [],
+      "field_id": "audio",
+      "heading": "overall_soundscape",
+      "schema": "h3.context.production_semantic_field.v1",
+      "subject_ids": [],
+      "text": "Continuous rain."
+     }
+    ],
+    "reference_definitions": [],
+    "required_cut_milliseconds": [],
+    "schema": "h3.context.production_semantic_authority.v1",
+    "subject_definitions": [],
+    "timed_spans": [
+     {
+      "asset_ids": [],
+      "end_milliseconds": 10500,
+      "kind": "audio",
+      "schema": "h3.context.production_timed_semantic_span.v1",
+      "source_span_id": null,
+      "span_id": "bell",
+      "split_policy": "clip",
+      "start_milliseconds": 9500,
+      "subject_ids": [],
+      "text": "A bell rings."
+     }
+    ]
+   },
+   "shots": [
+    {
+     "asset_ids": [],
+     "end_milliseconds": 10000,
+     "exact_dialogue": [],
+     "hard_boundary": false,
+     "ordinal": 1,
+     "schema": "h3.context.storyboard_shot.v1",
+     "shot_id": "opening",
+     "source_span": [
+      0,
+      0
+     ],
+     "start_milliseconds": 0,
+     "subject_ids": [
+      "subject_known"
+     ],
+     "text": "Opening.",
+     "visible_text": []
+    },
+    {
+     "asset_ids": [],
+     "end_milliseconds": 20000,
+     "exact_dialogue": [],
+     "hard_boundary": false,
+     "ordinal": 2,
+     "schema": "h3.context.storyboard_shot.v1",
+     "shot_id": "ending",
+     "source_span": [
+      0,
+      0
+     ],
+     "start_milliseconds": 10000,
+     "subject_ids": [
+      "subject_known"
+     ],
+     "text": "Ending.",
+     "visible_text": []
+    }
+   ],
+   "source_kind": "user_reviewed_typed_rows"
+  },
+  "context": {
+   "assets": [],
+   "fingerprint": "sha256:60991cfeb4455de65931cc03b6d78c819e2296165aec264e7c21f2c09291f451",
+   "global_task_mode": "t2va",
+   "hard_constraints": [],
+   "managed_execution_qualification": "pending",
+   "optimized_candidate": {
+    "candidate_id": "candidate_semantics",
+    "text_fingerprint": "sha256:1b43198809c7b1cecf6da67e4cd62b372460e626ac2dc791b6646d720aaf6658"
+   },
+   "planning_context_id": "planning_semantics",
+   "production_duration_intent": {
+    "candidate_boundaries_seconds": [],
+    "max_segments": 15,
+    "policy": "fixed_10",
+    "schema": "h3.context.production_duration_intent.v1",
+    "segment_domain": {
+     "maximum_seconds": 15,
+     "minimum_seconds": 4
+    },
+    "target_seconds": 20
+   },
+   "reference_ids": [],
+   "revision": 1,
+   "schema": "h3.context.production_planning_context.v2",
+   "semantic_authority": {
+    "forbidden_cut_intervals_milliseconds": [],
+    "global_fields": [
+     {
+      "asset_ids": [],
+      "field_id": "audio",
+      "heading": "overall_soundscape",
+      "schema": "h3.context.production_semantic_field.v1",
+      "subject_ids": [],
+      "text": "Continuous rain."
+     }
+    ],
+    "reference_definitions": [],
+    "required_cut_milliseconds": [],
+    "schema": "h3.context.production_semantic_authority.v1",
+    "subject_definitions": [],
+    "timed_spans": [
+     {
+      "asset_ids": [],
+      "end_milliseconds": 10500,
+      "kind": "audio",
+      "schema": "h3.context.production_timed_semantic_span.v1",
+      "source_span_id": null,
+      "span_id": "bell",
+      "split_policy": "clip",
+      "start_milliseconds": 9500,
+      "subject_ids": [],
+      "text": "A bell rings."
+     }
+    ]
+   },
+   "source_context": {
+    "duration_provenance": "context_report",
+    "duration_seconds": 10,
+    "intent_graph_fingerprint": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "profile_fingerprint": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "reference_registry_fingerprint": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "request_fingerprint": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "subject_ids": [
+    "subject_known"
+   ]
+  },
+  "proposal": {
+   "blocker_codes": [],
+   "cut_constraints": {
+    "forbidden_cut_intervals_milliseconds": [],
+    "required_cut_milliseconds": [],
+    "schema": "h3.context.segment_cut_constraints.v1"
+   },
+   "duration_intent_fingerprint": "sha256:382d1405baa1ca1ccf908a760e71123e088033b25a46af8313dc85c0a67803e8",
+   "duration_plan": {
+    "allocations": [
+     {
+      "delivered_milliseconds": 10125,
+      "frame_count": 243,
+      "ordinal": 1,
+      "requested_end_seconds": 10,
+      "requested_milliseconds": 10000,
+      "requested_seconds": 10,
+      "requested_start_seconds": 0,
+      "schema": "h3.context.segment_duration_allocation.v1",
+      "snapped": true
+     },
+     {
+      "delivered_milliseconds": 10125,
+      "frame_count": 243,
+      "ordinal": 2,
+      "requested_end_seconds": 20,
+      "requested_milliseconds": 10000,
+      "requested_seconds": 10,
+      "requested_start_seconds": 10,
+      "schema": "h3.context.segment_duration_allocation.v1",
+      "snapped": true
+     }
+    ],
+    "intent": {
+     "candidate_boundaries_seconds": [],
+     "max_segments": 15,
+     "policy": "fixed_10",
+     "schema": "h3.context.production_duration_intent.v1",
+     "segment_domain": {
+      "maximum_seconds": 15,
+      "minimum_seconds": 4
+     },
+     "target_seconds": 20
+    },
+    "matched_candidate_boundaries_seconds": [],
+    "requested_total_milliseconds": 20000,
+    "requested_total_seconds": 20,
+    "sampled_total_frames": 486,
+    "sampled_total_milliseconds": 20250,
+    "schema": "h3.context.segment_duration_plan.v1"
+   },
+   "fingerprint": "sha256:152ed361129689fbb6980644e0732a2626eaf709f4e31097c8def6b2b38e8bfd",
+   "hard_constraints": [],
+   "importable": true,
+   "planning_context_fingerprint": "sha256:60991cfeb4455de65931cc03b6d78c819e2296165aec264e7c21f2c09291f451",
+   "proposal_id": "proposal_9abcba715c76e90914c5f814",
+   "revision": 1,
+   "schema": "h3.context.segmentation_proposal.v2",
+   "segments": [
+    {
+     "asset_ids": [],
+     "assigned_shot_ids": [
+      "opening"
+     ],
+     "duration": {
+      "delivered_milliseconds": 10125,
+      "frame_count": 243,
+      "ordinal": 1,
+      "requested_end_seconds": 10,
+      "requested_milliseconds": 10000,
+      "requested_seconds": 10,
+      "requested_start_seconds": 0,
+      "schema": "h3.context.segment_duration_allocation.v1",
+      "snapped": true
+     },
+     "global_end_milliseconds": 10000,
+     "global_start_milliseconds": 0,
+     "join_policy": "cut",
+     "local_prompt": "integrated_multimodal_description: [Shot 1] Opening. From 00:09.500 to 00:10.000, A bell rings.\n\noverall_soundscape: Continuous rain.",
+     "ordinal": 1,
+     "predecessor_artifact_ids": [],
+     "predecessor_segment_id": null,
+     "schema": "h3.context.segmentation_proposal_segment.v1",
+     "segment_id": "segment_4c218f66f1771dc33df9a33a",
+     "shot_mappings": [
+      {
+       "global_end_milliseconds": 10000,
+       "global_shot_id": "opening",
+       "global_start_milliseconds": 0,
+       "local_end_milliseconds": 10000,
+       "local_shot_id": "shot_1",
+       "local_start_milliseconds": 0,
+       "schema": "h3.context.segment_shot_mapping.v1"
+      }
+     ],
+     "task_mode": "t2va"
+    },
+    {
+     "asset_ids": [],
+     "assigned_shot_ids": [
+      "ending"
+     ],
+     "duration": {
+      "delivered_milliseconds": 10125,
+      "frame_count": 243,
+      "ordinal": 2,
+      "requested_end_seconds": 20,
+      "requested_milliseconds": 10000,
+      "requested_seconds": 10,
+      "requested_start_seconds": 10,
+      "schema": "h3.context.segment_duration_allocation.v1",
+      "snapped": true
+     },
+     "global_end_milliseconds": 20000,
+     "global_start_milliseconds": 10000,
+     "join_policy": "cut",
+     "local_prompt": "integrated_multimodal_description: [Shot 1] Ending. From 00:00.000 to 00:00.500, A bell rings.\n\noverall_soundscape: Continuous rain.",
+     "ordinal": 2,
+     "predecessor_artifact_ids": [],
+     "predecessor_segment_id": "segment_4c218f66f1771dc33df9a33a",
+     "schema": "h3.context.segmentation_proposal_segment.v1",
+     "segment_id": "segment_aa327d26b98d4712a5da4fd0",
+     "shot_mappings": [
+      {
+       "global_end_milliseconds": 20000,
+       "global_shot_id": "ending",
+       "global_start_milliseconds": 10000,
+       "local_end_milliseconds": 10000,
+       "local_shot_id": "shot_1",
+       "local_start_milliseconds": 0,
+       "schema": "h3.context.segment_shot_mapping.v1"
+      }
+     ],
+     "task_mode": "t2va"
+    }
+   ],
+   "semantic_authority": {
+    "forbidden_cut_intervals_milliseconds": [],
+    "global_fields": [
+     {
+      "asset_ids": [],
+      "field_id": "audio",
+      "heading": "overall_soundscape",
+      "schema": "h3.context.production_semantic_field.v1",
+      "subject_ids": [],
+      "text": "Continuous rain."
+     }
+    ],
+    "reference_definitions": [],
+    "required_cut_milliseconds": [],
+    "schema": "h3.context.production_semantic_authority.v1",
+    "subject_definitions": [],
+    "timed_spans": [
+     {
+      "asset_ids": [],
+      "end_milliseconds": 10500,
+      "kind": "audio",
+      "schema": "h3.context.production_timed_semantic_span.v1",
+      "source_span_id": null,
+      "span_id": "bell",
+      "split_policy": "clip",
+      "start_milliseconds": 9500,
+      "subject_ids": [],
+      "text": "A bell rings."
+     }
+    ]
+   },
+   "semantic_census": {
+    "entries": [
+     {
+      "disposition": "global_carried",
+      "local_end_milliseconds": null,
+      "local_start_milliseconds": null,
+      "schema": "h3.context.production_semantic_census_entry.v1",
+      "segment_id": "segment_4c218f66f1771dc33df9a33a",
+      "source_id": "audio"
+     },
+     {
+      "disposition": "assigned_rebased",
+      "local_end_milliseconds": 10000,
+      "local_start_milliseconds": 9500,
+      "schema": "h3.context.production_semantic_census_entry.v1",
+      "segment_id": "segment_4c218f66f1771dc33df9a33a",
+      "source_id": "bell"
+     },
+     {
+      "disposition": "global_carried",
+      "local_end_milliseconds": null,
+      "local_start_milliseconds": null,
+      "schema": "h3.context.production_semantic_census_entry.v1",
+      "segment_id": "segment_aa327d26b98d4712a5da4fd0",
+      "source_id": "audio"
+     },
+     {
+      "disposition": "assigned_rebased",
+      "local_end_milliseconds": 500,
+      "local_start_milliseconds": 0,
+      "schema": "h3.context.production_semantic_census_entry.v1",
+      "segment_id": "segment_aa327d26b98d4712a5da4fd0",
+      "source_id": "bell"
+     }
+    ],
+    "schema": "h3.context.production_semantic_census.v1"
+   },
+   "semantic_slices": [
+    {
+     "asset_ids": [],
+     "census": [
+      {
+       "disposition": "global_carried",
+       "local_end_milliseconds": null,
+       "local_start_milliseconds": null,
+       "schema": "h3.context.production_semantic_census_entry.v1",
+       "segment_id": "segment_4c218f66f1771dc33df9a33a",
+       "source_id": "audio"
+      },
+      {
+       "disposition": "assigned_rebased",
+       "local_end_milliseconds": 10000,
+       "local_start_milliseconds": 9500,
+       "schema": "h3.context.production_semantic_census_entry.v1",
+       "segment_id": "segment_4c218f66f1771dc33df9a33a",
+       "source_id": "bell"
+      }
+     ],
+     "global_end_milliseconds": 10000,
+     "global_fields": [
+      {
+       "asset_ids": [],
+       "field_id": "audio",
+       "heading": "overall_soundscape",
+       "schema": "h3.context.production_semantic_field.v1",
+       "subject_ids": [],
+       "text": "Continuous rain."
+      }
+     ],
+     "global_start_milliseconds": 0,
+     "reference_definitions": [],
+     "schema": "h3.context.production_semantic_slice.v1",
+     "segment_id": "segment_4c218f66f1771dc33df9a33a",
+     "subject_definitions": [],
+     "task_mode": "t2va",
+     "timed_spans": [
+      {
+       "asset_ids": [],
+       "end_milliseconds": 10000,
+       "kind": "audio",
+       "schema": "h3.context.production_timed_semantic_span.v1",
+       "source_span_id": "bell",
+       "span_id": "slice_fa2ac1289218ec06dac99feecb73b12750347fc0174017251b5d5be06ab27709",
+       "split_policy": "clip",
+       "start_milliseconds": 9500,
+       "subject_ids": [],
+       "text": "A bell rings."
+      }
+     ]
+    },
+    {
+     "asset_ids": [],
+     "census": [
+      {
+       "disposition": "global_carried",
+       "local_end_milliseconds": null,
+       "local_start_milliseconds": null,
+       "schema": "h3.context.production_semantic_census_entry.v1",
+       "segment_id": "segment_aa327d26b98d4712a5da4fd0",
+       "source_id": "audio"
+      },
+      {
+       "disposition": "assigned_rebased",
+       "local_end_milliseconds": 500,
+       "local_start_milliseconds": 0,
+       "schema": "h3.context.production_semantic_census_entry.v1",
+       "segment_id": "segment_aa327d26b98d4712a5da4fd0",
+       "source_id": "bell"
+      }
+     ],
+     "global_end_milliseconds": 20000,
+     "global_fields": [
+      {
+       "asset_ids": [],
+       "field_id": "audio",
+       "heading": "overall_soundscape",
+       "schema": "h3.context.production_semantic_field.v1",
+       "subject_ids": [],
+       "text": "Continuous rain."
+      }
+     ],
+     "global_start_milliseconds": 10000,
+     "reference_definitions": [],
+     "schema": "h3.context.production_semantic_slice.v1",
+     "segment_id": "segment_aa327d26b98d4712a5da4fd0",
+     "subject_definitions": [],
+     "task_mode": "t2va",
+     "timed_spans": [
+      {
+       "asset_ids": [],
+       "end_milliseconds": 500,
+       "kind": "audio",
+       "schema": "h3.context.production_timed_semantic_span.v1",
+       "source_span_id": "bell",
+       "span_id": "slice_b15676d92c38fe33af2ab607607e431a31ba681e2962ec89380685128b0dd3be",
+       "split_policy": "clip",
+       "start_milliseconds": 0,
+       "subject_ids": [],
+       "text": "A bell rings."
+      }
+     ]
+    }
+   ],
+   "source_shots": [
+    {
+     "asset_ids": [],
+     "end_milliseconds": 10000,
+     "exact_dialogue": [],
+     "hard_boundary": false,
+     "ordinal": 1,
+     "schema": "h3.context.storyboard_shot.v1",
+     "shot_id": "opening",
+     "source_span": [
+      0,
+      0
+     ],
+     "start_milliseconds": 0,
+     "subject_ids": [
+      "subject_known"
+     ],
+     "text": "Opening.",
+     "visible_text": []
+    },
+    {
+     "asset_ids": [],
+     "end_milliseconds": 20000,
+     "exact_dialogue": [],
+     "hard_boundary": false,
+     "ordinal": 2,
+     "schema": "h3.context.storyboard_shot.v1",
+     "shot_id": "ending",
+     "source_span": [
+      0,
+      0
+     ],
+     "start_milliseconds": 10000,
+     "subject_ids": [
+      "subject_known"
+     ],
+     "text": "Ending.",
+     "visible_text": []
+    }
+   ],
+   "start_hold_codes": [
+    "managed_execution_qualification_pending"
+   ],
+   "startable": false,
+   "storyboard_admission_fingerprint": "sha256:599ce98cc696020f0b4636751a25c6e338b5167f733679bf22b105b038a4cfbd"
+  }
+ },
+ "planning_token": "55555555555555555555555555555555",
+ "stored_cases": {
+  "one_shot_split_inside_the_shot": {
+   "authorization_join_policies": [
+    "cut",
+    "cut"
+   ],
+   "authorization_plan_bound": "sha256:52d6a2b245786110d38e052b69bf14404706b3ca76341364bc94065958d6b899",
+   "authorization_segment_ids": [
+    "segment_8823c55dfdb95f161744040b",
+    "segment_07fd2b3fb0861e0e82f1f841"
+   ],
+   "boundary_receipt_kinds": [
+    "ProductionCutBoundaryReceiptV1"
+   ],
+   "join_policies": [
+    "cut",
+    "cut"
+   ],
+   "local_prompt_fingerprints": [
+    "sha256:081f1e0efb526b412537102c49de5010425f9e8bec0e070d1d81bdbd7b03efb3",
+    "sha256:081f1e0efb526b412537102c49de5010425f9e8bec0e070d1d81bdbd7b03efb3"
+   ],
+   "materialization_receipts": [
+    "sha256:9e4dc80da8f2c493af97cabb460e9ff475caafc7edb11e457cc065bf0c4a48a9",
+    "sha256:5199350960459c8dbf4fafdb27d2dd4e32b28fb539ada672a6a7983c3795ff2d"
+   ],
+   "planning_context_fingerprint": "sha256:79131356e3da7c25b9c676d73ebf38497405108dfc32a955349e5f23ec6c69ba",
+   "proposal": {
+    "blocker_codes": [],
+    "cut_constraints": {
+     "forbidden_cut_intervals_milliseconds": [],
+     "required_cut_milliseconds": [],
+     "schema": "h3.context.segment_cut_constraints.v1"
+    },
+    "duration_intent_fingerprint": "sha256:382d1405baa1ca1ccf908a760e71123e088033b25a46af8313dc85c0a67803e8",
+    "duration_plan": {
+     "allocations": [
+      {
+       "delivered_milliseconds": 10125,
+       "frame_count": 243,
+       "ordinal": 1,
+       "requested_end_seconds": 10,
+       "requested_milliseconds": 10000,
+       "requested_seconds": 10,
+       "requested_start_seconds": 0,
+       "schema": "h3.context.segment_duration_allocation.v1",
+       "snapped": true
+      },
+      {
+       "delivered_milliseconds": 10125,
+       "frame_count": 243,
+       "ordinal": 2,
+       "requested_end_seconds": 20,
+       "requested_milliseconds": 10000,
+       "requested_seconds": 10,
+       "requested_start_seconds": 10,
+       "schema": "h3.context.segment_duration_allocation.v1",
+       "snapped": true
+      }
+     ],
+     "intent": {
+      "candidate_boundaries_seconds": [],
+      "max_segments": 15,
+      "policy": "fixed_10",
+      "schema": "h3.context.production_duration_intent.v1",
+      "segment_domain": {
+       "maximum_seconds": 15,
+       "minimum_seconds": 4
+      },
+      "target_seconds": 20
+     },
+     "matched_candidate_boundaries_seconds": [],
+     "requested_total_milliseconds": 20000,
+     "requested_total_seconds": 20,
+     "sampled_total_frames": 486,
+     "sampled_total_milliseconds": 20250,
+     "schema": "h3.context.segment_duration_plan.v1"
+    },
+    "fingerprint": "sha256:d7f42ccdda789c9ae5e3541de5bf3703c1c254affec8ae645800706f28cb360c",
+    "hard_constraints": [],
+    "importable": true,
+    "planning_context_fingerprint": "sha256:79131356e3da7c25b9c676d73ebf38497405108dfc32a955349e5f23ec6c69ba",
+    "proposal_id": "proposal_90e4b381d8f90a763b8162a1",
+    "revision": 1,
+    "schema": "h3.context.segmentation_proposal.v2",
+    "segments": [
+     {
+      "asset_ids": [],
+      "assigned_shot_ids": [
+       "opening"
+      ],
+      "duration": {
+       "delivered_milliseconds": 10125,
+       "frame_count": 243,
+       "ordinal": 1,
+       "requested_end_seconds": 10,
+       "requested_milliseconds": 10000,
+       "requested_seconds": 10,
+       "requested_start_seconds": 0,
+       "schema": "h3.context.segment_duration_allocation.v1",
+       "snapped": true
+      },
+      "global_end_milliseconds": 10000,
+      "global_start_milliseconds": 0,
+      "join_policy": "cut",
+      "local_prompt": "integrated_multimodal_description: [Shot 1] Opening.\n\noverall_soundscape: Not specified.\n\nnon_diegetic_music: N/A",
+      "ordinal": 1,
+      "predecessor_artifact_ids": [],
+      "predecessor_segment_id": null,
+      "schema": "h3.context.segmentation_proposal_segment.v1",
+      "segment_id": "segment_8823c55dfdb95f161744040b",
+      "shot_mappings": [
+       {
+        "global_end_milliseconds": 10000,
+        "global_shot_id": "opening",
+        "global_start_milliseconds": 0,
+        "local_end_milliseconds": 10000,
+        "local_shot_id": "shot_1",
+        "local_start_milliseconds": 0,
+        "schema": "h3.context.segment_shot_mapping.v1"
+       }
+      ],
+      "task_mode": "t2va"
+     },
+     {
+      "asset_ids": [],
+      "assigned_shot_ids": [
+       "opening"
+      ],
+      "duration": {
+       "delivered_milliseconds": 10125,
+       "frame_count": 243,
+       "ordinal": 2,
+       "requested_end_seconds": 20,
+       "requested_milliseconds": 10000,
+       "requested_seconds": 10,
+       "requested_start_seconds": 10,
+       "schema": "h3.context.segment_duration_allocation.v1",
+       "snapped": true
+      },
+      "global_end_milliseconds": 20000,
+      "global_start_milliseconds": 10000,
+      "join_policy": "cut",
+      "local_prompt": "integrated_multimodal_description: [Shot 1] Opening.\n\noverall_soundscape: Not specified.\n\nnon_diegetic_music: N/A",
+      "ordinal": 2,
+      "predecessor_artifact_ids": [],
+      "predecessor_segment_id": "segment_8823c55dfdb95f161744040b",
+      "schema": "h3.context.segmentation_proposal_segment.v1",
+      "segment_id": "segment_07fd2b3fb0861e0e82f1f841",
+      "shot_mappings": [
+       {
+        "global_end_milliseconds": 20000,
+        "global_shot_id": "opening",
+        "global_start_milliseconds": 10000,
+        "local_end_milliseconds": 10000,
+        "local_shot_id": "shot_1",
+        "local_start_milliseconds": 0,
+        "schema": "h3.context.segment_shot_mapping.v1"
+       }
+      ],
+      "task_mode": "t2va"
+     }
+    ],
+    "semantic_authority": {
+     "forbidden_cut_intervals_milliseconds": [],
+     "global_fields": [
+      {
+       "asset_ids": [],
+       "field_id": "canonical_overall_soundscape",
+       "heading": "overall_soundscape",
+       "schema": "h3.context.production_semantic_field.v1",
+       "subject_ids": [],
+       "text": "Not specified."
+      },
+      {
+       "asset_ids": [],
+       "field_id": "canonical_non_diegetic_music",
+       "heading": "non_diegetic_music",
+       "schema": "h3.context.production_semantic_field.v1",
+       "subject_ids": [],
+       "text": "N/A"
+      }
+     ],
+     "reference_definitions": [],
+     "required_cut_milliseconds": [],
+     "schema": "h3.context.production_semantic_authority.v1",
+     "subject_definitions": [],
+     "timed_spans": []
+    },
+    "semantic_census": {
+     "entries": [
+      {
+       "disposition": "global_carried",
+       "local_end_milliseconds": null,
+       "local_start_milliseconds": null,
+       "schema": "h3.context.production_semantic_census_entry.v1",
+       "segment_id": "segment_8823c55dfdb95f161744040b",
+       "source_id": "canonical_overall_soundscape"
+      },
+      {
+       "disposition": "global_carried",
+       "local_end_milliseconds": null,
+       "local_start_milliseconds": null,
+       "schema": "h3.context.production_semantic_census_entry.v1",
+       "segment_id": "segment_8823c55dfdb95f161744040b",
+       "source_id": "canonical_non_diegetic_music"
+      },
+      {
+       "disposition": "global_carried",
+       "local_end_milliseconds": null,
+       "local_start_milliseconds": null,
+       "schema": "h3.context.production_semantic_census_entry.v1",
+       "segment_id": "segment_07fd2b3fb0861e0e82f1f841",
+       "source_id": "canonical_overall_soundscape"
+      },
+      {
+       "disposition": "global_carried",
+       "local_end_milliseconds": null,
+       "local_start_milliseconds": null,
+       "schema": "h3.context.production_semantic_census_entry.v1",
+       "segment_id": "segment_07fd2b3fb0861e0e82f1f841",
+       "source_id": "canonical_non_diegetic_music"
+      }
+     ],
+     "schema": "h3.context.production_semantic_census.v1"
+    },
+    "semantic_slices": [
+     {
+      "asset_ids": [],
+      "census": [
+       {
+        "disposition": "global_carried",
+        "local_end_milliseconds": null,
+        "local_start_milliseconds": null,
+        "schema": "h3.context.production_semantic_census_entry.v1",
+        "segment_id": "segment_8823c55dfdb95f161744040b",
+        "source_id": "canonical_overall_soundscape"
+       },
+       {
+        "disposition": "global_carried",
+        "local_end_milliseconds": null,
+        "local_start_milliseconds": null,
+        "schema": "h3.context.production_semantic_census_entry.v1",
+        "segment_id": "segment_8823c55dfdb95f161744040b",
+        "source_id": "canonical_non_diegetic_music"
+       }
+      ],
+      "global_end_milliseconds": 10000,
+      "global_fields": [
+       {
+        "asset_ids": [],
+        "field_id": "canonical_overall_soundscape",
+        "heading": "overall_soundscape",
+        "schema": "h3.context.production_semantic_field.v1",
+        "subject_ids": [],
+        "text": "Not specified."
+       },
+       {
+        "asset_ids": [],
+        "field_id": "canonical_non_diegetic_music",
+        "heading": "non_diegetic_music",
+        "schema": "h3.context.production_semantic_field.v1",
+        "subject_ids": [],
+        "text": "N/A"
+       }
+      ],
+      "global_start_milliseconds": 0,
+      "reference_definitions": [],
+      "schema": "h3.context.production_semantic_slice.v1",
+      "segment_id": "segment_8823c55dfdb95f161744040b",
+      "subject_definitions": [],
+      "task_mode": "t2va",
+      "timed_spans": []
+     },
+     {
+      "asset_ids": [],
+      "census": [
+       {
+        "disposition": "global_carried",
+        "local_end_milliseconds": null,
+        "local_start_milliseconds": null,
+        "schema": "h3.context.production_semantic_census_entry.v1",
+        "segment_id": "segment_07fd2b3fb0861e0e82f1f841",
+        "source_id": "canonical_overall_soundscape"
+       },
+       {
+        "disposition": "global_carried",
+        "local_end_milliseconds": null,
+        "local_start_milliseconds": null,
+        "schema": "h3.context.production_semantic_census_entry.v1",
+        "segment_id": "segment_07fd2b3fb0861e0e82f1f841",
+        "source_id": "canonical_non_diegetic_music"
+       }
+      ],
+      "global_end_milliseconds": 20000,
+      "global_fields": [
+       {
+        "asset_ids": [],
+        "field_id": "canonical_overall_soundscape",
+        "heading": "overall_soundscape",
+        "schema": "h3.context.production_semantic_field.v1",
+        "subject_ids": [],
+        "text": "Not specified."
+       },
+       {
+        "asset_ids": [],
+        "field_id": "canonical_non_diegetic_music",
+        "heading": "non_diegetic_music",
+        "schema": "h3.context.production_semantic_field.v1",
+        "subject_ids": [],
+        "text": "N/A"
+       }
+      ],
+      "global_start_milliseconds": 10000,
+      "reference_definitions": [],
+      "schema": "h3.context.production_semantic_slice.v1",
+      "segment_id": "segment_07fd2b3fb0861e0e82f1f841",
+      "subject_definitions": [],
+      "task_mode": "t2va",
+      "timed_spans": []
+     }
+    ],
+    "source_shots": [
+     {
+      "asset_ids": [],
+      "end_milliseconds": 20000,
+      "exact_dialogue": [],
+      "hard_boundary": false,
+      "ordinal": 1,
+      "schema": "h3.context.storyboard_shot.v1",
+      "shot_id": "opening",
+      "source_span": [
+       0,
+       0
+      ],
+      "start_milliseconds": 0,
+      "subject_ids": [],
+      "text": "Opening.",
+      "visible_text": []
+     }
+    ],
+    "start_hold_codes": [
+     "managed_execution_qualification_pending"
+    ],
+    "startable": false,
+    "storyboard_admission_fingerprint": "sha256:1447f0a4b97bcabb88019dbfad9139c9ee588bebe56f759033d8ce8d495ee828"
+   },
+   "relations": [
+    "independent",
+    "cut"
+   ],
+   "rows": [
+    {
+     "asset_ids": [],
+     "end_milliseconds": 20000,
+     "exact_dialogue": [],
+     "hard_boundary": false,
+     "ordinal": 1,
+     "schema": "h3.context.storyboard_shot.v1",
+     "shot_id": "opening",
+     "source_span": [
+      0,
+      0
+     ],
+     "start_milliseconds": 0,
+     "subject_ids": [],
+     "text": "Opening.",
+     "visible_text": []
+    }
+   ],
+   "segment_ids": [
+    "segment_8823c55dfdb95f161744040b",
+    "segment_07fd2b3fb0861e0e82f1f841"
+   ]
+  },
+  "two_shots_cut_at_the_shot_change": {
+   "authorization_join_policies": [
+    "cut",
+    "cut"
+   ],
+   "authorization_plan_bound": "sha256:534702548352d000c29056fa26c9756b35cc69c0fe8daa733c4d07e936525ae2",
+   "authorization_segment_ids": [
+    "segment_e4a1cf5d1dfa8aa48c4449b0",
+    "segment_05aaf5861e4460eed3d35c58"
+   ],
+   "boundary_receipt_kinds": [
+    "ProductionCutBoundaryReceiptV1"
+   ],
+   "join_policies": [
+    "cut",
+    "cut"
+   ],
+   "local_prompt_fingerprints": [
+    "sha256:081f1e0efb526b412537102c49de5010425f9e8bec0e070d1d81bdbd7b03efb3",
+    "sha256:1a0c2b770537171590f7feef95508411d774a4633c3687fed2ff41411605bc61"
+   ],
+   "materialization_receipts": [
+    "sha256:64d33fb601cff686c5e3ac1144f74cf76a24d58306f01115ddabe06e2ef5e754",
+    "sha256:c0df398ca6c15736e3f18cfa2f43f5abe92e8c334bfd2d13bc6aac32b1f3e4a6"
+   ],
+   "planning_context_fingerprint": "sha256:79131356e3da7c25b9c676d73ebf38497405108dfc32a955349e5f23ec6c69ba",
+   "proposal": {
+    "blocker_codes": [],
+    "cut_constraints": {
+     "forbidden_cut_intervals_milliseconds": [],
+     "required_cut_milliseconds": [],
+     "schema": "h3.context.segment_cut_constraints.v1"
+    },
+    "duration_intent_fingerprint": "sha256:382d1405baa1ca1ccf908a760e71123e088033b25a46af8313dc85c0a67803e8",
+    "duration_plan": {
+     "allocations": [
+      {
+       "delivered_milliseconds": 10125,
+       "frame_count": 243,
+       "ordinal": 1,
+       "requested_end_seconds": 10,
+       "requested_milliseconds": 10000,
+       "requested_seconds": 10,
+       "requested_start_seconds": 0,
+       "schema": "h3.context.segment_duration_allocation.v1",
+       "snapped": true
+      },
+      {
+       "delivered_milliseconds": 10125,
+       "frame_count": 243,
+       "ordinal": 2,
+       "requested_end_seconds": 20,
+       "requested_milliseconds": 10000,
+       "requested_seconds": 10,
+       "requested_start_seconds": 10,
+       "schema": "h3.context.segment_duration_allocation.v1",
+       "snapped": true
+      }
+     ],
+     "intent": {
+      "candidate_boundaries_seconds": [],
+      "max_segments": 15,
+      "policy": "fixed_10",
+      "schema": "h3.context.production_duration_intent.v1",
+      "segment_domain": {
+       "maximum_seconds": 15,
+       "minimum_seconds": 4
+      },
+      "target_seconds": 20
+     },
+     "matched_candidate_boundaries_seconds": [],
+     "requested_total_milliseconds": 20000,
+     "requested_total_seconds": 20,
+     "sampled_total_frames": 486,
+     "sampled_total_milliseconds": 20250,
+     "schema": "h3.context.segment_duration_plan.v1"
+    },
+    "fingerprint": "sha256:5eeb8009d7da391599d8784b4aabddd938af612b66c15999f116497a7b5b5d5b",
+    "hard_constraints": [],
+    "importable": true,
+    "planning_context_fingerprint": "sha256:79131356e3da7c25b9c676d73ebf38497405108dfc32a955349e5f23ec6c69ba",
+    "proposal_id": "proposal_4907e4f32a33dca190010ba4",
+    "revision": 1,
+    "schema": "h3.context.segmentation_proposal.v2",
+    "segments": [
+     {
+      "asset_ids": [],
+      "assigned_shot_ids": [
+       "opening"
+      ],
+      "duration": {
+       "delivered_milliseconds": 10125,
+       "frame_count": 243,
+       "ordinal": 1,
+       "requested_end_seconds": 10,
+       "requested_milliseconds": 10000,
+       "requested_seconds": 10,
+       "requested_start_seconds": 0,
+       "schema": "h3.context.segment_duration_allocation.v1",
+       "snapped": true
+      },
+      "global_end_milliseconds": 10000,
+      "global_start_milliseconds": 0,
+      "join_policy": "cut",
+      "local_prompt": "integrated_multimodal_description: [Shot 1] Opening.\n\noverall_soundscape: Not specified.\n\nnon_diegetic_music: N/A",
+      "ordinal": 1,
+      "predecessor_artifact_ids": [],
+      "predecessor_segment_id": null,
+      "schema": "h3.context.segmentation_proposal_segment.v1",
+      "segment_id": "segment_e4a1cf5d1dfa8aa48c4449b0",
+      "shot_mappings": [
+       {
+        "global_end_milliseconds": 10000,
+        "global_shot_id": "opening",
+        "global_start_milliseconds": 0,
+        "local_end_milliseconds": 10000,
+        "local_shot_id": "shot_1",
+        "local_start_milliseconds": 0,
+        "schema": "h3.context.segment_shot_mapping.v1"
+       }
+      ],
+      "task_mode": "t2va"
+     },
+     {
+      "asset_ids": [],
+      "assigned_shot_ids": [
+       "ending"
+      ],
+      "duration": {
+       "delivered_milliseconds": 10125,
+       "frame_count": 243,
+       "ordinal": 2,
+       "requested_end_seconds": 20,
+       "requested_milliseconds": 10000,
+       "requested_seconds": 10,
+       "requested_start_seconds": 10,
+       "schema": "h3.context.segment_duration_allocation.v1",
+       "snapped": true
+      },
+      "global_end_milliseconds": 20000,
+      "global_start_milliseconds": 10000,
+      "join_policy": "cut",
+      "local_prompt": "integrated_multimodal_description: [Shot 1] Ending.\n\noverall_soundscape: Not specified.\n\nnon_diegetic_music: N/A",
+      "ordinal": 2,
+      "predecessor_artifact_ids": [],
+      "predecessor_segment_id": "segment_e4a1cf5d1dfa8aa48c4449b0",
+      "schema": "h3.context.segmentation_proposal_segment.v1",
+      "segment_id": "segment_05aaf5861e4460eed3d35c58",
+      "shot_mappings": [
+       {
+        "global_end_milliseconds": 20000,
+        "global_shot_id": "ending",
+        "global_start_milliseconds": 10000,
+        "local_end_milliseconds": 10000,
+        "local_shot_id": "shot_1",
+        "local_start_milliseconds": 0,
+        "schema": "h3.context.segment_shot_mapping.v1"
+       }
+      ],
+      "task_mode": "t2va"
+     }
+    ],
+    "semantic_authority": {
+     "forbidden_cut_intervals_milliseconds": [],
+     "global_fields": [
+      {
+       "asset_ids": [],
+       "field_id": "canonical_overall_soundscape",
+       "heading": "overall_soundscape",
+       "schema": "h3.context.production_semantic_field.v1",
+       "subject_ids": [],
+       "text": "Not specified."
+      },
+      {
+       "asset_ids": [],
+       "field_id": "canonical_non_diegetic_music",
+       "heading": "non_diegetic_music",
+       "schema": "h3.context.production_semantic_field.v1",
+       "subject_ids": [],
+       "text": "N/A"
+      }
+     ],
+     "reference_definitions": [],
+     "required_cut_milliseconds": [],
+     "schema": "h3.context.production_semantic_authority.v1",
+     "subject_definitions": [],
+     "timed_spans": []
+    },
+    "semantic_census": {
+     "entries": [
+      {
+       "disposition": "global_carried",
+       "local_end_milliseconds": null,
+       "local_start_milliseconds": null,
+       "schema": "h3.context.production_semantic_census_entry.v1",
+       "segment_id": "segment_e4a1cf5d1dfa8aa48c4449b0",
+       "source_id": "canonical_overall_soundscape"
+      },
+      {
+       "disposition": "global_carried",
+       "local_end_milliseconds": null,
+       "local_start_milliseconds": null,
+       "schema": "h3.context.production_semantic_census_entry.v1",
+       "segment_id": "segment_e4a1cf5d1dfa8aa48c4449b0",
+       "source_id": "canonical_non_diegetic_music"
+      },
+      {
+       "disposition": "global_carried",
+       "local_end_milliseconds": null,
+       "local_start_milliseconds": null,
+       "schema": "h3.context.production_semantic_census_entry.v1",
+       "segment_id": "segment_05aaf5861e4460eed3d35c58",
+       "source_id": "canonical_overall_soundscape"
+      },
+      {
+       "disposition": "global_carried",
+       "local_end_milliseconds": null,
+       "local_start_milliseconds": null,
+       "schema": "h3.context.production_semantic_census_entry.v1",
+       "segment_id": "segment_05aaf5861e4460eed3d35c58",
+       "source_id": "canonical_non_diegetic_music"
+      }
+     ],
+     "schema": "h3.context.production_semantic_census.v1"
+    },
+    "semantic_slices": [
+     {
+      "asset_ids": [],
+      "census": [
+       {
+        "disposition": "global_carried",
+        "local_end_milliseconds": null,
+        "local_start_milliseconds": null,
+        "schema": "h3.context.production_semantic_census_entry.v1",
+        "segment_id": "segment_e4a1cf5d1dfa8aa48c4449b0",
+        "source_id": "canonical_overall_soundscape"
+       },
+       {
+        "disposition": "global_carried",
+        "local_end_milliseconds": null,
+        "local_start_milliseconds": null,
+        "schema": "h3.context.production_semantic_census_entry.v1",
+        "segment_id": "segment_e4a1cf5d1dfa8aa48c4449b0",
+        "source_id": "canonical_non_diegetic_music"
+       }
+      ],
+      "global_end_milliseconds": 10000,
+      "global_fields": [
+       {
+        "asset_ids": [],
+        "field_id": "canonical_overall_soundscape",
+        "heading": "overall_soundscape",
+        "schema": "h3.context.production_semantic_field.v1",
+        "subject_ids": [],
+        "text": "Not specified."
+       },
+       {
+        "asset_ids": [],
+        "field_id": "canonical_non_diegetic_music",
+        "heading": "non_diegetic_music",
+        "schema": "h3.context.production_semantic_field.v1",
+        "subject_ids": [],
+        "text": "N/A"
+       }
+      ],
+      "global_start_milliseconds": 0,
+      "reference_definitions": [],
+      "schema": "h3.context.production_semantic_slice.v1",
+      "segment_id": "segment_e4a1cf5d1dfa8aa48c4449b0",
+      "subject_definitions": [],
+      "task_mode": "t2va",
+      "timed_spans": []
+     },
+     {
+      "asset_ids": [],
+      "census": [
+       {
+        "disposition": "global_carried",
+        "local_end_milliseconds": null,
+        "local_start_milliseconds": null,
+        "schema": "h3.context.production_semantic_census_entry.v1",
+        "segment_id": "segment_05aaf5861e4460eed3d35c58",
+        "source_id": "canonical_overall_soundscape"
+       },
+       {
+        "disposition": "global_carried",
+        "local_end_milliseconds": null,
+        "local_start_milliseconds": null,
+        "schema": "h3.context.production_semantic_census_entry.v1",
+        "segment_id": "segment_05aaf5861e4460eed3d35c58",
+        "source_id": "canonical_non_diegetic_music"
+       }
+      ],
+      "global_end_milliseconds": 20000,
+      "global_fields": [
+       {
+        "asset_ids": [],
+        "field_id": "canonical_overall_soundscape",
+        "heading": "overall_soundscape",
+        "schema": "h3.context.production_semantic_field.v1",
+        "subject_ids": [],
+        "text": "Not specified."
+       },
+       {
+        "asset_ids": [],
+        "field_id": "canonical_non_diegetic_music",
+        "heading": "non_diegetic_music",
+        "schema": "h3.context.production_semantic_field.v1",
+        "subject_ids": [],
+        "text": "N/A"
+       }
+      ],
+      "global_start_milliseconds": 10000,
+      "reference_definitions": [],
+      "schema": "h3.context.production_semantic_slice.v1",
+      "segment_id": "segment_05aaf5861e4460eed3d35c58",
+      "subject_definitions": [],
+      "task_mode": "t2va",
+      "timed_spans": []
+     }
+    ],
+    "source_shots": [
+     {
+      "asset_ids": [],
+      "end_milliseconds": 10000,
+      "exact_dialogue": [],
+      "hard_boundary": false,
+      "ordinal": 1,
+      "schema": "h3.context.storyboard_shot.v1",
+      "shot_id": "opening",
+      "source_span": [
+       0,
+       0
+      ],
+      "start_milliseconds": 0,
+      "subject_ids": [],
+      "text": "Opening.",
+      "visible_text": []
+     },
+     {
+      "asset_ids": [],
+      "end_milliseconds": 20000,
+      "exact_dialogue": [],
+      "hard_boundary": false,
+      "ordinal": 2,
+      "schema": "h3.context.storyboard_shot.v1",
+      "shot_id": "ending",
+      "source_span": [
+       0,
+       0
+      ],
+      "start_milliseconds": 10000,
+      "subject_ids": [],
+      "text": "Ending.",
+      "visible_text": []
+     }
+    ],
+    "start_hold_codes": [
+     "managed_execution_qualification_pending"
+    ],
+    "startable": false,
+    "storyboard_admission_fingerprint": "sha256:038abaf19b70204e1edfecfd4434744fcb0b544788c28091fa77d7fa0c74fa3c"
+   },
+   "relations": [
+    "independent",
+    "cut"
+   ],
+   "rows": [
+    {
+     "asset_ids": [],
+     "end_milliseconds": 10000,
+     "exact_dialogue": [],
+     "hard_boundary": false,
+     "ordinal": 1,
+     "schema": "h3.context.storyboard_shot.v1",
+     "shot_id": "opening",
+     "source_span": [
+      0,
+      0
+     ],
+     "start_milliseconds": 0,
+     "subject_ids": [],
+     "text": "Opening.",
+     "visible_text": []
+    },
+    {
+     "asset_ids": [],
+     "end_milliseconds": 20000,
+     "exact_dialogue": [],
+     "hard_boundary": false,
+     "ordinal": 2,
+     "schema": "h3.context.storyboard_shot.v1",
+     "shot_id": "ending",
+     "source_span": [
+      0,
+      0
+     ],
+     "start_milliseconds": 10000,
+     "subject_ids": [],
+     "text": "Ending.",
+     "visible_text": []
+    }
+   ],
+   "segment_ids": [
+    "segment_e4a1cf5d1dfa8aa48c4449b0",
+    "segment_05aaf5861e4460eed3d35c58"
+   ]
+  }
+ }
+}

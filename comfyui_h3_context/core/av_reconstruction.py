@@ -500,6 +500,36 @@ def qualified_av_limits() -> AVReconstructionLimits:
     )
 
 
+def execution_budget_ms(plan: AVReconstructionPlan) -> int:
+    """Return the longest wall time a successful execution of ``plan`` can take.
+
+    IMPORTANT: this is the store transaction's abandonment horizon, not a freshness
+    window. Freshness during execution is guarded by content: ``execute_plan`` and
+    ``execute_seam_plan`` re-stage, re-hash and re-probe every input against the approved
+    descriptors before the first encode. The approval only gates the start. Opening the
+    transaction with the approval's expiry made every valid render that ended after it fail at
+    commit (``transaction_expired``), and that window does not grow with the plan.
+
+    Each step a successful execution waits on is bounded by the qualified per-step timeout,
+    read from ``qualified_av_limits()`` exactly as every deadline reads it (never from
+    ``plan.limits``); a step that reaches it fails the run, so nothing commits after it. The
+    steps, which a test pins against the runner: per segment, the stage stream and its probe;
+    per non-passthrough segment, the rolling re-stream, the transform and its probe; then the
+    aggregate and its probe. The seamed route runs a subset of these. A budget above the
+    store's transaction TTL is refused at ``begin`` (``transaction_ttl_exceeded``), never capped,
+    so no admitted plan can outrun its horizon.
+    """
+
+    if type(plan) is not AVReconstructionPlan:
+        raise AVReconstructionError("plan_type")
+    segments = len(plan.segments)
+    transformed = sum(
+        1 for segment in plan.segments if segment.operations != (AVOperation.PASSTHROUGH,)
+    )
+    steps = 2 * segments + 3 * transformed + 2
+    return steps * qualified_av_limits().process_timeout_ms
+
+
 def qualified_av_target_profile() -> AVTargetProfile:
     return AVTargetProfile(
         container="mp4",

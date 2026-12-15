@@ -57,6 +57,10 @@ export const UNEXPORTED_COPY_TABLES: readonly CopyTable[] = [
     identifier: "copy",
   },
   { file: "src/components/MediaToolsCard.tsx", identifier: "mediaToolsCopy" },
+  {
+    file: "src/components/ModelFilesSection.tsx",
+    identifier: "modelFilesCopy",
+  },
   { file: "src/components/PerceptionHostStatus.tsx", identifier: "copy" },
   { file: "src/components/ProductionWorkbench.tsx", identifier: "copy" },
   { file: "src/components/ProjectFileControls.tsx", identifier: "COPY" },

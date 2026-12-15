@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import NoReturn, cast
 
 from ..core.canonical import binary64_token, canonical_bytes, canonical_fingerprint
+from ..core.contracts import TaskMode
 from ..core.durable_workspace_state import StateRecord
 from ..core.generation_sequence import (
     FingerprintDomain,
@@ -55,6 +56,7 @@ from ..core.managed_run import (
 )
 from ..core.managed_run_release import ReleaseIntent, terminal_fingerprint
 from ..core.managed_sequence import (
+    ARTIFACT_STORE_TOTAL_BYTES,
     MANAGED_SEQUENCE_RECONCILIATION_GRACE_SECONDS,
     ManagedSequenceStateV1,
     ManagedSequenceV1,
@@ -71,13 +73,26 @@ from ..core.segment_artifacts import (
     SegmentArtifactReceipt,
     begin_segment_artifact_receipt,
 )
-from ..core.segment_workspace import MultiSegmentWorkspace, derive_segment_manifests
+from ..core.segment_workspace import (
+    MultiSegmentWorkspace,
+    SegmentContextManifest,
+    derive_segment_manifests,
+)
+from ..core.sequence_continuation import (
+    JOIN_CONTINUATION_V1,
+    JOIN_CUT,
+    PIN_FRAMES,
+    SequenceContinuationError,
+    lattice_generation_frames,
+)
 from ..core.ui_projection import ExecutionCorrelation
 from .comfyui_input_geometry import (
     GeometryPreflightError,
     InputGeometryReceipt,
+    InputVideoIdentityReceipt,
     claim_input_geometry_receipt,
     claim_input_geometry_source,
+    claim_input_video_source,
 )
 from .comfyui_production_workspace import (
     PRODUCTION_ACTION_SCHEMA,
@@ -119,12 +134,18 @@ from .segment_artifact_store import (
     PrivateSegmentArtifactStore,
     _read_regular_bytes,
 )
-from .sequence_media_bindings import SequenceMediaBindingError
+from .sequence_media_bindings import (
+    SequenceMediaBindingError,
+    SequenceMediaBindingSetV1,
+    SequenceMediaBindingSetV2,
+)
 from .sequence_media_observation import (
-    SEQUENCE_PREPARED_GRAPH_OBSERVATION_SCHEMA,
+    SEQUENCE_OBSERVATION_SCHEMAS,
     SequenceMediaSourceIdentityV1,
+    SequenceMediaSourceIdentityV2,
     claim_sequence_media_sources,
-    decode_sequence_media_identities,
+    claim_sequence_visual_sources,
+    decode_sequence_observation_identities,
 )
 
 COORDINATOR_ACTION_SCHEMA = "h3.context.generation_coordinator.action.v1"
@@ -150,13 +171,19 @@ MAX_COORDINATOR_ACTION_NODES = 128
 # reject a valid repository-authored observation before the coordinator worker sees it.
 MAX_COORDINATOR_ARRAY = MAX_COORDINATOR_ACTION_NODES
 MAX_COORDINATOR_RUNS = 16
-MAX_COORDINATOR_LEDGER = MAX_COORDINATOR_RUNS * 8
+# CRITICAL: the ledger must hold the longest managed plan by itself. Its parent reserves
+# `coordinator_ledger_rows(15)` = 115 rows at Start, and each child's own actions add up to six
+# response rows on top of that reservation. At 128 rows a plan of ten or more segments was refused
+# part way through, with every earlier child already generated. The byte bound below grows with it,
+# so one response row keeps its 8 KiB.
+MAX_COORDINATOR_LEDGER = MAX_COORDINATOR_RUNS * 16
 MAX_COORDINATOR_TOMBSTONES = 64
 COORDINATOR_TTL_SECONDS = 900
 COORDINATOR_TOMBSTONE_TTL_SECONDS = 300
-MAX_COORDINATOR_RETAINED_BYTES = 1_048_576
+MAX_COORDINATOR_RETAINED_BYTES = 2_097_152
 MAX_COORDINATOR_RESPONSE_BYTES = MAX_COORDINATOR_RETAINED_BYTES // MAX_COORDINATOR_LEDGER
 MAX_MANAGED_ARTIFACT_BYTES = 128 * 1024 * 1024
+_STORE_FULL_CODES = frozenset({"capacity_bytes_unavailable", "capacity_entries_unavailable"})
 MAX_ARTIFACT_SUBFOLDER = 512
 MAX_ARTIFACT_FILENAME = 255
 MAX_ARTIFACT_VERIFICATIONS = 2
@@ -341,6 +368,83 @@ def _bounded_int(value: object, field: str, minimum: int, maximum: int) -> int:
     return value
 
 
+def _managed_dependency_edges_match(
+    authority: ProductionAutomaticPlanAuthorityV2,
+    manifests: tuple[SegmentContextManifest, ...],
+) -> bool:
+    """Whether the workspace's dependency edges are exactly the proposal's continuation edges.
+
+    CRITICAL: the original guard refused every edge, which was right while no managed plan could
+    have one. A continuous join is the one edge the plan lists, so the guard is narrowed to exactly
+    that and not loosened to "some edge": a segment the proposal marks as a cut carries no edge, a
+    continuation segment carries exactly one edge to the segment immediately before it, and that
+    edge names the predecessor the proposal retained. An extra, missing, non-adjacent or unlisted
+    edge makes the whole plan foreign, so a workspace edited after authorization is refused.
+    """
+
+    segments = authority.proposal.segments
+    if len(segments) != len(manifests):
+        return False
+    for index, (manifest, segment) in enumerate(zip(manifests, segments, strict=True)):
+        if segment.segment_id != manifest.segment_id:
+            return False
+        edges = manifest.dependency_segment_ids
+        if segment.join_policy == JOIN_CONTINUATION_V1:
+            before = segments[index - 1].segment_id if index > 0 else None
+            if before is None or edges != (before,) or segment.predecessor_segment_id != before:
+                return False
+        elif edges:
+            return False
+    return True
+
+
+def _managed_expected_frames(
+    authority: ProductionAutomaticPlanAuthorityV2,
+    execution: object,
+    manifest: object,
+) -> int:
+    """The frame count a managed child's artifact must hold, from the join the plan retained.
+
+    CRITICAL: a cut child holds exactly its manifest's frames (cut-v1, unchanged). A continuous join
+    generates ``G`` frames and keeps ``G - head_trim_frames`` once the Finish node trims the pin, so
+    comparing its observation with the manifest's cut length would refuse every join, and accepting
+    "either" length would let a cut child pass with a join's shape. The policy is therefore read
+    from the retained proposal segment and must agree with the execution the service stamped; an
+    execution that names another join than the plan is refused, never reconciled.
+    """
+
+    ordinal = manifest.ordinal  # type: ignore[attr-defined]
+    segments = authority.proposal.segments
+    segment = segments[ordinal - 1] if 1 <= ordinal <= len(segments) else None
+    if segment is None or segment.segment_id != manifest.segment_id:  # type: ignore[attr-defined]
+        raise SequenceCoordinatorError("child_original_order", 409)
+    join_policy = getattr(execution, "join_policy", JOIN_CUT)
+    if join_policy != segment.join_policy:
+        raise SequenceCoordinatorError("observation_join_mismatch", 422)
+    duration = manifest.duration  # type: ignore[attr-defined]
+    # A degraded join (F18) keeps the authorized join in its execution but runs as its cut, so it
+    # holds exactly the manifest's cut length; the bind checks its C-2 record next.
+    if (
+        join_policy != JOIN_CONTINUATION_V1
+        or getattr(execution, "degraded_join_reason", None) is not None
+    ):
+        return int(duration.frame_count)
+    trim = getattr(execution, "head_trim_frames", 0)
+    seconds, remainder = divmod(duration.duration_milliseconds, 1000)
+    if (
+        remainder != 0
+        or trim != PIN_FRAMES
+        or getattr(execution, "pin_frames", 0) != PIN_FRAMES
+        or segment.pin_frames != PIN_FRAMES
+        or segment.head_trim_frames != trim
+    ):
+        raise SequenceCoordinatorError("observation_duration_mismatch", 422)
+    try:
+        return lattice_generation_frames(seconds, pinned=True) - trim
+    except SequenceContinuationError as exc:
+        raise SequenceCoordinatorError("observation_duration_mismatch", 422) from exc
+
+
 def _closed(value: object, keys: set[str], field: str) -> dict[str, object]:
     if type(value) is not dict or set(value) != keys:
         raise SequenceCoordinatorError(f"invalid_{field}", 400)
@@ -387,20 +491,24 @@ class PreparedGraphObservation:
     source_identity: InputGeometryReceipt | None
     timeout_ms: int
     native_anchor_node_id: str
-    source_identities: tuple[SequenceMediaSourceIdentityV1, ...] = field(default=(), kw_only=True)
+    source_identities: tuple[SequenceMediaSourceIdentityV1 | SequenceMediaSourceIdentityV2, ...] = (
+        field(default=(), kw_only=True)
+    )
     media_binding_fingerprint: str | None = field(default=None, kw_only=True)
     schema: str = PREPARED_GRAPH_OBSERVATION_SCHEMA
 
     def __post_init__(self) -> None:
         if self.schema not in {
             PREPARED_GRAPH_OBSERVATION_SCHEMA,
-            SEQUENCE_PREPARED_GRAPH_OBSERVATION_SCHEMA,
+            *SEQUENCE_OBSERVATION_SCHEMAS,
         }:
             raise SequenceCoordinatorError("invalid_observation_schema", 400)
-        if self.schema == SEQUENCE_PREPARED_GRAPH_OBSERVATION_SCHEMA:
+        if self.schema in SEQUENCE_OBSERVATION_SCHEMAS:
             if self.source_identity is not None:
                 raise SequenceCoordinatorError("invalid_source_identity", 400)
-            decode_sequence_media_identities([row.to_wire() for row in self.source_identities])
+            decode_sequence_observation_identities(
+                self.schema, [row.to_wire() for row in self.source_identities]
+            )
             if self.media_binding_fingerprint is not None:
                 _fingerprint(self.media_binding_fingerprint, "media_binding_fingerprint")
             if bool(self.source_identities) != (self.media_binding_fingerprint is not None):
@@ -429,10 +537,7 @@ class PreparedGraphObservation:
 
     @classmethod
     def from_wire(cls, value: object) -> PreparedGraphObservation:
-        is_sequence = (
-            type(value) is dict
-            and value.get("schema") == SEQUENCE_PREPARED_GRAPH_OBSERVATION_SCHEMA
-        )
+        is_sequence = type(value) is dict and value.get("schema") in SEQUENCE_OBSERVATION_SCHEMAS
         wire = _closed(
             value,
             {
@@ -500,7 +605,9 @@ class PreparedGraphObservation:
             native_anchor_node_id=_identifier(
                 wire["native_anchor_node_id"], "native_anchor_node_id"
             ),
-            source_identities=decode_sequence_media_identities(wire["source_identities"])
+            source_identities=decode_sequence_observation_identities(
+                wire["schema"], wire["source_identities"]
+            )
             if is_sequence
             else (),
             media_binding_fingerprint=cast(str, wire["media_binding_fingerprint"])
@@ -527,7 +634,7 @@ class PreparedGraphObservation:
             "timeout_ms": self.timeout_ms,
             "native_anchor_node_id": self.native_anchor_node_id,
         }
-        if self.schema == SEQUENCE_PREPARED_GRAPH_OBSERVATION_SCHEMA:
+        if self.schema in SEQUENCE_OBSERVATION_SCHEMAS:
             wire.pop("source_identity")
             wire.update(
                 source_identities=[row.to_wire() for row in self.source_identities],
@@ -830,6 +937,12 @@ class _RunEntry:
     artifact_candidate: _ArtifactVerificationCandidate | None = None
     artifact_preview_source: MediaPreviewSourceAuthority | None = None
     original_automatic_authority: ProductionAutomaticPlanAuthorityV2 | None = None
+    #: F18: the reason a managed child ran its join as a cut, from the execution it was bound
+    #: with after its C-2 record was checked. ``None`` for every child that ran as authorized.
+    degraded_join_reason: str | None = None
+    #: F19: the head trim this child was bound with (39 for a continuous join that runs joined, else
+    #: 0). Its receipt holds the trimmed count, so the projection needs the trim to read it.
+    head_trim_frames: int = 0
     #: Set for a run that publishes one member of an accumulating project. `workspace` is then
     #: the member's own execution workspace and `production_handle` the project's.
     member_workspace_id: str | None = None
@@ -854,6 +967,8 @@ class _CompletedManagedChild:
     correlation: ExecutionCorrelation
     run_handle: str
     terminal_fingerprint: str
+    degraded_join_reason: str | None = None
+    head_trim_frames: int = 0
 
     def retained_bytes(self) -> int:
         return (
@@ -1167,6 +1282,9 @@ class SequenceCoordinatorRegistry:
         artifact_inspector: ArtifactInspector = _default_artifact_inspector,
         geometry_receipt_claimant: GeometryReceiptClaimant = claim_input_geometry_receipt,
         sequence_media_claimant: Callable[..., InputGeometryReceipt] = claim_input_geometry_source,
+        sequence_video_claimant: Callable[
+            ..., InputVideoIdentityReceipt
+        ] = claim_input_video_source,
         clock: Callable[[], float] = time.monotonic,
         clock_ms: Callable[[], int] = lambda: time.time_ns() // 1_000_000,
         token_factory: Callable[[], str] = lambda: secrets.token_urlsafe(40),
@@ -1181,6 +1299,7 @@ class SequenceCoordinatorRegistry:
             or not callable(artifact_inspector)
             or not callable(geometry_receipt_claimant)
             or not callable(sequence_media_claimant)
+            or not callable(sequence_video_claimant)
             or not callable(clock)
             or not callable(clock_ms)
             or not callable(token_factory)
@@ -1197,6 +1316,7 @@ class SequenceCoordinatorRegistry:
         self._artifact_inspector = artifact_inspector
         self._geometry_receipt_claimant = geometry_receipt_claimant
         self._sequence_media_claimant = sequence_media_claimant
+        self._sequence_video_claimant = sequence_video_claimant
         self._clock = clock
         self._clock_ms = clock_ms
         self._token_factory = token_factory
@@ -1209,6 +1329,7 @@ class SequenceCoordinatorRegistry:
         self._artifact_slots = threading.BoundedSemaphore(MAX_ARTIFACT_VERIFICATIONS)
         self._tombstones: OrderedDict[str, float] = OrderedDict()
         self._managed_start_resources: OrderedDict[str, _ManagedStartResourceState] = OrderedDict()
+        self._retired_release_replays: list[str] = []
         self._artifact_store: PrivateSegmentArtifactStore | None = None
         self._artifact_store_init_lock = threading.Lock()
         self._managed = ManagedRunRegistry(clock=clock)
@@ -1408,6 +1529,46 @@ class SequenceCoordinatorRegistry:
             ),
         )
 
+    def _evict_retired_managed_parents(self) -> None:
+        """Forget parents that gave every resource back, before admitting the next one.
+
+        CRITICAL: releasing only marks a parent. Its state keeps the consumed rows and every
+        completed child, which count against the shared ledger until the process ends, so a few
+        films were enough to refuse all later ones. Evict here and not at release: publication and
+        release retries still read the state until another parent is admitted. Never widen this to
+        a parent that still holds a slot, an artifact reservation or a bound child.
+
+        No later call needs the state: the service holds one parent and admits another only after
+        that one is terminal, and a parent releases its resources inside its terminal commit, after
+        publication. A child's release can still be sent again, so the retired children's
+        `released` rows stay until the next eviction: never more than one plan's worth (15 rows).
+        """
+
+        retired = [
+            parent_sequence_id
+            for parent_sequence_id, state in self._managed_start_resources.items()
+            if state.ledger_released
+            and state.child_slot_released
+            and state.artifact_capacity_released
+            and state.bound_child_run_handle is None
+            and not state.expiry_pending
+        ]
+        if not retired:
+            return
+        for request_id in self._retired_release_replays:
+            self._ledger.pop(request_id, None)
+        self._retired_release_replays = []
+        for parent_sequence_id in retired:
+            state = self._managed_start_resources.pop(parent_sequence_id)
+            children = {child.run_handle for child in state.completed_children.values()}
+            for request_id, entry in tuple(self._ledger.items()):
+                if entry.response.run_handle not in children:
+                    continue
+                if entry.response.disposition == "released":
+                    self._retired_release_replays.append(request_id)
+                else:
+                    self._ledger.pop(request_id, None)
+
     def reserve_managed_sequence_resources(
         self,
         request: ManagedSequenceStartResourceRequestV1,
@@ -1428,6 +1589,7 @@ class SequenceCoordinatorRegistry:
                 if existing.artifact_capacity is None:
                     raise ManagedSequenceServiceError("start_resource_claim_incomplete", 503)
                 return self._managed_resource_claim(existing)
+            self._evict_retired_managed_parents()
             if len(self._runs) + self._held_managed_run_slots() >= self._max_runs:
                 raise ManagedSequenceServiceError("coordinator_run_capacity", 503)
             reserved_rows, reserved_bytes = self._managed_ledger_occupancy()
@@ -1508,7 +1670,12 @@ class SequenceCoordinatorRegistry:
                 ) from exc
             if isinstance(exc, ManagedSequenceServiceError):
                 raise
-            raise ManagedSequenceServiceError("artifact_capacity_unavailable", 503) from exc
+            # IMPORTANT: only a full store may say so; the person is told to restart ComfyUI, which
+            # would not repair any other store failure.
+            full = isinstance(exc, ArtifactStoreError) and exc.code in _STORE_FULL_CODES
+            raise ManagedSequenceServiceError(
+                "film_storage_full" if full else "artifact_capacity_unavailable", 503
+            ) from exc
 
         with self._lock:
             current = self._managed_start_resources.get(request.parent_sequence_id)
@@ -1583,10 +1750,28 @@ class SequenceCoordinatorRegistry:
     ) -> InputGeometryReceipt | None:
         if request.sequence_task_mode is None:
             return None
+        bindings = request.sequence_media_bindings
+        rows = request.observation.source_identities
         try:
+            if request.sequence_task_mode is TaskMode.REF2VA:
+                if not isinstance(bindings, SequenceMediaBindingSetV2):
+                    raise ManagedSequenceServiceError("child_binding_sequence_mode", 500)
+                # CRITICAL: a visual child claims its complete ordered set, each source by its own
+                # kind, before any child authority or reservation exists. Ref2VA never owns the
+                # canvas geometry, so no claimed image feeds the child's geometry.
+                claim_sequence_visual_sources(
+                    bindings,
+                    cast(tuple[SequenceMediaSourceIdentityV2, ...], rows),
+                    request.observation.media_binding_fingerprint,
+                    image_claimant=self._sequence_media_claimant,
+                    video_claimant=self._sequence_video_claimant,
+                )
+                return None
+            if bindings is not None and not isinstance(bindings, SequenceMediaBindingSetV1):
+                raise ManagedSequenceServiceError("child_binding_sequence_mode", 500)
             claimed = claim_sequence_media_sources(
-                request.sequence_media_bindings,
-                request.observation.source_identities,
+                bindings,
+                cast(tuple[SequenceMediaSourceIdentityV1, ...], rows),
                 request.observation.media_binding_fingerprint,
                 self._sequence_media_claimant,
             )
@@ -1866,7 +2051,7 @@ class SequenceCoordinatorRegistry:
             )
             or len(manifests) != resource.segment_count
             or len(matches) != 1
-            or any(row.dependency_segment_ids for row in manifests)
+            or not _managed_dependency_edges_match(source, manifests)
             or (
                 resource.original_authority is not None
                 and (
@@ -1882,15 +2067,53 @@ class SequenceCoordinatorRegistry:
         if materialization.fingerprint != request.execution.materialization_receipt_fingerprint:
             raise ManagedSequenceServiceError("child_materialization_authority", 409)
         observation = PreparedGraphObservation.from_wire(request.observation.to_wire())
-        if observation.expected_frames != manifest.duration.frame_count:
+        try:
+            expected_frames = _managed_expected_frames(source, request.execution, manifest)
+        except SequenceCoordinatorError as exc:
+            raise ManagedSequenceServiceError(exc.code, exc.status) from exc
+        if observation.expected_frames != expected_frames:
             raise ManagedSequenceServiceError("observation_duration_mismatch", 422)
+        degraded = getattr(request.execution, "degraded_join_reason", None)
+        if degraded is not None:
+            # CRITICAL (F18, C-2): a degraded child binds only on the record its own prepare wrote
+            # for this retained plan, with the same reason and the cut length it is about to hold.
+            # Without it no product record could tell that this boundary ran as a cut.
+            try:
+                record = self._production.degraded_join_record(
+                    handle, source, request.execution.segment_id
+                )
+            except ProductionWorkbenchError as exc:
+                raise ManagedSequenceServiceError(exc.code, exc.status) from exc
+            if (
+                record is None
+                or record.reason != degraded
+                or record.cut_frame_count != expected_frames
+            ):
+                raise ManagedSequenceServiceError("degraded_join_record_missing", 409)
+        # A continuous join gives the child its predecessor the way the core already supports: the
+        # predecessor is CLEAN, its retained receipt is a reusable receipt, and the job carries the
+        # pair. ``_managed_dependency_edges_match`` has already proved the edge is the proposal's.
+        reusable_receipts: tuple[SegmentArtifactReceipt, ...] = ()
+        if manifest.dependency_segment_ids:
+            retained_predecessor = resource.completed_children.get(
+                manifest.dependency_segment_ids[0]
+            )
+            if retained_predecessor is None:
+                raise ManagedSequenceServiceError("child_original_order", 409)
+            reusable_receipts = (retained_predecessor.receipt,)
         # CRITICAL: bind the original manifest before creating the real transaction. Relabeling
         # a child-workspace receipt after capture destroys the immutable provenance chain.
+        #
+        # IMPORTANT: this is the ONLY caller that may switch forced propagation off, and only when
+        # the verified workspace has continuation edges. Each managed child plans exactly one job;
+        # forcing a segment dirty would otherwise mark its dependents dirty and widen the plan past
+        # its single spec (``job_spec_closure_mismatch``). A plan with no edge keeps the default.
         recompute = extend_recompute_plan(
             manifests,
             plan_recompute(manifests, manifests),
             forced_dirty_segment_ids=(manifest.segment_id,),
             forced_reason_codes=((manifest.segment_id, ("initial_managed_generation",)),),
+            propagate_forced=not any(row.dependency_segment_ids for row in manifests),
         )
         spec = GenerationJobSpec(
             segment_id=manifest.segment_id,
@@ -1905,7 +2128,13 @@ class SequenceCoordinatorRegistry:
             fingerprint_domain=observation.fingerprint_domain,
         )
         state = create_generation_sequence_state(
-            build_generation_sequence_plan(source.workspace, manifests, recompute, (spec,))
+            build_generation_sequence_plan(
+                source.workspace,
+                manifests,
+                recompute,
+                (spec,),
+                reusable_receipts=reusable_receipts,
+            )
         )
         correlation = ExecutionCorrelation(
             request.correlation.pending_correlation_id, request.correlation.execution_node_id
@@ -1970,6 +2199,16 @@ class SequenceCoordinatorRegistry:
                 production=production,
                 touched_at=now,
                 original_automatic_authority=source,
+                degraded_join_reason=degraded,
+                # IMPORTANT (F19): `_managed_expected_frames` admitted this execution above, so a
+                # joined child that runs joined carries the 39-frame trim and every other child 0.
+                # This is the only source of the trim the registry keeps; never the plan or browser.
+                head_trim_frames=(
+                    PIN_FRAMES
+                    if getattr(request.execution, "join_policy", JOIN_CUT) == JOIN_CONTINUATION_V1
+                    and degraded is None
+                    else 0
+                ),
             )
             self._runs[run_handle] = entry
             resource.original_authority = source
@@ -2043,6 +2282,7 @@ class SequenceCoordinatorRegistry:
                         and (
                             slot.child_run_handle != child.run_handle
                             or slot.queue_prompt_id != transaction.queue_prompt_id
+                            or slot.degraded_join_reason != child.degraded_join_reason
                         )
                     )
                 ):
@@ -2113,6 +2353,20 @@ class SequenceCoordinatorRegistry:
                     artifact_store=store,
                     expected_automatic_authority=source_authority,
                     _prepared_preview_sources=previews,
+                    # IMPORTANT (F18): from the coordinator's own completed children, never from
+                    # the slots alone. A REUSED slot was rolled back to eligible, which cleared
+                    # its reason, yet the child it reuses may have run as a cut.
+                    degraded_joins=tuple(
+                        (child.receipt.segment_id, child.degraded_join_reason)
+                        for child in children
+                        if child.degraded_join_reason is not None
+                    ),
+                    # F19: from the same completed children, the trim each was bound with.
+                    head_trims=tuple(
+                        (child.receipt.segment_id, child.head_trim_frames)
+                        for child in children
+                        if child.head_trim_frames
+                    ),
                 )
         except ProductionWorkbenchError as exc:
             raise ManagedSequenceServiceError(exc.code, exc.status) from exc
@@ -2332,7 +2586,11 @@ class SequenceCoordinatorRegistry:
                 )
             elif entry.original_automatic_authority is not None:
                 production = self._production.project_managed_child_generation(
-                    entry.workspace, entry.production_handle, sequence, artifact_receipt
+                    entry.workspace,
+                    entry.production_handle,
+                    sequence,
+                    artifact_receipt,
+                    head_trim_frames=entry.head_trim_frames,
                 )
             else:
                 production = self._production.replace_generation_authority(
@@ -2363,7 +2621,7 @@ class SequenceCoordinatorRegistry:
     ) -> GenerationSequenceState:
         """Plan the one managed job a single-segment workspace executes."""
 
-        if observation.schema == SEQUENCE_PREPARED_GRAPH_OBSERVATION_SCHEMA:
+        if observation.schema in SEQUENCE_OBSERVATION_SCHEMAS:
             raise SequenceCoordinatorError("sequence_media_authority_unavailable", 409)
 
         if not single_segment_sequence(len(workspace.segments)):
@@ -2881,11 +3139,11 @@ class SequenceCoordinatorRegistry:
                         raise SequenceCoordinatorError("artifact_store_unavailable", 503)
                     policy = ArtifactStorePolicy(
                         max_artifact_bytes=MAX_MANAGED_ARTIFACT_BYTES,
-                        max_total_bytes=8 * MAX_MANAGED_ARTIFACT_BYTES,
-                        max_entries=64,
+                        max_total_bytes=ARTIFACT_STORE_TOTAL_BYTES,
+                        max_entries=256,
                         ttl_seconds=7 * 24 * 60 * 60,
                         max_concurrent_writes=2,
-                        max_recovery_entries=128,
+                        max_recovery_entries=1_024,
                     )
                     try:
                         self._artifact_store = self._artifact_store_factory(
@@ -3546,7 +3804,13 @@ class SequenceCoordinatorRegistry:
                 if receipt is None or proof is None:
                     raise SequenceCoordinatorError("managed_child_release_failed", 503)
                 retained_child = _CompletedManagedChild(
-                    entry.state, receipt, entry.correlation, entry.run_handle, proof
+                    entry.state,
+                    receipt,
+                    entry.correlation,
+                    entry.run_handle,
+                    proof,
+                    entry.degraded_join_reason,
+                    entry.head_trim_frames,
                 )
                 segment_id = receipt.segment_id
                 existing = managed_resource.completed_children.get(segment_id)

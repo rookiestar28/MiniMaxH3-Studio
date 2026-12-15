@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import importlib
 import os
+import shutil
 import threading
 import time
 from contextlib import contextmanager
@@ -11,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import test_m25_render_job_leases as lease_tests
 from test_m25_render_job_leases import image_bound as image_bound
 from test_m25_render_planner import _inputs
 
@@ -148,6 +150,51 @@ def service_store(tmp_path: Path) -> Any:
     return RenderOutputStore(tmp_path)
 
 
+@pytest.fixture(scope="module")
+def timing_font_root(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    from comfyui_h3_context.adapters import authoring_fonts
+    from comfyui_h3_context.core.safe_paths import _native_io_path
+
+    source = _native_io_path(Path(authoring_fonts.__file__).resolve().parents[1] / "fonts")
+    entries = tuple(source.rglob("*"))
+    assert not source.is_symlink() and not any(path.is_symlink() for path in entries)
+    root = tmp_path_factory.mktemp("render-timing-package")
+    staged = _native_io_path(root / "fonts", force=True)
+    shutil.copytree(source, staged, symlinks=True)
+    source_files = {path.relative_to(source) for path in entries if path.is_file()}
+    staged_files = {path.relative_to(staged) for path in staged.rglob("*") if path.is_file()}
+    assert staged_files == source_files
+    for relative in sorted(source_files):
+        candidate, copy = source / relative, staged / relative
+        assert copy.stat().st_size == candidate.stat().st_size, relative
+        assert (
+            hashlib.sha256(copy.read_bytes()).digest()
+            == hashlib.sha256(candidate.read_bytes()).digest()
+        ), relative
+    return root
+
+
+@pytest.fixture
+def timing_image_bound(
+    timing_font_root: Path, monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest
+) -> Any:
+    from comfyui_h3_context.adapters import (
+        authoring_fonts,
+        authoring_render_leases,
+        authoring_render_source,
+    )
+
+    # CRITICAL: isolate install-storage latency only. Keep full verification at every call
+    # and prove the whole staged package byte-identical; a narrower check can hide tampering.
+    def load_staged_fonts() -> authoring_fonts.PackagedFontManifest:
+        return authoring_fonts._load_packaged_font_manifest_from_root(timing_font_root)
+
+    monkeypatch.setattr(lease_tests, "load_packaged_font_manifest", load_staged_fonts)
+    monkeypatch.setattr(authoring_render_source, "load_packaged_font_manifest", load_staged_fonts)
+    monkeypatch.setattr(authoring_render_leases, "load_packaged_font_manifest", load_staged_fonts)
+    return request.getfixturevalue("image_bound")
+
+
 def await_terminal(service: Any, state: RenderJobState) -> RenderJobState:
     deadline = time.monotonic() + 4
     while time.monotonic() < deadline:
@@ -178,7 +225,7 @@ def test_service_default_missing_runtime_refuses_without_allocating(
 
 @pytest.mark.parametrize("cleanup_fails", [False, True])
 def test_job_resources_close_before_success_can_be_published(
-    tmp_path: Path, image_bound: Any, cleanup_fails: bool
+    tmp_path: Path, timing_image_bound: Any, cleanup_fails: bool
 ) -> None:
     cleanup_entered = threading.Event()
     cleanup_proceed = threading.Event()
@@ -211,7 +258,7 @@ def test_job_resources_close_before_success_can_be_published(
     store = service_store(tmp_path)
     service = services().AuthoringRenderService(store, backend=ResourceBackend(blocked=False))
     try:
-        bound = image_bound[5]
+        bound = timing_image_bound[5]
         request = request_for_render_plan(
             bound.plan, idempotency_key="resource-close-01", timeout_ms=30000
         )
@@ -324,12 +371,12 @@ def test_service_queue_budget_and_cancel_fence_late_renderer_callback(
 
 
 def test_service_queued_deadline_elapses_while_worker_is_occupied(
-    tmp_path: Path, image_bound: Any
+    tmp_path: Path, timing_image_bound: Any
 ) -> None:
     backend = SyntheticLifecycleBackend()
     service = services().AuthoringRenderService(service_store(tmp_path), backend=backend)
     try:
-        bound = image_bound[5]
+        bound = timing_image_bound[5]
         request = request_for_render_plan(
             bound.plan, idempotency_key="request-00000001", timeout_ms=30000
         )

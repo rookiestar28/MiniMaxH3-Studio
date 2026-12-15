@@ -113,7 +113,10 @@ export function ReferenceSourcePicker({
     <fieldset ref={root} className="h3-reference-source-fieldset">
       <legend>{text.referenceSelectionHelp}</legend>
       {noVisualSource ? (
-        <p id="h3-reference-source-guidance" className="h3-reference-guidance">
+        <p
+          id="h3-reference-source-guidance"
+          className="h3-hint h3-reference-guidance"
+        >
           {text.sourceGuidance.noReferenceMedia}
         </p>
       ) : null}
@@ -275,7 +278,7 @@ export function ReferenceSourcePicker({
               </select>
             </label>
             {reason && !(noVisualSource && !atCapacity) ? (
-              <p id={reasonId} className="h3-reference-guidance">
+              <p id={reasonId} className="h3-hint h3-reference-guidance">
                 {reason}
               </p>
             ) : null}
@@ -310,7 +313,7 @@ export function ReferenceSourcePicker({
             ))}
           </select>
           {!capacity.canIncludeSoundtrack ? (
-            <span className="h3-reference-guidance">
+            <span className="h3-hint h3-reference-guidance">
               {
                 text.referenceActions.reasons[
                   referenceCapacity({ ...selection, soundtrack: "included" })
@@ -321,12 +324,16 @@ export function ReferenceSourcePicker({
           ) : null}
         </label>
       ) : null}
-      <p className="h3-reference-counter" role="status" aria-live="polite">
+      <p
+        className="h3-hint h3-reference-counter"
+        role="status"
+        aria-live="polite"
+      >
         {text.referenceActions.counter
           .replace("{files}", String(capacity.files))
           .replace("{audio}", String(capacity.audio))}
       </p>
-      <p className="h3-reference-guidance">
+      <p className="h3-hint h3-reference-guidance">
         {text.referenceActions.durationAdvice}
       </p>
     </fieldset>

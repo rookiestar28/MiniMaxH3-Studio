@@ -8,7 +8,9 @@ import {
   type ProductionCanonicalLowering,
 } from "./appModeContract";
 import { resolvePreparedSequenceSpliceMedia } from "./preparedSequenceMedia";
+import { isVisualRecipe } from "./visualReferenceRecipe";
 import { isBoundedPrivateCanonicalPrompt } from "./privateCanonicalPrompt";
+import { continuationShapeAdmitted } from "./sequenceContinuationMaterialization";
 
 export function validateProductionCanonicalLowering(
   value: ProductionCanonicalLowering,
@@ -34,6 +36,7 @@ function validateCanonicalLowering(
     );
   const keys = Object.keys(value).sort();
   const frame = value.schema === PRODUCTION_FRAME_CANONICAL_LOWERING_SCHEMA;
+  const visual = frame && value.taskMode === "ref2va";
   const expected = [
     "baseReportFingerprint",
     "baseReportRevision",
@@ -42,6 +45,7 @@ function validateCanonicalLowering(
     "reason",
     "schema",
     ...(frame ? ["taskMode", "bindingRoles"] : []),
+    ...(visual ? ["bindingAssets"] : []),
   ].sort();
   if (
     keys.length !== expected.length ||
@@ -59,16 +63,18 @@ function validateCanonicalLowering(
     (frame
       ? value.taskMode !== inputs.task_mode ||
         !Array.isArray(value.bindingRoles) ||
-        JSON.stringify(value.bindingRoles) !==
-          JSON.stringify(
-            value.taskMode === "fl2va"
-              ? ["first_frame", "last_frame"]
-              : value.taskMode === "i2va"
-                ? ["first_frame"]
-                : value.taskMode === "l2va"
-                  ? ["last_frame"]
-                  : null,
-          )
+        (value.taskMode === "ref2va"
+          ? !isVisualRecipe(value.bindingRoles, value.bindingAssets)
+          : JSON.stringify(value.bindingRoles) !==
+            JSON.stringify(
+              value.taskMode === "fl2va"
+                ? ["first_frame", "last_frame"]
+                : value.taskMode === "i2va"
+                  ? ["first_frame"]
+                  : value.taskMode === "l2va"
+                    ? ["last_frame"]
+                    : null,
+            ))
       : inputs.task_mode !== "t2va")
   )
     throw new AppModeError(
@@ -97,6 +103,28 @@ export function validatePreparedCanonicalStart(
       );
     resolvePreparedSequenceSpliceMedia(inputs, sequence);
   }
+  // CRITICAL: a continuous join is a runner-supplied part of one managed child of a plan mode in
+  // the one table, in a local shape that mode allows (`continuationShapeAdmitted`), never of a
+  // single clip, an adopted canvas or a canvas-only preparation, which would leave its nodes on a
+  // saved canvas. Dropping the mode check would start a join for a mode with no measured seam.
+  if (
+    options.preparedContinuation !== undefined &&
+    (authority === undefined ||
+      !continuationShapeAdmitted(
+        // Without sequence media the plan is text-only: T2VA is its only mode.
+        sequence?.sequenceTaskMode ?? "t2va",
+        inputs.task_mode,
+        options.preparedContinuation.join_policy === "continuation_v1",
+      ) ||
+      options.prepareManaged === undefined ||
+      options.prepareOnly === true ||
+      options.useExisting === true ||
+      options.connectExisting !== undefined)
+  )
+    throw new AppModeError(
+      "invalid_request",
+      "a continuous join requires one managed materialization owner",
+    );
   if (authority === undefined) return;
   // IMPORTANT: this authority is runner-reserved; accepting it on an adopted
   // canvas or without managed ownership would let ordinary starts bypass the prepared claim.

@@ -403,7 +403,7 @@ test("authorized Ref2VA sidebar sample executes all media kinds and writes a rea
   const container = await openH3AppModeTab(page, "h3-context-reference-sample");
   await container.getByLabel("Task mode").selectOption("ref2va");
   await container
-    .getByRole("textbox", { name: "Intent" })
+    .getByRole("textbox", { name: "Any good ideas?" })
     .fill(
       "A colorful kite crosses a clear sky, preserving the supplied references.",
     );

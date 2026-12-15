@@ -34,14 +34,12 @@
         "scripts/change_lane.py",
         "scripts/derived_artifacts.py",
         "scripts/frontend_build_report.py",
-        "scripts/repair_prefreeze_check.py",
         "scripts/supply_chain_manifest.py",
         "tests/fixtures/m23_48_derived_artifact_graph_v1.json",
         "tests/test_architecture_fitness.py",
         "tests/test_build_provenance.py",
         "tests/test_m23_48_derived_artifacts.py",
         "tests/test_m23_48_packaged_readership.py",
-        "tests/test_repair_prefreeze_check.py",
         "tests/test_tooling_contract.py"
       ],
       "readership": "runtime_read"

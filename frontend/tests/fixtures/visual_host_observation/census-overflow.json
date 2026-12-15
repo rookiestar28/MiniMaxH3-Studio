@@ -1,0 +1,23 @@
+{
+  "beforeStart": {},
+  "afterStartTotal": 3,
+  "afterStartRows": 2,
+  "afterStartBytes": 82,
+  "overflow": true,
+  "limits": {
+    "entries": 2,
+    "bytes": 65536
+  },
+  "rows": [
+    {
+      "family": "view",
+      "method": "GET",
+      "at": 100
+    },
+    {
+      "family": "view",
+      "method": "GET",
+      "at": 101
+    }
+  ]
+}

@@ -253,7 +253,9 @@ function OutputBody({
                 )
               }
             />
-            <output aria-live="off">{previewTime}</output>
+            <output className="h3-readout h3-readout-value" aria-live="off">
+              {previewTime}
+            </output>
           </div>
           <button
             type="button"

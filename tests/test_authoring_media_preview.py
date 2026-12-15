@@ -647,3 +647,40 @@ def test_abandoned_worker_discards_result_before_releasing_route_claim() -> None
         execution_claim.release()
     with pytest.raises(RuntimeError, match="already consumed"):
         result.take()
+
+
+def test_clip_editor_preview_keeps_its_thirty_second_bound() -> None:
+    # The assembled film previews up to 60 seconds; a clip preview does not follow it.
+    output: dict[str, object] = {
+        "format": {"format_name": "mov,mp4,m4a,3gp,3g2,mj2", "duration": "30.001"},
+        "streams": [
+            {
+                "codec_type": "video",
+                "codec_name": "h264",
+                "width": 64,
+                "height": 64,
+                "pix_fmt": "yuv420p",
+                "avg_frame_rate": "15/1",
+            }
+        ],
+    }
+    with pytest.raises(AVMediaAdapterError, match="media_output_invalid"):
+        QualifiedAVMediaAdapter._validate_authoring_preview_output(
+            output, audio_disposition="absent"
+        )
+    source = _probe()
+    format_value = source["format"]
+    assert isinstance(format_value, dict)
+    format_value["duration"] = "30.001"
+    with pytest.raises(AVMediaAdapterError, match="preview_source_too_long"):
+        QualifiedAVMediaAdapter._authoring_preview_source_facts(
+            source, source_fps=24, source_start_frame=0, frames=60
+        )
+    with pytest.raises(AVMediaAdapterError, match="preview_source_unsupported"):
+        object.__new__(QualifiedAVMediaAdapter).execute_authoring_preview(
+            source_path=Path.cwd() / "unused.mp4",
+            source_start_frame=0,
+            frames=31,
+            source_fps=1,
+            deadline=1.0,
+        )

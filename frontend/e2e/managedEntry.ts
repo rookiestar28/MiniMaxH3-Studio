@@ -29,6 +29,7 @@ import { canonicalDurationResolutions } from "../src/contracts/generatedDuration
 import {
   ASSET_RELOCATED,
   MISSING_ASSET,
+  TURBO_ABSENT,
   generationProfileWire,
 } from "../tests/support/generationProfileFixture";
 import { existingManagedHostGraphFixture } from "../tests/support/managedHostGraphFixture";
@@ -341,6 +342,8 @@ export async function mountManagedEntryHarness(
     artifactFailure?: boolean;
     assetRelocated?: boolean;
     missingAsset?: boolean;
+    /** The host is ready for the basis but the Lightning LoRA is not installed ( gate A6). */
+    turboAbsent?: boolean;
     queuePromptWrapperMode?: QueuePromptWrapperMode;
     durationSeconds?: number;
     initialGraph?: "existing" | "empty" | "dirty";
@@ -515,7 +518,9 @@ export async function mountManagedEntryHarness(
             ? { text: MISSING_ASSET }
             : options.assetRelocated === true
               ? { text: ASSET_RELOCATED }
-              : undefined,
+              : options.turboAbsent === true
+                ? { text: TURBO_ABSENT }
+                : undefined,
         ),
       );
     // a recorded success without an artifact reads `/history`. This double models a host

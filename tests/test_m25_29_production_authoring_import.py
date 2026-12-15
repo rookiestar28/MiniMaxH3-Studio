@@ -417,7 +417,7 @@ def _production_action(request_id: str, context_handle: str) -> dict[str, object
     }
 
 
-def _video_probe_wire(*, frame_count: int = 3, width: int = 320, height: int = 240) -> bytes:
+def _video_probe_wire(*, frame_count: int = 5, width: int = 320, height: int = 240) -> bytes:
     return json.dumps(
         {
             "streams": [
@@ -458,7 +458,7 @@ def _qualified_test_adapter(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     *,
-    frame_count: int = 3,
+    frame_count: int = 5,
     width: int = 320,
     height: int = 240,
 ) -> QualifiedAVMediaAdapter:
@@ -487,12 +487,18 @@ def _qualified_test_adapter(
     return adapter
 
 
+def _exact_duration(frame_count: int) -> SegmentDuration:
+    duration = SegmentDuration.from_frame_count(frame_count)
+    assert duration.frame_count == frame_count, "the fixture needs a producible exact frame count"
+    return duration
+
+
 def _registries_with_ready_output(
     tmp_path: Path,
     *,
     segment_count: int = 1,
     artifact_bodies: tuple[bytes, ...] | None = None,
-    frame_count: int = 3,
+    frame_count: int = 5,
     width: int = 320,
     height: int = 240,
     initial_source_binding: bool = True,
@@ -511,7 +517,10 @@ def _registries_with_ready_output(
         task_mode=TaskMode.T2VA,
         source_id="source.context",
         reference_ids=(),
-        duration=SegmentDuration.from_frame_count(124),
+        # The production receipt below holds `frame_count` frames, so the segment's duration must
+        # produce exactly that many: a projection whose delivered count differs from its duration
+        # is refused at both ends.
+        duration=_exact_duration(frame_count),
         accepted_intent_fingerprint=canonical_fingerprint({"intent": 1}),
         profile_fingerprint=canonical_fingerprint({"profile": 1}),
         reference_registry_fingerprint=source_fingerprint,
@@ -1592,11 +1601,58 @@ def test_import_capacity_failure_releases_every_staged_source(
             deadline=time.monotonic() + 5.0,
         )
 
-    assert (capacity.value.status, capacity.value.code) == (422, "capacity")
+    assert (capacity.value.status, capacity.value.code) == (429, "capacity")
     assert entry.imported_outputs == {}
     assert entry.reference.revision == request.expected_authoring_reference_revision
     assert entry.importing is None
     assert list(adapter._scratch_root.iterdir()) == []
+
+
+def test_import_of_a_fourth_video_is_refused_as_a_full_project(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The client reads the status alone, so a full project needs one of its own.
+    production, projection, authoring, before, history, _store = _registries_with_ready_output(
+        tmp_path, segment_count=4
+    )
+    adapter = _qualified_test_adapter(tmp_path, monkeypatch)
+    three = _import_request(projection, before, history, output_indexes=(0, 1, 2))
+    first = authoring.import_production_outputs(
+        three,
+        production_registry=production,
+        media_adapter=adapter,
+        deadline=time.monotonic() + 5.0,
+    )
+    after = authoring.dispatch(
+        _authoring_action(
+            "history.after.three",
+            "read_timeline_history",
+            workspace_handle=three.authoring_workspace_handle,
+        )
+    )
+    assert after.body is not None
+    fourth = _import_request(
+        projection,
+        first.authoring_projection,
+        after.body,
+        request_id="import.integration.fourth",
+        output_indexes=(3,),
+    )
+    entry = authoring._entries[fourth.authoring_workspace_handle]
+    imported = dict(entry.imported_outputs)
+
+    with pytest.raises(AuthoringWorkbenchError) as full:
+        authoring.import_production_outputs(
+            fourth,
+            production_registry=production,
+            media_adapter=adapter,
+            deadline=time.monotonic() + 5.0,
+        )
+
+    assert (full.value.status, full.value.code) == (429, "capacity")
+    assert entry.imported_outputs == imported
+    assert entry.reference.revision == fourth.expected_authoring_reference_revision
+    assert entry.importing is None
 
 
 def test_import_cancellation_during_artifact_stream_is_typed_and_rolls_back(
@@ -1849,7 +1905,7 @@ def test_import_rejects_media_facts_that_do_not_match_the_production_receipt(
         assert deadline > time.monotonic()
         body = source_path.read_bytes()
         return AuthoringVideoProbePayload(
-            _video_probe_wire(frame_count=3, width=319, height=240),
+            _video_probe_wire(frame_count=5, width=319, height=240),
             "sha256:" + hashlib.sha256(body).hexdigest(),
             len(body),
         )
@@ -2773,11 +2829,11 @@ def test_native_srgb_b_frame_artifact_is_converted_without_changing_its_receipt(
             "-f",
             "lavfi",
             "-i",
-            "testsrc2=size=512x512:rate=24:duration=2",
+            "testsrc2=size=512x512:rate=24:duration=2.3333333333",
             "-f",
             "lavfi",
             "-i",
-            "sine=frequency=440:sample_rate=32000:duration=2",
+            "sine=frequency=440:sample_rate=32000:duration=2.3333333333",
             "-vf",
             "setparams=range=tv:color_primaries=bt709:color_trc=iec61966-2-1:colorspace=bt709",
             "-c:v",
@@ -2811,7 +2867,7 @@ def test_native_srgb_b_frame_artifact_is_converted_without_changing_its_receipt(
     production, projection, authoring, before, history, store = _registries_with_ready_output(
         tmp_path,
         artifact_bodies=(original,),
-        frame_count=48,
+        frame_count=56,
         width=512,
         height=512,
     )
@@ -2832,7 +2888,7 @@ def test_native_srgb_b_frame_artifact_is_converted_without_changing_its_receipt(
     source = next(
         iter(authoring._entries[request.authoring_workspace_handle].imported_outputs.values())
     ).source
-    assert source.facts.frame_count == 48
+    assert source.facts.frame_count == 56
     assert source.facts.color_transfer == "bt709"
     assert source.current()
     assert source.lease.path.read_bytes() != original

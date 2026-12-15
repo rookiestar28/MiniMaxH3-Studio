@@ -7,6 +7,8 @@
 // bounded, effect-free projection read. Mount, remount, navigation, polling and recovery never
 // plan, import, qualify or queue on their own.
 
+import { chosenModelFiles } from "../host/modelFileSettings";
+import { captureReferenceCardBindings } from "../host/referenceCardBinding";
 import type { AuthoringIntent } from "../state/authoringViewState";
 import type { ProductionIntent } from "../components/ProductionWorkbench";
 import type { AssemblyOutputProfileId } from "../contracts/productionWorkbenchCodec";
@@ -22,13 +24,16 @@ import {
   graphFingerprint,
   isSafeCompiledPromptEnvelope,
 } from "../host/appModeContract";
+import type { AppModeCompiledPrompt } from "../host/appMode";
 import { captureQualifiedSequenceMediaBindings } from "../host/sequenceMediaCapture";
+import { withVisualStartMedia } from "../host/visualSequenceMediaCapture";
 import { SequenceMediaBindingError } from "../host/sequenceMediaBindings";
 import {
   buildQualifiedManagedStartIntent,
   planStartHoldsResolvedByQualification,
 } from "../host/managedQualificationActions";
 import { createProductionManagedChildResolver } from "../host/productionManagedChildResolver";
+import { type SegmentSeedRoute, segmentSeedRouteOf } from "../host/segmentSeed";
 import {
   observeOwnedGraph,
   type OwnedGraphReference,
@@ -62,9 +67,10 @@ import {
   type NleWorkspaceState,
 } from "../state/nleWorkspaceState";
 import { UNSCOPED } from "../state/sidebarRetention";
-import { deriveSequenceUi } from "./nleSequenceUi";
+import { deriveSequenceUi, reattachUi } from "./nleSequenceUi";
+import { createNleFastGenerationStart } from "./nleFastGenerationStart";
 import { createNleWorkspaceImport } from "./nleWorkspaceImport";
-import { createNleOwnerRenewal } from "./nleOwnerRenewal";
+import { createNleWorkspaceOwnerRenewal } from "./nleWorkspaceOwnerRenewal";
 import { createNleWorkspacePlanning } from "./nleWorkspacePlanning";
 import { createRenderCapabilityRead } from "./nleRenderCapabilityRead";
 import type { ShellRuntime } from "./shellSession";
@@ -86,6 +92,23 @@ export const UNBOUND_OWNED_GRAPH_REFERENCE: OwnedGraphReference = Object.freeze(
 export const NLE_SEQUENCE_POLL_INTERVAL_MS = 2_000;
 export const NLE_LAUNCHER_FOCUS_KEY = "nle-open-overlay" as const;
 export const NLE_CLOSE_FOCUS_KEY = "nle-close-overlay" as const;
+
+/**
+ * Sequence UI states whose arrival changes which Production actions the pane may offer.
+ *
+ * IMPORTANT: `detach_ready` is the state a run enters. A start queues child 1's prompt at once,
+ * and an attached run with a queued prompt is `detach_ready`; it is `attached_current_child` only
+ * between prompts. Without `detach_ready` here, the first read after a start waits for child 1's
+ * prompt to end, and the pane keeps offering selection and edits the server now refuses.
+ * `starting` stays out: a start ends in `detach_ready`, or in `idle` on a refusal, and both read.
+ */
+const PROJECTION_REREAD_STATES: ReadonlySet<NleSequenceUiState> = new Set([
+  "detach_ready",
+  "attached_current_child",
+  "idle",
+  "finished",
+  "failed",
+]);
 
 export function createNleWorkspaceSession(ctx: ShellRuntime) {
   const { session, deps, actions } = ctx;
@@ -130,92 +153,29 @@ export function createNleWorkspaceSession(ctx: ShellRuntime) {
     const previousSequenceUi = session.nleWorkspace.sequence.ui;
     session.nleWorkspace = Object.freeze({ ...session.nleWorkspace, ...next });
     actions.renderCurrent();
-    // IMPORTANT (B-M2522-ASSEMBLY-01): the serial runner never touches the Production projection
-    // this pane renders, so on the transition into `finished` read it once. Without this read the
-    // pre-sequence projection stays on screen and Assemble stays disabled although the backend
-    // already allows it. Trigger on the transition only, never on every finished patch.
+    // IMPORTANT (B-M2522-ASSEMBLY-01,): the serial runner never touches the Production
+    // projection this pane renders, and that projection decides whether selection, the manual
+    // edits and Assemble are offered. Read it once on each transition into a state where they
+    // change: a run attaching (they are withheld), and a run ending in `idle`, `finished` or
+    // `failed` (they come back). Without these reads the pane keeps a stale action list, so
+    // Assemble stays disabled after a run, or selection stays disabled after a cancel, until a
+    // reload. Trigger on the transition only, never on a repeated patch in the same state.
     if (
       next.sequence !== undefined &&
-      next.sequence.ui === "finished" &&
-      previousSequenceUi !== "finished"
+      next.sequence.ui !== previousSequenceUi &&
+      PROJECTION_REREAD_STATES.has(next.sequence.ui)
     )
       void Promise.resolve(
         actions.runProductionIntent({ action: "read_projection" }),
       ).catch(() => undefined);
   }
 
-  function productionProjection() {
-    return "projection" in session.productionState
-      ? session.productionState.projection
-      : undefined;
-  }
-
-  const ownerRenewal = createNleOwnerRenewal({
-    currentOwner: () => {
-      if (
-        session.container === undefined ||
-        document.visibilityState !== "visible" ||
-        deps.pageRegistry.getSnapshot().selected !== "production"
-      )
-        return null;
-      if (session.productionState.status !== "ready") return null;
-      const production = productionProjection();
-      if (production === undefined) return null;
-      const editor =
-        session.authoringState.status === "ready" &&
-        "projection" in session.authoringState
-          ? session.authoringState.projection
-          : undefined;
-      return {
-        productionHandle: production.workspaceHandle,
-        productionId: production.workspaceId,
-        editorHandle: editor?.workspaceHandle ?? null,
-      };
-    },
-    // CRITICAL: a renewal is a touch, not a user intent. Routing it through runProductionIntent
-    // or runAuthoringIntent marks the owner pending, which silently drops the user's own clicks
-    // and timeline commands for the read's duration, takes over the abort slot and closes an
-    // open preview every interval. The reply is discarded; visible state has its own reads.
-    renewProduction: async () => {
-      const production = productionProjection();
-      if (production === undefined) return;
-      await deps.productionActions.send(
-        actions.nextProductionRequestId("read_projection"),
-        "read_projection",
-        { projection: production },
-      );
-    },
-    renewEditor: async () => {
-      const editor =
-        "projection" in session.authoringState
-          ? session.authoringState.projection
-          : undefined;
-      if (editor === undefined) return;
-      await deps.authoringActions.send(
-        actions.nextAuthoringRequestId(),
-        "read_projection",
-        { workspace_handle: editor.workspaceHandle },
-        editor.workspaceHandle,
-      );
-    },
-  });
-
-  function nleSyncOwnerRenewal(reconcile = false): void {
-    ownerRenewal.sync(reconcile);
-  }
-
-  function nleStopOwnerRenewal(): void {
-    ownerRenewal.stop();
-  }
-
-  function nleNoteProductionExchange(
-    projection: Readonly<{ workspaceHandle: string; workspaceId: string }>,
-  ): void {
-    ownerRenewal.noteProductionExchange(
-      projection.workspaceHandle,
-      projection.workspaceId,
-    );
-  }
+  const {
+    productionProjection,
+    nleSyncOwnerRenewal,
+    nleStopOwnerRenewal,
+    nleNoteProductionExchange,
+  } = createNleWorkspaceOwnerRenewal(ctx);
 
   function contextProjection() {
     return session.workspaceState.status === "awaiting"
@@ -508,9 +468,11 @@ export function createNleWorkspaceSession(ctx: ShellRuntime) {
     nleOpenStoryboardReview,
     nlePrepareContext,
     nlePropose,
+    nleSetSegmentJoins,
     nleSetSegmentationPolicy,
     nleSetStoryboardRows,
     nleSetTargetSeconds,
+    nleSwitchJoinBoundary,
   } = planningSlice;
 
   // ------------------------------------------------------------------ readiness
@@ -559,6 +521,7 @@ export function createNleWorkspaceSession(ctx: ShellRuntime) {
           error: null,
         }),
       });
+      planningSlice.nleAdoptContinuationReadiness(result);
     } catch {
       patch({
         readiness: Object.freeze({
@@ -633,12 +596,13 @@ export function createNleWorkspaceSession(ctx: ShellRuntime) {
     );
   }
 
-  function sequenceBindings() {
+  function sequenceBindings(route?: SegmentSeedRoute) {
     // CRITICAL: pass the fetchApi bound by probeFetchApi, never `deps.api.fetchApi` itself. The
     // host's fetchApi reads `this`, so a detached reference throws a TypeError before the first
     // child's request, and every managed sequence stops on its first child as
     // managed_sequence_failed.
     const fetchApi = probeFetchApi(deps.api);
+    const proposal = state().planning.projection?.proposal;
     const resolveChild = createProductionManagedChildResolver({
       app: deps.app,
       fetchApi: (fetchApi.status === "ready"
@@ -648,9 +612,23 @@ export function createNleWorkspaceSession(ctx: ShellRuntime) {
         init: RequestInit,
       ) => Promise<Response>,
       currentOwnedGraphReference,
+      //  A1: read once, when the runner is built. A recovery (`route` given) never reads the
+      // proposal the session holds now: it may be another plan's, and the recovered film's
+      // Ref2VA children are seeded all the same (see `segmentSeedOption`).
+      referenceRoute: route ?? segmentSeedRouteOf(proposal),
     });
-    return { resolveChild };
+    const modelFileSettings = session.modelFileSettingsAdapter;
+    return {
+      resolveChild,
+      ...(modelFileSettings === undefined
+        ? {}
+        : {
+            readModelFiles: () => chosenModelFiles(modelFileSettings.read()),
+          }),
+    };
   }
+
+  const decideFastGenerationAtStart = createNleFastGenerationStart(ctx);
 
   /** Explicit `Generate approved sequence`: authorizes and starts exactly the qualified plan. */
   async function nleStartSequence(): Promise<void> {
@@ -667,6 +645,21 @@ export function createNleWorkspaceSession(ctx: ShellRuntime) {
       generationPlanFingerprint === undefined
     )
       return;
+    // the one acceleration decision of this sequence, fixed by the authorization below.
+    // The chosen model files are read once, so the step decision and the authorization see the same.
+    const modelFiles = chosenModelFiles(
+      session.modelFileSettingsAdapter?.read(),
+    );
+    const fastGeneration = await decideFastGenerationAtStart(
+      planning.projection?.proposal,
+      contextProjection()?.task_mode,
+      () =>
+        nleSequenceStartable() &&
+        state().planning.plan === plan &&
+        state().readiness.readiness === readiness.readiness,
+      modelFiles,
+    );
+    if (fastGeneration === undefined) return;
     let intent;
     try {
       intent = buildQualifiedManagedStartIntent(
@@ -674,6 +667,8 @@ export function createNleWorkspaceSession(ctx: ShellRuntime) {
         selection,
         plan,
         generationPlanFingerprint,
+        fastGeneration.acceleration,
+        modelFiles,
       );
     } catch {
       patch({
@@ -690,16 +685,25 @@ export function createNleWorkspaceSession(ctx: ShellRuntime) {
         ...initialNleSequenceState,
         ui: "starting",
         busy: true,
+        fastGeneration,
       }),
     });
     let capturingMedia = false;
     try {
       const context = contextProjection();
       const mode = context?.task_mode;
-      if (
-        context !== undefined &&
-        (mode === "i2va" || mode === "l2va" || mode === "fl2va")
-      ) {
+      // CRITICAL: Generate captures the imported Context's concrete sources exactly once.
+      // Readiness and polling cannot consume receipts, and edits during observation cannot
+      // authorize a stale canvas or silently switch to a different Context/plan. The frame and
+      // the visual parent share this one read, capture and unchanged-canvas proof, so neither
+      // can skip the proof that the other relies on.
+      const captureOnCanvas = async <T>(
+        current: NonNullable<typeof context>,
+        capture: (
+          visibleGraph: unknown,
+          compiled: AppModeCompiledPrompt,
+        ) => Promise<T>,
+      ): Promise<T> => {
         capturingMedia = true;
         const graph = deps.app.graph;
         const visible = serializeGraph(deps.app);
@@ -710,6 +714,39 @@ export function createNleWorkspaceSession(ctx: ShellRuntime) {
         const compiled = await compile.value();
         if (!isSafeCompiledPromptEnvelope(compiled))
           throw new SequenceMediaBindingError("sequence_media_unavailable");
+        const captured = await capture(visible.value, compiled);
+        const after = serializeGraph(deps.app);
+        if (
+          deps.app.graph !== graph ||
+          after.status !== "ready" ||
+          graphFingerprint(after.value) !== fingerprint ||
+          contextProjection() !== current ||
+          state().planning.plan !== plan ||
+          state().readiness.readiness !== readiness.readiness
+        )
+          throw new SequenceMediaBindingError("sequence_media_changed");
+        return captured;
+      };
+      const card = planning.projection?.proposal;
+      if (
+        card?.card_file !== undefined &&
+        card.execution?.card?.state === "ready"
+      ) {
+        // The film runs on its card: the one picture is bound from its own file, and nothing of
+        // the canvas is read, because the card is not a loader on the user's canvas.
+        capturingMedia = true;
+        intent = {
+          ...intent,
+          sequenceTaskMode: "ref2va" as const,
+          mediaBindings: await captureReferenceCardBindings(
+            card.card_file,
+            (request) => deps.inputGeometryClient.observe(request),
+          ),
+        };
+      } else if (
+        context !== undefined &&
+        (mode === "i2va" || mode === "l2va" || mode === "fl2va")
+      ) {
         const roles =
           mode === "i2va"
             ? ["first_frame"]
@@ -724,27 +761,31 @@ export function createNleWorkspaceSession(ctx: ShellRuntime) {
             throw new SequenceMediaBindingError("sequence_media_unavailable");
           return { asset_id: candidate.asset_id, kind: candidate.kind, role };
         });
-        // CRITICAL: Generate captures the imported Context's concrete sources exactly once.
-        // Readiness and polling cannot consume receipts, and edits during observation cannot
-        // authorize a stale canvas or silently switch to a different Context/plan.
-        const bindings = await captureQualifiedSequenceMediaBindings(
-          visible.value,
-          compiled,
-          context.correlation.execution_node_id,
-          assets,
-          (request) => deps.inputGeometryClient.observe(request),
+        const bindings = await captureOnCanvas(
+          context,
+          (visibleGraph, compiled) =>
+            captureQualifiedSequenceMediaBindings(
+              visibleGraph,
+              compiled,
+              context.correlation.execution_node_id,
+              assets,
+              (request) => deps.inputGeometryClient.observe(request),
+            ),
         );
-        const current = serializeGraph(deps.app);
-        if (
-          deps.app.graph !== graph ||
-          current.status !== "ready" ||
-          graphFingerprint(current.value) !== fingerprint ||
-          contextProjection() !== context ||
-          state().planning.plan !== plan ||
-          state().readiness.readiness !== readiness.readiness
-        )
-          throw new SequenceMediaBindingError("sequence_media_changed");
         intent = { ...intent, sequenceTaskMode: mode, mediaBindings: bindings };
+      } else if (context !== undefined && mode === "ref2va") {
+        // IMPORTANT: the backend answers every Ref2VA parent with a V2 result, so the intent always
+        // names the mode. Only a closed visual recipe carries retained bindings. The browser never
+        // forms another Ref2VA intent (readiness holds it); the backend refuses it at authorize.
+        intent = await withVisualStartMedia(
+          intent,
+          context,
+          deps,
+          (capture) => captureOnCanvas(context, capture),
+          () => {
+            capturingMedia = true;
+          },
+        );
       }
       capturingMedia = false;
       await actions.startManagedSerialSequence(intent, sequenceBindings());
@@ -797,33 +838,10 @@ export function createNleWorkspaceSession(ctx: ShellRuntime) {
     let ui: NleSequenceUiState = "recovery_unavailable_or_expired";
     let reattach: NleSequenceState["reattach"] = null;
     try {
-      reattach =
-        await actions.reattachManagedSerialSequence(sequenceBindings());
-      switch (reattach.disposition) {
-        case "resumable":
-          ui = "resume_ready";
-          break;
-        case "waiting_for_current_child":
-          ui = "current_segment_still_owned";
-          break;
-        case "artifact_authority_unavailable":
-          ui = "paused_unknown_ownership";
-          break;
-        case "terminal_reconciled":
-          ui = "current_segment_completed";
-          break;
-        case "current":
-          ui =
-            reattach.parentState === "succeeded" ||
-            reattach.parentState === "cancelled"
-              ? "finished"
-              : reattach.parentState === "paused_failure"
-                ? "failed"
-                : "current_segment_completed";
-          break;
-        default:
-          ui = "recovery_unavailable_or_expired";
-      }
+      reattach = await actions.reattachManagedSerialSequence(
+        sequenceBindings("unknown"),
+      );
+      ui = reattachUi(reattach);
     } catch {
       ui = "recovery_unavailable_or_expired";
     } finally {
@@ -1153,6 +1171,7 @@ export function createNleWorkspaceSession(ctx: ShellRuntime) {
     nleSelectPane,
     nleSequenceStartable,
     nleSetLayout,
+    nleSetSegmentJoins,
     nleSetSegmentationPolicy,
     nleSetStoryboardRows,
     nleSetTargetSeconds,
@@ -1161,6 +1180,7 @@ export function createNleWorkspaceSession(ctx: ShellRuntime) {
     nleNoteProductionExchange,
     nleStopOwnerRenewal,
     nleSurfaceCapability,
+    nleSwitchJoinBoundary,
     nleSyncOwnerRenewal,
   };
 }

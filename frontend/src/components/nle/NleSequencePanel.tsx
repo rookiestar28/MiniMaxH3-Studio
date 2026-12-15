@@ -11,9 +11,16 @@ import {
 
 import type { ProductionViewState } from "../ProductionWorkbench";
 import type { AssemblyOutputProfileId } from "../../contracts/productionWorkbenchCodec";
-import type { Locale } from "../../i18n/catalog";
+import { sidebarCopy, type Locale } from "../../i18n/catalog";
+import {
+  MODEL_GROUPS,
+  type ManagedGenerationDecision,
+} from "../../host/templateAcceleration";
 import { plainReason } from "../plainReasons";
-import { type NleWorkspaceState } from "../../state/nleWorkspaceState";
+import {
+  liveContinuousJoins,
+  type NleWorkspaceState,
+} from "../../state/nleWorkspaceState";
 import { fill, nleCopy } from "./nleCopy";
 import type { NleWorkspaceBinding } from "./nleWorkspaceBinding";
 import { NleReadinessSummary } from "./NlePlanningSection";
@@ -48,6 +55,12 @@ export function NleSequencePanel({
   const text = nleCopy(locale);
   const productionProjection =
     "projection" in production ? production.projection : undefined;
+  // Each boundary's join, read from the live plan's own receipts. A plan without a continuous join
+  // shows no boundary rows, so a cut-only sequence reads exactly as it did before joins existed.
+  const joins = liveContinuousJoins(
+    state.planning,
+    productionProjection?.workspaceFingerprint,
+  );
   // planning happens in Production only. The editor's Sequence tab keeps every run control
   // and the readiness request, under one heading, and says where planning lives.
   return (
@@ -85,14 +98,28 @@ export function NleSequencePanel({
           className="h3-nle-slots"
           aria-label={text.sequence.segmentDurations}
         >
-          {productionProjection.segments.map((segment) => (
-            <li key={segment.segmentId}>
+          {productionProjection.segments.map((segment, index) => (
+            <li key={segment.segmentId} className="h3-readout">
               {fill(text.sequence.segmentDuration, {
                 ordinal: segment.ordinal,
                 requested: segment.duration.requestedMilliseconds / 1000,
                 delivered: segment.duration.deliveredMilliseconds / 1000,
                 frames: segment.duration.frameCount,
               })}
+              {joins.size > 0 && index > 0 ? (
+                <small
+                  data-h3-nle-join={
+                    joins.has(segment.segmentId) ? "continuation_v1" : "cut"
+                  }
+                >
+                  {fill(
+                    joins.has(segment.segmentId)
+                      ? text.sequence.boundaryJoin
+                      : text.sequence.boundaryCut,
+                    { previous: segment.ordinal - 1 },
+                  )}
+                </small>
+              ) : null}
             </li>
           ))}
         </ol>
@@ -180,6 +207,10 @@ function SequenceSection({
             </span>
           ) : null}
         </div>
+        <FastGenerationLine
+          locale={locale}
+          decision={sequence.fastGeneration}
+        />
         <div className="h3-nle-actions">
           <button
             type="button"
@@ -277,15 +308,25 @@ function SequenceSection({
             {sequence.projection.slots.map((slot) => (
               <li
                 key={slot.segmentId}
+                className="h3-seg-card"
                 data-state={slot.state}
                 data-h3-nle-segment={slot.segmentId}
               >
-                <span>
+                <span className="h3-nle-chip" data-tone={tone(slot.state)}>
                   {fill(text.sequence.slot, {
                     ordinal: slot.ordinal,
                     state: plainReason(locale, "slot", slot.state),
                   })}
                 </span>
+                {/* The boundary before this slot ran as a cut. The reason is the server's own
+                    observation, shown as it is and never inferred from the plan or the state. */}
+                {slot.degradedJoinReason !== undefined ? (
+                  <small data-h3-nle-degraded-join={slot.degradedJoinReason}>
+                    {fill(text.sequence.degradedJoin[slot.degradedJoinReason], {
+                      previous: slot.ordinal - 1,
+                    })}
+                  </small>
+                ) : null}
                 {slot.state === "failed" ? (
                   <button
                     type="button"
@@ -304,6 +345,82 @@ function SequenceSection({
         ) : null}
       </div>
     </section>
+  );
+}
+
+/**
+ * What Start decided about fast generation, per model group, in the sidebar's words.
+ *
+ * IMPORTANT: information only. It renders nothing before a Start has decided, it is not
+ * read back as state, and it never feeds `disabled` on any control: a sequence whose fast
+ * generation fell back to the standard path still starts, so a line that gated Start would turn a
+ * missing optional LoRA into a blocked sequence.
+ */
+function FastGenerationLine({
+  locale,
+  decision,
+}: {
+  locale: Locale;
+  decision: ManagedGenerationDecision | null | undefined;
+}) {
+  if (decision === null || decision === undefined) return null;
+  const copy = sidebarCopy(locale).fastGeneration;
+  const lines = MODEL_GROUPS.flatMap((group) => {
+    const entry = decision.acceleration[group];
+    if (entry === undefined) return [];
+    const notice = decision.notices[group];
+    const kind =
+      entry.mode === "lightning"
+        ? ("on" as const)
+        : notice === undefined
+          ? ("off" as const)
+          : ("unavailable" as const);
+    // A template without the switch runs its own count, which this line does not know.
+    const counted = notice !== "fast_generation_unavailable";
+    return [
+      {
+        group,
+        kind,
+        steps: counted ? entry.steps : undefined,
+        text: counted
+          ? copy[kind].replace("{steps}", String(entry.steps))
+          : copy.unavailableTemplate,
+      },
+    ];
+  });
+  const alike = new Set(lines.map((line) => `${line.kind} ${line.steps}`));
+  const shown = alike.size === 1 ? lines.slice(0, 1) : lines;
+  // The count-free line already says what the template notice would.
+  const notices = [...new Set(Object.values(decision.notices))].filter(
+    (notice) => notice !== "fast_generation_unavailable",
+  );
+  return (
+    <>
+      {shown.map((line) => (
+        <p
+          key={line.group}
+          className="h3-nle-note"
+          data-h3-nle-status="fast-generation"
+          data-h3-fast-generation={line.kind}
+          data-h3-steps={line.steps}
+          data-h3-group={shown.length > 1 ? line.group : undefined}
+        >
+          {shown.length > 1
+            ? `${copy.groupName[line.group]} · ${line.text}`
+            : line.text}
+        </p>
+      ))}
+      {notices.map((notice) => (
+        <p
+          key={notice}
+          className="h3-nle-note"
+          data-h3-nle-status="fast-generation-notice"
+          data-code={notice}
+        >
+          {plainReason(locale, "fastGenerationNotice", notice)}
+        </p>
+      ))}
+    </>
   );
 }
 
@@ -359,6 +476,7 @@ function AssemblySection({
             }
             data-h3-nle-status="assembly-failure"
             data-code={assembly.failureCode}
+            data-detail-code={assembly.failureDetailCode ?? undefined}
           >
             {plainReason(locale, "assembly", assembly.failureCode)}
           </p>

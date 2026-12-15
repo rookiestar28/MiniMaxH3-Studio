@@ -4,7 +4,8 @@
 // readiness status, B1 UI state, Production allowed actions). The session semantics behind the
 // actions are covered by `nleWorkspaceSequence.test.ts`; this file pins the JSX wiring.
 
-import { cleanup, fireEvent, render } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { NleWorkspaceBinding } from "../src/components/nle/nleWorkspaceBinding";
@@ -335,6 +336,39 @@ describe("M25-16 sequence pane planning controls", () => {
     expect(binding.actions.admitStoryboard).toHaveBeenCalledWith(
       "user_reviewed_typed_rows",
     );
+  });
+
+  it("toggles a storyboard row's hard boundary as a switch, by keyboard", async () => {
+    const { binding } = subject({
+      planning: {
+        status: "prepared",
+        projection: planningProjection() as never,
+        boundWorkspaceFingerprint: fp("a"),
+        storyboardReviewOpen: true,
+        storyboardRows: [
+          {
+            shotId: "shot_1",
+            ordinal: 1,
+            startMilliseconds: 0,
+            endMilliseconds: 10_000,
+            text: "A blue sphere turns.",
+            hardBoundary: false,
+          },
+        ],
+      },
+    });
+    const boundary = screen.getByRole("switch", {
+      name: "Hard boundary",
+    }) as HTMLInputElement;
+    expect(boundary.checked).toBe(false);
+    boundary.focus();
+    await userEvent.keyboard(" ");
+    const calls = (
+      binding.actions.setStoryboardRows as unknown as {
+        mock: { calls: { hardBoundary: boolean }[][][] };
+      }
+    ).mock.calls;
+    expect(calls[0]![0]![0]!.hardBoundary).toBe(true);
   });
 
   it("requests readiness only for a current imported plan and shows a held reason", () => {

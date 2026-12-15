@@ -9,6 +9,8 @@ machine and not a hypothetical.
 
 from __future__ import annotations
 
+import dataclasses
+import json
 import unittest
 from typing import cast
 
@@ -29,6 +31,7 @@ from comfyui_h3_context.core.generation_profile import (
     SlotDisposition,
     SlotObservation,
     TemplateCapability,
+    TurboLoraObservation,
     materialization_bases,
     qualify_generation_profile,
 )
@@ -401,6 +404,162 @@ class GenerationProfileTests(unittest.TestCase):
                 self.assertEqual(len(slots), len(set(slots)))
                 self.assertIn(AssetSlot.TEXT_ENCODER, slots)
                 self.assertIn(AssetSlot.AUDIO_VAE, slots)
+
+
+def turbo_observation(
+    *,
+    image: SlotDisposition = SlotDisposition.PRESENT,
+    reference: SlotDisposition = SlotDisposition.PRESENT,
+    present: set[AssetSlot] | None = None,
+) -> HostObservation:
+    """The shared observation plus the Lightning LoRA status of both families."""
+
+    base = observation(present=present)
+    return HostObservation(
+        anchor_node_types=base.anchor_node_types,
+        template_digests=base.template_digests,
+        slots=base.slots,
+        host_version=base.host_version,
+        template_capabilities=base.template_capabilities,
+        turbo_loras=(
+            TurboLoraObservation(family=ModeFamily.IMAGE_TO_VIDEO, disposition=image),
+            TurboLoraObservation(family=ModeFamily.REFERENCE_TO_VIDEO, disposition=reference),
+        ),
+    )
+
+
+class TurboLoraStatusTests(unittest.TestCase):
+    """The profile reports whether each family's Lightning LoRA resolves, and only that.
+
+    The status is advisory: a missing LoRA makes fast generation fall back to the
+    standard path, and never makes a basis unavailable. It is a closed status with
+    no file name, so it cannot carry private host state to the browser.
+    """
+
+    def _profile(self, host: HostObservation) -> GenerationProfile:
+        return qualify_generation_profile(host, expected_template_digests=EXPECTED)
+
+    def test_each_basis_reports_the_turbo_status_of_its_family(self) -> None:
+        profile = self._profile(
+            turbo_observation(image=SlotDisposition.RELOCATED, reference=SlotDisposition.ABSENT)
+        )
+        self.assertEqual(
+            {entry.template_name: entry.turbo_lora for entry in profile.families},
+            {
+                "video_minimax_h3_t2v": SlotDisposition.RELOCATED,
+                "video_minimax_h3_i2v": SlotDisposition.RELOCATED,
+                "video_minimax_h3_r2v": SlotDisposition.ABSENT,
+            },
+        )
+        self.assertIs(profile.for_task_mode("ref2va").turbo_lora, SlotDisposition.ABSENT)
+        self.assertIs(profile.for_task_mode("t2va").turbo_lora, SlotDisposition.RELOCATED)
+
+    def test_a_family_with_no_observation_reports_absent(self) -> None:
+        """An observation that says nothing must read as "not resolved", the side
+        on which fast generation falls back instead of promising a LoRA."""
+
+        profile = self._profile(observation())
+        for entry in profile.families:
+            with self.subTest(basis=entry.template_name):
+                self.assertIs(entry.turbo_lora, SlotDisposition.ABSENT)
+
+    def test_the_status_never_changes_availability(self) -> None:
+        """CRITICAL guard row: advisory means advisory. A host whose LoRA is absent
+        still generates, and a host whose LoRA is present is no more qualified."""
+
+        for status in SlotDisposition:
+            with self.subTest(turbo=status.value, base="provisioned"):
+                profile = self._profile(turbo_observation(image=status, reference=status))
+                for entry in profile.families:
+                    self.assertIs(entry.disposition, FamilyDisposition.AVAILABLE)
+                    self.assertIs(entry.remediation, Remediation.NONE)
+                    self.assertEqual(entry.unsatisfied_slots, ())
+        partial = {AssetSlot.VIDEO_VAE, AssetSlot.AUDIO_VAE}
+        without = self._profile(observation(present=partial))
+        for status in SlotDisposition:
+            with self.subTest(turbo=status.value, base="missing"):
+                profile = self._profile(
+                    turbo_observation(image=status, reference=status, present=partial)
+                )
+                for plain, with_turbo in zip(without.families, profile.families, strict=True):
+                    self.assertIs(with_turbo.disposition, plain.disposition)
+                    self.assertIs(with_turbo.remediation, plain.remediation)
+                    self.assertEqual(with_turbo.unsatisfied_slots, plain.unsatisfied_slots)
+
+    def test_the_wire_is_closed_and_names_no_file(self) -> None:
+        wire = self._profile(
+            turbo_observation(image=SlotDisposition.PRESENT, reference=SlotDisposition.RELOCATED)
+        ).to_wire()
+        families = cast(list[dict[str, object]], wire["families"])
+        for entry in families:
+            with self.subTest(basis=entry["template_name"]):
+                self.assertEqual(
+                    sorted(entry),
+                    [
+                        "anchor_node_type",
+                        "disposition",
+                        "family",
+                        "remediation",
+                        "task_modes",
+                        "template_name",
+                        "turbo_lora",
+                        "unsatisfied_slots",
+                    ],
+                )
+                self.assertIn(entry["turbo_lora"], {"present", "relocated", "absent"})
+        text = json.dumps(wire)
+        self.assertNotIn("safetensors", text)
+        self.assertNotIn("/", text)
+        self.assertNotIn("\\\\", text)
+
+    def test_the_fingerprint_follows_the_status(self) -> None:
+        """Managed qualification is bound to this fingerprint, so a LoRA that
+        appears or disappears must move it: a sequence authorized as Lightning
+        cannot outlive the weight it was authorized against."""
+
+        present = self._profile(turbo_observation()).fingerprint()
+        absent = self._profile(turbo_observation(image=SlotDisposition.ABSENT)).fingerprint()
+        self.assertNotEqual(present, absent)
+        self.assertEqual(present, self._profile(turbo_observation()).fingerprint())
+
+    def test_an_observation_refuses_a_malformed_turbo_list(self) -> None:
+        image = TurboLoraObservation(
+            family=ModeFamily.IMAGE_TO_VIDEO, disposition=SlotDisposition.PRESENT
+        )
+        base = observation()
+        cases: dict[str, object] = {
+            "duplicate family": (image, image),
+            "list instead of tuple": [image],
+            "element of another type": ("image_to_video",),
+        }
+        for label, value in cases.items():
+            with self.subTest(case=label), self.assertRaises(GenerationProfileError):
+                HostObservation(
+                    anchor_node_types=base.anchor_node_types,
+                    template_digests=base.template_digests,
+                    slots=base.slots,
+                    host_version=base.host_version,
+                    template_capabilities=base.template_capabilities,
+                    turbo_loras=cast(tuple[TurboLoraObservation, ...], value),
+                )
+
+    def test_a_turbo_observation_refuses_wrong_types(self) -> None:
+        with self.assertRaises(GenerationProfileError):
+            TurboLoraObservation(
+                family=cast(ModeFamily, "image_to_video"), disposition=SlotDisposition.PRESENT
+            )
+        with self.assertRaises(GenerationProfileError):
+            TurboLoraObservation(
+                family=ModeFamily.IMAGE_TO_VIDEO, disposition=cast(SlotDisposition, "present")
+            )
+
+    def test_a_profile_refuses_a_wrong_typed_status(self) -> None:
+        entries = self._profile(turbo_observation()).families
+        broken = dataclasses.replace(entries[0], turbo_lora=cast(SlotDisposition, "present"))
+        with self.assertRaises(GenerationProfileError):
+            GenerationProfile(
+                families=(broken, *entries[1:]), template_revision=PINNED_TEMPLATE_REVISION
+            )
 
 
 if __name__ == "__main__":

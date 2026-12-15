@@ -143,7 +143,7 @@ class GeneratedCompatibilityMatrixTests(unittest.TestCase):
             },
         )
         public = self.document["public_contract"]
-        self.assertEqual(public["node_count"], 28)
+        self.assertEqual(public["node_count"], 30)
         self.assertEqual(public["workflow_modes"], ["t2va", "i2va", "fl2va", "l2va", "ref2va"])
         self.assertRegex(public["node_ids_fingerprint"], r"^sha256:[0-9a-f]{64}$")
         self.assertRegex(public["workflow_surface_fingerprint"], r"^sha256:[0-9a-f]{64}$")

@@ -7,7 +7,7 @@ export type Locale = (typeof SUPPORTED_LOCALES)[number];
 const sidebarBaseCatalog = {
   en: {
     stages: [
-      "Intent / Mode",
+      "Any good ideas? / Mode",
       "Media / Roles",
       "Understand / Plan",
       "Audit / Validate",
@@ -16,6 +16,18 @@ const sidebarBaseCatalog = {
     stagePurpose: "Purpose",
     stageAction: "Open next step",
     taskMode: "Task mode",
+    taskModes: {
+      t2va: "Text to Video",
+      i2va: "Image to Video",
+      fl2va: "First-Last Frame",
+      l2va: "Last Frame",
+      ref2va: "Reference to Video",
+    },
+    sourceNodes: {
+      image: "Image node {id}",
+      video: "Video node {id}",
+      audio: "Audio node {id}",
+    },
     firstFrameSource: "First frame source",
     lastFrameSource: "Last frame source",
     chooseImageSource: "Choose a visible image node",
@@ -39,7 +51,7 @@ const sidebarBaseCatalog = {
       useExisting:
         "Crop is available when preparing a new canvas. Edit the Crop Image node on an existing canvas.",
       prepareRequired:
-        "To apply this crop, prepare the canvas first: in Intent / Mode, choose Start H3 App Mode or Replace canvas and start H3 App Mode. Or reset the crop.",
+        "To apply this crop, prepare the canvas first: in Any good ideas? / Mode, choose Start H3 App Mode or Replace canvas and start H3 App Mode. Or reset the crop.",
       regionLabel: "Crop rectangle",
       stale: "The source image changed. Open the crop again.",
       invalid: "The crop is invalid. Open the crop again.",
@@ -115,6 +127,18 @@ const sidebarBaseCatalog = {
       reference:
         "Select at least one image or video reference before submitting.",
     },
+    // . The status line beside Start and Execute. It names the mode only: no file, no path.
+    fastGeneration: {
+      on: "Fast generation: {steps} steps",
+      off: "Fast generation: off, {steps} steps",
+      unavailable: "Fast generation: unavailable, {steps} steps",
+      unavailableTemplate:
+        "Fast generation: unavailable, the template's own steps",
+      groupName: {
+        image_to_video: "Text and frame modes",
+        reference_to_video: "Reference mode",
+      },
+    },
     generation: {
       missingAsset:
         "Official weight names for the workflow H3 App Mode would create could not all be verified: {roles}. Known installed official defaults are selected when possible; other values are preserved on the canvas. Filename differences do not block submission. ComfyUI checks models when queued; if it reports an error, choose or install the model and retry.",
@@ -151,6 +175,12 @@ const sidebarBaseCatalog = {
         "The selected H3 generation node needs an existing last-frame connection before it can be connected.",
       sourceImageChanged:
         "The selected source image no longer matches this run. Reselect the image and start again.",
+      customAssetNotListed:
+        "ComfyUI no longer lists the {role} chosen in Settings. Choose another file or Automatic.",
+      customAssetListUnreadable:
+        "ComfyUI's file list could not be read, so the {role} chosen in Settings cannot be used. Reload ComfyUI, or choose Automatic.",
+      customAssetLoaderUnlocated:
+        "This template has no single place for the {role} chosen in Settings. Set it back to Automatic.",
       templateUnavailable:
         "The official MiniMax H3 template for this mode is unavailable. Restore the ComfyUI frontend's bundled templates or connect an existing graph.",
       queueRejected:
@@ -176,15 +206,21 @@ const sidebarBaseCatalog = {
         capability:
           "Connect and queue is unavailable because the required ComfyUI seams are unavailable.",
         intent:
-          "Enter a non-empty intent of at most 4096 characters before connecting and queueing.",
+          "Describe your idea in at most 4096 characters before connecting and queueing.",
         duration:
           "Confirm the exact delivered length for this duration before connecting and queueing.",
         designation: "Choose the H3 generation node to connect and queue.",
         mode: "Choose an H3 generation node that targets the selected task mode.",
       },
     },
-    intent: "Intent",
+    intent: "Any good ideas?",
     durationSeconds: "Clip duration (seconds)",
+    stepsAccelerated: "Steps (accelerated)",
+    stepsNormal: "Steps (normal mode)",
+    canvasSteps: "This run uses the step settings on your canvas.",
+    canvasStepsHow:
+      "To use the step settings here, open a new workflow in ComfyUI and prepare it.",
+    stepsSaveFailed: "The step count could not be saved.",
     productionDestinationAdds:
       "Adds to Project {project} · {segments} segments",
     productionDestinationCreates: "Creates Project {project}",
@@ -215,7 +251,8 @@ const sidebarBaseCatalog = {
       fallback: "Clipboard unavailable. Select and copy the diagnostics below.",
       fallbackLabel: "Selectable diagnostics",
     },
-    intentPlaceholder: "Describe the shot, subject, action, and camera intent.",
+    intentPlaceholder:
+      "Describe the shot, subject, action, and how the camera should move.",
     intentSeed: "Describe the intended H3 shot.",
     interactive:
       "H3 Base is ready. Enter a bounded request or keep using native nodes.",
@@ -241,7 +278,7 @@ const sidebarBaseCatalog = {
       "Generating through the one managed H3 queue now owned by ComfyUI.",
     workingVerifyingOutput:
       "Generation finished on the host. Verifying the exact saved output before reporting success.",
-    projected: "Product Shell summary received for the current graph.",
+    projected: "Summary of the current graph received.",
     editingSetup:
       "Editing App Mode setup. The projected Context remains the prior accepted revision.",
     error:
@@ -260,7 +297,7 @@ const sidebarBaseCatalog = {
     auditBody: "Review validator output and safe diagnostics before export.",
     executeBody:
       "Queue the visible graph through the normal ComfyUI seam exactly once.",
-    stageActionIntent: "Return to intent",
+    stageActionIntent: "Back to your idea",
     stageActionMedia: "Keep Base media disconnected",
     stageActionUnderstand: "Review the audit stage",
     stageActionAudit: "Review the execute stage",
@@ -274,9 +311,9 @@ const sidebarBaseCatalog = {
     workspaceStale:
       "The backend workspace has a staged revision; validation is required before export.",
     actionFailed: "Workspace action failed",
-    reviewTitle: "Intent proposal",
-    reviewOpen: "Understand intent",
-    reviewClose: "Close intent review",
+    reviewTitle: "Idea proposal",
+    reviewOpen: "Understand the idea",
+    reviewClose: "Close idea review",
     reviewLoading: "Loading the current proposal review.",
     reviewError: "The proposal review is unavailable or changed.",
     reviewRetry: "Read current proposal",
@@ -300,6 +337,8 @@ const sidebarBaseCatalog = {
     errorMessages: {
       reference_capacity_exceeded:
         "The reference selection exceeds the file or audio limits.",
+      fast_generation_child_mismatch:
+        "Fast generation is no longer available for this sequence. Start it again to use the current setup.",
       incompatible_seam:
         "The supported host seam is unavailable; native nodes remain available.",
       compile_failed: "The visible H3 graph could not be compiled.",
@@ -321,6 +360,8 @@ const sidebarBaseCatalog = {
         "The saved output is no longer the exact safe file accepted for this run.",
       artifact_authority_mismatch:
         "The saved output could not be matched to this run.",
+      film_storage_full:
+        "Film storage for this ComfyUI session is full. Save the videos you need, then restart ComfyUI and generate again.",
       artifact_store_unavailable:
         "The saved output could not be copied into the workbench's storage.",
       run_authority_mismatch: "This run's state could not be confirmed safely.",
@@ -350,7 +391,7 @@ const sidebarBaseCatalog = {
   },
   "zh-TW": {
     stages: [
-      "意圖／模式",
+      "有什麼好點子？／模式",
       "媒體／角色",
       "理解／規劃",
       "稽核／驗證",
@@ -359,6 +400,18 @@ const sidebarBaseCatalog = {
     stagePurpose: "用途",
     stageAction: "開啟下一步",
     taskMode: "任務模式",
+    taskModes: {
+      t2va: "文字生成影片",
+      i2va: "首幀生成影片",
+      fl2va: "首尾幀生成影片",
+      l2va: "尾幀生成影片",
+      ref2va: "參考素材生成影片",
+    },
+    sourceNodes: {
+      image: "圖片節點 {id}",
+      video: "影片節點 {id}",
+      audio: "音訊節點 {id}",
+    },
     firstFrameSource: "首幀來源",
     lastFrameSource: "尾幀來源",
     chooseImageSource: "選擇可見的圖片節點",
@@ -381,7 +434,7 @@ const sidebarBaseCatalog = {
       choose: "請先選擇圖像。",
       useExisting: "裁切適用於準備新畫布；現有畫布請直接編輯圖像裁切節點。",
       prepareRequired:
-        "要套用這個裁切，請先準備畫布：在「意圖／模式」選擇「啟動 H3 App Mode」或「取代畫布並啟動 H3 App Mode」；或重設裁切。",
+        "要套用這個裁切，請先準備畫布：在「有什麼好點子？／模式」選擇「啟動 H3 App Mode」或「取代畫布並啟動 H3 App Mode」；或重設裁切。",
       regionLabel: "裁切選框",
       stale: "來源圖像已變更，請重新開啟裁切。",
       invalid: "裁切範圍無效，請重新開啟裁切。",
@@ -454,6 +507,16 @@ const sidebarBaseCatalog = {
       distinctFrames: "提交前請選擇不同的首幀與尾幀來源。",
       reference: "提交前請至少選擇一張參考圖片或一段參考影片。",
     },
+    fastGeneration: {
+      on: "快速生成：{steps} 步",
+      off: "快速生成：關閉，{steps} 步",
+      unavailable: "快速生成：無法使用，{steps} 步",
+      unavailableTemplate: "快速生成：無法使用，使用範本本身的步數",
+      groupName: {
+        image_to_video: "文字與首尾幀模式",
+        reference_to_video: "參考模式",
+      },
+    },
     generation: {
       missingAsset:
         "H3 App Mode 要建立的流程中，這些角色的官方權重名稱尚未全部核對：{roles}。可辨識的已安裝官方預設值會自動選用，其餘值保留在畫布上。檔名差異不會阻擋提交；ComfyUI 會在 queue 時檢查模型。若它報錯，請自行選擇或安裝模型後重試。",
@@ -486,6 +549,12 @@ const sidebarBaseCatalog = {
         "所選的 H3 生成節點必須已有尾幀連線，才能接上 H3 Context。",
       sourceImageChanged:
         "所選的來源圖片已不再符合這次執行。請重新選擇圖片後再開始。",
+      customAssetNotListed:
+        "ComfyUI 的清單裡已經沒有在設定中選的{role}。請改選其他檔案或「自動」。",
+      customAssetListUnreadable:
+        "無法讀取 ComfyUI 的檔案清單，因此不能使用在設定中選的{role}。請重新載入 ComfyUI，或改選「自動」。",
+      customAssetLoaderUnlocated:
+        "這個範本裡沒有唯一可放入所選{role}的位置。請把它改回「自動」。",
       templateUnavailable:
         "此模式的官方 MiniMax H3 範本目前無法取得。請還原 ComfyUI 前端內建範本，或接上現有圖形。",
       queueRejected: "ComfyUI 在接受工作前拒絕了這個圖形。請檢查{detail}。",
@@ -508,14 +577,20 @@ const sidebarBaseCatalog = {
       blockers: {
         busy: "請等目前的 H3 App Mode 工作完成，再接上並加入佇列。",
         capability: "缺少必要的 ComfyUI 接口，無法接上並加入佇列。",
-        intent: "接上並加入佇列前，請輸入 1 到 4096 個字元的意圖。",
+        intent: "接上並加入佇列前，請輸入 1 到 4096 個字元的點子。",
         duration: "接上並加入佇列前，請確認這個時長的精確輸出長度。",
         designation: "請選擇要接上並加入佇列的 H3 生成節點。",
         mode: "請選擇符合目前任務模式的 H3 生成節點。",
       },
     },
-    intent: "意圖",
+    intent: "有什麼好點子？",
     durationSeconds: "片段時長（秒）",
+    stepsAccelerated: "步數（加速）",
+    stepsNormal: "步數（一般模式）",
+    canvasSteps: "本次執行使用你畫布上的步數設定。",
+    canvasStepsHow:
+      "若要使用這裡的步數設定，請在 ComfyUI 開啟新的工作流程再準備。",
+    stepsSaveFailed: "步數無法儲存。",
     productionDestinationAdds: "加入專案 {project} · {segments} 個片段",
     productionDestinationCreates: "建立專案 {project}",
     productionDestinationUnavailable: "專案 {project} 無法使用",
@@ -544,7 +619,7 @@ const sidebarBaseCatalog = {
       fallback: "剪貼簿無法使用。請選取並複製下方的診斷資訊。",
       fallbackLabel: "可選取的診斷資訊",
     },
-    intentPlaceholder: "描述鏡頭、主體、動作與攝影意圖。",
+    intentPlaceholder: "描述鏡頭、主體、動作與運鏡方式。",
     intentSeed: "描述你想要的 H3 鏡頭。",
     interactive: "H3 Base 已就緒。輸入受限請求，或繼續使用原生節點。",
     existing: "目前可見 H3 流程。請明確選擇綁定或取代。",
@@ -562,7 +637,7 @@ const sidebarBaseCatalog = {
     workingGenerating: "正在透過唯一、已由 ComfyUI 接管的 H3 佇列進行生成。",
     workingVerifyingOutput:
       "host 已完成生成；正在驗證確切儲存輸出，驗證前不會宣告成功。",
-    projected: "已收到目前圖形的 Product Shell 摘要。",
+    projected: "已收到目前圖形的摘要。",
     editingSetup:
       "正在編輯 App Mode 設定。已投影的 Context 仍是上一個已接受版本。",
     error: "執行未完成。請使用下方安全復原動作。",
@@ -577,7 +652,7 @@ const sidebarBaseCatalog = {
     understandBody: "後端從請求推導規劃與證據；瀏覽器不執行提示詞編譯。",
     auditBody: "匯出前檢視驗證器輸出與安全診斷。",
     executeBody: "透過一般 ComfyUI seam 將可見圖形佇列一次。",
-    stageActionIntent: "返回意圖",
+    stageActionIntent: "返回點子",
     stageActionMedia: "維持 Base 媒體斷開",
     stageActionUnderstand: "檢視稽核分頁",
     stageActionAudit: "檢視執行分頁",
@@ -590,9 +665,9 @@ const sidebarBaseCatalog = {
     workspaceNeedsReview: "匯出前需要檢視後端工作區。",
     workspaceStale: "後端工作區已有暫存版本；匯出前必須完成驗證。",
     actionFailed: "工作區動作失敗",
-    reviewTitle: "意圖提案",
-    reviewOpen: "理解意圖",
-    reviewClose: "關閉意圖檢視",
+    reviewTitle: "點子提案",
+    reviewOpen: "理解點子",
+    reviewClose: "關閉點子檢視",
     reviewLoading: "正在讀取目前的提案檢視。",
     reviewError: "提案檢視無法使用或已變更。",
     reviewRetry: "讀取目前提案",
@@ -614,6 +689,8 @@ const sidebarBaseCatalog = {
     launcherTooltip: "檢視後端管理的 H3 Context 產品狀態",
     errorMessages: {
       reference_capacity_exceeded: "所選參考素材超過檔案數或音訊數限制。",
+      fast_generation_child_mismatch:
+        "此序列已無法使用快速生成。請重新開始，以套用目前的設定。",
       incompatible_seam: "支援的 host seam 不可用；原生節點仍可使用。",
       compile_failed: "無法編譯可見的 H3 圖形。",
       queue_failed: "一般 ComfyUI 佇列拒絕此次執行。",
@@ -631,6 +708,8 @@ const sidebarBaseCatalog = {
       artifact_locator_rejected:
         "已儲存的輸出已不是此次執行所接受的相同安全檔案。",
       artifact_authority_mismatch: "已儲存的輸出無法對應到此次執行。",
+      film_storage_full:
+        "本次 ComfyUI 執行期間的影片儲存空間已滿。請先保存需要的影片，重新啟動 ComfyUI 後再重新產生。",
       artifact_store_unavailable: "已儲存的輸出無法複製到工作台的儲存區。",
       run_authority_mismatch: "無法安全確認此次執行的狀態。",
       unsupported_failure: "此主機目前安裝的媒體工具無法驗證已儲存的輸出。",
@@ -657,7 +736,7 @@ const sidebarBaseCatalog = {
   },
   "zh-CN": {
     stages: [
-      "意图／模式",
+      "有什么好点子？／模式",
       "媒体／角色",
       "理解／规划",
       "审核／验证",
@@ -666,6 +745,18 @@ const sidebarBaseCatalog = {
     stagePurpose: "用途",
     stageAction: "打开下一步",
     taskMode: "任务模式",
+    taskModes: {
+      t2va: "文字生成视频",
+      i2va: "首帧生成视频",
+      fl2va: "首尾帧生成视频",
+      l2va: "尾帧生成视频",
+      ref2va: "参考素材生成视频",
+    },
+    sourceNodes: {
+      image: "图片节点 {id}",
+      video: "视频节点 {id}",
+      audio: "音频节点 {id}",
+    },
     firstFrameSource: "首帧来源",
     lastFrameSource: "尾帧来源",
     chooseImageSource: "选择可见的图片节点",
@@ -688,7 +779,7 @@ const sidebarBaseCatalog = {
       choose: "请先选择图像。",
       useExisting: "裁剪适用于准备新画布；现有画布请直接编辑图像裁剪节点。",
       prepareRequired:
-        "要应用这个裁剪，请先准备画布：在「意图／模式」选择「启动 H3 App Mode」或「替换画布并启动 H3 App Mode」；或重置裁剪。",
+        "要应用这个裁剪，请先准备画布：在「有什么好点子？／模式」选择「启动 H3 App Mode」或「替换画布并启动 H3 App Mode」；或重置裁剪。",
       regionLabel: "裁剪选框",
       stale: "源图像已更改，请重新打开裁剪。",
       invalid: "裁剪范围无效，请重新打开裁剪。",
@@ -761,6 +852,16 @@ const sidebarBaseCatalog = {
       distinctFrames: "提交前请选择不同的首帧和尾帧来源。",
       reference: "提交前请至少选择一张参考图片或一段参考视频。",
     },
+    fastGeneration: {
+      on: "快速生成：{steps} 步",
+      off: "快速生成：关闭，{steps} 步",
+      unavailable: "快速生成：不可用，{steps} 步",
+      unavailableTemplate: "快速生成：不可用，使用模板自身的步数",
+      groupName: {
+        image_to_video: "文字与首尾帧模式",
+        reference_to_video: "参考模式",
+      },
+    },
     generation: {
       missingAsset:
         "H3 App Mode 要创建的流程中，这些角色的官方权重名称尚未全部核对：{roles}。可识别的已安装官方默认值会自动选用，其余值保留在画布上。文件名差异不会阻挡提交；ComfyUI 会在 queue 时检查模型。如果它报错，请自行选择或安装模型后重试。",
@@ -793,6 +894,12 @@ const sidebarBaseCatalog = {
         "所选的 H3 生成节点必须已有尾帧连接，才能接入 H3 Context。",
       sourceImageChanged:
         "所选的来源图片已不再匹配这次运行。请重新选择图片后再开始。",
+      customAssetNotListed:
+        "ComfyUI 的列表里已经没有在设置中选的{role}。请改选其他文件或“自动”。",
+      customAssetListUnreadable:
+        "无法读取 ComfyUI 的文件列表，因此不能使用在设置中选的{role}。请重新加载 ComfyUI，或改选“自动”。",
+      customAssetLoaderUnlocated:
+        "这个模板里没有唯一可放入所选{role}的位置。请把它改回“自动”。",
       templateUnavailable:
         "此模式的官方 MiniMax H3 模板目前无法获取。请恢复 ComfyUI 前端内置模板，或接入现有图形。",
       queueRejected: "ComfyUI 在接受任务前拒绝了这个图形。请检查{detail}。",
@@ -815,14 +922,20 @@ const sidebarBaseCatalog = {
       blockers: {
         busy: "请等当前的 H3 App Mode 工作完成，再接入并加入队列。",
         capability: "缺少必要的 ComfyUI 接口，无法接入并加入队列。",
-        intent: "接入并加入队列前，请输入 1 到 4096 个字符的意图。",
+        intent: "接入并加入队列前，请输入 1 到 4096 个字符的点子。",
         duration: "接入并加入队列前，请确认这个时长的精确输出长度。",
         designation: "请选择要接入并加入队列的 H3 生成节点。",
         mode: "请选择符合当前任务模式的 H3 生成节点。",
       },
     },
-    intent: "意图",
+    intent: "有什么好点子？",
     durationSeconds: "片段时长（秒）",
+    stepsAccelerated: "步数（加速）",
+    stepsNormal: "步数（普通模式）",
+    canvasSteps: "本次运行使用你画布上的步数设置。",
+    canvasStepsHow:
+      "若要使用这里的步数设置，请在 ComfyUI 打开新的工作流后再准备。",
+    stepsSaveFailed: "步数无法保存。",
     productionDestinationAdds: "加入项目 {project} · {segments} 个片段",
     productionDestinationCreates: "创建项目 {project}",
     productionDestinationUnavailable: "项目 {project} 无法使用",
@@ -851,7 +964,7 @@ const sidebarBaseCatalog = {
       fallback: "剪贴板不可用。请选择并复制下方的诊断信息。",
       fallbackLabel: "可选择的诊断信息",
     },
-    intentPlaceholder: "描述镜头、主体、动作与摄影意图。",
+    intentPlaceholder: "描述镜头、主体、动作与运镜方式。",
     intentSeed: "描述你想要的 H3 镜头。",
     interactive: "H3 Base 已就绪。输入受限请求，或继续使用原生节点。",
     existing: "当前有可见的 H3 流程。请明确选择绑定或替换。",
@@ -869,7 +982,7 @@ const sidebarBaseCatalog = {
     workingGenerating: "正在通过唯一、已由 ComfyUI 接管的 H3 队列进行生成。",
     workingVerifyingOutput:
       "host 已完成生成；正在验证确切保存输出，验证前不会声明成功。",
-    projected: "已收到当前图形的 Product Shell 摘要。",
+    projected: "已收到当前图形的摘要。",
     editingSetup:
       "正在编辑 App Mode 设置。已投影的 Context 仍是上一个已接受版本。",
     error: "运行未完成。请使用下方的安全恢复操作。",
@@ -884,7 +997,7 @@ const sidebarBaseCatalog = {
     understandBody: "后端从请求推导规划与证据；浏览器不执行提示词编译。",
     auditBody: "导出前查看验证器输出与安全诊断。",
     executeBody: "通过常规 ComfyUI seam 将可见图形加入队列一次。",
-    stageActionIntent: "返回意图",
+    stageActionIntent: "返回点子",
     stageActionMedia: "保持 Base 媒体断开",
     stageActionUnderstand: "查看审核页",
     stageActionAudit: "查看执行页",
@@ -897,9 +1010,9 @@ const sidebarBaseCatalog = {
     workspaceNeedsReview: "导出前需要检查后端工作区。",
     workspaceStale: "后端工作区已有暂存版本；导出前必须完成验证。",
     actionFailed: "工作区操作失败",
-    reviewTitle: "意图提案",
-    reviewOpen: "理解意图",
-    reviewClose: "关闭意图审核",
+    reviewTitle: "点子提案",
+    reviewOpen: "理解点子",
+    reviewClose: "关闭点子审核",
     reviewLoading: "正在读取当前提案审核。",
     reviewError: "提案审核不可用或已发生变化。",
     reviewRetry: "读取当前提案",
@@ -921,6 +1034,8 @@ const sidebarBaseCatalog = {
     launcherTooltip: "检查由后端管理的 H3 Context 产品状态",
     errorMessages: {
       reference_capacity_exceeded: "所选参考素材超过文件数或音频数限制。",
+      fast_generation_child_mismatch:
+        "此序列已无法使用快速生成。请重新开始，以应用当前的设置。",
       incompatible_seam: "受支持的 host seam 不可用；原生节点仍可使用。",
       compile_failed: "无法编译可见的 H3 图形。",
       queue_failed: "常规 ComfyUI 队列拒绝了此次运行。",
@@ -938,6 +1053,8 @@ const sidebarBaseCatalog = {
       artifact_locator_rejected:
         "已保存的输出已不是本次运行所接受的相同安全文件。",
       artifact_authority_mismatch: "已保存的输出无法对应到本次运行。",
+      film_storage_full:
+        "本次 ComfyUI 运行期间的视频存储空间已满。请先保存需要的视频，重启 ComfyUI 后再重新生成。",
       artifact_store_unavailable: "已保存的输出无法复制到工作台的存储区。",
       run_authority_mismatch: "无法安全确认本次运行的状态。",
       unsupported_failure: "此主机当前安装的媒体工具无法验证已保存的输出。",
@@ -966,21 +1083,21 @@ const sidebarBaseCatalog = {
 
 const stageLabelsBaseCatalog = {
   en: {
-    intent: "Intent / Mode",
+    intent: "Any good ideas? / Mode",
     media: "Media / Roles",
     understand: "Understand / Plan",
     audit: "Audit / Validate",
     execute: "Execute / Export",
   },
   "zh-TW": {
-    intent: "意圖／模式",
+    intent: "有什麼好點子？／模式",
     media: "媒體／角色",
     understand: "理解／規劃",
     audit: "稽核／驗證",
     execute: "執行／匯出",
   },
   "zh-CN": {
-    intent: "意图／模式",
+    intent: "有什么好点子？／模式",
     media: "媒体／角色",
     understand: "理解／规划",
     audit: "审核／验证",
@@ -1081,6 +1198,11 @@ const stageChromeBaseCatalog = {
     alternatives: "Alternatives",
     creativeAdditions: "Creative additions",
     exactText: "Exact text constraints",
+    exactTextKinds: {
+      dialogue: "Dialogue",
+      lyrics: "Lyrics",
+      visible_text: "On-screen text",
+    },
     promptRevision: "Prompt revision",
     referenceToken: "Reference token",
     backendReferences: "Backend references",
@@ -1201,6 +1323,11 @@ const stageChromeBaseCatalog = {
     alternatives: "替代方案",
     creativeAdditions: "創意增補",
     exactText: "精確文字限制",
+    exactTextKinds: {
+      dialogue: "對白",
+      lyrics: "歌詞",
+      visible_text: "畫面文字",
+    },
     promptRevision: "提示詞版本",
     referenceToken: "參照標記",
     backendReferences: "後端參照",
@@ -1312,6 +1439,11 @@ const stageChromeBaseCatalog = {
     alternatives: "替代方案",
     creativeAdditions: "创意补充",
     exactText: "精确文本约束",
+    exactTextKinds: {
+      dialogue: "对白",
+      lyrics: "歌词",
+      visible_text: "画面文字",
+    },
     promptRevision: "提示词版本",
     referenceToken: "参考标记",
     backendReferences: "后端参考",
@@ -2599,6 +2731,15 @@ export function appModeRefusalCopy(
   if (reason.kind === "image_crop_stale") return copy.crop.stale;
   if (reason.kind === "image_crop_invalid") return copy.crop.invalid;
   if (reason.kind === "image_crop_unavailable") return copy.crop.unavailable;
+  if (reason.kind === "custom_asset_refused") {
+    const template =
+      reason.cause === "custom_asset_not_listed"
+        ? copy.refusalReasons.customAssetNotListed
+        : reason.cause === "custom_asset_loader_unlocated"
+          ? copy.refusalReasons.customAssetLoaderUnlocated
+          : copy.refusalReasons.customAssetListUnreadable;
+    return template.replace("{role}", copy.generation.slots[reason.slot]);
+  }
   return copy.refusalReasons.templateUnavailable;
 }
 

@@ -11,8 +11,10 @@ from ..core.av_reconstruction import (
     AVPublicationState,
     AVReconstructionPlan,
     AVReconstructionReceipt,
+    AVTargetProfile,
 )
 from ..core.generation_sequence import GenerationJobState, GenerationSequenceProjection
+from ..core.length import milliseconds_from_frames
 from ..core.segment_artifacts import ArtifactLifecycleState, SegmentArtifactReceipt
 from .av_reconstruction_media import QualifiedAVMediaAdapter
 from .av_reconstruction_store import PrivateAVReconstructionStore
@@ -24,8 +26,10 @@ from .segment_artifact_store import (
 )
 
 MAX_MEDIA_PREVIEW_SOURCE_BYTES = 64 * 1024 * 1024
+# The assembled film alone: twice the length of the old preview bound at the same average rate.
+MAX_MEDIA_PREVIEW_AGGREGATE_SOURCE_BYTES = 128 * 1024 * 1024
 MAX_MEDIA_PREVIEW_RESPONSE_BYTES = 8 * 1024 * 1024
-MAX_MEDIA_PREVIEW_DURATION_MS = 30_000
+MAX_MEDIA_PREVIEW_DURATION_MS = 60_000
 MAX_GENERATED_MEDIA_PREVIEW_FRAMES = 900
 MAX_GENERATED_MEDIA_PREVIEW_FRAME_PIXELS = 1920 * 1920
 MAX_MEDIA_PREVIEW_AUTHORITY_BYTES = 4 * 1024 * 1024
@@ -107,7 +111,10 @@ def _reconstruction_render_strategy(
     receipt: AVReconstructionReceipt,
     adapter: QualifiedAVMediaAdapter,
     native_output_handle: str,
+    target_profile: AVTargetProfile,
 ) -> Callable[..., bytearray]:
+    # A segment export exists only for a transformed segment, which only a plan with the legacy
+    # target admits, so the plan's target describes the aggregate and every export alike.
     def render(
         *,
         deadline: float,
@@ -117,6 +124,7 @@ def _reconstruction_render_strategy(
             store=store,
             receipt=receipt,
             output_handle=native_output_handle,
+            target_profile=target_profile,
             deadline=deadline,
             cancellation=cancellation,
         )
@@ -160,14 +168,14 @@ def build_media_preview_source_authority(
         or aggregate.video_frame_count != expected_frames
         or aggregate.audio_sample_count != expected_samples
         or aggregate.duration.fraction != expected_duration
-        or aggregate.byte_length > MAX_MEDIA_PREVIEW_SOURCE_BYTES
+        or aggregate.byte_length > MAX_MEDIA_PREVIEW_AGGREGATE_SOURCE_BYTES
         or aggregate.duration.fraction * 1000 > MAX_MEDIA_PREVIEW_DURATION_MS
     ):
         raise ValueError("media_preview_source_ineligible")
     verified = store.verify_selected_output(
         receipt,
         aggregate.handle,
-        maximum_bytes=MAX_MEDIA_PREVIEW_SOURCE_BYTES,
+        maximum_bytes=MAX_MEDIA_PREVIEW_AGGREGATE_SOURCE_BYTES,
         deadline=deadline,
         cancellation=cancellation,
         clock=clock,
@@ -192,6 +200,7 @@ def build_media_preview_source_authority(
             receipt=receipt,
             adapter=adapter,
             native_output_handle=aggregate.handle,
+            target_profile=plan.target_profile,
         ),
         _token=_FACTORY_TOKEN,
     )
@@ -286,6 +295,7 @@ def build_segment_media_preview_source_authority(
             receipt=receipt,
             adapter=adapter,
             native_output_handle=member.handle,
+            target_profile=plan.target_profile,
         ),
         _token=_FACTORY_TOKEN,
     )
@@ -304,7 +314,12 @@ def _generated_receipt_matches_sequence(
         return False, 0
     job = jobs[0]
     runtime = state.runtime_for(job.job_id)
-    duration_ms = job.duration.delivered_milliseconds
+    # IMPORTANT: delivered frames, not shown frames. A pinned continuation delivers its generated
+    # count minus the pin, more than its shown duration's own count; ``expected_shape`` carries it.
+    # Comparing with ``job.duration.frame_count`` refuses every joined segment's preview, and the
+    # job's milliseconds would then name a shorter clip than the bytes hold.
+    delivered_frames = job.expected_shape[0]
+    duration_ms = milliseconds_from_frames(delivered_frames)
     expected_format_matches = job.expected_format in {"mp4", "observed_video"}
     expected_shape_matches = job.expected_shape == receipt.shape or job.expected_shape == (
         receipt.shape[0],
@@ -330,7 +345,7 @@ def _generated_receipt_matches_sequence(
             and expected_format_matches
             and expected_shape_matches
             and len(receipt.shape) == 4
-            and receipt.shape[0] == job.duration.frame_count
+            and receipt.shape[0] == delivered_frames
             and receipt.shape[3] == 3
         ),
         duration_ms,
@@ -442,6 +457,7 @@ def build_generated_segment_media_preview_source_authority(
 
 
 __all__ = [
+    "MAX_MEDIA_PREVIEW_AGGREGATE_SOURCE_BYTES",
     "MAX_MEDIA_PREVIEW_AUTHORITY_BYTES",
     "MAX_MEDIA_PREVIEW_AUTHORITY_SET_BYTES",
     "MAX_MEDIA_PREVIEW_DURATION_MS",

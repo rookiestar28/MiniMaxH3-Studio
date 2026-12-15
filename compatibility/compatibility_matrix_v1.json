@@ -69,6 +69,29 @@
       "status": "supported",
       "evidence_level": "framework_reference",
       "description": "Pinned model-free ComfyUI H0/H1 host and native MiniMax H3 wiring."
+    },
+    {
+      "profile_id": "comfyui-reference-0.46.0",
+      "platform": "any",
+      "python": {"minimum": "3.10.0", "maximum": null},
+      "host": {
+        "version": "0.46.0",
+        "revision_parts": ["830cc", "d9ee7", "88115", "08453", "ee1a0", "42bf8", "3a6a2", "80b8a"]
+      },
+      "dependencies": [
+        {"name": "comfy-aimdo", "minimum": null, "maximum": null, "exact": "0.6.0", "optional": false},
+        {"name": "comfy-kitchen", "minimum": null, "maximum": null, "exact": "0.2.42", "optional": false},
+        {"name": "torch", "minimum": "2.4.0", "maximum": null, "exact": null, "optional": false},
+        {"name": "transformers", "minimum": "4.50.3", "maximum": null, "exact": null, "optional": false}
+      ],
+      "required_native_node_ids": [
+        "MiniMaxH3ImageToVideo",
+        "MiniMaxH3ReferenceToVideo"
+      ],
+      "forbidden_optional_imports": [],
+      "status": "supported",
+      "evidence_level": "framework_reference",
+      "description": "Pinned model-free ComfyUI 0.46.0 host and native MiniMax H3 wiring."
     }
   ]
 }

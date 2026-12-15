@@ -2,11 +2,23 @@ import { sha256Text } from "../contracts/canonicalFingerprint";
 
 type JsonRecord = Record<string, unknown>;
 
+/**
+ * The repository's nodes and links inside one private subgraph definition: the two nodes and the
+ * pin guide of a continuous join live inside the instance's own definition, which the root rows
+ * never show.
+ */
+export type OwnedGraphScope = Readonly<{
+  definitionId: string;
+  nodeIds: readonly string[];
+  linkIds: readonly string[];
+}>;
+
 export type OwnedGraphReference = Readonly<{
   nodeIds: readonly string[];
   linkIds: readonly string[];
   anchorNodeId: string;
   authoredWidgetNodeIds: readonly string[];
+  scope?: OwnedGraphScope;
 }>;
 
 export type OwnedGraphObservation = Readonly<{
@@ -27,6 +39,53 @@ function identifier(value: unknown): string | undefined {
   if (typeof value === "number" && Number.isSafeInteger(value))
     return String(value);
   return undefined;
+}
+
+function untypedSlots(slots: unknown): unknown {
+  if (!Array.isArray(slots)) return slots;
+  return slots.map((slot: unknown) => {
+    const row = record(slot);
+    if (row === undefined) return slot;
+    const untyped: JsonRecord = { ...row };
+    delete untyped.type;
+    return untyped;
+  });
+}
+
+function untypedNodes(owner: JsonRecord): JsonRecord {
+  if (!Array.isArray(owner.nodes)) return owner;
+  const nodes = owner.nodes.map((node: unknown) => {
+    const row = record(node);
+    if (row === undefined) return node;
+    const untyped: JsonRecord = { ...row };
+    for (const side of ["inputs", "outputs"])
+      if (side in row) untyped[side] = untypedSlots(row[side]);
+    return untyped;
+  });
+  return { ...owner, nodes };
+}
+
+/**
+ * The serialized graph without the slot types of its nodes, at the top level and inside subgraph
+ * definitions. CRITICAL: a slot type is derived by the browser, not authored. Frontend 1.61.13
+ * resolves the `*` slots of the template's `ComfySwitchNode`s to `MODEL` / `INT` after the product
+ * has sampled the canvas identity; keeping them read that as a user edit, turned `canvas_ready`
+ * into `native_preference`, and the first App Mode press queued nothing. Node types, links and
+ * widget values stay. Builds a copy; never writes into the serialized value, whose nodes may be
+ * the host's live objects.
+ */
+export function withoutDerivedSlotTypes(serialized: unknown): unknown {
+  const graph = record(serialized);
+  if (graph === undefined) return serialized;
+  const untyped = untypedNodes(graph);
+  const definitions = record(graph.definitions);
+  if (definitions === undefined || !Array.isArray(definitions.subgraphs))
+    return untyped;
+  const subgraphs = definitions.subgraphs.map((definition: unknown) => {
+    const row = record(definition);
+    return row === undefined ? definition : untypedNodes(row);
+  });
+  return { ...untyped, definitions: { ...definitions, subgraphs } };
 }
 
 function normalizedIds(values: readonly string[]): readonly string[] {
@@ -110,6 +169,81 @@ function projectedOwnedNode(
   };
 }
 
+// Owned links are the wiring this repository wrote: origin node and its output name, target node
+// and its input name, link type. Numeric slot indices are host presentation and are resolved to
+// names from the same snapshot; an unresolvable slot projects as null.
+function projectedOwnedLinks(
+  linkIds: readonly string[],
+  linksById: ReadonlyMap<string, unknown[]>,
+  nodesById: ReadonlyMap<string, JsonRecord>,
+): unknown[][] {
+  return linkIds.map((id) => {
+    const link = linksById.get(id);
+    if (link === undefined) return [id, null, null, null, null, null];
+    const origin = identifier(link[1]) ?? null;
+    const target = identifier(link[3]) ?? null;
+    return [
+      id,
+      origin,
+      origin === null
+        ? null
+        : slotName(nodesById.get(origin), "outputs", link[2]),
+      target,
+      target === null
+        ? null
+        : slotName(nodesById.get(target), "inputs", link[4]),
+      typeof link[5] === "string" ? link[5] : null,
+    ];
+  });
+}
+
+/**
+ * Project the owned rows of one subgraph definition by the same rules as the root rows. Its links
+ * are object-form; they are read into the tuple shape the root projection uses. A definition the
+ * snapshot no longer carries projects every row as absent, so its loss is a change, never a pass.
+ */
+function projectedOwnedScope(
+  value: unknown,
+  scope: OwnedGraphScope,
+): JsonRecord {
+  const definitions = record(record(value)?.definitions)?.subgraphs;
+  const definition = (Array.isArray(definitions) ? definitions : [])
+    .map(record)
+    .find((row) => row?.id === scope.definitionId);
+  const nodesById = new Map<string, JsonRecord>();
+  for (const node of nodeRows(definition)) {
+    const id = identifier(node.id);
+    if (id !== undefined && !nodesById.has(id)) nodesById.set(id, node);
+  }
+  const linksById = new Map<string, unknown[]>();
+  const links = Array.isArray(definition?.links) ? definition.links : [];
+  for (const row of links.map(record)) {
+    const id = identifier(row?.id);
+    if (row === undefined || id === undefined || linksById.has(id)) continue;
+    linksById.set(id, [
+      row.id,
+      row.origin_id,
+      row.origin_slot,
+      row.target_id,
+      row.target_slot,
+      row.type,
+    ]);
+  }
+  const nodeIds = normalizedIds(scope.nodeIds);
+  return {
+    definition_id: scope.definitionId,
+    present: definition !== undefined,
+    nodes: nodeIds.map((id) =>
+      projectedOwnedNode(nodesById.get(id), id, new Set()),
+    ),
+    links: projectedOwnedLinks(
+      normalizedIds(scope.linkIds),
+      linksById,
+      nodesById,
+    ),
+  };
+}
+
 /**
  * Observe only graph state this repository wrote.
  *
@@ -143,33 +277,12 @@ export function observeOwnedGraph(
     .find((input) => input?.name === "prompt");
   const promptLink = identifier(promptInput?.link);
   const ownedLinks = new Set(linkIds);
-  const projection = {
+  const projection: JsonRecord = {
     schema: "h3.context.owned_graph_projection.v2",
     nodes: nodeIds.map((id) =>
       projectedOwnedNode(nodesById.get(id), id, authoredWidgetNodes),
     ),
-    // Owned links are the wiring this repository wrote: origin node and its
-    // output name, target node and its input name, link type. Numeric slot
-    // indices are host presentation and are resolved to names from the same
-    // snapshot; an unresolvable slot projects as null.
-    links: linkIds.map((id) => {
-      const link = linksById.get(id);
-      if (link === undefined) return [id, null, null, null, null, null];
-      const origin = identifier(link[1]) ?? null;
-      const target = identifier(link[3]) ?? null;
-      return [
-        id,
-        origin,
-        origin === null
-          ? null
-          : slotName(nodesById.get(origin), "outputs", link[2]),
-        target,
-        target === null
-          ? null
-          : slotName(nodesById.get(target), "inputs", link[4]),
-        typeof link[5] === "string" ? link[5] : null,
-      ];
-    }),
+    links: projectedOwnedLinks(linkIds, linksById, nodesById),
     anchor_prompt_binding: {
       node_id: reference.anchorNodeId,
       link_id:
@@ -178,6 +291,10 @@ export function observeOwnedGraph(
           : null,
     },
   };
+  // IMPORTANT: the member exists only for a reference that names a scope (a continuous join), so
+  // every other projection, a cut child's included, keeps its bytes and its fingerprint.
+  if (reference.scope !== undefined)
+    projection.scope = projectedOwnedScope(value, reference.scope);
   const serialized = JSON.stringify(projection);
   return Object.freeze({
     nodeIds,

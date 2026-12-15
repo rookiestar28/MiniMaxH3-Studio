@@ -64,13 +64,16 @@ describe("shell state", () => {
     existingGraphCompatible: true,
   };
 
+  // Rewritten with the readiness change (A3 R-B). It used to pin that a compatible host rescan of a
+  // prepared state turned `canvas_ready` into `native_preference` and kept the reminder. The
+  // reminder is still kept; the rescan of an unchanged structure no longer changes the state.
   it.each([
     ["firstFrame"],
     ["lastFrame"],
     ["firstFrame", "lastFrame"],
     ["referenceImages"],
   ] as const)(
-    "keeps unchosen preparation guidance through a compatible host rescan (%s)",
+    "keeps unchosen preparation guidance and readiness through a compatible host rescan (%s)",
     (...roles) => {
       const prepared = {
         status: "interactive",
@@ -79,21 +82,64 @@ describe("shell state", () => {
         unchosenSourceRoles: roles,
         preparedGraphFingerprint: "prepared-write",
       } as const;
-      expect(
-        reduceShellState(prepared, {
-          type: "graph",
-          inspection: readyGraph,
-          graphFingerprint: "prepared-write",
-        }),
-      ).toMatchObject({
+      const rescanned = reduceShellState(prepared, {
+        type: "graph",
+        inspection: readyGraph,
+        graphFingerprint: "prepared-write",
+      });
+      expect(rescanned).toBe(prepared);
+      expect(rescanned).toMatchObject({
         status: "interactive",
-        reason: "native_preference",
+        reason: "canvas_ready",
         existingGraph: true,
         unchosenSourceRoles: roles,
         preparedGraphFingerprint: "prepared-write",
       });
     },
   );
+
+  it("leaves canvas_ready for native_preference when the rescanned structure differs", () => {
+    const prepared = {
+      status: "interactive",
+      reason: "canvas_ready",
+      existingGraph: true,
+      unchosenSourceRoles: ["firstFrame"],
+      preparedGraphFingerprint: "prepared-write",
+    } as const;
+    for (const graphFingerprint of ["edited-write", undefined]) {
+      const rescanned = reduceShellState(prepared, {
+        type: "graph",
+        inspection: readyGraph,
+        graphFingerprint,
+      });
+      expect(rescanned).toMatchObject({
+        status: "interactive",
+        reason: "native_preference",
+      });
+      expect(rescanned).not.toHaveProperty("unchosenSourceRoles");
+    }
+  });
+
+  it("keeps the reminder of a state that already left canvas_ready with it", () => {
+    const retained = {
+      status: "interactive",
+      reason: "native_preference",
+      existingGraph: true,
+      unchosenSourceRoles: ["firstFrame"],
+      preparedGraphFingerprint: "prepared-write",
+    } as const;
+    expect(
+      reduceShellState(retained, {
+        type: "graph",
+        inspection: readyGraph,
+        graphFingerprint: "prepared-write",
+      }),
+    ).toMatchObject({
+      reason: "native_preference",
+      unchosenSourceRoles: ["firstFrame"],
+      preparedGraphFingerprint: "prepared-write",
+    });
+  });
 
   it("classifies existing-graph authority across every shell lifecycle family", () => {
     expect(

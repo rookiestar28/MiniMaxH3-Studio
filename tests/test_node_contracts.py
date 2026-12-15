@@ -104,6 +104,8 @@ class NodeContractTests(unittest.TestCase):
             "comfyui_h3_context.H3Context.ConstrainedSemanticPlanning",
             "comfyui_h3_context.H3Context.SourceProfiledRenderer",
             "comfyui_h3_context.H3Context.LocalReconstruction",
+            "comfyui_h3_context.H3Context.SequenceContinuationTail",
+            "comfyui_h3_context.H3Context.SequenceContinuationFinish",
         )
         self.assertEqual(tuple(item.node_id for item in registry.definitions), expected_ids)
         self.assertEqual(registry.schema, NODE_CONTRACT_SCHEMA)
@@ -345,7 +347,7 @@ class NodeContractTests(unittest.TestCase):
         self.assertEqual(json.loads(json.dumps(first)), first)
         self.assertEqual(first["schema"], NODE_CONTRACT_SCHEMA)
         nodes = cast(list[dict[str, object]], first["nodes"])
-        self.assertEqual(len(nodes), 28)
+        self.assertEqual(len(nodes), 30)
         self.assertEqual(
             [item["node_id"] for item in nodes],
             [item.node_id for item in default_node_contract_registry().definitions],
@@ -355,8 +357,8 @@ class NodeContractTests(unittest.TestCase):
         registry = default_node_contract_registry()
         snapshot = copy.deepcopy(registry.to_wire())
         added = registry.with_definition(contract())
-        self.assertEqual(len(registry.definitions), 28)
-        self.assertEqual(len(added.definitions), 29)
+        self.assertEqual(len(registry.definitions), 30)
+        self.assertEqual(len(added.definitions), 31)
         self.assertEqual(registry.to_wire(), snapshot)
         self.assertIs(added.get("comfyui_h3_context.Test.Node"), added.definitions[-1])
         with self.assertRaises(NodeContractError):

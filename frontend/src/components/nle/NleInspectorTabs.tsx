@@ -800,7 +800,10 @@ export function NleInspectorTabs({
               </div>
             ))}
           </dl>
-          <p className="h3-nle-project-hint" data-h3-nle-status="selection">
+          <p
+            className="h3-nle-project-hint h3-hint"
+            data-h3-nle-status="selection"
+          >
             {text.project.hint}
           </p>
         </section>
@@ -1491,12 +1494,13 @@ function ClipPropertyTabs({
     assetDisplayNames(snapshot.assets, text.assets.card),
     { cardTemplate: text.assets.card, titleClip: text.timeline.titleClip },
   );
-  const clipRange = fill(text.inspector.clipRange, {
-    start: formatTimelineTimecode(clip.startFrame, fps),
-    end: formatTimelineTimecode(clip.startFrame + clip.durationFrames, fps),
-    duration: fill(text.inspector.seconds, {
-      seconds: (clip.durationFrames / fps).toFixed(2),
-    }),
+  const clipStart = formatTimelineTimecode(clip.startFrame, fps);
+  const clipEnd = formatTimelineTimecode(
+    clip.startFrame + clip.durationFrames,
+    fps,
+  );
+  const clipLength = fill(text.inspector.seconds, {
+    seconds: (clip.durationFrames / fps).toFixed(2),
   });
 
   return (
@@ -1536,11 +1540,23 @@ function ClipPropertyTabs({
       </div>
       <header className="h3-nle-clip-header">
         <h4 data-h3-nle-clip-name="">{clipName}</h4>
-        <p data-h3-nle-clip-range="">{clipRange}</p>
+        {/* A value the product shows back: a display box, its labels the editor's own words. */}
+        <dl className="h3-readout h3-nle-clip-range" data-h3-nle-clip-range="">
+          <dt className="h3-readout-label">{text.timeline.edgeStart}</dt>
+          <dd className="h3-readout-value" data-h3-nle-mono="">
+            {clipStart}
+          </dd>
+          <dt className="h3-readout-label">{text.timeline.edgeEnd}</dt>
+          <dd className="h3-readout-value" data-h3-nle-mono="">
+            {clipEnd}
+          </dd>
+          <dt className="h3-readout-label">{text.project.duration}</dt>
+          <dd className="h3-readout-value">{clipLength}</dd>
+        </dl>
       </header>
       {notice ? (
         <p
-          className="h3-nle-note"
+          className="h3-nle-note h3-hint"
           role="status"
           data-h3-retention-notice="clip_editor"
         >
@@ -2040,7 +2056,10 @@ function ClipPropertyTabs({
             }}
           >
             {heard ? null : (
-              <p className="h3-nle-note" data-h3-nle-audio-note="overlay">
+              <p
+                className="h3-nle-note h3-hint"
+                data-h3-nle-audio-note="overlay"
+              >
                 {copy.overlaySilent}
               </p>
             )}

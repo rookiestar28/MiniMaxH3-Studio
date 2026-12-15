@@ -182,6 +182,7 @@ def extend_recompute_plan(
     forced_dirty_segment_ids: tuple[str, ...] = (),
     forced_reason_codes: tuple[tuple[str, tuple[str, ...]], ...] = (),
     requested_segment_ids: tuple[str, ...] | None = None,
+    propagate_forced: bool = True,
 ) -> RecomputePlan:
     """Add bounded dirty origins while keeping graph propagation authoritative.
 
@@ -189,6 +190,14 @@ def extend_recompute_plan(
     unusable artifact receipt). They must not reimplement dependency traversal. This helper
     reuses the same inspected downstream graph and preserves any structural or missing-predecessor
     block already present in ``base_plan``.
+
+    CRITICAL: ``propagate_forced=False`` exists for one caller only: the managed child of a
+    continuous join, which generates ONE slot whose successors are generated later by their own
+    children. The default keeps every other caller on the authoritative propagation; with ``False``
+    a forced origin is dirty itself but marks no dependent dirty, so a one-job plan is not widened
+    into a job set it has no spec for. A new caller that passes ``False`` to avoid a dirty
+    dependent would silently skip a recompute the graph requires; the managed child path is the
+    only reviewed use, and a source-level test over every caller keeps it that way.
     """
 
     if type(base_plan) is not RecomputePlan:
@@ -227,9 +236,12 @@ def extend_recompute_plan(
 
     if current.structural_reason is not None and not base_plan.requires_full_recompute:
         raise RecomputePlanningError("base_plan_structural_mismatch")
-    forced_triggers = (
-        _propagate(current.downstream, forced_set) if current.structural_reason is None else {}
-    )
+    if current.structural_reason is not None:
+        forced_triggers: dict[str, set[str]] = {}
+    elif propagate_forced:
+        forced_triggers = _propagate(current.downstream, forced_set)
+    else:
+        forced_triggers = {item: {item} for item in forced_set}
     base_by_id = {item.segment_id: item for item in base_plan.decisions}
     decisions: list[SegmentRecomputeDecision] = []
     mandatory: list[str] = []

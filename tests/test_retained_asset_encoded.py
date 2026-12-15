@@ -24,7 +24,10 @@ from comfyui_h3_context.adapters.retained_asset_service import RetainedAssetServ
 from comfyui_h3_context.core.retained_assets import RetainedAssetError
 
 
-@pytest.mark.parametrize("frame_count,fps", ((24, 12), (362, 24), (512, 30)))
+# The encoded copy stands for a production output, so it holds a count a run can deliver (a cut
+# delivers 5 + 17k frames, a continuous join 17k - 34); 498 is the largest under
+# MAX_LANDMARKS_PER_ASSET (512).
+@pytest.mark.parametrize("frame_count,fps", ((22, 12), (362, 24), (498, 30)))
 def test_native_encoded_copy_restart_current_probe_and_explicit_preview(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, frame_count: int, fps: int
 ) -> None:

@@ -50,7 +50,7 @@
   background: var(--h3-surface-1);
   border: 1px solid var(--h3-line-strong);
   border-radius: var(--h3-radius-panel);
-  box-shadow: var(--h3-lift-shadow, 0 18px 48px rgba(0, 0, 0, 0.55));
+  box-shadow: var(--h3-overlay-shadow, 0 18px 48px rgba(0, 0, 0, 0.55));
 }
 .h3-nle-dialog *,
 .h3-nle-dialog *::before,
@@ -313,7 +313,7 @@
   background: var(--h3-surface-2);
   border: 1px solid var(--h3-line-strong);
   border-radius: var(--h3-radius-panel);
-  box-shadow: var(--h3-lift-shadow, 0 18px 48px rgba(0, 0, 0, 0.55));
+  box-shadow: var(--h3-overlay-shadow, 0 18px 48px rgba(0, 0, 0, 0.55));
 }
 /*  reference shell (master plan sections 2.1 and 5.1). The stage is the only scroll
    container; the shell below it never shrinks past the scroll floor (688 x 404). */
@@ -461,7 +461,7 @@
   font-weight: 500;
 }
 .h3-nle-dialog .h3-nle-tabs button[aria-selected="true"] {
-  color: var(--h3-nle-accent);
+  color: var(--h3-accent-ink-raised);
   border-bottom-color: var(--h3-nle-accent);
   box-shadow: none;
 }
@@ -697,7 +697,7 @@
   color: var(--h3-text-primary);
   background: var(--h3-nle-label-backing);
   border-radius: 4px;
-  font-size: 0.625rem;
+  font-size: 0.6875rem;
   line-height: 1.4;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -794,13 +794,6 @@
 }
 .h3-nle-bin-foot:empty {
   display: none;
-}
-.h3-nle-bin-foot > .h3p-meta {
-  padding: 8px 10px;
-  color: var(--h3-text-primary);
-  background: var(--h3-surface-3);
-  border-radius: 6px;
-  font-size: 0.75rem;
 }
 .h3-nle-text-bin button,
 .h3-nle-text-bin input,
@@ -1247,7 +1240,7 @@
   background: var(--h3-control);
 }
 .h3-nle-transport .h3-icon-group .h3-icon-button[aria-pressed="true"] {
-  color: var(--h3-nle-accent);
+  color: var(--h3-accent-ink-raised);
   background: transparent;
   box-shadow: none;
 }
@@ -1276,14 +1269,16 @@
   ):hover:not(:disabled) {
   background: var(--h3-control);
 }
+/* The transport timecode takes the display step, a value read back (12.5 px, body colour). The
+   timeline's dense readouts stay at their own small size; do not level them with this one. */
 .h3-nle-timecode {
   display: inline-flex;
   align-items: baseline;
   gap: 6px;
   min-width: max-content;
-  color: var(--h3-text-muted);
+  color: var(--h3-text-body);
   font:
-    12px/1 "Cascadia Mono",
+    12.5px/1 "Cascadia Mono",
     Consolas,
     ui-monospace,
     monospace;
@@ -1291,7 +1286,7 @@
   white-space: nowrap;
 }
 .h3-nle-timecode > [data-h3-nle-timecode-part="current"] {
-  color: var(--h3-nle-accent);
+  color: var(--h3-accent-ink);
 }
 .h3-nle-timecode > [data-h3-nle-timecode-part="separator"] {
   color: var(--h3-text-dim);
@@ -1445,7 +1440,7 @@
   top: 0;
   height: 100%;
   padding-inline-start: 4px;
-  font-size: 0.625rem;
+  font-size: 0.6875rem;
   font-variant-numeric: tabular-nums;
   line-height: var(--h3-nle-ruler-height);
   white-space: nowrap;
@@ -1528,7 +1523,7 @@
   background: var(--h3-control);
 }
 .h3-nle-timeline-toolbar .h3-icon-group .h3-icon-button[aria-pressed="true"] {
-  color: var(--h3-nle-accent);
+  color: var(--h3-accent-ink-raised);
   background: color-mix(in srgb, var(--h3-nle-accent) 16%, transparent);
   box-shadow: none;
 }
@@ -1763,7 +1758,7 @@
   .h3-nle-track-toggle[data-h3-nle-control="track.locked"][aria-pressed="true"],
 .h3-nle-dialog
   .h3-nle-track-toggle[data-h3-nle-control="track.enabled"][aria-pressed="false"] {
-  color: var(--h3-nle-accent);
+  color: var(--h3-accent-ink-raised);
 }
 /* Coarse pointer (R2, B-M2562-01): today's touch-safe layout on one line in 160 px
    (COARSE_TRACK_HEADER_WIDTH_PX) -- the trigger with the kind icon and name, then two 44 px
@@ -1979,7 +1974,7 @@
   min-height: 0;
   padding: 0;
   overflow: hidden;
-  font-size: 0.625rem;
+  font-size: 0.6875rem;
   text-align: left;
   background-color: transparent !important;
   background-image: none !important;
@@ -2294,11 +2289,12 @@
   overflow-wrap: anywhere;
   color: var(--h3-text-primary);
 }
-.h3-nle-project-settings dd[data-h3-nle-mono],
-.h3-nle-clip-header > p {
+.h3-nle-project-settings dd[data-h3-nle-mono] {
   font-family: "Cascadia Mono", Consolas, ui-monospace, monospace;
 }
-.h3-nle-inspector .h3-nle-project-hint {
+/* IMPORTANT: the element selector keeps this margin above the hint step's `margin: 0`, whichever
+   sheet the page holds last. */
+.h3-nle-inspector p.h3-nle-project-hint {
   margin: 4px 16px 0;
   padding: 12px 0;
   color: var(--h3-text-dim);
@@ -2337,7 +2333,7 @@
   color: var(--h3-text-primary);
 }
 .h3-nle-dialog .h3-nle-property-tabs [role="tab"][aria-selected="true"] {
-  color: var(--h3-nle-accent);
+  color: var(--h3-accent-ink-raised);
   border-bottom-color: var(--h3-nle-accent);
 }
 .h3-nle-clip-header {
@@ -2353,9 +2349,19 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.h3-nle-clip-header > p {
-  color: var(--h3-text-dim);
-  font-size: 11px;
+/* The clip's start, end and length on a display box: labels left, values right of them. */
+.h3c dl.h3-nle-clip-range {
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 16px;
+  align-items: baseline;
+  margin: 3px 0 0;
+}
+.h3c .h3-nle-clip-range > dd {
+  color: var(--h3-text-primary);
+  font-weight: 500;
+}
+.h3c .h3-nle-clip-range > dd[data-h3-nle-mono] {
+  font-family: "Cascadia Mono", Consolas, ui-monospace, monospace;
 }
 .h3-nle-inspector .h3-nle-clip-inspector > .h3-nle-note {
   margin: 0 16px;
@@ -2364,7 +2370,7 @@
 .h3-nle-property-group {
   display: grid;
   min-width: 0;
-  padding: 4px 16px 12px;
+  padding: 4px 8px 12px;
 }
 .h3-nle-property-group + .h3-nle-property-group {
   border-top: 1px solid var(--h3-line-subtle);
@@ -2374,6 +2380,7 @@
   align-items: center;
   gap: 6px;
   min-height: calc(var(--h3-nle-target) + 4px);
+  padding-inline: 8px;
 }
 .h3-nle-dialog .h3-nle-property-disclosure {
   display: inline-flex;
@@ -2443,8 +2450,27 @@
   display: grid;
   gap: 6px;
 }
+/* A section's field rows sit on one plate, a hairline in the middle of each gap between rows.
+   IMPORTANT: the plate's side padding and border take 8 px on each side, and the section gives up
+   the same 8 px of its own, so every row keeps the width and position it had; at the 240 px
+   inspector minimum that is the 208 px the rows were sized for. The hairline is placed absolutely
+   in the gap, so it adds nothing to the 36 px row pitch. A note, an alert or a button belongs to
+   the row above it, so no hairline precedes one. */
 .h3-nle-property-body {
-  padding-top: 4px;
+  padding: 4px 7px 6px;
+  background: var(--h3-readout-fill);
+  border: 1px solid var(--h3-readout-edge);
+  border-radius: var(--h3-radius-panel);
+}
+.h3-nle-property-body > * + :is(div, label, fieldset) {
+  position: relative;
+}
+.h3-nle-property-body > * + :is(div, label, fieldset)::before {
+  position: absolute;
+  inset-inline: 0;
+  top: -4px;
+  border-top: 1px solid var(--h3-readout-edge);
+  content: "";
 }
 /* A slider row: label, slider, value -- the design's 76 / 1fr / 86 with a 10 px gap. At the
    240 px inspector minimum the inner width is 208: 72 + 38 + 82 + two 8 px gaps = 208, so a row
@@ -2466,6 +2492,14 @@
   color: var(--h3-text-muted);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* IMPORTANT: the label column is 72 px at the 240 px inspector minimum, where the row sums to
+   208 px (72 + 38 + 82 + two 8 px gaps, above), and it was sized for the inspector's 12 px text.
+   `.h3c label` reads the body size, 13 px since the UI foundations, which cut "Crop bottom" by
+   7 px at 720 x 480. These labels keep 12 px, the inspector's own size. Widening the column
+   instead would push the row past 208 px and wrap it. */
+.h3-nle-dialog .h3-nle-property-row > label {
+  font-size: 12px;
 }
 .h3-nle-property-row > small,
 .h3-nle-pair-fields > small {
@@ -2511,11 +2545,9 @@
     monospace;
   cursor: text;
   background: var(--h3-well);
-  border: 1px solid var(--h3-line-subtle);
-  border-radius: 5px;
-}
-.h3-nle-value:hover {
-  border-color: var(--h3-line-strong);
+  border: 1px solid var(--h3-line-strong);
+  border-radius: var(--h3-radius-control);
+  box-shadow: var(--h3-well-shadow);
 }
 /* The editor's focus ring (`.h3-nle-dialog :focus-visible`), drawn on the well. */
 .h3-nle-value:focus-within {
@@ -2657,6 +2689,13 @@
   border: 1px solid var(--h3-line-subtle);
   border-radius: 5px;
 }
+/* A labelled row's input and textarea take the input-field face; a select keeps its own. */
+.h3c .h3-nle-dialog .h3-nle-property-body > label > input,
+.h3c .h3-nle-dialog .h3-nle-property-body > label > textarea {
+  border-color: var(--h3-line-strong);
+  border-radius: var(--h3-radius-control);
+  box-shadow: var(--h3-well-shadow);
+}
 .h3-nle-dialog .h3-nle-property-body > label:has(> textarea) {
   grid-template-columns: minmax(0, 1fr);
 }
@@ -2690,8 +2729,11 @@
   width: 20px;
   height: 20px;
 }
-/* The wrapping label is the checkbox's touch target (a tap on it toggles the box). */
-.h3-nle-form label:has(> input[type="checkbox"]) {
+/* IMPORTANT: the wrapping label is the touch target of a checkbox, drawn as a switch or not (a tap on it
+   toggles it). A property body's labels are not a form's, so both are named: a scope left out falls to
+   18 px and breaks the 44 px requirement. */
+.h3-nle-form label:has(> input[type="checkbox"]),
+.h3-nle-property-body > label:has(> input[type="checkbox"]) {
   align-content: center;
   min-height: 44px;
 }
@@ -2755,9 +2797,10 @@
   color: var(--h3-tone-warn);
   background: color-mix(in srgb, var(--h3-tone-warn) 14%, transparent);
 }
+/* The same 14 % as the other tones: at 15 % the dark theme's danger text reads 4.46:1 on `--h3-surface-1`. */
 .h3-nle-chip[data-tone="danger"] {
   color: var(--h3-tone-danger);
-  background: color-mix(in srgb, var(--h3-tone-danger) 15%, transparent);
+  background: color-mix(in srgb, var(--h3-tone-danger) 14%, transparent);
 }
 .h3-nle-note {
   color: var(--h3-text-muted);
@@ -2801,16 +2844,19 @@
   padding: 0.375rem 0;
   border-bottom: 1px solid var(--h3-line-subtle);
 }
-.h3-nle-slots li[data-state="succeeded"] {
-  border-left: 3px solid var(--h3-tone-ok);
+/* The Sequence tab's rows are plates; a run slot states its state in its chip. */
+.h3-nle-slots {
+  display: grid;
+  gap: 8px;
 }
-.h3-nle-slots li[data-state="failed"] {
-  border-left: 3px solid var(--h3-tone-danger);
+.h3-nle-slots li > .h3-nle-chip {
+  justify-self: start;
 }
-.h3-nle-slots li[data-state="running"],
-.h3-nle-slots li[data-state="queued"],
-.h3-nle-slots li[data-state="verifying"] {
-  border-left: 3px solid var(--h3-tone-info);
+/* IMPORTANT: the editor's panel is itself `--h3-surface-1`, the shared card's fill, so that fill
+   draws no card here (step 1.00). The canvas is one step away in both themes, and every state chip
+   keeps 4.5:1 on it; on `--h3-surface-2` the danger chip would not. */
+.h3c .h3-nle-slots li.h3-seg-card {
+  background: var(--h3-canvas);
 }
 /* the shared Media tools card where the runtime blocks a preview or final output. The
    overlay is portalled outside the sidebar, so the card's sidebar classes are restated here. */

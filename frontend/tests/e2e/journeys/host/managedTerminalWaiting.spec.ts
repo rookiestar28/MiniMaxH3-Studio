@@ -768,6 +768,8 @@ test("M23-32 real host success waits for a later verified artifact", async ({
     frameCount: 192,
     width: 512,
     height: 512,
+    generatedFrames: 192,
+    headTrimFrames: 0,
   });
   await container.getByRole("button", { name: "Production" }).click();
   await expect(

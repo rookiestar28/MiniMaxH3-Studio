@@ -99,7 +99,12 @@ export function ReferenceTokenPicker({
           </button>
         ))}
       </div>
-      <label htmlFor="h3-reference-picker-select">{labels.picker}</label>
+      <label
+        className="h3-visually-hidden"
+        htmlFor="h3-reference-picker-select"
+      >
+        {labels.picker}
+      </label>
       <select
         id="h3-reference-picker-select"
         data-h3-focus-key="workspace-reference-picker"

@@ -67,6 +67,25 @@ import {
   type ShellWorkingPhase,
   type ShellState,
 } from "../state/shellState";
+import type { ModelFilesBinding } from "./ModelFilesSection";
+import {
+  GENERATION_STEPS_MAX,
+  GENERATION_STEPS_MIN,
+  isGenerationSteps,
+  NORMAL_STEPS_DEFAULT,
+  type GenerationStepsChange,
+  type GenerationStepsSnapshot,
+  type GenerationStepsView,
+} from "../host/generationSteps";
+import { TASK_MODE_FAMILY } from "../host/templateGraphTopology";
+import {
+  fastGenerationNoticeToShow,
+  fastGenerationStatusLine,
+  type FastGenerationOutcome,
+} from "../host/templateAcceleration";
+import type { MaterializationAssetRole } from "../host/officialAssetResolution";
+import type { GenerationTurboLoraStatus } from "../contracts/generationProfileCodec";
+import { plainReason } from "./plainReasons";
 import type { LanguageSettingSnapshot } from "../host/languageSettings";
 import type {
   ProviderIntent,
@@ -80,6 +99,7 @@ import type {
 } from "../contracts/assistedPromptProposalCodec";
 import type { ProductionProposalRow } from "../host/productionProposalDispatcher";
 import type { ProductionMediaPreviewState } from "../host/productionMediaPreview";
+import type { ProductionFilmDownloadState } from "../host/productionFilmDownload";
 import type {
   NleFunctionRequest,
   NleImportState,
@@ -91,10 +111,11 @@ import type { AuthoringPreviewOpener } from "../host/authoringFrameCoordinator";
 import type { BuildProvenanceProjection } from "../host/buildProvenanceClient";
 import {
   H3_CONTEXT_BUILD_METADATA,
-  H3_CONTEXT_DISPLAY_VERSION,
+  H3_CONTEXT_VERSION,
 } from "../buildMetadata";
 import {
   SidebarStages,
+  StageName,
   type SidebarStagesDraft,
   type WorkspaceActionRequest,
 } from "./SidebarStages";
@@ -112,6 +133,7 @@ import {
 } from "./ProductionWorkbench";
 import { SettingsPage } from "./SettingsPage";
 import type { LocalePreference } from "../i18n/localeStore";
+import { Notice } from "./TextSurfaces";
 import { TransactionTransparencyPanel } from "./TransactionTransparencyPanel";
 import {
   SemanticProposalReview,
@@ -190,9 +212,24 @@ export type AppModeDurationResolutionState =
   | Readonly<{ status: "resolved"; resolution: DurationResolution }>
   | Readonly<{ status: "refused"; requestedSeconds: number }>;
 
+/**
+ * what the status line needs. The shell supplies the stored setting, the host's Lightning
+ * LoRA status for the selected mode (`undefined` while no profile has been read) and what the last
+ * run got. This component only states it: the line and its notice never disable Start or Execute.
+ */
+export type AppModeFastGenerationView = Readonly<{
+  enabled: boolean;
+  steps: number;
+  turboLora?: GenerationTurboLoraStatus;
+  run?: FastGenerationOutcome;
+}> &
+  // The step counts and their write; absent, the shell offers no step settings.
+  Partial<GenerationStepsView>;
+
 type AppModeView = {
   imageCrop?: ImageCropBinding;
   capability: AppModeCapability;
+  fastGeneration?: AppModeFastGenerationView;
   imageSources?: AppModeImageSource[];
   mediaSources?: AppModeMediaSource[];
   busy?: boolean;
@@ -208,6 +245,8 @@ type AppModeView = {
   // `undefined` means the answer has not arrived rather than that it is yes --
   // App Mode's own gate refuses the queue either way.
   admission?: AppModeAdmission;
+  // Chosen model files the host no longer lists. A run with one is refused, so it is said before.
+  unlistedModelFiles?: readonly MaterializationAssetRole[];
   //  D13: which native H3 anchors the visible canvas offers. Reported by
   // the controller's census; the surface only decides whether to offer the route
   // and, when there is more than one anchor, to require a designation.
@@ -216,6 +255,8 @@ type AppModeView = {
     kind: "project" | "new" | "unavailable";
     ordinal: number;
     segmentCount: number;
+    /** The destination is the workspace shown on this page. */
+    shown?: boolean;
   }>;
   onNewProject?: () => void;
   onStart: (
@@ -286,6 +327,11 @@ function AppModeEntry({
   // canvas changes.
   const [designatedAnchor, setDesignatedAnchor] = useState<string>("");
   const [croppingSource, setCroppingSource] = useState<string>();
+  // The step count being typed (null shows the stored one), and the write a run has to wait for.
+  const [stepDraft, setStepDraft] = useState<string | null>(null);
+  const [stepSaveFailed, setStepSaveFailed] = useState(false);
+  const stepWrite = useRef<Promise<boolean> | null>(null);
+  const submitAwaitsStep = useRef(false);
   const currentDraft = draft ?? localDraft;
   const updateDraft = (patch: Partial<AppModeDraft>): void => {
     const next = { ...currentDraft, ...patch };
@@ -506,6 +552,67 @@ function AppModeEntry({
       admission.reason === "asset_relocated")
       ? generationBlockerMessage(text.generation, admission)
       : null;
+  const modelFileNotice =
+    existingGraph || (appMode?.unlistedModelFiles?.length ?? 0) === 0
+      ? null
+      : appMode!
+          .unlistedModelFiles!.map((slot) =>
+            appModeRefusalCopy(locale, {
+              kind: "custom_asset_refused",
+              cause: "custom_asset_not_listed",
+              slot,
+            }),
+          )
+          .join(" ");
+  // . The fast-generation status line and its notice. It is information beside the action and
+  // is not an input to `submitDisabled` or to any other gate: a missing LoRA, a template without
+  // the switch or an unread profile all still let the run start, with full steps where fast
+  // generation cannot be had. Keep it that way, or a notice becomes a refusal.
+  const fastGenerationView = appMode?.fastGeneration;
+  const fastGenerationLine =
+    fastGenerationView === undefined
+      ? null
+      : fastGenerationStatusLine(
+          {
+            fastGeneration: fastGenerationView.enabled,
+            normalSteps: fastGenerationView.normalSteps ?? NORMAL_STEPS_DEFAULT,
+            // A view without step settings has one count for every group.
+            lightningSteps: fastGenerationView.lightningSteps ?? {
+              image_to_video: fastGenerationView.steps,
+              reference_to_video: fastGenerationView.steps,
+            },
+          },
+          TASK_MODE_FAMILY[taskMode]!,
+          fastGenerationView.turboLora,
+        );
+  const fastGenerationNotice =
+    fastGenerationView === undefined || fastGenerationLine === null
+      ? null
+      : fastGenerationNoticeToShow(fastGenerationLine, fastGenerationView.run);
+  const fastGenerationStatus =
+    fastGenerationLine === null ? null : (
+      <>
+        <p
+          className="h3-text"
+          data-h3-fast-generation={fastGenerationLine.kind}
+          role="status"
+        >
+          {text.fastGeneration[fastGenerationLine.kind].replace(
+            "{steps}",
+            String(fastGenerationLine.steps),
+          )}
+        </p>
+        {fastGenerationNotice === null ? null : (
+          <p
+            className="h3-text"
+            data-h3-fast-generation-notice={fastGenerationNotice}
+            role="status"
+          >
+            {plainReason(locale, "fastGenerationNotice", fastGenerationNotice)}
+          </p>
+        )}
+      </>
+    );
   const submitDisabled =
     editingDisabled ||
     sourceSelectionBlocker !== null ||
@@ -515,6 +622,46 @@ function AppModeEntry({
   // offered today: a canvas the adapter did not admit, which is where a
   // user-loaded template or a community workflow lands. Tier C reports no anchor
   // and the route is simply absent, which is the fail-closed answer.
+  // The step input and the line above come from one result, so they cannot name different counts. A view
+  // without the write carries no step settings.
+  const stepView =
+    fastGenerationView?.writeSteps === undefined
+      ? undefined
+      : (fastGenerationView as typeof fastGenerationView & GenerationStepsView);
+  const storedSteps =
+    fastGenerationLine === null ? "" : String(fastGenerationLine.steps);
+  const commitSteps = () => {
+    if (stepDraft === null || stepView === undefined) return;
+    const value = /^\d+$/.test(stepDraft) ? Number(stepDraft) : undefined;
+    const family = TASK_MODE_FAMILY[taskMode];
+    if (
+      !isGenerationSteps(value) ||
+      String(value) === storedSteps ||
+      family === undefined
+    ) {
+      setStepDraft(null);
+      return;
+    }
+    const settle = (saved: boolean): boolean => {
+      stepWrite.current = null;
+      setStepDraft(null);
+      setStepSaveFailed(!saved);
+      return saved;
+    };
+    setStepSaveFailed(false);
+    stepWrite.current = stepView
+      .writeSteps(
+        fastGenerationLine?.kind === "on"
+          ? { lightningSteps: { family, value } }
+          : { normalSteps: value },
+      )
+      .then(settle, () => settle(false));
+  };
+  const canvasNotice = (
+    <p className="h3-hint">
+      {text.canvasSteps} {text.canvasStepsHow}
+    </p>
+  );
   const connectAdmission = appMode?.connect;
   const connectAnchors = connectAdmission?.anchors ?? [];
   const connectOffered =
@@ -604,6 +751,25 @@ function AppModeEntry({
     )
       return;
     if (durationResolution === undefined) return;
+    // CRITICAL: a run reads the stored settings at the click, and the write of a count typed just before is
+    // still in flight then. Without this wait the run silently takes the old count. A failed write starts
+    // nothing: the field has already gone back to the stored value the next submit will use.
+    const pendingStep = stepWrite.current;
+    if (pendingStep !== null) {
+      if (submitAwaitsStep.current) return;
+      submitAwaitsStep.current = true;
+      void pendingStep.then((saved) => {
+        submitAwaitsStep.current = false;
+        if (saved) sendStart(options);
+      });
+      return;
+    }
+    sendStart(options);
+  };
+
+  const sendStart = (options?: AppModeStartOptions) => {
+    const connecting = options?.connectExisting !== undefined;
+    if (appMode === undefined || durationResolution === undefined) return;
     const inputs: AppModeInputs = {
       task_mode: taskMode,
       user_intent: authoredIntent,
@@ -646,11 +812,20 @@ function AppModeEntry({
     void appMode.onStart(inputs, options);
   };
 
+  // The host names a source by its node; the node word is the reader's language.
+  const imageSources = (appMode?.imageSources ?? []).map((source) => ({
+    ...source,
+    label: text.sourceNodes.image.replace("{id}", source.node_id),
+  }));
+  const mediaSources = (appMode?.mediaSources ?? []).map((source) => ({
+    ...source,
+    label: text.sourceNodes[source.kind].replace("{id}", source.node_id),
+  }));
   const renderStagePanel = () => {
     if (activeStage === "intent") {
       return (
         <form
-          className="h3-app-mode-form"
+          className="h3-app-mode-form h3-form-rows"
           onSubmit={(event) => {
             event.preventDefault();
             submit(
@@ -666,7 +841,7 @@ function AppModeEntry({
             <strong>{text.task}</strong>
             <span>{text.stages[0]}</span>
           </header>
-          <label>
+          <label className="h3-field-row">
             <span>{text.taskMode}</span>
             <select
               data-h3-focus-key="app-task-mode"
@@ -681,14 +856,14 @@ function AppModeEntry({
                 (mode) => mode.enabled && mode.surface_qualified,
               ).map((mode) => (
                 <option key={mode.task_mode} value={mode.task_mode}>
-                  {mode.label}
+                  {text.taskModes[mode.task_mode]}
                 </option>
               ))}
             </select>
           </label>
           {taskMode === "i2va" || taskMode === "fl2va" ? (
             <div className="h3-frame-source">
-              <label>
+              <label className="h3-field-row">
                 <span>{text.firstFrameSource}</span>
                 <select
                   data-h3-focus-key="app-first-frame"
@@ -703,7 +878,7 @@ function AppModeEntry({
                   onChange={(event) => setFirstFrameSource(event.target.value)}
                 >
                   <option value="">{text.chooseImageSource}</option>
-                  {(appMode?.imageSources ?? []).map((source) => (
+                  {imageSources.map((source) => (
                     <option key={source.node_id} value={source.node_id}>
                       {source.label}
                     </option>
@@ -722,7 +897,7 @@ function AppModeEntry({
           ) : null}
           {taskMode === "l2va" || taskMode === "fl2va" ? (
             <div className="h3-frame-source">
-              <label>
+              <label className="h3-field-row">
                 <span>{text.lastFrameSource}</span>
                 <select
                   data-h3-focus-key="app-last-frame"
@@ -737,7 +912,7 @@ function AppModeEntry({
                   onChange={(event) => setLastFrameSource(event.target.value)}
                 >
                   <option value="">{text.chooseImageSource}</option>
-                  {(appMode?.imageSources ?? []).map((source) => (
+                  {imageSources.map((source) => (
                     <option key={source.node_id} value={source.node_id}>
                       {source.label}
                     </option>
@@ -761,7 +936,7 @@ function AppModeEntry({
               videos={referenceVideos}
               audios={referenceAudios}
               soundtrack={referenceVideoSoundtrack}
-              sources={appMode?.mediaSources ?? []}
+              sources={mediaSources}
               disabled={editingDisabled}
               text={text}
               onSources={(kind, values) =>
@@ -777,13 +952,13 @@ function AppModeEntry({
           {sourceGuidance === undefined ? null : (
             <p
               id="h3-app-mode-source-guidance"
-              className="h3-reference-guidance"
+              className="h3-hint h3-reference-guidance"
             >
               {sourceGuidance}
             </p>
           )}
           <>
-            <label>
+            <label className="h3-field-row" data-h3-row="stack">
               <span>{text.intent}</span>
               <textarea
                 data-h3-focus-key="app-intent"
@@ -795,24 +970,87 @@ function AppModeEntry({
                 required
               />
             </label>
-            <label>
-              <span>{text.durationSeconds}</span>
-              <input
-                data-h3-focus-key="app-duration-seconds"
-                type="number"
-                min={APP_MODE_MIN_DURATION_SECONDS}
-                max={APP_MODE_MAX_DURATION_SECONDS}
-                step={1}
-                value={requestedSeconds}
-                onChange={(event) =>
-                  setDurationSeconds(Number(event.target.value))
-                }
-                disabled={editingDisabled}
-              />
-            </label>
+            <div className="h3-duration-row">
+              <label className="h3-field-row">
+                <span>{text.durationSeconds}</span>
+                <input
+                  data-h3-focus-key="app-duration-seconds"
+                  type="number"
+                  min={APP_MODE_MIN_DURATION_SECONDS}
+                  max={APP_MODE_MAX_DURATION_SECONDS}
+                  step={1}
+                  value={requestedSeconds}
+                  onChange={(event) =>
+                    setDurationSeconds(Number(event.target.value))
+                  }
+                  disabled={editingDisabled}
+                />
+              </label>
+              {lengthUnconfirmed ? null : (
+                <p className="h3-readout-value">
+                  {text.durationDelivered
+                    .replace(
+                      "{value}",
+                      String(
+                        Math.round(
+                          durationResolution.effective_milliseconds / 1000,
+                        ),
+                      ),
+                    )
+                    .replace(
+                      "{frames}",
+                      String(durationResolution.frame_count),
+                    )}
+                </p>
+              )}
+              {stepView === undefined || useExistingAction ? null : (
+                <label className="h3-field-row">
+                  <span>
+                    {fastGenerationLine?.kind === "on"
+                      ? text.stepsAccelerated
+                      : text.stepsNormal}
+                  </span>
+                  <input
+                    data-h3-focus-key="app-generation-steps"
+                    type="number"
+                    min={GENERATION_STEPS_MIN}
+                    max={GENERATION_STEPS_MAX}
+                    step={1}
+                    value={stepDraft ?? storedSteps}
+                    readOnly={!stepView.available}
+                    disabled={editingDisabled || stepView.pending}
+                    onChange={(event) => setStepDraft(event.target.value)}
+                    onBlur={commitSteps}
+                    onKeyDown={(event) => {
+                      if (event.key !== "Enter") return;
+                      // IMPORTANT: inside a form, Enter submits. Here it only commits the count; without
+                      // preventDefault it would also start a preparation.
+                      event.preventDefault();
+                      commitSteps();
+                    }}
+                  />
+                </label>
+              )}
+            </div>
+            {stepView === undefined ? null : (
+              <>
+                {useExistingAction ? canvasNotice : null}
+                {stepSaveFailed || !stepView.available ? (
+                  <p className="h3-hint" role="status">
+                    {text.stepsSaveFailed}
+                  </p>
+                ) : null}
+              </>
+            )}
             {lengthUnconfirmed ? (
               <div>
-                <p
+                <Notice
+                  tone={
+                    resolutionState?.status === "resolving" &&
+                    resolutionState.requestedSeconds === requestedSeconds
+                      ? "info"
+                      : "warn"
+                  }
                   className="h3-app-mode-blocker"
                   id="h3-app-mode-length-blocker"
                   role="status"
@@ -825,7 +1063,7 @@ function AppModeEntry({
                         resolutionState.requestedSeconds === requestedSeconds
                       ? text.durationRefused
                       : text.durationUnconfirmed}
-                </p>
+                </Notice>
                 {resolutionState?.status === "refused" &&
                 resolutionState.requestedSeconds === requestedSeconds &&
                 appMode?.onRetryDuration !== undefined ? (
@@ -838,41 +1076,29 @@ function AppModeEntry({
                   </button>
                 ) : null}
               </div>
-            ) : (
-              <p className="h3ds">
-                {text.durationDelivered
-                  .replace(
-                    "{value}",
-                    String(
-                      Math.round(
-                        durationResolution.effective_milliseconds / 1000,
-                      ),
-                    ),
-                  )
-                  .replace("{frames}", String(durationResolution.frame_count))}
-              </p>
-            )}
+            ) : null}
           </>
           {needsDecision ? (
-            <p className="h3-app-mode-existing">{stateMessage}</p>
+            <p className="h3-text h3-app-mode-existing">{stateMessage}</p>
           ) : existingGraph ? (
-            <p className="h3-app-mode-existing">{text.existing}</p>
+            <p className="h3-text h3-app-mode-existing">{text.existing}</p>
           ) : null}
           <PreparedSourceGuidance state={state} text={text} />
           {sourceSelectionBlocker !== null ? (
-            <p
+            <Notice
+              tone="danger"
               id="h3-app-mode-source-blocker"
               className="h3-app-mode-source-blocker"
               role="status"
               aria-live="polite"
             >
               {sourceSelectionBlocker}
-            </p>
+            </Notice>
           ) : null}
           {connectOffered ? (
             <section className="h3-app-mode-connect">
               {connectNeedsDesignation ? (
-                <label>
+                <label className="h3-field-row">
                   <span>{text.connect.designate}</span>
                   <select
                     data-h3-focus-key="app-connect-anchor"
@@ -894,40 +1120,46 @@ function AppModeEntry({
               ) : null}
               <p
                 id="h3-app-mode-connect-boundary"
-                className="h3-app-mode-connect-guidance"
+                className="h3-hint h3-app-mode-connect-guidance"
               >
                 {text.connect.boundary}
               </p>
+              {stepView === undefined ? null : canvasNotice}
               {connectBlocker !== null ? (
-                <p
+                <Notice
+                  tone="danger"
                   id="h3-app-mode-connect-blocker"
                   className="h3-app-mode-source-blocker"
                   role="status"
                   aria-live="polite"
                 >
                   {connectBlocker}
-                </p>
+                </Notice>
               ) : null}
-              <button
-                type="button"
-                data-h3-focus-key="app-connect"
-                disabled={connectDisabled}
-                aria-describedby={[
-                  "h3-app-mode-connect-boundary",
-                  connectBlocker === null
-                    ? undefined
-                    : "h3-app-mode-connect-blocker",
-                ]
-                  .filter((id) => id !== undefined)
-                  .join(" ")}
-                onClick={() =>
-                  submit({
-                    connectExisting: { anchorNodeId: Number(connectAnchorId) },
-                  })
-                }
-              >
-                {text.connect.action}
-              </button>
+              <div className="h3-button-row">
+                <button
+                  type="button"
+                  data-h3-focus-key="app-connect"
+                  disabled={connectDisabled}
+                  aria-describedby={[
+                    "h3-app-mode-connect-boundary",
+                    connectBlocker === null
+                      ? undefined
+                      : "h3-app-mode-connect-blocker",
+                  ]
+                    .filter((id) => id !== undefined)
+                    .join(" ")}
+                  onClick={() =>
+                    submit({
+                      connectExisting: {
+                        anchorNodeId: Number(connectAnchorId),
+                      },
+                    })
+                  }
+                >
+                  {text.connect.action}
+                </button>
+              </div>
             </section>
           ) : null}
           <div
@@ -936,23 +1168,61 @@ function AppModeEntry({
               generationNotice === null ? undefined : "materialize"
             }
           >
-            {appMode?.productionDestination !== undefined ? (
-              <div className="h3-app-mode-destination">
-                <span data-h3-production-destination>
-                  {(appMode.productionDestination.kind === "project"
-                    ? text.productionDestinationAdds.replace(
-                        "{segments}",
-                        String(appMode.productionDestination.segmentCount),
-                      )
-                    : appMode.productionDestination.kind === "new"
-                      ? text.productionDestinationCreates
-                      : text.productionDestinationUnavailable
-                  ).replace(
-                    "{project}",
-                    String(appMode.productionDestination.ordinal),
-                  )}
-                </span>
-                {appMode.onNewProject !== undefined ? (
+            {/* . Scoped to the affordance it judges. Every reason this
+                notice can carry -- a relocated or missing weight, a drifted
+                template, an unqualified host or task mode -- is a verdict on
+                materializing and queueing, not on connecting to the canvas the
+                user already has. Rendered above the connect section it read as a
+                verdict on both, and the copy had to end by disclaiming itself. */}
+            {modelFileNotice !== null ? (
+              <Notice
+                tone="danger"
+                className="h3-app-mode-source-blocker"
+                data-h3-model-file-blocker=""
+                role="status"
+                aria-live="polite"
+              >
+                {modelFileNotice}
+              </Notice>
+            ) : null}
+            {generationNotice !== null ? (
+              <Notice
+                tone="danger"
+                id="h3-app-mode-generation-blocker"
+                className="h3-app-mode-source-blocker"
+                data-h3-generation-blocker={
+                  admission?.status === "refused" ? admission.reason : undefined
+                }
+                role="status"
+                aria-live="polite"
+              >
+                {generationNotice}
+              </Notice>
+            ) : null}
+            {appMode?.productionDestination !== undefined ||
+            fastGenerationStatus !== null ? (
+              <div className="h3-app-mode-footer">
+                <div className="h3-app-mode-footer-text">
+                  {appMode?.productionDestination !== undefined ? (
+                    <span className="h3-text" data-h3-production-destination>
+                      {(appMode.productionDestination.kind === "project"
+                        ? text.productionDestinationAdds.replace(
+                            "{segments}",
+                            String(appMode.productionDestination.segmentCount),
+                          )
+                        : appMode.productionDestination.kind === "new"
+                          ? text.productionDestinationCreates
+                          : text.productionDestinationUnavailable
+                      ).replace(
+                        "{project}",
+                        String(appMode.productionDestination.ordinal),
+                      )}
+                    </span>
+                  ) : null}
+                  {fastGenerationStatus}
+                </div>
+                {appMode?.productionDestination !== undefined &&
+                appMode.onNewProject !== undefined ? (
                   <button
                     type="button"
                     data-h3-focus-key="app-new-project"
@@ -963,105 +1233,91 @@ function AppModeEntry({
                 ) : null}
               </div>
             ) : null}
-            {/* . Scoped to the affordance it judges. Every reason this
-                notice can carry -- a relocated or missing weight, a drifted
-                template, an unqualified host or task mode -- is a verdict on
-                materializing and queueing, not on connecting to the canvas the
-                user already has. Rendered above the connect section it read as a
-                verdict on both, and the copy had to end by disclaiming itself. */}
-            {generationNotice !== null ? (
-              <p
-                id="h3-app-mode-generation-blocker"
-                className="h3-app-mode-source-blocker"
-                data-h3-generation-blocker={
-                  admission?.status === "refused" ? admission.reason : undefined
+            {/*  (plan 7.5): the actions share one row. (board 03): the native choice
+                first and the primary action at the right; DOM order, so focus follows the eye. */}
+            <div className="h3-button-row">
+              {!needsDecision &&
+              nativeActionHasEffect &&
+              onChooseNative !== undefined ? (
+                <button
+                  type="button"
+                  data-h3-focus-key="app-native-nodes"
+                  onClick={onChooseNative}
+                  disabled={busy}
+                >
+                  {text.useNativeNodes}
+                </button>
+              ) : null}
+              {busy &&
+              cancellablePhase !== undefined &&
+              ["materializing", "compiling", "preparing_context"].includes(
+                cancellablePhase,
+              ) &&
+              onCancel !== undefined ? (
+                <button
+                  type="button"
+                  data-h3-focus-key="app-cancel"
+                  onClick={onCancel}
+                >
+                  {text.cancel}
+                </button>
+              ) : null}
+              {state.status === "editing_setup" &&
+              onCancelEdit !== undefined ? (
+                <button
+                  type="button"
+                  data-h3-focus-key="cancel-app-mode-edit"
+                  onClick={onCancelEdit}
+                >
+                  {text.cancelEdit}
+                </button>
+              ) : null}
+              <button
+                type="submit"
+                //  AC-06. In the canvas decision the safe option is the
+                // primary and the irreversible one is a danger-toned ghost; the
+                // shipped panel did the opposite. Only the visual role moves --
+                // which button performs which action, and which one the form
+                // submits, are unchanged.
+                data-variant={needsDecision ? "danger" : "primary"}
+                data-h3-focus-key="app-submit"
+                disabled={submitDisabled}
+                aria-describedby={
+                  [
+                    sourceSelectionBlocker === null
+                      ? undefined
+                      : "h3-app-mode-source-blocker",
+                    generationNotice === null
+                      ? undefined
+                      : "h3-app-mode-generation-blocker",
+                  ]
+                    .filter((id) => id !== undefined)
+                    .join(" ") || undefined
                 }
-                role="status"
-                aria-live="polite"
               >
-                {generationNotice}
-              </p>
-            ) : null}
-            <button
-              type="submit"
-              //  AC-06. In the canvas decision the safe option is the
-              // primary and the irreversible one is a danger-toned ghost; the
-              // shipped panel did the opposite. Only the visual role moves --
-              // which button performs which action, and which one the form
-              // submits, are unchanged.
-              data-variant={needsDecision ? "danger" : "primary"}
-              data-h3-focus-key="app-submit"
-              disabled={submitDisabled}
-              aria-describedby={
-                [
-                  sourceSelectionBlocker === null
-                    ? undefined
-                    : "h3-app-mode-source-blocker",
-                  generationNotice === null
-                    ? undefined
-                    : "h3-app-mode-generation-blocker",
-                ]
-                  .filter((id) => id !== undefined)
-                  .join(" ") || undefined
-              }
-            >
-              {busy
-                ? state.status === "working"
-                  ? workingPhaseMessage(text, state.phase)
-                  : hostUnavailable !== undefined
-                    ? text.hostReconnectingWork
-                    : text.working
-                : needsDecision
-                  ? text.replaceAppMode
-                  : existingGraph
-                    ? text.queueCurrentGraph
-                    : text.startAppMode}
-            </button>
-            {busy &&
-            cancellablePhase !== undefined &&
-            ["materializing", "compiling", "preparing_context"].includes(
-              cancellablePhase,
-            ) &&
-            onCancel !== undefined ? (
-              <button
-                type="button"
-                data-h3-focus-key="app-cancel"
-                onClick={onCancel}
-              >
-                {text.cancel}
+                {busy
+                  ? state.status === "working"
+                    ? workingPhaseMessage(text, state.phase)
+                    : hostUnavailable !== undefined
+                      ? text.hostReconnectingWork
+                      : text.working
+                  : needsDecision
+                    ? text.replaceAppMode
+                    : existingGraph
+                      ? text.queueCurrentGraph
+                      : text.startAppMode}
               </button>
-            ) : null}
-            {state.status === "editing_setup" && onCancelEdit !== undefined ? (
-              <button
-                type="button"
-                data-h3-focus-key="cancel-app-mode-edit"
-                onClick={onCancelEdit}
-              >
-                {text.cancelEdit}
-              </button>
-            ) : null}
-            {needsDecision && onChooseNative !== undefined ? (
-              <button
-                type="button"
-                data-variant="primary"
-                data-h3-focus-key="app-keep-canvas"
-                onClick={onChooseNative}
-              >
-                {text.keepCurrentCanvas}
-              </button>
-            ) : null}
-            {!needsDecision &&
-            nativeActionHasEffect &&
-            onChooseNative !== undefined ? (
-              <button
-                type="button"
-                data-h3-focus-key="app-native-nodes"
-                onClick={onChooseNative}
-                disabled={busy}
-              >
-                {text.useNativeNodes}
-              </button>
-            ) : null}
+              {needsDecision && onChooseNative !== undefined ? (
+                <button
+                  type="button"
+                  data-variant="primary"
+                  data-h3-focus-key="app-keep-canvas"
+                  onClick={onChooseNative}
+                >
+                  {text.keepCurrentCanvas}
+                </button>
+              ) : null}
+            </div>
           </div>
         </form>
       );
@@ -1091,31 +1347,35 @@ function AppModeEntry({
         <p>
           <strong>{text.stagePurpose}:</strong> {stageBody[activeStage]}
         </p>
-        <button
-          type="button"
-          data-h3-focus-key="app-stage-action"
-          onClick={action}
-          aria-describedby={
-            activeStage === "execute" && executeBlocker !== null
-              ? "h3-execute-source-blocker"
-              : undefined
-          }
-          disabled={
-            activeStage === "execute"
-              ? submitDisabled || executeBlocker !== null
-              : editingDisabled
-          }
-        >
-          {actionLabels[activeStage]}
-        </button>
+        {activeStage === "execute" ? fastGenerationStatus : null}
+        <div className="h3-button-row">
+          <button
+            type="button"
+            data-h3-focus-key="app-stage-action"
+            onClick={action}
+            aria-describedby={
+              activeStage === "execute" && executeBlocker !== null
+                ? "h3-execute-source-blocker"
+                : undefined
+            }
+            disabled={
+              activeStage === "execute"
+                ? submitDisabled || executeBlocker !== null
+                : editingDisabled
+            }
+          >
+            {actionLabels[activeStage]}
+          </button>
+        </div>
         {activeStage === "execute" && executeBlocker !== null ? (
-          <p
+          <Notice
+            tone="warn"
             id="h3-execute-source-blocker"
             role="status"
             data-crop-blocker={cropSubmitBlocker?.kind}
           >
             {executeBlocker}
-          </p>
+          </Notice>
         ) : null}
       </div>
     );
@@ -1127,8 +1387,9 @@ function AppModeEntry({
       data-app-mode-state={state.status}
       data-app-mode-phase={state.status === "working" ? state.phase : undefined}
     >
+      {/*  (board 03): the same keys as the workspace's stage keys. */}
       <div
-        className="h3-app-mode-tabs"
+        className="h3-stage-tabs h3-app-mode-tabs"
         role="tablist"
         aria-label={text.stageNavigation}
       >
@@ -1137,6 +1398,7 @@ function AppModeEntry({
             key={stage}
             type="button"
             role="tab"
+            className={`h3-stage-tab h3-stage-tab--${stage}`}
             disabled={busy}
             aria-label={text.stages[index]}
             aria-selected={activeStage === stage}
@@ -1144,7 +1406,13 @@ function AppModeEntry({
             data-h3-focus-key={`app-stage-${stage}`}
             onClick={() => setActiveStage(stage)}
           >
-            {index + 1}. {text.stages[index]}
+            {/* Not a span: the host measure reads the name as the key's first span child. */}
+            <b className="h3-stage-badge" aria-hidden="true">
+              {index + 1}
+            </b>
+            <span>
+              <StageName name={text.stages[index]} />
+            </span>
           </button>
         ))}
       </div>
@@ -1176,7 +1444,7 @@ function AppModeEntry({
         />
       ) : null}
       {capability.status !== "ready" ? (
-        <p className="h3-context-capability" role="status">
+        <p className="h3-hint h3-context-capability" role="status">
           {text.capability}
         </p>
       ) : null}
@@ -1241,6 +1509,8 @@ export function H3Sidebar({
   productionMediaPreview,
   onProductionMediaPreview,
   onProductionMediaPreviewClose,
+  productionFilmDownload,
+  onProductionFilmDownload,
   nle,
   providerSettings,
   assistedProposal,
@@ -1257,6 +1527,9 @@ export function H3Sidebar({
     pending: false,
   },
   onLanguageWrite,
+  fastGenerationSettings,
+  onFastGenerationWrite,
+  modelFilesBinding,
   appModeDraft,
   onAppModeDraftChange,
   workspaceDraft,
@@ -1316,6 +1589,8 @@ export function H3Sidebar({
   productionMediaPreview?: ProductionMediaPreviewState;
   onProductionMediaPreview?: (outputHandle: string) => void | Promise<void>;
   onProductionMediaPreviewClose?: () => void;
+  productionFilmDownload?: ProductionFilmDownloadState;
+  onProductionFilmDownload?: (outputHandle: string) => void | Promise<void>;
   /** launcher, function-switch notification, one-shot function request and import action. */
   nle?: SidebarNleBinding;
   providerSettings?: ProviderSettingsProjection;
@@ -1332,6 +1607,13 @@ export function H3Sidebar({
   onProviderCredentialClearerChange?(clearer: (() => void) | undefined): void;
   languageSettings?: LanguageSettingSnapshot;
   onLanguageWrite?: (value: LocalePreference) => void | Promise<boolean>;
+  /** the fast generation settings; absent means the Settings page shows no such row. */
+  fastGenerationSettings?: GenerationStepsSnapshot;
+  onFastGenerationWrite?: (
+    change: GenerationStepsChange,
+  ) => void | Promise<boolean>;
+  /** The Settings page's Models group; absent means the page shows no such group. */
+  modelFilesBinding?: ModelFilesBinding;
   appModeDraft?: AppModeDraft;
   onAppModeDraftChange?: (draft: AppModeDraft) => void;
   workspaceDraft?: SidebarStagesDraft;
@@ -1527,6 +1809,18 @@ export function H3Sidebar({
   // dedicated alert region below so cancellation/interactive states never
   // become alarming announcements.
   const statusRole = "status" as const;
+  const statusTone =
+    state.status === "interactive" || state.status === "projected"
+      ? "ok"
+      : state.status === "error"
+        ? "danger"
+        : state.status === "host_unavailable"
+          ? "warn"
+          : "info";
+  const setupReturnAvailable =
+    state.status === "projected" &&
+    state.graphFingerprint !== undefined &&
+    onEditAppModeSetup !== undefined;
   const statusLabel = {
     interactive: text.statusInteractive,
     working: text.statusWorking,
@@ -1544,6 +1838,16 @@ export function H3Sidebar({
       : state.status === "error"
         ? state.message
         : "";
+  // The sources digest, not the commit: the record is written before the commit that carries it,
+  // so its commit can never name the tree the bundle was built from. Showing the commit invited an
+  // operator to check out a tree that does not contain the code they are running.
+  const buildDigests =
+    buildProvenance === undefined
+      ? undefined
+      : [
+          `sources ${buildProvenance.sourceInputsSha256.slice(7, 19)}`,
+          `bundle ${buildProvenance.bundleSha256.slice(7, 19)}`,
+        ];
   return (
     <section
       className="h3c"
@@ -1564,6 +1868,8 @@ export function H3Sidebar({
       }
       aria-labelledby="h3-context-title"
     >
+      {/*  (board 03): one row: dot, name, version, page switch, GitHub. The build digests stay
+          in the document and in the version's tooltip; only a mismatch is drawn on the bar. */}
       <header className="h3-context-header">
         <div className="h3-context-heading">
           <span
@@ -1574,22 +1880,21 @@ export function H3Sidebar({
           <h2 id="h3-context-title">MiniMax H3 Studio</h2>
         </div>
         <div className="h3-context-metadata" aria-label={text.metadataAria}>
-          <span className="h3-context-version">
-            {H3_CONTEXT_DISPLAY_VERSION}
+          <span
+            className="h3-context-version"
+            title={buildDigests?.join(" · ")}
+          >
+            {H3_CONTEXT_VERSION}
           </span>
-          {buildProvenance !== undefined ? (
+          {buildDigests !== undefined ? (
             <>
-              <span className="h3-context-build-revision">
-                {/* The sources digest, not the commit: the record is written before the commit
-                    that carries it, so its commit can never name the tree the bundle was built
-                    from. Showing the commit invited an operator to check out a tree that does
-                    not contain the code they are running. */}
-                {`sources ${buildProvenance.sourceInputsSha256.slice(7, 19)}`}
+              <span className="h3-context-build-revision h3-visually-hidden">
+                {buildDigests[0]}
               </span>
-              <span className="h3-context-build-bundle">
-                {`bundle ${buildProvenance.bundleSha256.slice(7, 19)}`}
+              <span className="h3-context-build-bundle h3-visually-hidden">
+                {buildDigests[1]}
               </span>
-              {!buildProvenance.bundleMatchesRecord ? (
+              {!buildProvenance!.bundleMatchesRecord ? (
                 <span
                   className="h3-context-build-mismatch"
                   role="img"
@@ -1600,37 +1905,46 @@ export function H3Sidebar({
               ) : null}
             </>
           ) : null}
-          <a
-            className="h3-context-github"
-            href={H3_CONTEXT_BUILD_METADATA.repositoryUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            {text.viewOnGithub}
-          </a>
         </div>
+        <nav className="h3n" aria-label={text.pageNavigation}>
+          {pageRegistry.pages.map((page) => (
+            <button
+              key={page.id}
+              type="button"
+              aria-current={
+                pageRegistry.selected === page.id ? "page" : undefined
+              }
+              data-h3-focus-key={`page-${page.id}`}
+              data-page-id={page.id}
+              data-h3-plain
+              onClick={() => onSelectPage?.(page.id)}
+            >
+              {pages[page.id]}
+            </button>
+          ))}
+        </nav>
+        <a
+          className="h3-context-github"
+          href={H3_CONTEXT_BUILD_METADATA.repositoryUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={text.viewOnGithub}
+          title={text.viewOnGithub}
+        >
+          GitHub
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M14 5h5v5M19 5l-8 8M11 7H7a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-4" />
+          </svg>
+        </a>
       </header>
-      <nav className="h3n" aria-label={text.pageNavigation}>
-        {pageRegistry.pages.map((page) => (
-          <button
-            key={page.id}
-            type="button"
-            aria-current={
-              pageRegistry.selected === page.id ? "page" : undefined
-            }
-            data-h3-focus-key={`page-${page.id}`}
-            data-page-id={page.id}
-            onClick={() => onSelectPage?.(page.id)}
-          >
-            {pages[page.id]}
-          </button>
-        ))}
-      </nav>
       {pageRegistry.selected === "settings" ? (
         <SettingsPage
           locale={locale}
           snapshot={languageSettings}
           onWrite={onLanguageWrite ?? (() => undefined)}
+          fastGeneration={fastGenerationSettings}
+          onFastGenerationWrite={onFastGenerationWrite}
+          modelFiles={modelFilesBinding}
           providerProjection={providerSettings}
           onProviderIntent={onProviderIntent}
           providerRejection={providerRejection}
@@ -1667,6 +1981,7 @@ export function H3Sidebar({
                 tabIndex={directorFocus === id ? 0 : -1}
                 data-h3-director-function={id}
                 data-h3-focus-key={`director-function-${id}`}
+                data-h3-plain
                 onClick={() => activateDirectorFunction(id)}
                 onKeyDown={(event) => onDirectorKeyDown(event, id)}
               >
@@ -1696,6 +2011,8 @@ export function H3Sidebar({
                 mediaPreview={productionMediaPreview}
                 onMediaPreview={onProductionMediaPreview}
                 onMediaPreviewClose={onProductionMediaPreviewClose}
+                filmDownload={productionFilmDownload}
+                onFilmDownload={onProductionFilmDownload}
                 retainedAssets={retainedAssets}
                 projectFile={projectFile}
                 retention={retention}
@@ -1706,17 +2023,19 @@ export function H3Sidebar({
               />
             ) : (
               <>
-                {nle !== undefined ? (
-                  <NleLauncher
-                    locale={locale}
-                    surface={nle.surface}
-                    supported={nle.supported}
-                    onOpen={nle.onOpen}
-                  />
-                ) : null}
                 {/*  (one NLE): editing happens only in the full editor; this tab keeps the
                     launcher and a read-only summary with the workspace lifecycle actions. */}
                 <NleProjectSummary
+                  launcher={
+                    nle !== undefined ? (
+                      <NleLauncher
+                        locale={locale}
+                        surface={nle.surface}
+                        supported={nle.supported}
+                        onOpen={nle.onOpen}
+                      />
+                    ) : undefined
+                  }
                   locale={locale}
                   authoring={authoringState}
                   projectFile={projectFile}
@@ -1746,50 +2065,97 @@ export function H3Sidebar({
         </div>
       ) : pageRegistry.selected === "context" ? (
         <div className="h3-context-body">
-          <span
-            className={`h3-context-status h3-context-status--${state.status}`}
-            role={statusRole}
-            aria-live="polite"
+          {/*  (boards 03 and 04): one status card: the state chip, its sentence, the actions on
+              the state at the right, and the run record inside it. */}
+          <section
+            className="h3-status-card"
+            data-status={state.status}
+            aria-label={text.statusAria}
           >
-            {statusLabel}
-          </span>
-          <p>{statusText}</p>
-          {state.status === "projected" &&
-          !state.projection.native_queue_ready ? (
-            <p data-native-readiness="unqualified">
-              {text.nativeInputUnqualified}
-            </p>
-          ) : null}
-          {diagnosticsVisible ? (
-            <div className="h3-context-diagnostics">
-              <button
-                type="button"
-                title={text.managedDiagnostics.tooltip}
-                onClick={() => void copyDiagnostics()}
+            <div className="h3-status-head">
+              <span
+                className={`h3-nle-chip h3-context-status h3-context-status--${state.status}`}
+                data-tone={statusTone}
+                role={statusRole}
+                aria-live="polite"
               >
-                {text.managedDiagnostics.action}
-              </button>
-              {diagnosticsStatus !== undefined ? (
-                <p role="status">
-                  {text.managedDiagnostics[diagnosticsStatus]}
-                </p>
-              ) : null}
-              {diagnosticsFallback !== undefined ? (
-                <textarea
-                  aria-label={text.managedDiagnostics.fallbackLabel}
-                  readOnly
-                  value={diagnosticsFallback}
-                />
+                {statusLabel}
+              </span>
+              <p className="h3-text h3-status-sentence">{statusText}</p>
+              {/* Availability is independent of the body branch below: a staged backend workspace
+                  must not remove the setup-return action. */}
+              {diagnosticsVisible || setupReturnAvailable ? (
+                <div className="h3-status-actions">
+                  {diagnosticsVisible ? (
+                    <button
+                      type="button"
+                      className="h3-status-copy"
+                      title={text.managedDiagnostics.tooltip}
+                      onClick={() => void copyDiagnostics()}
+                    >
+                      {text.managedDiagnostics.action}
+                    </button>
+                  ) : null}
+                  {setupReturnAvailable ? (
+                    <button
+                      type="button"
+                      data-h3-focus-key="edit-app-mode-setup"
+                      onClick={onEditAppModeSetup}
+                    >
+                      {text.editAppModeSetup}
+                    </button>
+                  ) : null}
+                </div>
               ) : null}
             </div>
-          ) : null}
+            {state.status === "projected" &&
+            !state.projection.native_queue_ready ? (
+              <p
+                className="h3-hint h3-status-note"
+                data-native-readiness="unqualified"
+              >
+                {text.nativeInputUnqualified}
+              </p>
+            ) : null}
+            {diagnosticsVisible ? (
+              <div className="h3-context-diagnostics">
+                {diagnosticsStatus !== undefined ? (
+                  <p role="status">
+                    {text.managedDiagnostics[diagnosticsStatus]}
+                  </p>
+                ) : null}
+                {diagnosticsFallback !== undefined ? (
+                  <label className="h3-field-row" data-h3-row="stack">
+                    <span>{text.managedDiagnostics.fallbackLabel}</span>
+                    <textarea
+                      aria-label={text.managedDiagnostics.fallbackLabel}
+                      readOnly
+                      value={diagnosticsFallback}
+                    />
+                  </label>
+                ) : null}
+              </div>
+            ) : null}
+            {transactionTransparency !== undefined &&
+            onTransactionIntent !== undefined ? (
+              <TransactionTransparencyPanel
+                projection={transactionTransparency}
+                locale={locale}
+                onAction={onTransactionIntent}
+              />
+            ) : null}
+          </section>
           {workspaceState?.status === "error" && state.status !== "error" ? (
-            <p className="h3-context-error" role="alert">
-              {text.actionFailed}: {workspaceState.reason}
-            </p>
+            <Notice tone="danger" className="h3-context-error" role="alert">
+              <p>
+                {text.actionFailed}: {workspaceState.reason}
+              </p>
+            </Notice>
           ) : null}
           {workspaceProjection?.lifecycle === "stale" ? (
-            <p className="h3-context-workspace-notice">{text.workspaceStale}</p>
+            <Notice tone="warn" className="h3-context-workspace-notice">
+              {text.workspaceStale}
+            </Notice>
           ) : null}
           {pageRegistry.selected === "context" &&
           semanticProposalReview !== undefined &&
@@ -1804,71 +2170,67 @@ export function H3Sidebar({
               onAction={onSemanticProposalAction}
             />
           ) : null}
-          {transactionTransparency !== undefined &&
-          onTransactionIntent !== undefined ? (
-            <TransactionTransparencyPanel
-              projection={transactionTransparency}
-              locale={locale}
-              onAction={onTransactionIntent}
-            />
-          ) : null}
           {state.status === "error" ? (
-            <div className="h3-context-error" role="alert">
+            // IMPORTANT: a host reader takes each message of this notice as a `p` and presses the
+            // recovery button inside it; keep both inside `.h3-context-error`.
+            <Notice tone="danger" className="h3-context-error" role="alert">
               <p>{errorMessage}</p>
               {refusalMessage !== undefined ? <p>{refusalMessage}</p> : null}
-              {state.recovery === "retry_output_verification" ? (
-                <>
-                  <button
-                    type="button"
-                    data-h3-focus-key="error-recovery"
-                    onClick={onRetryOutputVerification ?? (() => undefined)}
-                  >
-                    {text.retryOutputVerification}
-                  </button>
-                  {state.existingGraph === true ? (
-                    <button type="button" onClick={onChooseNative}>
-                      {text.useNativeNodes}
+              <div className="h3-button-row">
+                {state.recovery === "retry_output_verification" ? (
+                  <>
+                    <button
+                      type="button"
+                      data-h3-focus-key="error-recovery"
+                      onClick={onRetryOutputVerification ?? (() => undefined)}
+                    >
+                      {text.retryOutputVerification}
                     </button>
-                  ) : null}
-                </>
-              ) : state.recovery === "use_native" ? (
-                <button
-                  type="button"
-                  data-h3-focus-key="error-recovery"
-                  onClick={onChooseNative}
-                >
-                  {text.useNativeNodes}
-                </button>
-              ) : (
-                <>
-                  <button
-                    type="button"
-                    data-h3-focus-key="error-recovery"
-                    onClick={onRetry ?? (() => undefined)}
-                  >
-                    {text.retry}
-                  </button>
-                  {onEditAppModeSetup !== undefined ? (
-                    <>
-                      {/* IMPORTANT: host journeys address both setup-return controls by this key;
-                          dropping it hides ordinary Start recovery when Retry is also available. */}
-                      <button
-                        type="button"
-                        data-h3-focus-key="edit-app-mode-setup"
-                        onClick={onEditAppModeSetup}
-                      >
-                        {text.editAppModeSetup}
+                    {state.existingGraph === true ? (
+                      <button type="button" onClick={onChooseNative}>
+                        {text.useNativeNodes}
                       </button>
-                    </>
-                  ) : null}
-                  {state.existingGraph === true ? (
-                    <button type="button" onClick={onChooseNative}>
-                      {text.useNativeNodes}
+                    ) : null}
+                  </>
+                ) : state.recovery === "use_native" ? (
+                  <button
+                    type="button"
+                    data-h3-focus-key="error-recovery"
+                    onClick={onChooseNative}
+                  >
+                    {text.useNativeNodes}
+                  </button>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      data-h3-focus-key="error-recovery"
+                      onClick={onRetry ?? (() => undefined)}
+                    >
+                      {text.retry}
                     </button>
-                  ) : null}
-                </>
-              )}
-            </div>
+                    {onEditAppModeSetup !== undefined ? (
+                      <>
+                        {/* IMPORTANT: host journeys address both setup-return controls by this key;
+                            dropping it hides ordinary Start recovery when Retry is also available. */}
+                        <button
+                          type="button"
+                          data-h3-focus-key="edit-app-mode-setup"
+                          onClick={onEditAppModeSetup}
+                        >
+                          {text.editAppModeSetup}
+                        </button>
+                      </>
+                    ) : null}
+                    {state.existingGraph === true ? (
+                      <button type="button" onClick={onChooseNative}>
+                        {text.useNativeNodes}
+                      </button>
+                    ) : null}
+                  </>
+                )}
+              </div>
+            </Notice>
           ) : stageWorkspace !== undefined ? (
             <SidebarStages
               projection={stageWorkspace.projection}
@@ -1938,21 +2300,6 @@ export function H3Sidebar({
               onDraftChange={onAppModeDraftChange}
             />
           )}
-          {/* Availability is independent of the body branch above: a staged
-              backend workspace must not remove the setup-return action. */}
-          {state.status === "projected" &&
-          state.graphFingerprint !== undefined &&
-          onEditAppModeSetup !== undefined ? (
-            <div className="h3-context-actions h3-setup-return">
-              <button
-                type="button"
-                data-h3-focus-key="edit-app-mode-setup"
-                onClick={onEditAppModeSetup}
-              >
-                {text.editAppModeSetup}
-              </button>
-            </div>
-          ) : null}
         </div>
       ) : null}
     </section>

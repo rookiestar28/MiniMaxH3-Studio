@@ -18,6 +18,11 @@ import {
   type Json,
 } from "../src/host/templateMaterialization";
 import { syntheticTemplate } from "./support/templateFixture";
+import {
+  RESTORE_MODELS,
+  restoreWidgets,
+  withNamedWidgetMaps,
+} from "./support/widgetRestoreModels";
 import { OFFICIAL_ASSET_MANIFEST } from "../src/host/officialAssetResolution";
 
 /**
@@ -1948,5 +1953,366 @@ describe("M17-20 D5 the sink writes where the run says it writes", () => {
         artifactPrefix: "video/x/y",
       }).artifactPrefixApplied,
     ).toBe(false);
+  });
+});
+
+/**
+ * ComfyUI frontend 1.61.2 and later restore a node's named widget map before its positional values,
+ * so a repository write that changed only `widgets_values` comes back as the template's own value
+ * on load. Each row builds the template the way a 1.61 host serializes it (positional values plus a
+ * named map), makes the repository's write, and reads the node back under both restore models.
+ */
+describe("template writes keep named widget state in step", () => {
+  const KNOWN_NAMES: Readonly<Record<string, readonly string[]>> = {
+    PrimitiveFloat: ["value"],
+    ComfyMathExpression: ["expression"],
+    CreateVideo: ["fps", "bit_depth"],
+    SaveVideo: ["filename_prefix", "format", "codec"],
+    LoadImage: ["image", "upload"],
+    MiniMaxH3ImageToVideo: ["width", "height", "length"],
+    ImageScaleToTotalPixels: [
+      "upscale_method",
+      "megapixels",
+      "resolution_steps",
+    ],
+  };
+  // The promoted widgets of the nested fixture's instance, in the definition's input order.
+  const INSTANCE_NAMES = [
+    "prompt",
+    "width",
+    "height",
+    "value_1",
+    "noise_seed",
+    "unet_name",
+    "clip_name",
+    "vae_name",
+    "vae_name_1",
+  ];
+
+  function named(workflow: Json): Json {
+    return withNamedWidgetMaps(workflow, KNOWN_NAMES);
+  }
+
+  function namedNested(): Json {
+    const workflow = nestedFixture();
+    const anchor = nodes(workflow).find((node) => node.id === 10)!;
+    anchor.widgets_values_named = Object.fromEntries(
+      INSTANCE_NAMES.map((name, index) => [
+        name,
+        (anchor.widgets_values as unknown[])[index],
+      ]),
+    );
+    return workflow;
+  }
+
+  it("writes the authored duration under both copies on a flat template", () => {
+    const result = spliceContextPipeline(
+      named(syntheticTemplate("video_minimax_h3_t2v")),
+      OPTIONS,
+    );
+    // The premise first: the write happened, so a red row below is about the named copy only.
+    expect(result.durationApplied).toBe(true);
+    const source = nodes(result.workflow).find(
+      (node) => node.type === "PrimitiveFloat",
+    )!;
+    expect(source.widgets_values).toEqual([OPTIONS.durationSeconds]);
+    expect(Object.hasOwn(source, "widgets_values_named")).toBe(true);
+    for (const model of RESTORE_MODELS)
+      expect(restoreWidgets(source, ["value"], model)).toEqual({
+        value: OPTIONS.durationSeconds,
+      });
+  });
+
+  it("writes the authored duration under both copies on a subgraph instance and moves nothing else", () => {
+    const before = namedNested();
+    const original = nodes(before).find((node) => node.id === 10)!;
+    const untouched = restoreWidgets(original, INSTANCE_NAMES, "named_first");
+    const result = spliceContextPipeline(before, OPTIONS);
+    const anchor = nodes(result.workflow).find((node) => node.id === 10)!;
+    const restored = RESTORE_MODELS.map((model) =>
+      restoreWidgets(anchor, INSTANCE_NAMES, model),
+    );
+    for (const view of restored) {
+      expect(view.value_1).toBe(OPTIONS.durationSeconds);
+      // Every other promoted widget restores exactly as the template shipped it.
+      expect({ ...view, value_1: undefined }).toEqual({
+        ...untouched,
+        value_1: undefined,
+      });
+    }
+    expect(restored[0]).toEqual(restored[1]);
+  });
+
+  it("keeps every widget of a reordered promoted instance when the host restores names first", () => {
+    // The instance's positional values follow an older promoted order than the definition's:
+    // `noise_seed` and `value_1` have traded places. The named map is complete and correct.
+    const workflow = namedNested();
+    const instance = nodes(workflow).find((node) => node.id === 10)!;
+    const intended = { ...(instance.widgets_values_named as Json) };
+    const stale = [...(instance.widgets_values as unknown[])];
+    [stale[3], stale[4]] = [stale[4], stale[3]];
+    instance.widgets_values = stale;
+    const disagreeingSlots = (node: Json): number[] =>
+      INSTANCE_NAMES.flatMap((name, slot) =>
+        (node.widgets_values as unknown[])[slot] ===
+        (node.widgets_values_named as Json)[name]
+          ? []
+          : [slot],
+      );
+    // The reordered serialization already disagrees with itself at the two traded slots.
+    expect(disagreeingSlots(instance)).toEqual([3, 4]);
+
+    const result = spliceContextPipeline(workflow, OPTIONS);
+    const written = nodes(result.workflow).find((node) => node.id === 10)!;
+    expect(result.durationApplied).toBe(true);
+
+    // Named-first restore: every widget of the node, not only the one written, comes back as intended.
+    expect(restoreWidgets(written, INSTANCE_NAMES, "named_first")).toEqual({
+      ...intended,
+      value_1: OPTIONS.durationSeconds,
+    });
+    // The write lands on the definition's slot for `value_1` (3), where the neighbour's value sat,
+    // so slot 3 now agrees with the named value and only slot 4, the definition's `noise_seed` slot,
+    // still holds the stale value. The write adds no disagreement: it removes one. A host that
+    // restored by position would still read the stale slot 4; that comes from the serialization,
+    // not from the write, and is recorded here rather than asserted for that model.
+    expect(disagreeingSlots(written)).toEqual([4]);
+  });
+
+  it("writes the run's output location under both copies", () => {
+    const result = spliceContextPipeline(
+      named(syntheticTemplate("video_minimax_h3_t2v")),
+      { ...OPTIONS, artifactPrefix: "video/h3-context/workspace.1/abc" },
+    );
+    const sink = nodes(result.workflow).find(
+      (node) => node.type === "SaveVideo",
+    )!;
+    for (const model of RESTORE_MODELS)
+      expect(restoreWidgets(sink, KNOWN_NAMES.SaveVideo!, model)).toEqual({
+        filename_prefix: "video/h3-context/workspace.1/abc",
+        format: "auto",
+        codec: "auto",
+      });
+  });
+
+  it("clears the replaced prompt widget under both copies on a flat anchor", () => {
+    const template = syntheticTemplate("video_minimax_h3_t2v");
+    const anchor = nodes(template).find(
+      (node) => node.type === "MiniMaxH3ImageToVideo",
+    )!;
+    anchor.widgets_values = ["the template's own prompt", 512, 512, 124];
+    const names = {
+      MiniMaxH3ImageToVideo: ["prompt", "width", "height", "length"],
+    };
+    const result = spliceContextPipeline(
+      withNamedWidgetMaps(template, names),
+      OPTIONS,
+    );
+    const written = nodes(result.workflow).find(
+      (node) => node.type === "MiniMaxH3ImageToVideo",
+    )!;
+    expect(Object.hasOwn(written, "widgets_values_named")).toBe(true);
+    for (const model of RESTORE_MODELS)
+      expect(
+        restoreWidgets(written, names.MiniMaxH3ImageToVideo, model),
+      ).toEqual({ prompt: "", width: 512, height: 512, length: 124 });
+  });
+
+  it("writes a reused loader's media under both copies", () => {
+    const result = spliceContextPipeline(
+      named(syntheticTemplate("video_minimax_h3_i2v")),
+      {
+        ...OPTIONS,
+        taskMode: "i2va",
+        media: {
+          firstFrame: {
+            type: "LoadImage",
+            widgetValues: ["synthetic-input.png", "image"],
+          },
+        },
+      },
+    );
+    const loader = nodes(result.workflow).find(
+      (node) =>
+        node.type === "LoadImage" &&
+        (node.widgets_values as unknown[])[0] === "synthetic-input.png",
+    )!;
+    // The row proves the reuse path only when the template's own loader was written.
+    expect(Object.hasOwn(loader, "widgets_values_named")).toBe(true);
+    for (const model of RESTORE_MODELS)
+      expect(restoreWidgets(loader, KNOWN_NAMES.LoadImage!, model)).toEqual({
+        image: "synthetic-input.png",
+        upload: "image",
+      });
+  });
+
+  it("writes the run's output location into the four-key sink a 1.61 template ships", () => {
+    const template = syntheticTemplate("video_minimax_h3_t2v");
+    const sinkNode = nodes(template).find((node) => node.type === "SaveVideo")!;
+    sinkNode.widgets_values = ["video/MiniMax_H3", "auto", "auto", "auto"];
+    const names = ["filename_prefix", "format", "format.codec", "codec"];
+    const result = spliceContextPipeline(
+      withNamedWidgetMaps(template, { SaveVideo: names }),
+      { ...OPTIONS, artifactPrefix: "video/h3-context/workspace.1/abc" },
+    );
+    const sink = nodes(result.workflow).find(
+      (node) => node.type === "SaveVideo",
+    )!;
+    expect(result.artifactPrefixApplied).toBe(true);
+    for (const model of RESTORE_MODELS)
+      expect(restoreWidgets(sink, names, model)).toEqual({
+        filename_prefix: "video/h3-context/workspace.1/abc",
+        format: "auto",
+        "format.codec": "auto",
+        codec: "auto",
+      });
+  });
+
+  it("writes reused video and audio loaders under both copies", () => {
+    const template = syntheticTemplate("video_minimax_h3_r2v");
+    // A loader is reused only when the template wires it to one of the anchor's own reference
+    // inputs, so both loaders are linked to the sockets the anchor publishes for them.
+    nodes(template).push(
+      {
+        id: 20,
+        type: "LoadVideo",
+        inputs: [],
+        outputs: [{ name: "VIDEO", type: "VIDEO", links: [30] }],
+        widgets_values: ["template-clip.mp4", "image"],
+      },
+      {
+        id: 21,
+        type: "LoadAudio",
+        inputs: [],
+        outputs: [{ name: "AUDIO", type: "AUDIO", links: [31] }],
+        widgets_values: ["template-score.wav", "audio", ""],
+      },
+    );
+    const anchorNode = nodes(template).find(
+      (node) => node.type === "MiniMaxH3ReferenceToVideo",
+    )!;
+    const socket = (name: string): Json =>
+      (anchorNode.inputs as Json[]).find((input) => input.name === name)!;
+    socket("ref_videos.ref_video_0").link = 30;
+    socket("ref_audios.ref_audio_0").link = 31;
+    (template.links as unknown[]).push(
+      [
+        30,
+        20,
+        0,
+        3,
+        (anchorNode.inputs as Json[]).indexOf(socket("ref_videos.ref_video_0")),
+        "VIDEO",
+      ],
+      [
+        31,
+        21,
+        0,
+        3,
+        (anchorNode.inputs as Json[]).indexOf(socket("ref_audios.ref_audio_0")),
+        "AUDIO",
+      ],
+    );
+    template.last_node_id = 21;
+    template.last_link_id = 31;
+    const result = spliceContextPipeline(
+      withNamedWidgetMaps(template, {
+        LoadVideo: ["file", "upload"],
+        LoadAudio: ["audio", "upload"],
+      }),
+      {
+        ...OPTIONS,
+        taskMode: "ref2va",
+        media: {
+          referenceImages: [
+            { type: "LoadImage", widgetValues: ["ref-a.png", "image"] },
+          ],
+          referenceVideos: [
+            { type: "LoadVideo", widgetValues: ["clip.mp4", "image"] },
+          ],
+          referenceAudios: [
+            { type: "LoadAudio", widgetValues: ["score.wav", "audio", ""] },
+          ],
+        },
+      },
+    );
+    const byType = (type: string): Json =>
+      nodes(result.workflow).find((node) => node.type === type)!;
+    const video = byType("LoadVideo");
+    const audio = byType("LoadAudio");
+    // The rows prove the reuse path only when the template's own loaders were written.
+    expect(video.id).toBe(20);
+    expect(audio.id).toBe(21);
+    for (const model of RESTORE_MODELS) {
+      expect(restoreWidgets(video, ["file", "upload"], model)).toEqual({
+        file: "clip.mp4",
+        upload: "image",
+      });
+      expect(restoreWidgets(audio, ["audio", "upload"], model)).toEqual({
+        audio: "score.wav",
+        upload: "audio",
+      });
+    }
+  });
+
+  it("writes the pinned size-scale settings under both copies", () => {
+    const result = spliceContextPipeline(
+      named(i2vaTemplateWithVisibleSizeBranch()),
+      {
+        ...OPTIONS,
+        taskMode: "i2va",
+        media: {
+          firstFrame: {
+            type: "LoadImage",
+            widgetValues: ["synthetic-input.png", "image"],
+          },
+        },
+      },
+    );
+    const scale = nodes(result.workflow).find(
+      (node) => node.type === "ImageScaleToTotalPixels",
+    )!;
+    expect(Object.hasOwn(scale, "widgets_values_named")).toBe(true);
+    const [method, megapixels, steps] = I2VA_SCALE_WIDGET_VALUES;
+    for (const model of RESTORE_MODELS)
+      expect(
+        restoreWidgets(scale, KNOWN_NAMES.ImageScaleToTotalPixels!, model),
+      ).toEqual({
+        upscale_method: method,
+        megapixels,
+        resolution_steps: steps,
+      });
+  });
+
+  it("never creates a named map on a template that has none", () => {
+    for (const [workflow, options] of [
+      [syntheticTemplate("video_minimax_h3_t2v"), OPTIONS],
+      [
+        syntheticTemplate("video_minimax_h3_t2v"),
+        { ...OPTIONS, artifactPrefix: "video/x/y" },
+      ],
+      [
+        i2vaTemplateWithVisibleSizeBranch(),
+        {
+          ...OPTIONS,
+          taskMode: "i2va",
+          media: {
+            firstFrame: {
+              type: "LoadImage",
+              widgetValues: ["synthetic-input.png", "image"],
+            },
+          },
+        },
+      ],
+      [nestedFixture(), OPTIONS],
+    ] as const) {
+      const result = spliceContextPipeline(structuredClone(workflow), options);
+      const mapped = nodes(result.workflow).filter((node) =>
+        Object.hasOwn(node, "widgets_values_named"),
+      );
+      // The splice's own Context nodes may carry one; the template's nodes never gain one.
+      const templateIds = new Set(nodes(workflow).map((node) => node.id));
+      expect(mapped.filter((node) => templateIds.has(node.id))).toEqual([]);
+    }
   });
 });

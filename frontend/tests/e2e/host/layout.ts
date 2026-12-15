@@ -17,6 +17,7 @@ import {
   decodeGenerationProfile,
   familyProfileForTaskMode,
 } from "../../../src/contracts/generationProfileCodec";
+import type { BoundaryJudgement, BoundarySamples } from "./boundaryContrast";
 import {
   decodeProviderIntentResult,
   PROVIDER_SETTINGS_SCHEMA,
@@ -223,6 +224,7 @@ export type LayoutNavigationTab = Readonly<{
   tab: LayoutRect;
   label: LayoutRect;
   labelLineCount: number;
+  labelPartsUnbroken: boolean;
   labelFullyVisible: boolean;
 }>;
 export type LayoutHeaderGeometry = Readonly<{
@@ -231,13 +233,23 @@ export type LayoutHeaderGeometry = Readonly<{
   title: LayoutRect;
   version: LayoutRect;
   github: LayoutRect;
+  heading: LayoutRect;
+  metadata: LayoutRect;
+  navigation: LayoutRect | null;
+  navigationInHeader: boolean;
+  pageKeys: readonly LayoutRect[];
   display: string;
   alignItems: string;
   justifyContent: string;
   gap: string;
   padding: string;
+  paddingRight: string;
   borderBottomWidth: string;
   borderBottomStyle: string;
+  borderBottomColor: string;
+  expectedForcedBorderColor: string;
+  boxShadow: string;
+  expectedHeaderBoxShadow: string;
   backgroundColor: string;
   expectedHeaderBackground: string;
   titleFontFamily: string;
@@ -304,6 +316,8 @@ export type LayoutMeasurement = Readonly<{
   navigationOneRow: boolean;
   navigationNonOverlapping: boolean;
   navigationLabelsSingleLine: boolean;
+  navigationLabelsUnbroken: boolean;
+  navigationEqualHeights: boolean;
   navigationLabelsVisible: boolean;
   headerGeometry: LayoutHeaderGeometry;
   panelWithinViewport: boolean;
@@ -327,8 +341,8 @@ export type LayoutMeasurement = Readonly<{
   lifecycle: LayoutLifecycle;
   oppositePanelBounds: LayoutRect | null;
   availableWidth: number;
-  sectionBoundaryContrast: number | null;
-  controlBoundaryContrast: number | null;
+  boundarySamples: BoundarySamples;
+  boundaries: BoundaryJudgement;
   liveResizeFrom: number;
   liveResizeTo: number;
   storageUnchanged: boolean;
@@ -491,14 +505,10 @@ export function assertLayoutMeasurement(
   else expect(measurement.metadataOffscreenDueScroll, diagnostic).toBe(true);
   expect(measurement.panelWithinViewport, diagnostic).toBe(true);
   if (contract.gridKind === "app-mode" && !measurement.forcedColors) {
-    expect(
-      measurement.sectionBoundaryContrast,
-      diagnostic,
-    ).toBeGreaterThanOrEqual(3);
-    expect(
-      measurement.controlBoundaryContrast,
-      diagnostic,
-    ).toBeGreaterThanOrEqual(3);
+    // Changed assertion (planner ruling REPLY-2197): the lifted cards and the raised controls are
+    // pinned sets whose edge is recorded, not gated; those controls are held to their text, mark
+    // and focus ring instead, and every other drawn border keeps 3:1.
+    expect(measurement.boundaries.failures, diagnostic).toEqual([]);
   }
   expect(measurement.actualPanelWidth, diagnostic).toBeCloseTo(
     cell.panelWidth,
@@ -558,13 +568,32 @@ export function assertLayoutMeasurement(
   const header = measurement.headerGeometry;
   expect(header.display, diagnostic).toBe("flex");
   expect(header.alignItems, diagnostic).toBe("center");
-  expect(header.justifyContent, diagnostic).toBe("space-between");
-  expect(header.gap, diagnostic).toBe("12px");
-  expect(header.padding, diagnostic).toBe("12px 16px");
-  expect(header.borderBottomWidth, diagnostic).toBe("1px");
-  expect(header.borderBottomStyle, diagnostic).toBe("solid");
+  // Changed assertions ( header, board 01; planner ruling on READY-I1008, 2026-12-14):
+  // one row from the left with a 10 px gap; the page switch takes the free space.
+  expect(header.justifyContent, diagnostic).toBe("flex-start");
+  expect(header.gap, diagnostic).toBe("0px 10px");
+  //  (plan 8.2): the glass capsule, 8 px in from the root's edges; : one row.
+  expect(header.padding, diagnostic).toBe("0px 8px 0px 14px");
+  //  (changed assertion C11): no divider line. The edge is the glass edge and shadow,
+  // compared with a probe that declares them inside the header, as the background is.
+  // Changed assertions (planner ruling REPLY-2201): under forced colours the system draws the
+  // borders of frames, so there the edge must be drawn, in a system colour.
+  if (cell.accessibilityVariant) {
+    expect(header.borderBottomStyle, diagnostic).toBe("solid");
+    expect(header.borderBottomWidth, diagnostic).toBe("1px");
+    expect(header.borderBottomColor, diagnostic).toBe(
+      header.expectedForcedBorderColor,
+    );
+  } else {
+    expect(header.borderBottomStyle, diagnostic).toBe("none");
+    expect(header.borderBottomWidth, diagnostic).toBe("0px");
+  }
   if (!cell.accessibilityVariant) {
-    // the guard is load-bearing. An undefined `--h3-panel-1` would make
+    expect(header.expectedHeaderBoxShadow, diagnostic).not.toBe("none");
+    expect(header.boxShadow, diagnostic).toBe(header.expectedHeaderBoxShadow);
+  }
+  if (!cell.accessibilityVariant) {
+    // the guard is load-bearing. An undefined `--h3-glass-fill` would make
     // both sides resolve to a transparent black and the comparison below would
     // pass while asserting nothing.
     expect(header.expectedHeaderBackground, diagnostic).not.toBe(
@@ -574,15 +603,28 @@ export function assertLayoutMeasurement(
       header.expectedHeaderBackground,
     );
   }
-  expect(header.dot.width, diagnostic).toBeCloseTo(10, 0);
-  expect(header.dot.height, diagnostic).toBeCloseTo(10, 0);
+  expect(header.dot.width, diagnostic).toBeCloseTo(8, 0);
+  expect(header.dot.height, diagnostic).toBeCloseTo(8, 0);
   expect(header.titleText, diagnostic).toBe("MiniMax H3 Studio");
   expect(header.titleFontFamily, diagnostic).toContain("system-ui");
-  expect(header.titleFontSize, diagnostic).toBe("13.5px");
-  expect(header.titleFontWeight, diagnostic).toBe("640");
-  expect(header.versionText, diagnostic).toMatch(/^v\d+\.\d+\.\d+/);
-  expect(header.versionFontSize, diagnostic).toBe("12px");
-  expect(header.githubText, diagnostic).toBe("View on GitHub");
+  expect(header.titleFontSize, diagnostic).toBe("14px");
+  expect(header.titleFontWeight, diagnostic).toBe("600");
+  // Changed assertion (REPLY-2175 F9; planner ruling on READY-I1008, 2026-12-14): the
+  // version renders without a `v`; anchored at both ends.
+  expect(header.versionText, diagnostic).toMatch(/^\d+\.\d+\.\d+$/);
+  // Changed assertion (cells render their own language, REPLY-2201): the Han type variant raises
+  // supporting text to 12 px (`.h3c:lang(zh)` in tokens.css); Latin stays at 11 px.
+  expect(header.versionFontSize, diagnostic).toBe(
+    cell.locale === "en" ? "11px" : "12px",
+  );
+  // Changed assertion (REPLY-2201: cells now render their own language); pinned per language.
+  expect(header.githubText, diagnostic).toBe(
+    {
+      en: "View on GitHub",
+      "zh-TW": "在 GitHub 上檢視",
+      "zh-CN": "在 GitHub 上查看",
+    }[cell.locale],
+  );
   expect(header.githubHref, diagnostic).toBe(
     "https://github.com/rookiestar28/ComfyUI-MiniMaxH3-Studio",
   );
@@ -590,8 +632,9 @@ export function assertLayoutMeasurement(
   expect(header.githubRel, diagnostic).toContain("noopener");
   expect(header.githubRel, diagnostic).toContain("noreferrer");
   expect(header.githubFontSize, diagnostic).toBe("12px");
-  expect(header.githubPadding, diagnostic).toBe("4px 8px");
-  expect(header.githubBorderRadius, diagnostic).toBe("5px");
+  expect(header.githubPadding, diagnostic).toBe("0px 12px");
+  expect(header.github.height, diagnostic).toBeCloseTo(32, 0);
+  expect(header.githubBorderRadius, diagnostic).toBe("7px");
   expect(header.dot.right, diagnostic).toBeLessThanOrEqual(
     header.title.left + 1,
   );
@@ -608,9 +651,57 @@ export function assertLayoutMeasurement(
   expect(followsInReadingOrder(header.title, header.version), diagnostic).toBe(
     true,
   );
-  expect(followsInReadingOrder(header.version, header.github), diagnostic).toBe(
+  //  (board 03; OWNER-356 replaces 's two lines): one bar in one row: name,
+  // version, page switch, GitHub link. The switch is inside it, three equal keys of at least
+  // 72 by 44 px. At the supported floor and above the row is 48 px tall, with or without build
+  // provenance; below it the switch and the link may take a second line, so only reading order
+  // holds there.
+  expect(header.navigationInHeader, diagnostic).toBe(true);
+  expect(header.navigation, diagnostic).not.toBeNull();
+  const pageSwitch = header.navigation!;
+  expect(header.pageKeys, diagnostic).toHaveLength(3);
+  for (const key of header.pageKeys) {
+    expect(key.width, diagnostic).toBeGreaterThanOrEqual(72);
+    expect(key.height, diagnostic).toBeGreaterThanOrEqual(44);
+  }
+  const keyWidths = header.pageKeys.map((key) => key.width);
+  expect(
+    Math.max(...keyWidths) - Math.min(...keyWidths),
+    diagnostic,
+  ).toBeLessThanOrEqual(1);
+  expect(followsInReadingOrder(header.heading, pageSwitch), diagnostic).toBe(
     true,
   );
+  expect(followsInReadingOrder(header.metadata, pageSwitch), diagnostic).toBe(
+    true,
+  );
+  expect(followsInReadingOrder(pageSwitch, header.github), diagnostic).toBe(
+    true,
+  );
+  if (supportedFloor && !cell.accessibilityVariant) {
+    const middle = (value: LayoutRect) => (value.top + value.bottom) / 2;
+    for (const part of [header.metadata, pageSwitch, header.github])
+      expect(
+        Math.abs(middle(part) - middle(header.heading)),
+        diagnostic,
+      ).toBeLessThanOrEqual(1);
+    // The link ends the row at the bar's content edge, read from the computed right
+    // padding rather than a literal: the padding itself is pinned once above, and the
+    // glass capsule of changes it (plan 8.2) without moving this relation.
+    expect(
+      Math.abs(
+        header.github.right -
+          (header.header.right - parseFloat(header.paddingRight)),
+      ),
+      diagnostic,
+    ).toBeLessThanOrEqual(1);
+    expect(
+      Math.abs(
+        header.header.height - parseFloat(header.borderBottomWidth) - 48,
+      ),
+      diagnostic,
+    ).toBeLessThanOrEqual(1);
+  }
 
   if (contract.gridKind === "app-mode") {
     expect(measurement.requiredGridPresent, diagnostic).toBe(true);
@@ -631,8 +722,16 @@ export function assertLayoutMeasurement(
     expect(measurement.navigationTabs, diagnostic).toHaveLength(5);
     expect(measurement.navigationOneRow, diagnostic).toBe(true);
     expect(measurement.navigationNonOverlapping, diagnostic).toBe(true);
+    //  C8 (D4): every key in a strip shares one height, and a stage
+    // name may break only at its slash; the App Mode tabs stay on one line.
+    // Changed assertion (planner ruling REPLY-2197): `zh-TW` keeps one line, as board 03 draws
+    // it; the English names do not fit and may break at their slash, into two lines at most,
+    // which is what `navigationLabelsUnbroken` requires of every strip.
+    expect(measurement.navigationEqualHeights, diagnostic).toBe(true);
     if (supportedFloor) {
-      expect(measurement.navigationLabelsSingleLine, diagnostic).toBe(true);
+      if (contract.gridKind === "app-mode" && measurement.locale !== "en")
+        expect(measurement.navigationLabelsSingleLine, diagnostic).toBe(true);
+      expect(measurement.navigationLabelsUnbroken, diagnostic).toBe(true);
       expect(measurement.navigationLabelsVisible, diagnostic).toBe(true);
     }
   }
@@ -714,7 +813,7 @@ export async function runRegistrationPhaseThree(
         `layout presentation reset after ${reason}`,
       ).toHaveText("interactive");
       const intentModeTab = appModeContainer.getByRole("tab", {
-        name: "Intent / Mode",
+        name: "Any good ideas? / Mode",
       });
       await expect(intentModeTab).toBeVisible();
       await intentModeTab.click();
@@ -725,7 +824,7 @@ export async function runRegistrationPhaseThree(
       await expect(intentPanel).toHaveCount(1);
       await expect(intentPanel).toBeVisible();
       await expect(
-        appModeContainer.getByRole("textbox", { name: "Intent" }),
+        appModeContainer.getByRole("textbox", { name: "Any good ideas?" }),
       ).toBeVisible();
       return;
     }

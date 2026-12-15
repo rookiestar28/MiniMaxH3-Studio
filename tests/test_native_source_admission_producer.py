@@ -26,6 +26,10 @@ def _ready_environment(
     *,
     source: Any,
     maximum_segments: bool = False,
+    constraints: Any = None,
+    intent_graph: Any = None,
+    rows: Any = None,
+    proposal_sink: list[Any] | None = None,
 ) -> tuple[Any, ...]:
     from test_generation_profile import observation
 
@@ -34,8 +38,12 @@ def _ready_environment(
     from comfyui_h3_context.core.production_duration import ProductionDurationIntentV1
     from comfyui_h3_context.core.production_storyboard import StoryboardShotV1
 
-    _service, sidebar, production, _source, prepare, clock = environment()
-    reviewed_rows = None
+    _service, sidebar, production, _source, prepare, clock = environment(
+        constraints=constraints, intent_graph=intent_graph
+    )
+    # `rows` are the reviewed storyboard rows (default: the helper's two short rows); the proposal
+    # the service returns is appended to `proposal_sink` so a test can read the rendered prompts.
+    reviewed_rows = rows
     if maximum_segments:
         # Only the intent's segment bounds are narrowed (4 s), so 60 s plans as the contract's
         # 15-segment maximum; import, materialization and qualification stay the product's own.
@@ -82,6 +90,8 @@ def _ready_environment(
     monkeypatch.setattr(comfyui_generation_profile, "observe_host", lambda *_args: facts[0])
     monkeypatch.setattr(comfyui_generation_profile, "_observe_native_composition", observe)
     _, proposed = prepared_proposal(service, prepare, reviewed_rows=reviewed_rows)
+    if proposal_sink is not None:
+        proposal_sink.append(proposed)
     imported = service.dispatch(
         action(
             "import_plan",
@@ -337,10 +347,37 @@ def test_compiler_identity_covers_the_classifier_and_its_baseline_table(
         producer_module.compiler_identity()
 
 
+def test_compiler_identity_covers_the_reference_classifier_and_its_baseline_table(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    # The producer now reads the reference verdict to qualify visual Ref2VA children, so a changed
+    # classifier rule or baseline table must change the identity a qualification is issued under.
+    sources = producer_module._COMPILER_SOURCES
+    reference_modules = ("core/native_reference_structure.py", "core/native_reference_baseline.py")
+    for relative in reference_modules:
+        assert relative in sources
+    package = Path(producer_module.__file__).resolve().parent.parent
+    for relative in sources:
+        target = tmp_path / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(package / relative, target)
+    monkeypatch.setattr(
+        producer_module, "__file__", str(tmp_path / "adapters" / "managed_mode_qualification.py")
+    )
+    original = producer_module.compiler_identity()
+    for relative in reference_modules:
+        target = tmp_path / relative
+        content = target.read_bytes()
+        target.write_bytes(content + b"# changed rule\n")
+        assert producer_module.compiler_identity() != original
+        target.write_bytes(content)
+        assert producer_module.compiler_identity() == original
+
+
 def test_compiler_identity_covers_the_lineage_tables_of_every_scope(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    # A production lineage's table decides which native sources qualify in both scopes, so a
+    # A production lineage's table decides which native sources qualify in all three scopes, so a
     # changed table must change the identity a qualification is issued under, like the first one.
     sources = producer_module._COMPILER_SOURCES
     lineage_module = "core/native_baseline_v0_44.py"

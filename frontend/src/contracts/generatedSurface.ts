@@ -11,7 +11,7 @@
  * handwritten in the codec that owns it -- those are refinements this file has no
  * authority over.
  *
- * Surface fingerprint: sha256:3e47783ef8d4668270515b3b5d97176f6d297c64e0f59e96a928158c52ceca4f
+ * Surface fingerprint: sha256:c480a66ea87e99793916d5b841212e2663aeb0095ccf1690e2a1a18c32bf59b5
  */
 
 /** comfyui_h3_context/core/assisted_authoring_scope.py :: AssistedAuthoringState */
@@ -155,6 +155,7 @@ export const familyProfileKeys: readonly string[] = [
   "remediation",
   "task_modes",
   "template_name",
+  "turbo_lora",
   "unsatisfied_slots",
 ];
 
@@ -283,6 +284,16 @@ export const productShellProjectionKeys: readonly string[] = [
   "report_revision",
   "schema",
   "task_mode",
+];
+
+/** comfyui_h3_context/core/production_workbench.py :: ProductionDeliveredVideoProjection */
+export const productionDeliveredVideoProjectionKeys: readonly string[] = [
+  "format",
+  "frame_count",
+  "generated_frames",
+  "head_trim_frames",
+  "height",
+  "width",
 ];
 
 /** comfyui_h3_context/core/provider_settings.py :: ProviderConsentView */

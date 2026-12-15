@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
 import secrets
 import threading
@@ -44,8 +45,11 @@ from ..core.production_accumulation import (
     PRODUCTION_ACCUMULATION_ACTION_VERSION,
     ProductionAccumulatedProjectProjection,
     ProductionAccumulationAttemptProjection,
+    ProductionWorkbenchError,
 )
 from ..core.production_import import (
+    BoundaryReceipt,
+    DegradedJoinRecordV1,
     LegacyMaterializeSegmentContext,
     MaterializeSegmentContext,
     ProductionAutomaticPlanAuthorityV1,
@@ -56,8 +60,11 @@ from ..core.production_import import (
     SegmentContextMaterializationClaim,
     SegmentContextMaterializationReceiptV1,
     build_production_automatic_plan_authority,
+    derive_degraded_cut_materialization_receipt,
+    derive_degraded_join_record,
     derive_legacy_segment_context_materialization_receipt,
     derive_segment_context_materialization_receipt,
+    effective_boundary_receipts,
     is_production_proposal_importable,
     project_production_automatic_plan,
 )
@@ -72,9 +79,12 @@ from ..core.production_storyboard import (
     ProductionPlanningContextV2,
     SegmentationProposalV1,
     SegmentationProposalV2,
+    degraded_cut_segment,
+    is_current_proposal,
     validate_current_segmentation_proposal,
 )
 from ..core.production_workbench import (
+    MANUAL_EDIT_ACTIONS,
     MAX_PRODUCTION_OUTPUTS,
     ProductionAssemblyProfileOption,
     ProductionAssemblyProjection,
@@ -104,6 +114,12 @@ from ..core.segment_workspace import (
     derive_segment_manifests,
     revise_workspace,
 )
+from ..core.sequence_continuation import (
+    JOIN_CONTINUATION_V1,
+    PIN_FRAMES,
+    SequenceContinuationError,
+    lattice_generation_frames,
+)
 from .av_reconstruction_media import QualifiedAVMediaAdapter
 from .av_reconstruction_store import PrivateAVReconstructionStore
 from .comfyui_route_seam import (
@@ -118,6 +134,8 @@ from .comfyui_sidebar_workspace import (
     claim_sidebar_production_seed,
 )
 from .composition_root import PRODUCTION_WORKSPACE, component
+from .film_download_authority import FilmDownloadSource, build_film_download_source
+from .m26_assembly_failure import classify_assembly_failure
 from .m26_production_assembly import (
     M26ProductionAssemblyError,
     M26ProductionAssemblyExecution,
@@ -125,10 +143,10 @@ from .m26_production_assembly import (
     execute_m26_production_assembly,
 )
 from .media_preview_authority import (
+    MAX_MEDIA_PREVIEW_AGGREGATE_SOURCE_BYTES,
     MAX_MEDIA_PREVIEW_AUTHORITY_BYTES,
     MAX_MEDIA_PREVIEW_AUTHORITY_SET_BYTES,
     MAX_MEDIA_PREVIEW_DURATION_MS,
-    MAX_MEDIA_PREVIEW_SOURCE_BYTES,
     MediaPreviewSourceAuthority,
     build_generated_segment_media_preview_source_authority,
     build_media_preview_source_authority,
@@ -137,6 +155,8 @@ from .media_preview_authority import (
 from .production_assembly_execution import ProductionAssemblyExecutionService
 from .production_media_use import prepare_assembly_previews, run_with_media_runtime
 from .segment_artifact_store import PrivateSegmentArtifactStore
+
+_LOGGER = logging.getLogger(__name__)
 
 PRODUCTION_ACTION_SCHEMA = "h3.context.production_workbench.action.v1"
 PRODUCTION_ACTION_ROUTE = "/h3-context/v1/production/action"
@@ -301,24 +321,6 @@ _ROUTE_OWNER_ATTRIBUTE = "__h3_context_production_action_v1__"
 _ROUTE_REGISTERED = False
 
 
-class ProductionWorkbenchError(ValueError):
-    """Closed internal failure with an HTTP disposition and optional safe projection."""
-
-    def __init__(
-        self,
-        code: str,
-        status: int,
-        *,
-        projection: (
-            ProductionWorkbenchProjection | ProductionAccumulatedProjectProjection | None
-        ) = None,
-    ) -> None:
-        super().__init__(code)
-        self.code = code
-        self.status = status
-        self.projection = projection
-
-
 @dataclass(frozen=True, slots=True)
 class ProductionDispatchResult:
     status: int
@@ -379,6 +381,39 @@ class ProductionPreviewPublication:
                 raise ValueError("preview_publication_journal_mismatch")
 
 
+def _joined_delivered_count_holds(duration_milliseconds: int, delivered_frames: int) -> bool:
+    """Whether a continuous join of this duration delivers exactly ``delivered_frames``."""
+
+    seconds, remainder = divmod(duration_milliseconds, 1000)
+    if remainder != 0:
+        return False
+    try:
+        return lattice_generation_frames(seconds, pinned=True) - PIN_FRAMES == delivered_frames
+    except SequenceContinuationError:
+        return False
+
+
+@dataclass(frozen=True, slots=True)
+class AcceptedHeadTrimV1:
+    """The head trim the coordinator applied to one accepted continuous-join run.
+
+    The coordinator records it when it binds the child (``_managed_expected_frames`` admits a
+    ``continuation_v1`` execution only with a 39-frame pin and trim), and it reaches the registry
+    with the run's receipt. It is never taken from the plan, the proposal or the browser.
+    """
+
+    segment_id: str
+    head_trim_frames: int
+
+    def __post_init__(self) -> None:
+        if (
+            type(self.segment_id) is not str
+            or type(self.head_trim_frames) is not int
+            or self.head_trim_frames != PIN_FRAMES
+        ):
+            raise TypeError("accepted head trim is invalid")
+
+
 @dataclass(frozen=True, slots=True)
 class ProductionAcceptedAuthorities:
     """Exact typed predecessor authorities retained only by the process-local registry."""
@@ -391,8 +426,28 @@ class ProductionAcceptedAuthorities:
         default=None,
         repr=False,
     )
+    #: The C-2 records of the joins that ran as their cut (F18), checked at publication against
+    #: the records the degraded prepares wrote. Only these reach the assembly.
+    degraded_joins: tuple[DegradedJoinRecordV1, ...] = ()
+    #: IMPORTANT (F19): the head trims of the accepted continuous-join runs, one per joined segment.
+    #: They travel with the artifact receipts, so a joined run kept after its plan is dropped (a
+    #: selection change) still describes its own delivered geometry. Copy them wherever the receipts
+    #: are copied; a receipt kept without its trim projects a joined count against a cut's duration.
+    head_trims: tuple[AcceptedHeadTrimV1, ...] = ()
+    #: The one assembled film this assembly can send. It lives and dies with the assembly: a
+    #: selection change keeps both, changed artifacts build new authorities without either. It is
+    #: live process authority, never compared, printed or serialized.
+    film_download: FilmDownloadSource | None = field(default=None, repr=False, compare=False)
 
     def __post_init__(self) -> None:
+        if type(self.degraded_joins) is not tuple or not all(
+            type(item) is DegradedJoinRecordV1 for item in self.degraded_joins
+        ):
+            raise TypeError("degraded join authority is invalid")
+        if type(self.head_trims) is not tuple or not all(
+            type(item) is AcceptedHeadTrimV1 for item in self.head_trims
+        ):
+            raise TypeError("head trim authority is invalid")
         if (
             self.generation_sequence is not None
             and type(self.generation_sequence) is not GenerationSequenceProjection
@@ -418,6 +473,21 @@ class ProductionAcceptedAuthorities:
             raise TypeError("assembly execution authority is invalid")
         if self.reconstruction_receipt is not None and self.assembly_execution is not None:
             raise TypeError("duplicate reconstruction authority")
+        film = self.film_download
+        if film is not None:
+            receipt = (
+                self.reconstruction_receipt
+                if self.assembly_execution is None
+                else self.assembly_execution.reconstruction_receipt
+            )
+            # CRITICAL: a film authority may only accompany the assembly that minted it. A
+            # replace() that swaps the assembly and keeps the film would send the previous film.
+            if (
+                type(film) is not FilmDownloadSource
+                or receipt is None
+                or film.receipt_fingerprint != receipt.fingerprint
+            ):
+                raise TypeError("film download authority is invalid")
 
     def wire_bytes(self) -> int:
         values: list[dict[str, object]] = []
@@ -444,6 +514,9 @@ class ProductionAcceptedAuthorities:
 
 
 _EMPTY_ACCEPTED_AUTHORITIES = ProductionAcceptedAuthorities()
+# Assembly states in which the held automatic plan is still needed: Assemble offered (no job yet),
+# or a job in flight. ``succeeded`` and ``failed`` are deliberately absent (see _assembly_pending).
+_ASSEMBLY_PENDING_STATES = frozenset({"unavailable", "planned", "running", "cancelling"})
 _EMPTY_PREVIEW_SOURCES: Mapping[str, MediaPreviewSourceAuthority] = MappingProxyType({})
 
 
@@ -601,6 +674,57 @@ class _AutomaticSegmentMaterializer:
     planning_context: ProductionPlanningContextV1 | ProductionPlanningContextV2
     proposal: SegmentationProposalV1 | SegmentationProposalV2
     materialize: LegacyMaterializeSegmentContext | MaterializeSegmentContext = field(repr=False)
+    # IMPORTANT: the C-2 records (F18) live with this per-plan holder, which a plan import
+    # creates and every entry rebuild carries. A new plan therefore starts with none, and no
+    # rebuild of the entry can drop them between a degraded prepare and its publication.
+    degraded_joins: dict[str, DegradedJoinRecordV1] = field(default_factory=dict, repr=False)
+
+
+_DEGRADED_RECEIPT_SHARED_FIELDS = (
+    "proposal_id",
+    "proposal_fingerprint",
+    "segment_id",
+    "task_mode",
+    "duration_milliseconds",
+    "frame_count",
+    "profile_fingerprint",
+    "ordered_reference_ids",
+    "reference_registry_fingerprint",
+    "producer_settings_fingerprint",
+    "capability_fingerprint",
+)
+
+
+def _degraded_receipt_matches(
+    receipt: SegmentContextMaterializationReceiptV1 | None,
+    retained: SegmentContextMaterializationReceiptV1,
+    record: DegradedJoinRecordV1 | None,
+) -> bool:
+    """A degraded cut's receipt: the retained receipt in all but its prompt, which is the cut."""
+
+    # IMPORTANT: equality with the derived cut is the whole check. Do not also require the cut
+    # prompt to differ from the joined one: a segment with no timed event inside it renders the
+    # same text both ways (the last segment of a two-shot join does), and running that text is
+    # running the cut. Requiring a difference refused every such degrade.
+    return (
+        record is not None
+        and receipt is not None
+        and receipt.local_prompt_fingerprint == record.cut_prompt_fingerprint
+        and receipt.frame_count == record.cut_frame_count
+        and all(
+            getattr(receipt, name) == getattr(retained, name)
+            for name in _DEGRADED_RECEIPT_SHARED_FIELDS
+        )
+    )
+
+
+def _effective_receipts(entry: _ProductionEntry) -> tuple[BoundaryReceipt, ...]:
+    """The boundary receipts the product reports: a degraded join's is its C-2 cut receipt."""
+
+    automatic = entry.automatic_plan
+    if automatic is None:
+        return ()
+    return effective_boundary_receipts(automatic, entry.accepted_authorities.degraded_joins)
 
 
 def _assembly_profile_options(
@@ -651,9 +775,12 @@ class _ProductionAssemblyJob:
     automatic_plan: ProductionAutomaticPlanAuthority = field(repr=False)
     generation_sequence: GenerationSequenceProjection = field(repr=False)
     artifact_receipts: tuple[SegmentArtifactReceipt, ...] = field(repr=False)
+    cut_boundary_receipts: tuple[BoundaryReceipt, ...] = field(repr=False)
     state: str = "planned"
     completed: int = 0
     failure_code: str | None = None
+    failure_detail_code: str | None = None
+    failure_stage: str | None = None
     execution: M26ProductionAssemblyExecution | None = field(default=None, repr=False)
     cancellation: _AssemblyCancellation = field(default_factory=_AssemblyCancellation, repr=False)
 
@@ -683,6 +810,7 @@ class _ProductionAssemblyJob:
                 None if self.execution is None else self.execution.assembly_receipt.fingerprint
             ),
             failure_code=self.failure_code,
+            failure_detail_code=self.failure_detail_code,
         )
 
 
@@ -1342,6 +1470,63 @@ def _is_structural_successor(
     )
 
 
+def _accepted_head_trims(
+    workspace: MultiSegmentWorkspace,
+    authority: ProductionAutomaticPlanAuthorityV2,
+    artifact_receipts: tuple[SegmentArtifactReceipt, ...],
+    degraded_records: tuple[DegradedJoinRecordV1, ...],
+    head_trims: tuple[tuple[str, int], ...],
+) -> tuple[AcceptedHeadTrimV1, ...]:
+    """The checked head trims of one automatic-plan publication (F19).
+
+    CRITICAL: the trims are the coordinator's, from the executions it bound; the plan only
+    cross-checks them while it exists. Every complete receipt of a segment the proposal joins, and
+    that did not run as its cut, must carry exactly one 39-frame trim, and its receipt must hold the
+    joined count of its duration; nothing else may carry one. A receipt published without its trim
+    would project a joined count against a cut's duration, which both ends refuse.
+    """
+
+    degraded = {record.segment_id for record in degraded_records}
+    joined = {
+        segment.segment_id
+        for segment in authority.proposal.segments
+        if segment.join_policy == JOIN_CONTINUATION_V1
+        and segment.head_trim_frames == PIN_FRAMES
+        and segment.segment_id not in degraded
+    }
+    complete = {
+        receipt.segment_id: receipt
+        for receipt in artifact_receipts
+        if receipt.state is ArtifactLifecycleState.COMPLETE and len(receipt.shape) == 4
+    }
+    durations = {
+        manifest.segment_id: manifest.duration.duration_milliseconds
+        for manifest in derive_segment_manifests(workspace)
+    }
+    records: list[AcceptedHeadTrimV1] = []
+    seen: set[str] = set()
+    for item in head_trims:
+        if type(item) is not tuple or len(item) != 2:
+            raise ProductionWorkbenchError("continuation_trim_mismatch", 409)
+        segment_id, trim = item
+        receipt = complete.get(segment_id) if type(segment_id) is str else None
+        if (
+            receipt is None
+            or segment_id in seen
+            or segment_id not in joined
+            or type(trim) is not int
+            or trim != PIN_FRAMES
+            or segment_id not in durations
+            or not _joined_delivered_count_holds(durations[segment_id], receipt.shape[0])
+        ):
+            raise ProductionWorkbenchError("continuation_trim_mismatch", 409)
+        seen.add(segment_id)
+        records.append(AcceptedHeadTrimV1(segment_id, trim))
+    if seen != joined & set(complete):
+        raise ProductionWorkbenchError("continuation_trim_mismatch", 409)
+    return tuple(records)
+
+
 def _validate_accepted_authorities(
     workspace: MultiSegmentWorkspace,
     authorities: ProductionAcceptedAuthorities,
@@ -1412,6 +1597,25 @@ def _validate_accepted_authorities(
         ):
             raise ProductionWorkbenchError("accepted_authority_mismatch", 422)
         artifact_by_id[artifact_receipt.segment_id] = artifact_receipt
+
+    # A kept trim needs no plan: its receipt is complete and holds exactly the joined count of its
+    # segment's duration.
+    trimmed: set[str] = set()
+    for head_trim in authorities.head_trims:
+        trimmed_receipt = artifact_by_id.get(head_trim.segment_id)
+        trimmed_manifest = manifest_by_id.get(head_trim.segment_id)
+        if (
+            head_trim.segment_id in trimmed
+            or trimmed_receipt is None
+            or trimmed_manifest is None
+            or trimmed_receipt.state is not ArtifactLifecycleState.COMPLETE
+            or len(trimmed_receipt.shape) != 4
+            or not _joined_delivered_count_holds(
+                trimmed_manifest.duration.duration_milliseconds, trimmed_receipt.shape[0]
+            )
+        ):
+            raise ProductionWorkbenchError("accepted_authority_mismatch", 422)
+        trimmed.add(head_trim.segment_id)
 
     boundaries = authorities.continuity_receipts
     if boundaries and len(boundaries) != max(0, len(segment_ids) - 1):
@@ -1544,6 +1748,32 @@ def _opaque_artifact_output_handle(receipt: SegmentArtifactReceipt) -> str:
     return _opaque_output_handle(f"segment-artifact:{receipt.fingerprint}")
 
 
+def _mint_film_download(
+    receipt: AVReconstructionReceipt,
+    store: PrivateAVReconstructionStore,
+    adapter: QualifiedAVMediaAdapter,
+) -> FilmDownloadSource | None:
+    """The Download authority for a published film, or none. Publication never fails for it."""
+
+    try:
+        # CRITICAL: never advertise the action unless this package owns both routes.
+        from .comfyui_film_download import ensure_film_download_route_registered
+
+        if not ensure_film_download_route_registered():
+            return None
+        aggregate = next(
+            item for item in receipt.outputs if item.kind is AVOutputKind.RECONSTRUCTION_FULL
+        )
+        return build_film_download_source(
+            receipt=receipt,
+            store=store,
+            adapter=adapter,
+            opaque_output_handle=_opaque_output_handle(aggregate.handle),
+        )
+    except Exception:
+        return None
+
+
 def _preview_publication_journal(
     receipt: AVReconstructionReceipt,
     preview_sources: Mapping[str, MediaPreviewSourceAuthority],
@@ -1657,12 +1887,15 @@ def _accepted_projection_fields(
         generation_action_available = bool(sequence.eligible_commands)
 
     artifact_states = {item.segment_id: item.state.value for item in authorities.artifact_receipts}
+    head_trims = {item.segment_id: item.head_trim_frames for item in authorities.head_trims}
     delivered_geometry = {
         item.segment_id: ProductionDeliveredVideoProjection(
             format_label=item.format_label,
             frame_count=item.shape[0],
             height=item.shape[1],
             width=item.shape[2],
+            generated_frames=item.shape[0] + head_trims.get(item.segment_id, 0),
+            head_trim_frames=head_trims.get(item.segment_id, 0),
         )
         for item in authorities.artifact_receipts
         if item.state.value == "complete"
@@ -1823,6 +2056,7 @@ class ProductionWorkspaceRegistry:
         self._seed_claim = seed_claim
         self._live_sequence_probe: Callable[[str], bool] | None = None
         self._live_run_probe: Callable[[str], bool] | None = None
+        self._managed_parent_probe: Callable[[str], bool] | None = None
         self._admissions: OrderedDict[str, _DestinationAdmission] = OrderedDict()
         self._member_order = 0
         self._max_entries = max_entries
@@ -1940,6 +2174,70 @@ class ProductionWorkspaceRegistry:
             raise ProductionWorkbenchError("live_sequence_probe_invalid", 500)
         self._live_sequence_probe = probe
         self._live_run_probe = run_probe
+
+    def bind_managed_parent_probe(self, probe: Callable[[str], bool]) -> None:
+        """Register the managed parent service's answer to "does a live parent need it?".
+
+        The coordinator's live-sequence probe cannot answer this: it is true only while a child run
+        is bound, and a managed parent also depends on its workspace between children, while it is
+        authorized and while it is paused. Only the parent service knows. Binding twice is a defect,
+        as for ``bind_live_sequence_probe``.
+        """
+
+        if self._managed_parent_probe is not None:
+            raise ProductionWorkbenchError("managed_parent_probe_bound", 500)
+        if not callable(probe):
+            raise ProductionWorkbenchError("managed_parent_probe_invalid", 500)
+        self._managed_parent_probe = probe
+
+    def _managed_parent_live(self, handle: str) -> bool:
+        probe = self._managed_parent_probe
+        return probe is not None and bool(probe(handle))
+
+    def _assembly_pending(self, entry: _ProductionEntry) -> bool:
+        """Whether the held automatic plan still has an assembly to offer or to finish.
+
+        IMPORTANT: call this only under ``self._lock``. ``_assembly_projection`` may attach the
+        assembly runtime lazily, and its callers must hold the registry lock; two unlocked readers
+        could each attach a runtime. ``dispatch`` calls it inside its locked section, and
+        ``_projection`` already calls ``_assembly_projection`` under the same rule.
+
+        The window ends at ``succeeded`` and also at ``failed``: withholding selection after a
+        failure would leave a user whose assembly keeps failing no way out but an edit or a
+        release. Do not "complete" the window by adding ``failed``.
+        """
+
+        if entry.automatic_plan is None:
+            return False
+        assembly = self._assembly_projection(entry)
+        return (
+            assembly is not None
+            and assembly.capability_fingerprint is not None
+            and assembly.state in _ASSEMBLY_PENDING_STATES
+        )
+
+    def _selection_withheld(self, handle: str, entry: _ProductionEntry) -> bool:
+        """Selection waits while a managed parent is live and while its assembly is pending."""
+
+        return self._managed_parent_live(handle) or self._assembly_pending(entry)
+
+    def _withheld_edit_code(self, action: str, handle: str, entry: _ProductionEntry) -> str | None:
+        """The refusal code for a selection or manual edit that would strand a sequence, if any.
+
+        CRITICAL: every manual revision drops the automatic plan (see the IMPORTANT note in
+        ``dispatch``). While a managed parent is live, that stops its remaining children at the next
+        prepare or bind; between success and assembly, it loses Assemble. Do not reuse
+        ``_live_sequence_probe`` here: it is false between children, which is exactly when a click
+        stranded the parent.
+        """
+
+        if action != "set_selection" and action not in MANUAL_EDIT_ACTIONS:
+            return None
+        if self._managed_parent_live(handle):
+            return "workspace_sequence_live"
+        if action == "set_selection" and self._assembly_pending(entry):
+            return "assembly_pending"
+        return None
 
     @staticmethod
     def _original_outputs_supported(entry: _ProductionEntry) -> bool:
@@ -2466,7 +2764,7 @@ class ProductionWorkspaceRegistry:
                 item.fingerprint for item in entry.accepted_authorities.artifact_receipts
             ),
             cut_boundary_receipt_fingerprints=tuple(
-                item.fingerprint for item in entry.automatic_plan.cut_boundary_receipts
+                item.fingerprint for item in _effective_receipts(entry)
             ),
             total=len(entry.accepted_authorities.artifact_receipts),
             failure_code=None,
@@ -2529,11 +2827,14 @@ class ProductionWorkspaceRegistry:
                 and len(receipt.shape) == 4
                 and receipt.shape[3] == 3
             ):
+                # A member run is always a cut (`_single_job_state` binds the duration's count).
                 delivered_geometry[member_row.segment_id] = ProductionDeliveredVideoProjection(
                     format_label=receipt.format_label,
                     frame_count=receipt.shape[0],
                     height=receipt.shape[1],
                     width=receipt.shape[2],
+                    generated_frames=receipt.shape[0],
+                    head_trim_frames=0,
                 )
             if receipt.state is ArtifactLifecycleState.COMPLETE and receipt.format_label in {
                 "mp4",
@@ -2608,9 +2909,17 @@ class ProductionWorkspaceRegistry:
                 for receipt in self._retained_original_receipts(entry)
             )
         )
+        film = entry.accepted_authorities.film_download
+        film_download_available = film is not None and any(
+            output.segment_id is None
+            and output.state == "ready"
+            and output.output_handle == film.opaque_output_handle
+            for output in fields.outputs
+        )
         return build_production_workbench_projection(
             entry.workspace,
             workspace_handle=handle,
+            film_download_available=film_download_available,
             run_state=fields.run_state,
             run_completed=fields.run_completed,
             run_total=fields.run_total,
@@ -2627,6 +2936,8 @@ class ProductionWorkspaceRegistry:
             continuity_states=fields.continuity_states,
             delivered_geometry=fields.delivered_geometry,
             assembly=self._assembly_projection(entry),
+            selection_available=not self._selection_withheld(handle, entry),
+            edits_available=not self._managed_parent_live(handle),
         )
 
     @staticmethod
@@ -3102,9 +3413,8 @@ class ProductionWorkspaceRegistry:
                 return replay
         # IMPORTANT: legacy request IDs retain exact replay, but a new import must bind the
         # semantic V2 planning/proposal authority before materialization or workspace mutation.
-        if (
-            type(planning_context) is not ProductionPlanningContextV2
-            or type(proposal) is not SegmentationProposalV2
+        if type(planning_context) is not ProductionPlanningContextV2 or not is_current_proposal(
+            proposal
         ):
             raise ProductionWorkbenchError("automatic_plan_semantic_authority_stale", 409)
         if (
@@ -3358,8 +3668,14 @@ class ProductionWorkspaceRegistry:
         self,
         authority: ProductionAutomaticPlanAuthority,
         segment_id: str,
+        *,
+        degraded_join_reason: str | None = None,
     ) -> tuple[SegmentContextMaterializationClaim, SegmentContextMaterializationReceiptV1]:
         """Re-materialize one exact retained segment when it becomes eligible.
+
+        With ``degraded_join_reason`` (F18), the segment is a continuous join whose predecessor's
+        tail the server found expired or missing: it materializes the cut this server derives
+        from the retained proposal, and records the C-2 evidence with this retained plan.
 
         The returned Context claim stays live for the managed child binder. The caller owns its
         single release after bind success or compensation.
@@ -3372,6 +3688,16 @@ class ProductionWorkspaceRegistry:
             raise ProductionWorkbenchError("invalid_automatic_plan_authority", 400)
         if type(segment_id) is not str or _IDENTIFIER.fullmatch(segment_id) is None:
             raise ProductionWorkbenchError("invalid_automatic_plan_segment_id", 400)
+        degraded_record: DegradedJoinRecordV1 | None = None
+        if degraded_join_reason is not None:
+            if type(authority) is not ProductionAutomaticPlanAuthorityV2:
+                raise ProductionWorkbenchError("degraded_join_authority", 409)
+            try:
+                degraded_record = derive_degraded_join_record(
+                    authority, segment_id, degraded_join_reason
+                )
+            except ProductionImportError as exc:
+                raise ProductionWorkbenchError("degraded_join_authority", 409) from exc
         now = self._clock()
         with self._lock:
             self._prune(now)
@@ -3443,19 +3769,34 @@ class ProductionWorkspaceRegistry:
                 elif (
                     type(authority) is ProductionAutomaticPlanAuthorityV2
                     and type(materializer.planning_context) is ProductionPlanningContextV2
-                    and type(materializer.proposal) is SegmentationProposalV2
+                    and is_current_proposal(materializer.proposal)
                 ):
-                    claim = materializer.materialize(
-                        materializer.planning_context,
-                        materializer.proposal,
-                        segment,
-                    )
-                    receipt = derive_segment_context_materialization_receipt(
-                        materializer.planning_context,
-                        materializer.proposal,
-                        segment,
-                        claim,
-                    )
+                    if degraded_record is None:
+                        claim = materializer.materialize(
+                            materializer.planning_context,
+                            materializer.proposal,
+                            segment,
+                        )
+                        receipt = derive_segment_context_materialization_receipt(
+                            materializer.planning_context,
+                            materializer.proposal,
+                            segment,
+                            claim,
+                        )
+                    else:
+                        # F18: the cut derived from the retained proposal, never a prompt from
+                        # a request; the materializer admits exactly that cut.
+                        claim = materializer.materialize(
+                            materializer.planning_context,
+                            materializer.proposal,
+                            degraded_cut_segment(materializer.proposal, segment.segment_id),
+                        )
+                        receipt = derive_degraded_cut_materialization_receipt(
+                            materializer.planning_context,
+                            materializer.proposal,
+                            segment,
+                            claim,
+                        )
                 else:
                     raise ProductionImportError("segment_context_materialization_authority")
             except ProductionImportError:
@@ -3478,12 +3819,21 @@ class ProductionWorkspaceRegistry:
                         or entry.automatic_materializer is not materializer
                     ):
                         failure = ProductionWorkbenchError("automatic_plan_unavailable", 409)
-                    elif receipt != retained_receipt:
+                    elif (
+                        receipt != retained_receipt
+                        if degraded_record is None
+                        else not _degraded_receipt_matches(
+                            receipt, retained_receipt, degraded_record
+                        )
+                    ):
                         failure = ProductionWorkbenchError(
                             "segment_context_materialization_mismatch",
                             422,
                         )
                     else:
+                        if degraded_record is not None:
+                            # C-2: the server-made evidence, kept with this retained plan.
+                            materializer.degraded_joins[segment_id] = degraded_record
                         entry.touched_at = self._clock()
             if failure is not None:
                 if type(claim) is SegmentContextMaterializationClaim and not claim.released:
@@ -3551,11 +3901,23 @@ class ProductionWorkspaceRegistry:
         handle: str,
         sequence: GenerationSequenceProjection,
         receipt: SegmentArtifactReceipt | None = None,
+        head_trim_frames: int = 0,
     ) -> ProductionWorkbenchProjection:
-        """Derive a child response without installing partial progress in its parent."""
+        """Derive a child response without installing partial progress in its parent.
+
+        ``head_trim_frames`` is the trim the coordinator bound the child with; a complete joined
+        child needs it, or its own response projects a joined count against a cut's duration.
+        """
         authorities = ProductionAcceptedAuthorities(
             generation_sequence=sequence,
             artifact_receipts=() if receipt is None else (receipt,),
+            head_trims=(
+                (AcceptedHeadTrimV1(receipt.segment_id, head_trim_frames),)
+                if receipt is not None
+                and head_trim_frames
+                and receipt.state is ArtifactLifecycleState.COMPLETE
+                else ()
+            ),
         )
         _validate_accepted_authorities(workspace, authorities)
         fields = _accepted_projection_fields(workspace, authorities, _EMPTY_PREVIEW_SOURCES)
@@ -3657,6 +4019,56 @@ class ProductionWorkspaceRegistry:
             raise ProductionWorkbenchError("accepted_authority_mismatch", 422)
         return checked
 
+    def degraded_join_record(
+        self,
+        handle: str,
+        authority: ProductionAutomaticPlanAuthority,
+        segment_id: str,
+    ) -> DegradedJoinRecordV1 | None:
+        """The C-2 record a degraded prepare wrote for this exact retained plan, or ``None``."""
+
+        with self._lock:
+            entry = self._entries.get(handle)
+            if (
+                entry is None
+                or entry.automatic_plan is not authority
+                or entry.automatic_materializer is None
+            ):
+                return None
+            return entry.automatic_materializer.degraded_joins.get(segment_id)
+
+    @staticmethod
+    def _accepted_degraded_joins(
+        entry: _ProductionEntry,
+        authority: ProductionAutomaticPlanAuthorityV2,
+        degraded_joins: tuple[tuple[str, str], ...],
+    ) -> tuple[DegradedJoinRecordV1, ...]:
+        """The checked C-2 records of a publication's degraded slots (F18, C-2).
+
+        CRITICAL: each degraded slot of the completed parent must have the record its own prepare
+        wrote, with the same reason, and every record must equal the one derived again from the
+        proposal. Only these records reach the assembly, so a record left by an earlier, cancelled
+        parent can never turn a boundary that ran joined into a cut.
+        """
+
+        if not degraded_joins:
+            return ()
+        materializer = entry.automatic_materializer
+        if entry.automatic_plan is not authority or materializer is None:
+            raise ProductionWorkbenchError("degraded_join_record_missing", 409)
+        records: list[DegradedJoinRecordV1] = []
+        for segment_id, reason in degraded_joins:
+            record = materializer.degraded_joins.get(segment_id)
+            if record is None or record.reason != reason:
+                raise ProductionWorkbenchError("degraded_join_record_missing", 409)
+            records.append(record)
+        result = tuple(records)
+        try:
+            effective_boundary_receipts(authority, result)
+        except ProductionImportError as exc:
+            raise ProductionWorkbenchError("degraded_join_record_mismatch", 409) from exc
+        return result
+
     def replace_generation_authority(
         self,
         handle: str,
@@ -3669,6 +4081,8 @@ class ProductionWorkspaceRegistry:
         artifact_store: PrivateSegmentArtifactStore | None = None,
         expected_automatic_authority: ProductionAutomaticPlanAuthorityV2 | None = None,
         _prepared_preview_sources: Mapping[str, MediaPreviewSourceAuthority] | None = None,
+        degraded_joins: tuple[tuple[str, str], ...] = (),
+        head_trims: tuple[tuple[str, int], ...] = (),
     ) -> ProductionWorkbenchProjection:
         """CAS-replace only the managed generation/segment-artifact authority pair.
 
@@ -3711,6 +4125,12 @@ class ProductionWorkspaceRegistry:
                     )
                 retained = entry.accepted_authorities
                 retained_sequence = retained.generation_sequence
+                degraded_records: tuple[DegradedJoinRecordV1, ...] = ()
+                trim_records: tuple[AcceptedHeadTrimV1, ...] = ()
+                if expected_automatic_authority is None and degraded_joins:
+                    raise ProductionWorkbenchError("degraded_join_record_missing", 409)
+                if expected_automatic_authority is None and head_trims:
+                    raise ProductionWorkbenchError("continuation_trim_mismatch", 409)
                 if expected_automatic_authority is not None:
                     if (
                         entry.automatic_plan is not expected_automatic_authority
@@ -3719,11 +4139,23 @@ class ProductionWorkspaceRegistry:
                         is not entry.workspace
                     ):
                         raise ProductionWorkbenchError("stale_automatic_plan", 409)
+                    degraded_records = self._accepted_degraded_joins(
+                        entry, expected_automatic_authority, degraded_joins
+                    )
+                    trim_records = _accepted_head_trims(
+                        entry.workspace,
+                        expected_automatic_authority,
+                        artifact_receipts,
+                        degraded_records,
+                        head_trims,
+                    )
                     # CRITICAL: parent publication may succeed before reservation release fails.
                     # Accept only this exact owned replay; never overwrite later assembly state.
                     if (
                         retained_sequence == generation_sequence
                         and retained.artifact_receipts == artifact_receipts
+                        and retained.degraded_joins == degraded_records
+                        and retained.head_trims == trim_records
                         and entry.artifact_store is artifact_store
                     ):
                         return self._projection(handle, entry)
@@ -3744,6 +4176,8 @@ class ProductionWorkspaceRegistry:
                     retained,
                     generation_sequence=generation_sequence,
                     artifact_receipts=artifact_receipts,
+                    degraded_joins=degraded_records,
+                    head_trims=trim_records,
                 )
                 _validate_accepted_authorities(entry.workspace, authorities)
 
@@ -3929,6 +4363,7 @@ class ProductionWorkspaceRegistry:
             artifact_receipts=artifact_receipts,
             continuity_receipts=continuity_receipts,
             reconstruction_receipt=reconstruction_receipt,
+            film_download=_mint_film_download(reconstruction_receipt, store, adapter),
         )
         preview_candidates: list[MediaPreviewSourceAuthority] = []
         preview_sources = _EMPTY_PREVIEW_SOURCES
@@ -4009,6 +4444,24 @@ class ProductionWorkspaceRegistry:
                     or entry.members is not None
                 ):
                     return ProductionPreviewPublication("owner_stale")
+                # IMPORTANT (F19): these authorities are rebuilt from the pipeline's receipts.
+                # Keep the trim of each receipt the entry already holds, or a joined run loses
+                # its geometry.
+                kept = {
+                    item.segment_id: item for item in entry.accepted_authorities.artifact_receipts
+                }
+                authorities = replace(
+                    authorities,
+                    head_trims=tuple(
+                        item
+                        for item in entry.accepted_authorities.head_trims
+                        if any(
+                            receipt.segment_id == item.segment_id
+                            and kept.get(item.segment_id) == receipt
+                            for receipt in authorities.artifact_receipts
+                        )
+                    ),
+                )
                 try:
                     _validate_accepted_authorities(entry.workspace, authorities)
                 except ProductionWorkbenchError:
@@ -4118,6 +4571,57 @@ class ProductionWorkspaceRegistry:
                 and entry.workspace.fingerprint == expected_workspace_fingerprint
                 and entry.preview_sources.get(source.opaque_output_handle) is source
             )
+        finally:
+            self._lock.release()
+
+    def admit_film_download_source(
+        self,
+        *,
+        workspace_handle: str,
+        expected_workspace_revision: int,
+        expected_workspace_fingerprint: str,
+        output_handle: str,
+    ) -> FilmDownloadSource:
+        """Resolve the one current film, for the download check and for the download itself."""
+
+        handle = _workspace_handle(workspace_handle)
+        now = self._clock()
+        # CRITICAL: runs on the host event loop, as preview admission does; contention fails busy.
+        if not self._lock.acquire(blocking=False):
+            raise ProductionWorkbenchError("workspace_busy", 423)
+        try:
+            self._prune(now)
+            entry = self._entries.get(handle)
+            if entry is None:
+                self._terminal_or_missing(handle)
+            if (
+                entry.workspace.revision != expected_workspace_revision
+                or entry.workspace.fingerprint != expected_workspace_fingerprint
+            ):
+                raise ProductionWorkbenchError("stale_workspace", 409)
+            source = entry.accepted_authorities.film_download
+            if source is None:
+                raise ProductionWorkbenchError("film_unavailable", 422)
+            if source.opaque_output_handle != output_handle:
+                raise ProductionWorkbenchError("film_output_unknown", 404)
+            return source
+        finally:
+            self._lock.release()
+
+    def refresh_film_download_project(
+        self,
+        *,
+        workspace_handle: str,
+        source: FilmDownloadSource,
+    ) -> None:
+        """Count a successful download check as activity, as a projection read is counted."""
+
+        if not self._lock.acquire(blocking=False):
+            raise ProductionWorkbenchError("workspace_busy", 423)
+        try:
+            entry = self._entries.get(workspace_handle)
+            if entry is not None and entry.accepted_authorities.film_download is source:
+                entry.touched_at = self._clock()
         finally:
             self._lock.release()
 
@@ -4682,12 +5186,16 @@ class ProductionWorkspaceRegistry:
             raise ProductionWorkbenchError("assembly_clock_failed", 503)
         digest_suffix = request_digest.removeprefix("sha256:")
         try:
+            receipts = effective_boundary_receipts(
+                automatic, entry.accepted_authorities.degraded_joins
+            )
             authorization = mint_m26_assembly_authorization(
                 authorization_id="m26auth_" + digest_suffix[:40],
                 automatic_plan=automatic,
                 generation_sequence=sequence,
                 artifact_receipts=entry.accepted_authorities.artifact_receipts,
-                cut_boundary_receipts=automatic.cut_boundary_receipts,
+                cut_boundary_receipts=receipts,
+                degraded_joins=entry.accepted_authorities.degraded_joins,
                 capability=runtime.capability_for(output_profile_id),
                 issued_at_ms=issued_at_ms,
                 expires_at_ms=issued_at_ms + 600_000,
@@ -4701,6 +5209,7 @@ class ProductionWorkspaceRegistry:
             automatic_plan=automatic,
             generation_sequence=sequence,
             artifact_receipts=entry.accepted_authorities.artifact_receipts,
+            cut_boundary_receipts=receipts,
         )
 
     def _fail_assembly_job(
@@ -4709,6 +5218,9 @@ class ProductionWorkspaceRegistry:
         entry: _ProductionEntry,
         job: _ProductionAssemblyJob,
         failure_code: str,
+        *,
+        detail_code: str | None = None,
+        stage: str | None = None,
     ) -> None:
         with self._lock:
             current = self._entries.get(handle)
@@ -4716,8 +5228,21 @@ class ProductionWorkspaceRegistry:
                 return
             job.state = "failed"
             job.failure_code = failure_code
+            job.failure_detail_code = detail_code
+            job.failure_stage = stage
             job.execution = None
             entry.touched_at = self._clock()
+        # IMPORTANT: this is the one host log line of a failed assembly, and the only one. Every
+        # failure path ends here, so a second log site would double a line. Only closed,
+        # content-free values are written: the outward code, the inner code and the stage. Never
+        # the exception, a path or a handle.
+        if failure_code != "cancelled":
+            _LOGGER.warning(
+                "production assembly failed: code=%s inner=%s stage=%s",
+                failure_code,
+                detail_code or "-",
+                stage or "-",
+            )
 
     def _live_reconstruction_transaction_ids(self) -> frozenset[str]:
         """Reconstruction transactions any retained entry or assembly job can still reach.
@@ -4799,6 +5324,7 @@ class ProductionWorkspaceRegistry:
                 clock_ms=self._clock_ms,
                 cancellation=job.cancellation,
                 execute_factory=lambda **kwargs: execute_m26_production_assembly(**kwargs),
+                cut_boundary_receipts=job.cut_boundary_receipts,
             )
         except M26ProductionAssemblyError as exc:
             self._fail_assembly_job(
@@ -4806,10 +5332,19 @@ class ProductionWorkspaceRegistry:
                 entry,
                 job,
                 "cancelled" if job.cancellation.is_cancelled() else exc.code,
+                detail_code=exc.inner_code,
+                stage=exc.stage,
             )
             return
-        except Exception:
-            self._fail_assembly_job(handle, entry, job, "assembly_execution_failed")
+        except Exception as exc:
+            self._fail_assembly_job(
+                handle,
+                entry,
+                job,
+                "assembly_execution_failed",
+                detail_code=classify_assembly_failure(exc),
+                stage="service",
+            )
             return
 
         with self._lock:
@@ -4818,7 +5353,15 @@ class ProductionWorkspaceRegistry:
             original_authorities = entry.accepted_authorities
             original_previews = entry.preview_sources
             workspace = entry.workspace
-        authorities = replace(original_authorities, assembly_execution=execution)
+        authorities = replace(
+            original_authorities,
+            assembly_execution=execution,
+            film_download=_mint_film_download(
+                execution.reconstruction_receipt,
+                job.runtime.reconstruction_store,
+                job.runtime.low_level_adapter,
+            ),
+        )
         try:
             _validate_accepted_authorities(workspace, authorities)
             retained_previews = prepare_assembly_previews(
@@ -4830,7 +5373,7 @@ class ProductionWorkspaceRegistry:
                 route_refusal=lambda: ProductionWorkbenchError("assembly_preview_unavailable", 422),
                 clock=self._clock,
                 admission_seconds=PRODUCTION_GENERATED_PREVIEW_ADMISSION_SECONDS,
-                max_source_bytes=MAX_MEDIA_PREVIEW_SOURCE_BYTES,
+                max_source_bytes=MAX_MEDIA_PREVIEW_AGGREGATE_SOURCE_BYTES,
                 max_duration_ms=MAX_MEDIA_PREVIEW_DURATION_MS,
                 cancellation=job.cancellation,
             )
@@ -6630,6 +7173,11 @@ class ProductionWorkspaceRegistry:
                 if replay is not None:
                     return replay
                 self._check_expected(payload, handle, entry)
+                # The current projection rides on this 409 so the browser shows why, as for any
+                # conflict; nothing is revised and the automatic plan stays held.
+                withheld = self._withheld_edit_code(str(action["action"]), handle, entry)
+                if withheld is not None:
+                    return ProductionDispatchResult(409, self._projection(handle, entry), withheld)
                 if action["action"] == "release_workspace":
                     if (
                         self._editor_recovery_protected is not None
@@ -6839,6 +7387,25 @@ def media_preview_source_is_current(
         expected_workspace_fingerprint=expected_workspace_fingerprint,
         source=source,
     )
+
+
+def admit_film_download_source(
+    *,
+    workspace_handle: str,
+    expected_workspace_revision: int,
+    expected_workspace_fingerprint: str,
+    output_handle: str,
+) -> FilmDownloadSource:
+    return _registry().admit_film_download_source(
+        workspace_handle=workspace_handle,
+        expected_workspace_revision=expected_workspace_revision,
+        expected_workspace_fingerprint=expected_workspace_fingerprint,
+        output_handle=output_handle,
+    )
+
+
+def refresh_film_download_project(*, workspace_handle: str, source: FilmDownloadSource) -> None:
+    _registry().refresh_film_download_project(workspace_handle=workspace_handle, source=source)
 
 
 _ROUTE_POLICY = RoutePolicy(

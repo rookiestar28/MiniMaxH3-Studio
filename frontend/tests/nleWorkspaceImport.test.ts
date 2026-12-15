@@ -14,7 +14,10 @@ import { ProductionAuthoringImportError } from "../src/host/productionAuthoringI
 import { createAuthoringSession } from "../src/host/authoringSession";
 import { createProductionSession } from "../src/host/productionSession";
 import { createProductionDestinationStore } from "../src/host/productionDestination";
-import { ProductionClientError } from "../src/host/productionActions";
+import {
+  createProductionActionClient,
+  ProductionClientError,
+} from "../src/host/productionActions";
 import { NLE_OWNER_RENEWAL_INTERVAL_MS } from "../src/lifecycle/nleOwnerRenewal";
 import { createNleWorkspaceSession } from "../src/lifecycle/nleWorkspaceSession";
 import {
@@ -58,12 +61,19 @@ function segment(
     artifact_state: ready ? "complete" : "unavailable",
     continuity_state: "unavailable",
     delivered_geometry: ready
-      ? { format: "mp4", frame_count: 107, width: 864, height: 480 }
+      ? {
+          format: "mp4",
+          frame_count: 107,
+          width: 864,
+          height: 480,
+          generated_frames: 107,
+          head_trim_frames: 0,
+        }
       : null,
   };
 }
 
-function productionProjection(
+function productionProjectionWire(
   options: {
     importable?: boolean;
     revision?: number;
@@ -72,7 +82,7 @@ function productionProjection(
   } = {},
 ) {
   const importable = options.importable ?? true;
-  return decodeProductionWorkbenchProjection({
+  return {
     schema: "h3.context.production_workbench.projection.v1",
     workspace_handle: `pw_${"p".repeat(32)}`,
     workspace_id: "workspace.1",
@@ -122,7 +132,13 @@ function productionProjection(
     ],
     blocker_codes: [],
     limits: { max_segments: 64, max_outputs: 65 },
-  });
+  };
+}
+
+function productionProjection(
+  options?: Parameters<typeof productionProjectionWire>[0],
+) {
+  return decodeProductionWorkbenchProjection(productionProjectionWire(options));
 }
 
 function subject(
@@ -369,6 +385,44 @@ describe("Production-bound Authoring creation", () => {
       workspaceHandle: production.workspaceHandle,
       workspaceId: production.workspaceId,
     });
+  });
+
+  it("adopts the current projection after a selection conflict without a reload or retry", async () => {
+    const { ctx, session, production, readAccumulated } = await originSubject();
+    expect(production.allowedActions).toContain("set_selection");
+
+    const conflictWire = {
+      ...productionProjectionWire(),
+      allowed_actions: ["read_projection", "release_workspace"],
+    };
+    const fetchApi = vi.fn(async (_path: string, _init: RequestInit) => ({
+      ok: false,
+      status: 409,
+      json: async () => conflictWire,
+    }));
+    const client = createProductionActionClient({ fetchApi });
+    const send = vi
+      .spyOn(ctx.deps.productionActions, "send")
+      .mockClear()
+      .mockImplementation(client.send);
+
+    await ctx.actions.runProductionIntent({
+      action: "set_selection",
+      segmentIds: ["segment_2"],
+    });
+
+    expect(session.productionState).toEqual({
+      status: "conflict",
+      projection: decodeProductionWorkbenchProjection(conflictWire),
+    });
+    expect(send.mock.calls.map(([, action]) => action)).toEqual([
+      "set_selection",
+    ]);
+    expect(fetchApi).toHaveBeenCalledExactlyOnceWith(
+      "/h3-context/v1/production/action",
+      expect.objectContaining({ method: "POST" }),
+    );
+    expect(readAccumulated).not.toHaveBeenCalled();
   });
 
   it("renews a visible owner by touch reads that never mark it pending or replace its projection", async () => {
@@ -783,6 +837,7 @@ describe("M25-16 explicit Production import", () => {
     ["workspace_unavailable", 404, false, true],
     ["ineligible_or_unsupported", 422, false, false],
     ["request_too_large", 413, false, false],
+    ["editor_capacity", 429, false, false],
   ] as const)(
     "maps a typed backend refusal (%s) without adopting anything",
     async (code, status, _unknown, rereads) => {

@@ -6,6 +6,7 @@ import {
   NleIconButton,
   NleIconGroup,
 } from "./nle/NleIconActions";
+import { plainReason } from "./plainReasons";
 
 const COPY = {
   en: {
@@ -87,10 +88,13 @@ export function ProjectRecoveryControls({
   binding,
   locale,
   blocked = false,
+  card = false,
 }: {
   binding?: ProjectRecoveryBinding;
   locale: Locale;
   blocked?: boolean;
+  /** The Production card draws a titled group with a status chip (board 07). */
+  card?: boolean;
 }) {
   const [selected, select] = useState("");
   if (binding === undefined) return null;
@@ -98,16 +102,44 @@ export function ProjectRecoveryControls({
     { state } = binding,
     busy = state.busy || blocked;
   const record = state.records.find((item) => item.project_id === selected);
+  const tone =
+    state.status === "error"
+      ? "danger"
+      : state.status === "saved"
+        ? "ok"
+        : "idle";
+  const status = (
+    <p
+      className={card ? "h3-nle-chip" : undefined}
+      data-tone={card ? tone : undefined}
+      role={state.status === "error" ? "alert" : "status"}
+      aria-live="polite"
+      data-h3-recovery-status={state.status}
+    >
+      {state.status === "error" &&
+      (state.error === "filesystem_unqualified" ||
+        state.error === "storage_unsafe")
+        ? plainReason(locale, "recoveryStorage", state.error)
+        : text[state.status]}
+    </p>
+  );
   return (
     <section
       className="h3-project-recovery"
       data-h3-project-recovery=""
       aria-label={text.recovery}
     >
+      {card ? (
+        <div className="h3p-rh">
+          <h4>{text.recovery}</h4>
+          {status}
+        </div>
+      ) : null}
       <p className="h3-meta">{text.disclosure}</p>
       <label className="h3-project-recovery-toggle">
         <input
           type="checkbox"
+          role="switch"
           checked={state.enabled}
           disabled={busy}
           onChange={(event) => {
@@ -119,6 +151,7 @@ export function ProjectRecoveryControls({
       <label className="h3-project-recovery-toggle">
         <input
           type="checkbox"
+          role="switch"
           checked={state.includeVideo}
           disabled={busy || !state.enabled}
           onChange={(event) => {
@@ -128,13 +161,7 @@ export function ProjectRecoveryControls({
         {text.video}
       </label>
       <p className="h3-meta">{text.videoDisclosure}</p>
-      <p
-        role={state.status === "error" ? "alert" : "status"}
-        aria-live="polite"
-        data-h3-recovery-status={state.status}
-      >
-        {text[state.status]}
-      </p>
+      {card ? null : status}
       <NleIconGroup label={text.recovery}>
         <NleIconButton
           icon="export"

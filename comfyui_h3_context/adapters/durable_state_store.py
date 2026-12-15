@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import os
 import re
+import sys
 import threading
 import time
 from collections.abc import Callable, Iterator
@@ -36,10 +37,12 @@ from ..core.safe_paths import (
 )
 from .managed_artifact_scopes import _acquire_lock, _create_or_admit
 from .media_runtime_resolution import _link_free_existing_prefix
+from .posix_storage_ops import PosixStorageOps, ensure_storage_directory
 from .segment_artifact_store import (
     ArtifactStoreError,
     _directory_identity,
     _identity,
+    _linux_storage_lease,
     _msvcrt_get_osfhandle,
     _msvcrt_open_osfhandle,
     _read_regular_bytes,
@@ -60,6 +63,25 @@ _CATALOG_LOCK = ".catalog.lock"
 _OWNER_LOCK = ".owner.lock"
 _MANIFEST = "manifest.json"
 _PENDING = "manifest.next.json"
+
+
+def _ensure_recovery_family(
+    root: Path, private: Path, prepare: Callable[[], tuple[int, int] | None] | None
+) -> None:
+    identity = prepare() if prepare is not None else None
+    if identity is None:
+        ensure_directory(root)
+        return
+    try:
+        # A root admitted at opt-in must never be recreated through ordinary path mkdir.
+        with PosixStorageOps.leased(private, expected_parent=identity) as directory:
+            with directory.ensure_child(root.parent.name) as family:
+                with family.ensure_child(root.name):
+                    pass
+    except OSError as error:
+        raise DurableStateError("storage_unsafe") from error
+
+
 _FAMILY_BYTES = json_bytes({"schema": "h3.context.workspace_state_family.v1"})
 _CATALOG_BYTES = json_bytes({"schema": "h3.context.workspace_state_catalog_lock.v1"})
 
@@ -197,6 +219,13 @@ def _read(path: Path, maximum: int) -> tuple[bytes, os.stat_result]:
 
 
 def _delete(path: Path, expected: os.stat_result) -> None:
+    if sys.platform == "linux":
+        try:
+            with _linux_storage_lease(path.parent) as directory:
+                directory.unlink(path.name, expected)
+        except (ArtifactStoreError, OSError) as exc:
+            raise DurableStateError("storage_unsafe") from exc
+        return
     with _validated_directories(path.parent):
         actual = _native_io_path(validate_regular_file(path)).lstat()
         if actual.st_nlink != 1 or _identity(actual) != _identity(expected):
@@ -222,6 +251,18 @@ def _replace_manifest(
     source: Path, target: Path, *, maximum_bytes: int = MAX_MANIFEST_BYTES
 ) -> None:
     """Publish a closed single-link manifest without following the destination entry."""
+    if sys.platform == "linux":
+        if source.parent != target.parent:
+            raise DurableStateError("storage_unsafe")
+        try:
+            with _linux_storage_lease(source.parent) as directory:
+                before = directory.regular_entry(source.name)
+                directory.replace_manifest(
+                    source.name, target.name, before, target_max_bytes=maximum_bytes
+                )
+        except (ArtifactStoreError, OSError) as exc:
+            raise DurableStateError("storage_unsafe") from exc
+        return
     with _validated_directories(source.parent, target.parent):
         before = _native_io_path(validate_regular_file(source, maximum_bytes=maximum_bytes)).lstat()
         if source.parent != target.parent or before.st_nlink != 1:
@@ -316,6 +357,7 @@ class DurableStateStore:
         *,
         clock_ms: Callable[[], int] = lambda: int(time.time() * 1000),
         limits: StateStoreLimits | None = None,
+        prepare_opt_in: Callable[[], tuple[int, int] | None] | None = None,
     ) -> None:
         self.owner_id = require_owner(owner_id)
         if type(private_root) not in (Path, type(Path())) or not private_root.is_absolute():
@@ -325,6 +367,7 @@ class DurableStateStore:
         self.owner_directory = self.root / self.owner_id
         self.limits = limits or StateStoreLimits()
         self.clock_ms = clock_ms
+        self._prepare_opt_in = prepare_opt_in
         self._lock = threading.RLock()
         self._lease: int | None = None
         self._owner_identity: tuple[int, int] | None = None
@@ -380,7 +423,7 @@ class DurableStateStore:
                         > self.limits.max_total_bytes
                     ):
                         raise DurableStateError("quota_bytes")
-                    ensure_directory(self.root)
+                    _ensure_recovery_family(self.root, self.private_root, self._prepare_opt_in)
                     _create_or_admit(self.root / _FAMILY_MARKER, _FAMILY_BYTES)
                     _create_or_admit(self.root / _CATALOG_LOCK, _CATALOG_BYTES)
                 with _validated_directories(self.private_root, self.root.parent, self.root):
@@ -405,7 +448,7 @@ class DurableStateStore:
                         total, _ = self._inventory()
                         if total + len(_owner_bytes(self.owner_id)) > self.limits.max_total_bytes:
                             raise DurableStateError("quota_bytes")
-                        ensure_directory(self.owner_directory)
+                        ensure_storage_directory(self.owner_directory)
                     with _validated_directories(self.owner_directory):
                         identity = _directory_identity(
                             _native_io_path(self.owner_directory).lstat()

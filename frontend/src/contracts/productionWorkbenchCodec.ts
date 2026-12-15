@@ -1,5 +1,11 @@
 import {
+  MAX_GENERATED_FRAMES,
+  PIN_FRAMES,
+  pinnedGenerationFrames,
+} from "./continuationLattice";
+import {
   executionCorrelationKeys as correlationKeys,
+  productionDeliveredVideoProjectionKeys as deliveredGeometryKeys,
   segmentDurationKeys as durationKeys,
 } from "./generatedSurface";
 
@@ -27,6 +33,7 @@ export type ProductionAllowedAction =
   | ProductionAction
   | "submit_generation_job"
   | "preview_output"
+  | "download_film"
   | "import_production_outputs_to_authoring";
 export type SegmentRelation =
   "independent" | "predecessor" | "adjacent_pair" | "cut" | "reset";
@@ -68,12 +75,22 @@ export type ProductionSegment = Readonly<{
     | "cancelled"
     | "unknown_ownership";
   artifactState: "unavailable" | "partial" | "complete" | "failed";
-  continuityState: "unavailable" | "cut" | "restart" | "native_frame_handoff";
+  continuityState:
+    | "unavailable"
+    | "cut"
+    | "restart"
+    | "native_frame_handoff"
+    | "continuation_v1";
   deliveredGeometry: Readonly<{
     format: "mp4" | "mkv" | "webm";
+    // The delivered count, the frames the user gets.
     frameCount: number;
     width: number;
     height: number;
+    // The run that produced them: a cut generates what it delivers (trim 0); a
+    // continuous join generates `frameCount + 39` and trims its replayed head.
+    generatedFrames: number;
+    headTrimFrames: number;
   }> | null;
 }>;
 
@@ -142,6 +159,8 @@ export type ProductionAssemblyProjection = Readonly<{
   authorizationFingerprint: string | null;
   receiptFingerprint: string | null;
   failureCode: string | null;
+  // The closed inner code of a failed assembly: a family, or `<family>:<code>`. Null unless it is set.
+  failureDetailCode: string | null;
   // Every profile an assemble request may choose, each with the capability it must echo.
   outputProfiles: readonly ProductionAssemblyProfileOption[];
   // One line per cut of a succeeded assembly, in boundary order.
@@ -177,6 +196,10 @@ export type ProductionWorkbenchProjection = Readonly<{
 }>;
 
 const identifier = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/;
+// The closed inner code of a failed assembly: one of nine families, and for the first three also
+// `<family>:<code>`. The same set the backend validates (`ASSEMBLY_FAILURE_FAMILIES`).
+const assemblyFailureDetail =
+  /^(?:(?:store|media|transport):[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}|store|media|transport|import|artifact_store|reconstruction|assembly_invariant|artifact_receipt|unclassified)$/;
 const workspaceHandle = /^pw_[A-Za-z0-9_-]{32,96}$/;
 const outputHandle = /^out_[A-Za-z0-9_-]{16,96}$/;
 const fingerprint = /^sha256:[0-9a-f]{64}$/;
@@ -241,11 +264,14 @@ const artifactStates = new Set([
   "complete",
   "failed",
 ]);
+// The backend's closed `ContinuityMode` values. `continuation_v1` is a continuous join (F13): a
+// boundary the server recorded as joined, never inferred here from a plan or a slot.
 const continuityStates = new Set([
   "unavailable",
   "cut",
   "restart",
   "native_frame_handoff",
+  "continuation_v1",
 ]);
 const reconstructionStates = new Set(["unavailable", "complete"]);
 const assemblyStates = new Set([
@@ -275,19 +301,28 @@ const allowedActions = new Set<ProductionAllowedAction>([
   "release_workspace",
   "submit_generation_job",
   "preview_output",
+  "download_film",
   "assemble_sequence",
   "cancel_assembly",
   "retry_assembly",
   "import_production_outputs_to_authoring",
 ]);
 
-function object(value: unknown, keys: readonly string[], name: string) {
+function object(
+  value: unknown,
+  keys: readonly string[],
+  name: string,
+  optionalKeys: readonly string[] = [],
+) {
   if (value === null || typeof value !== "object" || Array.isArray(value))
     throw new Error(`${name} must be an object`);
   const wire = value as Record<string, unknown>;
-  const actual = Object.keys(wire).sort();
-  const expected = [...keys].sort();
-  if (JSON.stringify(actual) !== JSON.stringify(expected))
+  const actual = Object.keys(wire);
+  // The key set stays closed: every required key, and only the named optional keys besides.
+  if (
+    keys.some((key) => !actual.includes(key)) ||
+    actual.some((key) => !keys.includes(key) && !optionalKeys.includes(key))
+  )
     throw new Error(`${name} must be closed`);
   return wire;
 }
@@ -309,8 +344,11 @@ function exactInteger(value: unknown, min: number, max: number, name: string) {
 }
 
 // . The frontend validates structure and internal consistency, never the
-// lattice: the accepted range and the 17k+5 rule live in `core.length` alone, and
-// restating either here would recreate the second authority this item removed.
+// duration's lattice: its accepted range and its 17k+5 alignment live in
+// `core.length` alone, and restating either here would recreate the second
+// authority this item removed. (The one lattice value this codec checks is a
+// joined segment's pinned generation count, in `decodeSegment`, from the shared
+// continuation constants; it never derives a duration's frame count.)
 // What is checkable without them is that the snapped flag agrees with the two
 // durations, which is enough to reject a payload that claims a segment moved when
 // it did not, or that it did not when it moved.
@@ -456,7 +494,7 @@ function decodeSegment(
   if (wire.delivered_geometry !== null) {
     const delivered = object(
       wire.delivered_geometry,
-      ["format", "frame_count", "width", "height"],
+      deliveredGeometryKeys,
       "segment delivered geometry",
     );
     if (
@@ -471,8 +509,41 @@ function decodeSegment(
       512,
       "segment delivered frame count",
     );
-    if (frameCount !== decodedDuration.frameCount)
-      throw new Error("segment delivered frame count is inconsistent");
+    const generatedFrames = exactInteger(
+      delivered.generated_frames,
+      1,
+      512,
+      "segment generated frame count",
+    );
+    const headTrimFrames = exactInteger(
+      delivered.head_trim_frames,
+      0,
+      PIN_FRAMES,
+      "segment head trim",
+    );
+    // CRITICAL: a complete segment delivers one of two shapes, told apart only by the
+    // trim its run recorded. A cut, and a join that ran as its cut, deliver exactly
+    // the duration's count (trim 0). A continuous join generates the pinned lattice
+    // count for its whole seconds and delivers that minus the 39-frame pin (trim 39):
+    // fewer frames than the cut at 4, 6 and 13 s, more at 5, 7 and 10 s. The tempting
+    // loosening, accepting either count, would let a cut pass with a join's shape;
+    // dropping this check instead would let any count through. Any other trim is
+    // refused. The backend checks the same relations (`ProductionSegmentProjection`).
+    if (headTrimFrames === 0) {
+      if (
+        frameCount !== decodedDuration.frameCount ||
+        generatedFrames !== frameCount
+      )
+        throw new Error("segment delivered frame count is inconsistent");
+    } else if (headTrimFrames === PIN_FRAMES) {
+      const seconds = decodedDuration.requestedMilliseconds / 1000;
+      if (
+        generatedFrames !== pinnedGenerationFrames(seconds) ||
+        generatedFrames > MAX_GENERATED_FRAMES ||
+        frameCount !== generatedFrames - PIN_FRAMES
+      )
+        throw new Error("segment delivered frame count is inconsistent");
+    } else throw new Error("segment head trim is invalid");
     deliveredGeometry = Object.freeze({
       format: delivered.format as "mp4" | "mkv" | "webm",
       frameCount,
@@ -488,6 +559,8 @@ function decodeSegment(
         8_192,
         "segment delivered height",
       ),
+      generatedFrames,
+      headTrimFrames,
     });
   }
   return Object.freeze({
@@ -625,6 +698,9 @@ function decodeAssembly(value: unknown): ProductionAssemblyProjection {
       "projection_fingerprint",
     ],
     "production assembly",
+    // IMPORTANT: present only on a failed assembly that has one, so no other projection's key set or
+    // fingerprint changes. The backend writes it conditionally for the same reason.
+    ["failure_detail_code"],
   );
   if (wire.schema !== "h3.context.production_assembly.projection.v2")
     throw new Error("production assembly schema is invalid");
@@ -692,6 +768,15 @@ function decodeAssembly(value: unknown): ProductionAssemblyProjection {
     "assembly failure code",
   );
   const state = wire.state as ProductionAssemblyProjection["state"];
+  const failureDetailCode = Object.hasOwn(wire, "failure_detail_code")
+    ? exactString(
+        wire.failure_detail_code,
+        assemblyFailureDetail,
+        "assembly failure detail",
+      )
+    : null;
+  if (failureDetailCode !== null && state !== "failed")
+    throw new Error("production assembly failure detail is invalid");
   if (capabilityFingerprint === null) {
     if (
       state !== "unavailable" ||
@@ -776,6 +861,7 @@ function decodeAssembly(value: unknown): ProductionAssemblyProjection {
     authorizationFingerprint,
     receiptFingerprint,
     failureCode,
+    failureDetailCode,
     outputProfiles,
     seams,
     projectionFingerprint: exactString(
@@ -1080,6 +1166,13 @@ export function decodeProductionWorkbenchProjection(
     outputs.some((output) => output.preview)
   )
     throw new Error("production preview capability is inconsistent");
+  if (
+    actions.includes("download_film") &&
+    !outputs.some(
+      (output) => output.segmentId === null && output.state === "ready",
+    )
+  )
+    throw new Error("production film download capability is inconsistent");
   if (
     actions.includes("import_production_outputs_to_authoring") &&
     // IMPORTANT: succeeded automatic assembly preserves its original rows. Legacy reconstruction

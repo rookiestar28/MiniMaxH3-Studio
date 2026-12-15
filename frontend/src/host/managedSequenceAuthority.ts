@@ -2,15 +2,30 @@
 import { sha256Text } from "../contracts/canonicalFingerprint";
 import {
   decodeSequenceMediaBindingSet,
+  decodeVisualSequenceMediaBindingSet,
+  SEQUENCE_VISUAL_BINDING_SET_SCHEMA,
   SequenceMediaBindingError,
 } from "./sequenceMediaBindings";
 import { AppModeError } from "./appModeContract";
+import {
+  assetChoiceFingerprint,
+  chosenModelFiles,
+  type ModelFileChoices,
+} from "./modelFileSettings";
+import {
+  authorizedRequestOf,
+  parseManagedGenerationAcceleration,
+  type FastGenerationRequest,
+  type ManagedGenerationAcceleration,
+} from "./templateAcceleration";
+import { TASK_MODE_FAMILY } from "./templateGraphTopology";
 import type {
   SequenceMediaFailureCode,
   ManagedSequenceMutationResult,
 } from "./managedSequenceClient";
 import {
   ManagedSerialSequenceRunnerError,
+  type ManagedSerialChildPlan,
   type ManagedSerialSequenceStartIntent,
   type ManagedSerialReuseAuthority,
   type ParentAuthority,
@@ -59,9 +74,10 @@ export function mediaFailureCode(
     : undefined;
 }
 
+/** Refuse an intent that is not exactly one authorized Start; returns the decoded acceleration. */
 export function validateStartIntent(
   intent: ManagedSerialSequenceStartIntent,
-): void {
+): ManagedGenerationAcceleration {
   const segments = intent.segmentIds;
   if (
     segments.length < 1 ||
@@ -73,14 +89,30 @@ export function validateStartIntent(
     throw new ManagedSerialSequenceRunnerError("invalid_start_intent");
   const mode = intent.sequenceTaskMode ?? "t2va";
   if (
-    !["t2va", "i2va", "l2va", "fl2va"].includes(mode) ||
+    !["t2va", "i2va", "l2va", "fl2va", "ref2va"].includes(mode) ||
     (mode === "t2va" && intent.mediaBindings !== undefined)
   )
     throw new ManagedSerialSequenceRunnerError("invalid_start_intent");
-  if (intent.mediaBindings !== undefined)
-    decodeSequenceMediaBindingSet(intent.mediaBindings);
+  if (intent.mediaBindings !== undefined) {
+    // IMPORTANT: a Ref2VA parent carries the visual V2 set and a frame parent the V1 set.
+    // Decoding a set with the other family's decoder would coerce it instead of refusing it.
+    if (mode === "ref2va") {
+      if (
+        (intent.mediaBindings as { schema?: unknown }).schema !==
+        SEQUENCE_VISUAL_BINDING_SET_SCHEMA
+      )
+        throw new ManagedSerialSequenceRunnerError("invalid_start_intent");
+      decodeVisualSequenceMediaBindingSet(intent.mediaBindings);
+    } else decodeSequenceMediaBindingSet(intent.mediaBindings);
+  }
   const authorization = intent.authorization;
+  // the closed acceleration. Nothing is coerced, so a malformed value stops here and
+  // never reaches the backend or a child.
+  const acceleration = parseManagedGenerationAcceleration(
+    authorization.generation_acceleration,
+  );
   if (
+    acceleration === undefined ||
     !/^pw_[A-Za-z0-9_-]{32,96}$/.test(authorization.workspace_handle) ||
     !Number.isSafeInteger(authorization.expected_workspace_revision) ||
     authorization.expected_workspace_revision < 1 ||
@@ -90,9 +122,113 @@ export function validateStartIntent(
     !fingerprint.test(authorization.generation_plan_fingerprint) ||
     !fingerprint.test(authorization.compiler_fingerprint) ||
     !fingerprint.test(authorization.host_capability_fingerprint) ||
+    // The digest must be of exactly the files this Start will load, and absent when there are none.
+    authorization.asset_choice_fingerprint !==
+      assetChoiceFingerprint(intent.modelFiles) ||
     authorization.explicit_intent !== "generate_approved_sequence"
   )
     throw new ManagedSerialSequenceRunnerError("invalid_start_intent");
+  return acceleration;
+}
+
+const RESERVED_CHILD_OPTIONS = [
+  "prepareManaged",
+  "expectedIdentity",
+  "onQueueSubmitted",
+  "preparedCanonicalPrompt",
+  "preparedSequenceMedia",
+  "fastGeneration",
+  "modelFiles",
+] as const;
+
+/**
+ * What a child plan may start with: the first reason it must be refused, or the request it runs on.
+ *
+ * CRITICAL: every child of one parent runs on the value the parent was authorized with,
+ * never on the live setting and never on a value a resolver supplies. The plan's value is the
+ * backend's closed echo of the authorization; when the runner still holds the Start intent
+ * (`authorized`), the echo must equal it, so a prepared context that drifted from the
+ * authorization stops the child before any template is written or any prompt is queued. A reattach
+ * holds no intent (`authorized` is null) and trusts the closed echo. Letting a child fall back to
+ * the live setting would put the segments of one sequence on different step counts. The reserved
+ * options are the ones only the runner may set, so a resolver can never carry a request of its own.
+ *
+ * `modelFiles` are the files this child would load: the runner's Start snapshot, or after a reattach
+ * the stored choice. Their digest must equal the parent's, reattach or not, because one sequence
+ * whose segments were made by different models cannot be joined into one video.
+ */
+export function inspectChildPlan(
+  plan: Pick<
+    ManagedSerialChildPlan,
+    "options" | "inputs" | "generationAcceleration" | "assetChoiceFingerprint"
+  >,
+  authorized: ManagedGenerationAcceleration | null,
+  modelFiles?: ModelFileChoices,
+):
+  | Readonly<{ refused: string }>
+  | Readonly<{
+      fastGeneration: FastGenerationRequest;
+      modelFiles?: ModelFileChoices;
+    }> {
+  const options = plan.options as Record<string, unknown> | undefined;
+  if (RESERVED_CHILD_OPTIONS.some((key) => options?.[key] !== undefined))
+    return { refused: "reserved_callback_override" };
+  const echoed = parseManagedGenerationAcceleration(
+    plan.generationAcceleration,
+  );
+  if (
+    echoed === undefined ||
+    (authorized !== null &&
+      JSON.stringify(echoed) !== JSON.stringify(authorized))
+  )
+    return { refused: "generation_acceleration_drift" };
+  // A child runs its own group's entry. A record without that group authorizes nothing for it.
+  const group = TASK_MODE_FAMILY[plan.inputs.task_mode];
+  const entry = group === undefined ? undefined : echoed[group];
+  if (entry === undefined) return { refused: "generation_acceleration_drift" };
+  if (assetChoiceFingerprint(modelFiles) !== plan.assetChoiceFingerprint)
+    return { refused: "model_choice_drift" };
+  const chosen = chosenModelFiles(modelFiles);
+  return {
+    fastGeneration: authorizedRequestOf(entry),
+    ...(chosen === undefined ? {} : { modelFiles: chosen }),
+  };
+}
+
+/**
+ * What this sequence's Start authorized, and the check of each child against it. `hold` is called
+ * only after Start's identity check. Until then, which is the state after a reattach, a child is
+ * checked against its parent's echo and the stored model files.
+ */
+export function createChildAuthority(
+  readModelFiles: (() => ModelFileChoices | undefined) | undefined,
+) {
+  // `files` undefined means every file was automatic; `held` null means there is no snapshot.
+  let held: Readonly<{
+    acceleration: ManagedGenerationAcceleration;
+    files: ModelFileChoices | undefined;
+  }> | null = null;
+  return {
+    hold(
+      acceleration: ManagedGenerationAcceleration,
+      files: ModelFileChoices | undefined,
+    ): void {
+      held = Object.freeze({ acceleration, files: chosenModelFiles(files) });
+    },
+    inspect(plan: Parameters<typeof inspectChildPlan>[0]) {
+      const inspected = inspectChildPlan(
+        plan,
+        held?.acceleration ?? null,
+        held === null ? readModelFiles?.() : held.files,
+      );
+      if (!("refused" in inspected)) return inspected;
+      const code =
+        inspected.refused === "model_choice_drift"
+          ? ("model_choice_drift" as const)
+          : ("child_authority_mismatch" as const);
+      return { refused: inspected.refused, code };
+    },
+  };
 }
 
 export function parentAuthority(

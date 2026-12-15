@@ -31,8 +31,9 @@ async function createWorkspace(page: import("@playwright/test").Page) {
 }
 
 // B-M2544-02: the lifecycle actions follow the sidebar action-row rule. Each is an icon tile
-// (no visible text; the full label is its accessible name) on the shared five-column grid that spans
-// the summary edge to edge, all in one row starting at the left, with its description on hover.
+// (no visible text; the full label is its accessible name), with its description on hover.
+//  C7 (owner's row rule, 2026-12-08): a row of n tiles (n at most 5) has n equal columns with
+// 8 px gaps and reaches both edges of the summary; it no longer sits at the left of five shared columns.
 async function expectActionTiles(
   summary: import("@playwright/test").Locator,
   labels: readonly string[],
@@ -72,7 +73,10 @@ async function expectActionTiles(
     }),
   );
   expect(tiles.map((tile) => tile.label)).toEqual(labels);
-  const column = (row.width - 4 * 8) / 5;
+  expect(tiles.length).toBeLessThanOrEqual(5);
+  const column = (row.width - (tiles.length - 1) * 8) / tiles.length;
+  const last = tiles[tiles.length - 1]!;
+  expect(Math.abs(last.x + last.width - row.right)).toBeLessThanOrEqual(1);
   tiles.forEach((tile, index) => {
     expect(tile.text).toBe("");
     expect(tile.height).toBe(44);

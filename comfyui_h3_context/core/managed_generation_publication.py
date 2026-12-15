@@ -6,6 +6,8 @@ at capture. This pure join does not execute jobs, mint receipts, or establish li
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 from .canonical import canonical_fingerprint
 from .generation_sequence import (
     GenerationJobRuntime,
@@ -36,9 +38,19 @@ def _validate_child(
     child: GenerationSequenceState,
     receipt: SegmentArtifactReceipt,
     ordinal: int,
+    predecessor_receipt: SegmentArtifactReceipt | None = None,
 ) -> tuple[GenerationSequenceJob, GenerationJobRuntime]:
     plan = child.plan
     manifest = manifests[ordinal]
+    # CRITICAL: the predecessor pair is exact, in both directions. A continuous join (relation
+    # PREDECESSOR) must carry the pair of the child that actually ran before it, and nothing else:
+    # a missing, forged or foreign pair is refused. A cut or independent segment must carry none,
+    # exactly as before; ``predecessor_receipt`` is ``None`` for them, so "expected" is ``None``
+    # and the original ``is not None`` refusal still applies. Never relax this to "any pair".
+    expected_pair_receipt = None if predecessor_receipt is None else predecessor_receipt.fingerprint
+    expected_pair_artifact = (
+        None if predecessor_receipt is None else predecessor_receipt.output_fingerprint
+    )
     manifest_fingerprints = tuple(item.fingerprint for item in manifests)
     if (
         plan.source_workspace_authority is not workspace
@@ -62,8 +74,8 @@ def _validate_child(
         or job.ordinal != manifest.ordinal
         or job.manifest_fingerprint != manifest.fingerprint
         or job.dependency_segment_ids
-        or job.predecessor_artifact_fingerprint is not None
-        or job.predecessor_receipt_fingerprint is not None
+        or job.predecessor_artifact_fingerprint != expected_pair_artifact
+        or job.predecessor_receipt_fingerprint != expected_pair_receipt
         or runtime.job_id != job.job_id
         or runtime.state is not GenerationJobState.SUCCEEDED
         or transaction is None
@@ -97,7 +109,7 @@ def _validate_child(
         or receipt.settings_fingerprint != job.settings_fingerprint
         or receipt.source_id != job.source_id
         or receipt.graph_fingerprint != transaction.graph_fingerprint
-        or receipt.predecessor_artifact_fingerprint is not None
+        or receipt.predecessor_artifact_fingerprint != expected_pair_artifact
         or not artifact_receipt_matches_job_contract(job, receipt)
         or receipt.output_fingerprint is None
         or runtime.artifact_receipt_fingerprint != receipt.fingerprint
@@ -133,14 +145,31 @@ def compose_completed_managed_generation(
     ):
         raise GenerationSequenceError("managed_publication_cardinality")
     manifests = derive_segment_manifests(workspace)
-    if any(
-        item.relation not in {SegmentRelationKind.INDEPENDENT, SegmentRelationKind.CUT}
-        or item.dependency_segment_ids
-        for item in manifests
-    ):
-        raise GenerationSequenceError("managed_publication_dependent_segment")
+    for position, item in enumerate(manifests):
+        if item.relation in {SegmentRelationKind.INDEPENDENT, SegmentRelationKind.CUT}:
+            # Cut behaviour is unchanged: no edge at all.
+            if item.dependency_segment_ids:
+                raise GenerationSequenceError("managed_publication_dependent_segment")
+        elif item.relation is SegmentRelationKind.PREDECESSOR:
+            # A continuous join depends on the segment immediately before it, and on nothing else.
+            before = (manifests[position - 1].segment_id,) if position > 0 else None
+            if before is None or item.dependency_segment_ids != before:
+                raise GenerationSequenceError("managed_publication_dependent_segment")
+        else:
+            raise GenerationSequenceError("managed_publication_dependent_segment")
     pairs = tuple(
-        _validate_child(workspace, manifests, child, receipt, ordinal)
+        _validate_child(
+            workspace,
+            manifests,
+            child,
+            receipt,
+            ordinal,
+            (
+                artifact_receipts[ordinal - 1]
+                if manifests[ordinal].relation is SegmentRelationKind.PREDECESSOR
+                else None
+            ),
+        )
         for ordinal, (child, receipt) in enumerate(
             zip(child_states, artifact_receipts, strict=True)
         )
@@ -167,7 +196,19 @@ def compose_completed_managed_generation(
         workspace_fingerprint=workspace.fingerprint,
         recompute_plan_fingerprint=join_fingerprint,
         manifest_fingerprints=tuple(item.fingerprint for item in manifests),
-        jobs=tuple(job for job, _ in pairs),
+        # CRITICAL: a continuation's retained child job lists no dependency, because in its own
+        # one-job plan the predecessor was CLEAN and the link was the receipt pair. In this joined
+        # plan the predecessor is a job too, and the plan's own validator requires a job's edges to
+        # equal its manifest's edges within the dirty set, so the same link is re-presented as the
+        # dependency edge. Only that member changes: the job id, the graph and manifest
+        # fingerprints and the predecessor pair stay those of the child that ran, so the retained
+        # runtime still names this job. Dropping the pair here would erase the proof of the join.
+        jobs=tuple(
+            replace(job, dependency_segment_ids=manifest.dependency_segment_ids)
+            if manifest.relation is SegmentRelationKind.PREDECESSOR
+            else job
+            for (job, _), manifest in zip(pairs, manifests, strict=True)
+        ),
         clean_segment_ids=(),
         source_workspace_authority=workspace,
     )

@@ -10,9 +10,23 @@ import {
   resolvePreparedSequenceSpliceMedia,
 } from "./preparedSequenceMedia";
 import { applySequenceClosingGuide } from "./sequenceFrameMaterialization";
+import {
+  applySequenceContinuation,
+  continuationShapeAdmitted,
+} from "./sequenceContinuationMaterialization";
 import { inheritSequenceTemplateCanvas } from "./sequenceTemplateCanvas";
 import { SequenceMediaBindingError } from "./sequenceMediaBindings";
 import { sequenceMediaAppModeError } from "./appModeError";
+import {
+  applyCustomAssets,
+  applyCustomAssetsToCanvas,
+  CustomAssetError,
+} from "./customAssetResolution";
+import {
+  AUTOMATIC_MODEL_FILES,
+  customSlotsFor,
+  type ModelFileChoices,
+} from "./modelFileSettings";
 import {
   OfficialAssetResolutionError,
   readOfficialAssetInventoryFromNodeDefinitions,
@@ -23,7 +37,13 @@ import {
   observeOwnedGraph,
   type OwnedGraphObservation,
   type OwnedGraphReference,
+  type OwnedGraphScope,
 } from "./ownedGraphIdentity";
+import {
+  bypassLightningLora,
+  resolveFastGeneration,
+  type FastGenerationOutcome,
+} from "./templateAcceleration";
 import {
   MODE_TEMPLATE,
   rebindExistingContextAuthoring,
@@ -57,6 +77,7 @@ import {
 } from "./appModeTemplateSources";
 import { existingOwnedReference } from "./canvasOwnedWrite";
 import { probeGraphConstructor, probeGraphToPrompt } from "./hostSeams";
+import { writeSegmentSeed } from "./segmentSeed";
 
 export type ResolvedRouteCandidate = Readonly<{
   candidateWorkflow: unknown;
@@ -72,6 +93,8 @@ export type ResolvedMaterializeRoute = ResolvedRouteCandidate &
   Readonly<{
     materializedMedia: SpliceMediaIds;
     assetResolution: OfficialAssetResolution | undefined;
+    /** What the run got from the template's Lightning switch; undefined when none was asked for. */
+    fastGeneration: FastGenerationOutcome | undefined;
   }>;
 
 export type MaterializeRouteOptions = Readonly<{
@@ -84,7 +107,17 @@ export type MaterializeRouteOptions = Readonly<{
   admitted: AppModeAdmission;
   preparedCanonicalPrompt: AppModeStartOptions["preparedCanonicalPrompt"];
   preparedSequenceMedia?: AppModeStartOptions["preparedSequenceMedia"];
+  preparedContinuation?: AppModeStartOptions["preparedContinuation"];
+  segmentSeedIndex?: AppModeStartOptions["segmentSeedIndex"];
+  fastGeneration?: AppModeStartOptions["fastGeneration"];
+  modelFiles?: AppModeStartOptions["modelFiles"];
 }>;
+
+/** The turbo LoRA slot of each mode family, as the asset resolution reports it. */
+const TURBO_SLOT = Object.freeze({
+  image_to_video: "image_turbo_lora",
+  reference_to_video: "reference_turbo_lora",
+} as const);
 
 export function createHostDetachedGraph(
   app: AppModeApp,
@@ -156,6 +189,48 @@ export async function compileDetachedCandidate(
   }
 }
 
+const customAssetRefused = (error: CustomAssetError): AppModeError =>
+  new AppModeError("invalid_request", "a chosen model file cannot be used", {
+    kind: "custom_asset_refused",
+    cause: error.code,
+    slot: error.slot,
+  });
+
+/** What a route over the user's own canvas needs to honour the files they chose. */
+export type CanvasRouteAssets = Readonly<{
+  modelFiles: ModelFileChoices | undefined;
+  readNodeDefinitions: () => unknown;
+  nodeDefinitionReadinessReached: () => boolean;
+}>;
+
+/**
+ * The chosen files, written into the user's graph before the candidate is fingerprinted. The host
+ * registry is read only when a file is chosen, so an all-automatic run reads what it always did.
+ */
+function withChosenFiles(
+  workflow: unknown,
+  inputs: AppModeInputs,
+  assets: CanvasRouteAssets,
+): unknown {
+  const choices = assets.modelFiles ?? AUTOMATIC_MODEL_FILES;
+  const family = TASK_MODE_FAMILY[inputs.task_mode];
+  if (family === undefined || customSlotsFor(choices, family).length === 0)
+    return workflow;
+  try {
+    return applyCustomAssetsToCanvas({
+      workflow,
+      family,
+      choices,
+      nodeDefinitions: assets.nodeDefinitionReadinessReached()
+        ? assets.readNodeDefinitions()
+        : undefined,
+    });
+  } catch (error) {
+    if (error instanceof CustomAssetError) throw customAssetRefused(error);
+    throw error;
+  }
+}
+
 /**
  * Existing route: bind the Sidebar request to the one shared Context authoring seam of the
  * visible H3 graph. The rebound workflow is the candidate; its owned reference is the
@@ -166,6 +241,7 @@ export function resolveExistingRoute(
   inputs: AppModeInputs,
   signal: AbortSignal | undefined,
   priorOwnedReference: OwnedGraphReference | undefined,
+  assets: CanvasRouteAssets,
 ): ResolvedExistingRoute {
   let rebound;
   try {
@@ -196,12 +272,13 @@ export function resolveExistingRoute(
     productShellNodeId: rebound.productShellNodeId,
   });
   const ownedReference = priorOwnedReference ?? existingOwnedReference(rebound);
+  const workflow = withChosenFiles(rebound.workflow, inputs, assets);
   let candidateWorkflow: unknown;
   let expectedGraphFingerprint: string;
   let expectedOwnedGraph: OwnedGraphObservation;
   try {
     throwIfCancelled(signal);
-    candidateWorkflow = rebound.workflow;
+    candidateWorkflow = workflow;
     expectedGraphFingerprint = graphFingerprint(candidateWorkflow);
     expectedOwnedGraph = observeOwnedGraph(candidateWorkflow, ownedReference);
     throwIfCancelled(signal);
@@ -263,6 +340,7 @@ export async function resolveMaterializeRoute(
   let spliced: SpliceResult;
   let ownedReference: OwnedGraphReference;
   let assetResolution: OfficialAssetResolution | undefined;
+  let fastGeneration: FastGenerationOutcome | undefined;
   try {
     throwIfCancelled(signal);
     const template = await Promise.resolve(options.loadTemplate(templateName));
@@ -309,6 +387,16 @@ export async function resolveMaterializeRoute(
         "the native crop node is unavailable",
         { kind: "image_crop_unavailable" },
       );
+    const modelFiles = options.modelFiles ?? AUTOMATIC_MODEL_FILES;
+    const modeFamily = TASK_MODE_FAMILY[inputs.task_mode];
+    const chosenSlots =
+      modeFamily === undefined ? [] : customSlotsFor(modelFiles, modeFamily);
+    // A chosen file cannot be checked without the host's lists, and must not be dropped.
+    if (chosenSlots.length > 0 && nodeDefinitionReadiness !== "ready")
+      throw new CustomAssetError(
+        "custom_asset_list_unreadable",
+        chosenSlots[0]!,
+      );
     if (nodeDefinitionReadiness === "ready") {
       const family = TASK_MODE_FAMILY[inputs.task_mode];
       if (family === undefined)
@@ -330,14 +418,71 @@ export async function resolveMaterializeRoute(
         )
           throw error;
       }
+      // CRITICAL: after the advisory block and outside its catch (customAssetResolution.ts).
+      if (chosenSlots.length > 0) {
+        assetResolution = applyCustomAssets({
+          template: materializationTemplate,
+          family,
+          choices: modelFiles,
+          nodeDefinitions,
+          advisory: assetResolution,
+        });
+        materializationTemplate = assetResolution.workflow;
+      }
     } else if (nodeDefinitionReadiness === "present_not_ready") {
       // IMPORTANT: a registry observed before the host readiness point is
       // not evidence that the public collection is empty or unavailable.
       throw new OfficialAssetResolutionError("invalid_host_inventory");
     }
+    if (options.fastGeneration !== undefined) {
+      // CRITICAL: the one place the template's Lightning values are set, and it must stay
+      // here. It acts on the template this route materializes (a frame parent's t2va child loads
+      // t2v, not the parent's i2v authority) and sits outside the `ready` block above: that block
+      // swallows asset-resolution errors, so a call inside it could be skipped silently and run a
+      // child on full steps after its parent was authorized as lightning.
+      // Only the template's own Boolean and the step value of the path taken are written, through
+      // the instance's promoted widgets when they are linked (templateAcceleration.ts). Tempting
+      // edits that break this: writing an inner subgraph node whose value is linked (the link
+      // overrides it, so nothing changes); writing the scheduler or the switches; applying it on
+      // the `existing` or connect route, where the canvas is the user's; and moving it into the
+      // `ready` block. On those two routes only the files the user chose are written
+      // (`withChosenFiles`; a chosen LoRA takes its own steps when the user's switch is on):
+      // never this setting, never the switch, never an automatic slot. The clone is deliberate:
+      // a loader may cache its parsed template, and an unreadable host skips the asset
+      // resolver's own clone.
+      const family = TASK_MODE_FAMILY[inputs.task_mode];
+      const turboResolved =
+        family !== undefined &&
+        assetResolution !== undefined &&
+        !assetResolution.unresolvedSlots.includes(TURBO_SLOT[family]);
+      const writable = structuredClone(materializationTemplate);
+      const resolution = resolveFastGeneration(
+        writable,
+        options.fastGeneration,
+        turboResolved,
+      );
+      if (resolution.kind === "refused")
+        throw new AppModeError(
+          "fast_generation_child_mismatch",
+          "the host no longer supports the fast generation this sequence was authorized with",
+        );
+      materializationTemplate = writable;
+      fastGeneration = resolution.outcome;
+    }
+    // CRITICAL: the host validates every loader in a prompt, also one behind the unused side of a
+    // switch, so a missing turbo file refuses the whole run (`value_not_in_list`) even on standard
+    // steps. Bypassing that one loader is what lets the run start. It stays after the block above so
+    // that an authorized child still refuses first, and it does not depend on a fast generation
+    // request. No inventory (`assetResolution` undefined) means nothing was observed: keep the loader.
+    if (
+      modeFamily !== undefined &&
+      assetResolution?.unresolvedSlots.includes(TURBO_SLOT[modeFamily])
+    )
+      materializationTemplate = bypassLightningLora(materializationTemplate);
     spliced = spliceContextPipeline(materializationTemplate, {
       taskMode: inputs.task_mode,
-      ...(sequence === undefined
+      // A visual Ref2VA child is its own mode family; only a frame parent names a frame mode.
+      ...(sequence === undefined || sequence.sequenceTaskMode === "ref2va"
         ? {}
         : { sequenceTaskMode: sequence.sequenceTaskMode }),
       userIntent: inputs.user_intent,
@@ -357,6 +502,14 @@ export async function resolveMaterializeRoute(
               reason: options.preparedCanonicalPrompt.reason,
             },
     });
+    // CRITICAL ( A1): written straight after the splice and before the join, so the join and
+    // every later step see the segment's own seed. The write is the only seed the product makes.
+    const seeded =
+      options.segmentSeedIndex === undefined
+        ? undefined
+        : writeSegmentSeed(spliced.workflow, options.segmentSeedIndex);
+    const continuation = options.preparedContinuation;
+    const pinned = continuation?.join_policy === "continuation_v1";
     if (sequence !== undefined) {
       spliced = applyPreparedSequenceCrops(spliced, inputs, sequence);
       if (inputs.task_mode === "l2va" || inputs.task_mode === "fl2va")
@@ -365,19 +518,49 @@ export async function resolveMaterializeRoute(
           inputs.duration_milliseconds / MILLISECONDS_PER_SECOND,
         );
     }
+    let continuationScope: OwnedGraphScope | undefined;
+    let continuationRoot:
+      | Readonly<{ nodeIds: readonly string[]; linkIds: readonly string[] }>
+      | undefined;
+    if (continuation !== undefined) {
+      if (options.canvasOnly === true)
+        throw new AppModeError(
+          "invalid_request",
+          "a continuous join is never prepared onto a canvas alone",
+        );
+      // The last splice step. A join is spliced only for a mode in the table and a local shape
+      // of that mode; any other child with a join is refused before anything loads.
+      // Without sequence media the plan is text-only: T2VA is its only mode.
+      const globalMode = sequence?.sequenceTaskMode ?? "t2va";
+      if (!continuationShapeAdmitted(globalMode, inputs.task_mode, pinned))
+        throw new TemplateSpliceError("continuation_seam", "continuation_seam");
+      const joined = applySequenceContinuation(spliced, continuation);
+      spliced = joined.result;
+      continuationScope = joined.scope;
+      continuationRoot = joined.root;
+    }
+    const continuationRootNodes = new Set(continuationRoot?.nodeIds ?? []);
     const mediaNodes =
       sequence === undefined
         ? []
-        : (spliced.workflow.nodes as Record<string, unknown>[]).filter(
-            (node) =>
-              [
-                "LoadImage",
-                "ImageCropV2",
-                "ImageScaleToTotalPixels",
-                "GetImageSize",
-                "MiniMaxH3AddGuide",
-              ].includes(String(node.type)) || node.id === spliced.anchorNodeId,
-          );
+        : (spliced.workflow.nodes as Record<string, unknown>[])
+            .filter(
+              (node) =>
+                [
+                  "LoadImage",
+                  "ImageCropV2",
+                  "ImageScaleToTotalPixels",
+                  "GetImageSize",
+                  "MiniMaxH3AddGuide",
+                  // A visual child also owns its video loaders and the components after them.
+                  ...(sequence.sequenceTaskMode === "ref2va"
+                    ? ["LoadVideo", "GetVideoComponents"]
+                    : []),
+                ].includes(String(node.type)) ||
+                node.id === spliced.anchorNodeId,
+            )
+            // A root join's pin guide is the join's, never a media node.
+            .filter((node) => !continuationRootNodes.has(String(node.id)));
     const mediaIds = new Set(mediaNodes.map((node) => String(node.id)));
     const mediaLinks =
       sequence === undefined
@@ -388,23 +571,33 @@ export async function resolveMaterializeRoute(
           );
     ownedReference = Object.freeze({
       nodeIds: Object.freeze([
-        ...new Set([...spliced.ownedNodeIds.map(String), ...mediaIds]),
+        ...new Set([
+          ...spliced.ownedNodeIds.map(String),
+          ...mediaIds,
+          ...(continuationRoot?.nodeIds ?? []),
+        ]),
       ]),
       linkIds: Object.freeze([
         ...new Set([
           ...spliced.ownedLinkIds.map(String),
           ...mediaLinks.map((edge) => String(edge[0])),
+          ...(continuationRoot?.linkIds ?? []),
         ]),
       ]),
       anchorNodeId: String(spliced.anchorNodeId),
       authoredWidgetNodeIds: Object.freeze([
         ...new Set([
           ...spliced.authoredWidgetNodeIds.map(String),
+          // The product authors the segment's seed widget, as it does a media node's.
+          ...(seeded === undefined ? [] : [seeded.nodeId]),
           ...mediaNodes
             .filter((node) => node.id !== spliced.anchorNodeId)
             .map((node) => String(node.id)),
         ]),
       ]),
+      // F3: the join's nodes and links live in the instance's private definition, which the root
+      // rows above never show; they are fenced there by identity.
+      ...(continuationScope === undefined ? {} : { scope: continuationScope }),
     });
   } catch (error) {
     if (signal?.aborted)
@@ -420,6 +613,7 @@ export async function resolveMaterializeRoute(
           : "sequence_media_changed",
         error,
       );
+    if (error instanceof CustomAssetError) throw customAssetRefused(error);
     // Nothing has been loaded yet, so there is nothing to roll back: a
     // template that cannot be read or spliced leaves the canvas untouched.
     if (
@@ -488,24 +682,28 @@ export async function resolveMaterializeRoute(
     expectedGraphFingerprint,
     materializedMedia,
     assetResolution,
+    fastGeneration,
   });
 }
 
 /**
  * Connect route: the user canvas is the graph; the context pipeline is inserted and exactly
- * one native H3 anchor's `prompt` is rewired. Nothing else on the canvas is read or rewritten.
+ * one native H3 anchor's `prompt` is rewired. Nothing else on the canvas is read or rewritten,
+ * except the loaders of the files the user chose (`withChosenFiles`).
  */
 export function resolveConnectRoute(
   serialized: unknown,
   inputs: AppModeInputs,
   signal: AbortSignal | undefined,
   designatedAnchorId: number | undefined,
+  assets: CanvasRouteAssets,
 ): ResolvedRouteCandidate {
   //  D13. The canvas is the graph; this route inserts the context
   // pipeline into it and rewires exactly one native H3 anchor's `prompt`.
   // Everything else the user assembled is left alone, which is why the
   // splice runs in connect mode and why nothing here reads or rewrites a
-  // media input, a loader or the artifact location.
+  // media input or the artifact location. A loader is rewritten only for a
+  // file the user chose; an automatic slot keeps the user's own.
   //
   // The splice is visible on purpose: substituting the prompt at compile
   // time would hide the effective prompt from the canvas, which section
@@ -564,12 +762,13 @@ export function resolveConnectRoute(
             : undefined,
     );
   }
+  const workflow = withChosenFiles(spliced.workflow, inputs, assets);
   let candidateWorkflow: unknown;
   let expectedGraphFingerprint: string;
   let expectedOwnedGraph: OwnedGraphObservation;
   try {
     throwIfCancelled(signal);
-    candidateWorkflow = spliced.workflow;
+    candidateWorkflow = workflow;
     expectedGraphFingerprint = graphFingerprint(candidateWorkflow);
     expectedOwnedGraph = observeOwnedGraph(candidateWorkflow, ownedReference);
     throwIfCancelled(signal);

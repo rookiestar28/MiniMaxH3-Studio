@@ -1,4 +1,5 @@
 import type { ComfyPromptHistoryObservationV1 } from "./comfyPromptHistory";
+import type { ModelFileChoices } from "./modelFileSettings";
 import type {
   AppModeInputs,
   AppModeStartOptions,
@@ -10,7 +11,11 @@ import type {
   SequenceCoordinatorResult,
 } from "./sequenceCoordinator";
 import type { SaveVideoArtifactEvent } from "./sidebarHost";
-import type { SequenceMediaBindingSet } from "./sequenceMediaBindings";
+import type {
+  SequenceMediaBindingSet,
+  VisualSequenceMediaBindingSet,
+} from "./sequenceMediaBindings";
+import type { ManagedGenerationAcceleration } from "./templateAcceleration";
 import {
   createManagedSequenceReattachStore,
   type EligibleSegmentExecution,
@@ -29,15 +34,23 @@ export type ManagedSequenceAuthorizationIntent = Readonly<{
   generation_plan_fingerprint: string;
   compiler_fingerprint: string;
   host_capability_fingerprint: string;
+  // the closed value Start decided for the whole sequence; it rides in the authorization.
+  generation_acceleration: ManagedGenerationAcceleration;
   explicit_intent: "generate_approved_sequence";
+  // The digest of the user's chosen model files; absent when every file is automatic.
+  asset_choice_fingerprint?: string;
 }>;
 
 export type ManagedSerialSequenceStartIntent = Readonly<{
   authorization: ManagedSequenceAuthorizationIntent;
   qualificationFingerprint: string;
   segmentIds: readonly string[];
-  sequenceTaskMode?: "t2va" | "i2va" | "l2va" | "fl2va";
-  mediaBindings?: SequenceMediaBindingSet;
+  sequenceTaskMode?: "t2va" | "i2va" | "l2va" | "fl2va" | "ref2va";
+  // The frame set for a frame parent, the visual set for a closed-recipe Ref2VA parent.
+  mediaBindings?: SequenceMediaBindingSet | VisualSequenceMediaBindingSet;
+  // Browser memory only: the chosen file names every child loads. Never sent; the authorization
+  // carries their digest.
+  modelFiles?: ModelFileChoices;
 }>;
 
 type RunnerOwnedStartOptions = Omit<
@@ -47,13 +60,21 @@ type RunnerOwnedStartOptions = Omit<
   | "onQueueSubmitted"
   | "preparedCanonicalPrompt"
   | "preparedSequenceMedia"
+  // the runner alone builds the fast-generation request from the authorized value, so a
+  // resolver's own options can never carry (or override) one.
+  | "fastGeneration"
+  | "modelFiles"
 >;
 
 export type ManagedSerialChildPlan = Readonly<{
   inputs: AppModeInputs;
   options?: RunnerOwnedStartOptions;
+  // the value the backend echoed in this child's prepared context, decoded closed.
+  generationAcceleration: ManagedGenerationAcceleration;
+  // The parent's chosen-file digest as the backend echoed it; absent for an automatic parent.
+  assetChoiceFingerprint?: string;
   canonicalLowering?: ProductionCanonicalLowering;
-  preparedSequenceMedia?: import("./preparedSequenceMedia").PreparedSequenceMedia;
+  preparedSequenceMedia?: import("./preparedSequenceMedia").AnyPreparedSequenceMedia;
   workflowAuthority: object;
   activeWorkflowFingerprint: string;
   previousOwnedProjectionFingerprint: string;
@@ -188,6 +209,7 @@ export class ManagedSerialSequenceRunnerError extends Error {
     | "pointer_unavailable"
     | "sequence_unavailable"
     | "child_authority_mismatch"
+    | "model_choice_drift"
     | "workflow_identity_changed"
     | "queue_callback_incomplete"
     | "terminal_authority_unavailable"
@@ -215,6 +237,8 @@ export type ManagedSerialSequenceRunnerDependencies = {
   historyClient?: PromptHistoryClient;
   resolveReuse?: ManagedSerialResolveReuse;
   resolveChild: ManagedSerialResolveChild;
+  // The stored choice, read only after a reattach, when this runner holds no Start snapshot.
+  readModelFiles?: () => ModelFileChoices | undefined;
 };
 
 export function assertManagedSerialSequenceRunnerDependencies({

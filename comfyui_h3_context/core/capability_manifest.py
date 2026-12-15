@@ -277,6 +277,8 @@ _NODE_MATURITY: dict[str, CapabilityMaturity] = {
     "AudioPerceptionProducer": CapabilityMaturity.UNSUPPORTED,
     "SourceProfiledRenderer": CapabilityMaturity.DETERMINISTIC,
     "LocalReconstruction": CapabilityMaturity.DETERMINISTIC,
+    "SequenceContinuationTail": CapabilityMaturity.DETERMINISTIC,
+    "SequenceContinuationFinish": CapabilityMaturity.DETERMINISTIC,
     "FeasibleAVTimeline": CapabilityMaturity.DETERMINISTIC,
     "HierarchicalEvidenceReduction": CapabilityMaturity.DETERMINISTIC,
     "ConstrainedSemanticPlanning": CapabilityMaturity.DETERMINISTIC,
@@ -541,6 +543,12 @@ def _binding_sensitivity(
     name = socket.name.casefold()
     if "credential" in name:
         return BindingSensitivity.CREDENTIAL_REFERENCE, BindingConsent.CREDENTIAL, True
+    # A continuation handle is a capability for tail frames that live only in host memory. Treating
+    # it as canonical would let a field-sync layer persist it with saved workflow state, so it is a
+    # runtime-only value like the media it stands for. Keyed on the node family, never on the bare
+    # word "handle", so no unrelated field changes its classification.
+    if name == "handle" and "SequenceContinuation" in node_id:
+        return BindingSensitivity.MEDIA_RUNTIME, BindingConsent.NONE, True
     if socket.socket_type in {
         NodeSocketType.IMAGE,
         NodeSocketType.VIDEO,
@@ -778,6 +786,8 @@ PUBLIC_NODE_IDS = (
     "comfyui_h3_context.H3Context.ConstrainedSemanticPlanning",
     "comfyui_h3_context.H3Context.SourceProfiledRenderer",
     "comfyui_h3_context.H3Context.LocalReconstruction",
+    "comfyui_h3_context.H3Context.SequenceContinuationTail",
+    "comfyui_h3_context.H3Context.SequenceContinuationFinish",
 )
 PUBLIC_NODE_DISPLAY_NAMES = (
     "H3 Context Request",
@@ -808,6 +818,8 @@ PUBLIC_NODE_DISPLAY_NAMES = (
     "H3 Constrained Semantic Planning",
     "H3 Source-Profiled Renderer",
     "H3 Local Reconstruction Acceptance",
+    "H3 Context Sequence Continuation Tail",
+    "H3 Context Sequence Continuation Finish",
 )
 
 

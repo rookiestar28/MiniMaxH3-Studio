@@ -139,10 +139,33 @@ class ProductionAccumulatedProjectProjection:
         return value
 
 
+# IMPORTANT: this class lives in core, not in the route module that imports it back
+# (comfyui_production_workspace), so that reference_still_operation stays out of that module's
+# import cycle. Moving it back, or importing it from the route module there, puts the largest
+# cyclic component over the 64-member ceiling of architecture_inventory.py and the cascade fails.
+class ProductionWorkbenchError(ValueError):
+    """Closed internal failure with an HTTP disposition and optional safe projection."""
+
+    def __init__(
+        self,
+        code: str,
+        status: int,
+        *,
+        projection: (
+            ProductionWorkbenchProjection | ProductionAccumulatedProjectProjection | None
+        ) = None,
+    ) -> None:
+        super().__init__(code)
+        self.code = code
+        self.status = status
+        self.projection = projection
+
+
 __all__ = [
     "MAX_ACCUMULATED_PROJECT_ATTEMPTS",
     "PRODUCTION_ACCUMULATED_PROJECT_SCHEMA",
     "PRODUCTION_ACCUMULATION_ACTION_VERSION",
     "ProductionAccumulatedProjectProjection",
     "ProductionAccumulationAttemptProjection",
+    "ProductionWorkbenchError",
 ]

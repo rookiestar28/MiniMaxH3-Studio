@@ -40,17 +40,17 @@ from ..core.retained_assets import (
 )
 from ..core.safe_paths import (
     UnsafePathError,
-    ensure_directory,
     validate_directory,
     validate_regular_file,
 )
 from .authoring_source_binding import AuthoringSourceBindingError
 from .authoring_video_facts import AuthoringVideoFactsError, probe_authoring_video_facts
 from .av_reconstruction_media import QualifiedAVMediaAdapter
-from .durable_state_store import _delete, _exists, _read, _replace_manifest
+from .durable_state_store import _delete, _ensure_recovery_family, _exists, _read, _replace_manifest
 from .managed_artifact_scopes import _acquire_lock, _create_or_admit
 from .media_runtime_resolution import _link_free_existing_prefix
 from .media_subprocess import create_output_lease
+from .posix_storage_ops import ensure_storage_directory
 from .retained_asset_source import check_retention_budget, require_retention_source
 from .retained_asset_use import RetainedAssetUse, _mint_retained_use
 from .segment_artifact_store import (
@@ -163,6 +163,7 @@ class RetainedAssetStore:
         *,
         clock_ms: Callable[[], int] = lambda: int(time.time() * 1000),
         limits: RetainedStoreLimits | None = None,
+        prepare_opt_in: Callable[[], tuple[int, int] | None] | None = None,
     ) -> None:
         try:
             self.owner_id = require_owner(owner_id)
@@ -171,6 +172,7 @@ class RetainedAssetStore:
         if type(private_root) not in (Path, type(Path())) or not private_root.is_absolute():
             raise RetainedAssetError("storage_unsafe")
         self.private_root = private_root
+        self._prepare_opt_in = prepare_opt_in
         # IMPORTANT: dead-process volatile sweeping owns managed-artifacts only. Never place
         # retained media in that scope or let its sweep infer ownership of this durable subtree.
         self.root = private_subtree_path(private_root, "recovery-assets") / "v1"
@@ -241,7 +243,7 @@ class RetainedAssetStore:
         ):
             raise RetainedAssetError("quota_bytes")
         existed = _exists(self.root)
-        ensure_directory(self.root)
+        _ensure_recovery_family(self.root, self.private_root, self._prepare_opt_in)
         if not _exists(self.root / _FAMILY):
             if existed:
                 with os.scandir(self.root) as entries:
@@ -289,7 +291,7 @@ class RetainedAssetStore:
                         if len(self._owners()) >= self.limits.max_owners:
                             raise RetainedAssetError("quota_owners")
                         self._reserve(len(_owner_bytes(self.owner_id)))
-                        ensure_directory(self.owner_directory)
+                        ensure_storage_directory(self.owner_directory)
                     with _validated_directories(self.owner_directory):
                         identity = _directory_identity(self.owner_directory.lstat())
                         if self._lease is None:

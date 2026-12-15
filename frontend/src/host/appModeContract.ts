@@ -3,8 +3,10 @@
 
 import { sha256Text } from "../contracts/canonicalFingerprint";
 import { AppModeError } from "./appModeError";
+import { withoutDerivedSlotTypes } from "./ownedGraphIdentity";
 export { AppModeError, type AppModeCompileStep } from "./appModeError";
-import type { PreparedSequenceMedia } from "./preparedSequenceMedia";
+import type { AnyPreparedSequenceMedia } from "./preparedSequenceMedia";
+import type { PreparedContinuationFields } from "./managedPreparedContextContract";
 import { validatePreparedCanonicalStart } from "./preparedCanonicalStart";
 export {
   validatePreparedCanonicalStart,
@@ -24,7 +26,11 @@ import { H3_NODE_TYPES } from "./graphAdapter";
 import type {
   InputGeometryReceipt,
   InputGeometryRequest,
+  InputVideoIdentityReceipt,
+  InputVideoIdentityRequest,
 } from "./inputGeometry";
+import type { CustomAssetRefusedReason } from "./customAssetResolution";
+import type { ModelFileChoices } from "./modelFileSettings";
 import type { MaterializationAssetRole } from "./officialAssetResolution";
 import type { OwnedGraphReference } from "./ownedGraphIdentity";
 import type {
@@ -32,6 +38,10 @@ import type {
   QueueSeamObservation,
 } from "./queueSeam";
 import type { ReferenceVideoSoundtrack } from "./templateMaterialization";
+import type {
+  FastGenerationOutcome,
+  FastGenerationRequest,
+} from "./templateAcceleration";
 
 export const APP_MODE_WORKFLOW_ID = "h3-context-app-mode-base-v2";
 
@@ -90,6 +100,12 @@ type CanonicalLoweringFields = Readonly<{
   overrideRevision: number;
   reason: "Materialize approved Production segment prompt";
 }>;
+// One ordered visual Ref2VA recipe row: a public Registry slot, never host source content.
+export type ProductionCanonicalLoweringAsset = Readonly<{
+  assetId: string;
+  role: "reference";
+  kind: "image" | "video";
+}>;
 export type ProductionCanonicalLowering = CanonicalLoweringFields &
   (
     | Readonly<{ schema: typeof PRODUCTION_CANONICAL_LOWERING_SCHEMA }>
@@ -98,22 +114,18 @@ export type ProductionCanonicalLowering = CanonicalLoweringFields &
         taskMode: "i2va" | "l2va" | "fl2va";
         bindingRoles: readonly ("first_frame" | "last_frame")[];
       }>
+    | Readonly<{
+        schema: typeof PRODUCTION_FRAME_CANONICAL_LOWERING_SCHEMA;
+        taskMode: "ref2va";
+        bindingRoles: readonly "reference"[];
+        bindingAssets: readonly ProductionCanonicalLoweringAsset[];
+      }>
   );
+type WithoutCanonicalPrompt<T> = T extends unknown
+  ? Omit<T, "canonicalPrompt">
+  : never;
 export type ProductionCanonicalLoweringRecipe =
-  | Omit<
-      Extract<
-        ProductionCanonicalLowering,
-        { schema: typeof PRODUCTION_CANONICAL_LOWERING_SCHEMA }
-      >,
-      "canonicalPrompt"
-    >
-  | Omit<
-      Extract<
-        ProductionCanonicalLowering,
-        { schema: typeof PRODUCTION_FRAME_CANONICAL_LOWERING_SCHEMA }
-      >,
-      "canonicalPrompt"
-    >;
+  WithoutCanonicalPrompt<ProductionCanonicalLowering>;
 
 export const APP_MODE_MODE_CAPABILITIES = [
   {
@@ -349,10 +361,27 @@ export type AppModeStartOptions = {
    * compile of the written canvas.
    */
   onHostLoadBeforeCompile?: () => void;
+  /**
+   * what this run asks of the template's Lightning switch. Absent, the run is built exactly
+   * as before. A single clip passes the user's setting; a managed child receives the value its
+   * parent was authorized with, as a runner-owned option. It is never defaulted from the live
+   * setting inside the controller or the session, because a child would then read the setting
+   * instead of the value its parent was authorized with.
+   */
+  fastGeneration?: FastGenerationRequest;
+  /** The user's chosen files; absent, all automatic. Passed on like `fastGeneration`. */
+  modelFiles?: ModelFileChoices;
   /** Runner-reserved authority for the exact reproducible Production lowering. */
   preparedCanonicalPrompt?: ProductionCanonicalLowering;
   /** Runner-reserved, volatile source bindings for one frame-parent child. */
-  preparedSequenceMedia?: PreparedSequenceMedia;
+  preparedSequenceMedia?: AnyPreparedSequenceMedia;
+  /**
+   * The join of one T2VA child that takes part in a continuous join, as its prepared V3 context
+   * issued it. Its two handles are private to this run: they reach only the queue envelope.
+   */
+  preparedContinuation?: PreparedContinuationFields;
+  /** Resolver-set position of a long film's Ref2VA child: its noise seed derives from it (`segmentSeed.ts`). */
+  segmentSeedIndex?: number;
   /** Optional backend-issued identities that must match before host ownership begins. */
   expectedIdentity?: {
     graphFingerprint: string;
@@ -386,6 +415,14 @@ export type AppModeStartOptions = {
     request: InputGeometryRequest,
     signal?: AbortSignal,
   ) => Promise<InputGeometryReceipt>;
+  /**
+   * the video counterpart, used only by a visual Ref2VA child whose retained set holds
+   * a video. A request that omits it cannot be observed, so such a child is refused.
+   */
+  observeVideoSourceIdentity?: (
+    request: InputVideoIdentityRequest,
+    signal?: AbortSignal,
+  ) => Promise<InputVideoIdentityReceipt>;
 };
 
 export type AppModeCompiledPrompt = {
@@ -416,6 +453,8 @@ export const PREPARED_GRAPH_OBSERVATION_SCHEMA =
   "h3.context.prepared_graph_observation.v4" as const;
 export const SEQUENCE_PREPARED_GRAPH_OBSERVATION_SCHEMA =
   "h3.context.prepared_graph_observation.v5" as const;
+export const SEQUENCE_VISUAL_PREPARED_GRAPH_OBSERVATION_SCHEMA =
+  "h3.context.prepared_graph_observation.v6" as const;
 
 export type PreparedGraphObservation = Readonly<{
   route: "new" | "replace" | "existing";
@@ -443,6 +482,11 @@ export type PreparedGraphObservation = Readonly<{
         source_identity?: never;
       }> &
         import("./preparedSequenceObservation").SequenceMediaSourceObservation)
+    | (Readonly<{
+        schema: typeof SEQUENCE_VISUAL_PREPARED_GRAPH_OBSERVATION_SCHEMA;
+        source_identity?: never;
+      }> &
+        import("./preparedSequenceObservation").VisualSequenceMediaSourceObservation)
   );
 
 export type ManagedAppModePreflight = Readonly<{
@@ -493,6 +537,8 @@ export type AppModeStartResult = {
   ownedLinkIds: readonly string[];
   queuePromptId: string;
   route: "new" | "replace" | "existing" | "connect";
+  /** what the run got from the template's Lightning switch; absent when none was asked for. */
+  fastGeneration?: FastGenerationOutcome;
 };
 
 /** Remove the pinned frontend's zero-valued optional widget sentinel only. */
@@ -509,19 +555,6 @@ export function normalizeAppModeCompiledPrompt(
   return { ...compiled, output };
 }
 
-export function recordManagedExecutionIdentity(
-  stage: "final_projection" | "preflight_projection" | "queue_envelope",
-  compiledPromptFingerprint: string,
-): void {
-  const trace = (
-    globalThis as typeof globalThis & {
-      __h3M2508ExecutionIdentityTrace?: Array<Record<string, unknown>>;
-    }
-  ).__h3M2508ExecutionIdentityTrace;
-  if (!Array.isArray(trace)) return;
-  trace.push(Object.freeze({ stage, fingerprint: compiledPromptFingerprint }));
-}
-
 type AppModeGraph = {
   serialize?: () => unknown;
   getNodeById?: (id: string | number) => unknown;
@@ -530,7 +563,11 @@ type AppModeGraph = {
 };
 
 export type AppModeApp = {
-  loadApiJson?: (prompt: Record<string, unknown>, name?: string) => unknown;
+  loadApiJson?: (
+    prompt: Record<string, unknown>,
+    name?: string,
+    options?: { deferWarnings?: boolean },
+  ) => unknown;
   graphToPrompt?: (
     graph?: unknown,
   ) => Promise<AppModeCompiledPrompt> | AppModeCompiledPrompt;
@@ -597,6 +634,7 @@ export type AppModeRefusalReason = Readonly<
         "image_crop_invalid" | "image_crop_unavailable" | "image_crop_stale";
     }
   | { kind: "template_unavailable" }
+  | CustomAssetRefusedReason
   | {
       kind: "queue_rejected";
       classTypes: readonly string[];
@@ -1003,6 +1041,63 @@ export function fingerprint(value: unknown): string {
 /** Whole serialized-canvas digest retained only as D12 surroundings evidence. */
 export function graphFingerprint(value: unknown): string {
   return fingerprint(value);
+}
+
+/**
+ * The serialized graph without the host's live camera, `extra.ds`. CRITICAL: the host
+ * writes its pan and zoom into every serialization (`LiteGraph.saveViewportWithGraph`),
+ * its own change tracker leaves `ds` out of every comparison, and a camera restore after
+ * a load moves it without touching a node, a link or a widget. An identity that means
+ * "the canvas structure did not change" must not include it, or a pan between two reads
+ * reads as an edit. Builds a copy; never writes into the serialized value, whose `extra`
+ * may be the host's live object.
+ */
+function withoutViewportState(serialized: unknown): unknown {
+  if (
+    serialized === null ||
+    typeof serialized !== "object" ||
+    Array.isArray(serialized)
+  )
+    return serialized;
+  const extra = (serialized as { extra?: unknown }).extra;
+  if (
+    extra === null ||
+    typeof extra !== "object" ||
+    Array.isArray(extra) ||
+    !Object.prototype.hasOwnProperty.call(extra, "ds")
+  )
+    return serialized;
+  const withoutCamera: Record<string, unknown> = {
+    ...(extra as Record<string, unknown>),
+  };
+  delete withoutCamera.ds;
+  // The spread keeps `extra` where the host serialized it, so two reads of one
+  // graph digest the same bytes.
+  return { ...(serialized as Record<string, unknown>), extra: withoutCamera };
+}
+
+/**
+ * Structure identity of the serialized canvas: `graphFingerprint` without `extra.ds` and the derived
+ * slot types, equal for two reads of the same nodes, links and widgets whatever the camera or the
+ * host's type resolution did. It is not the D12 evidence digest, which stays `graphFingerprint`.
+ */
+export function graphStructureFingerprint(value: unknown): string {
+  return fingerprint(withoutDerivedSlotTypes(withoutViewportState(value)));
+}
+
+/** The identity a refresh reads; IMPORTANT: the structure digest is lazy and fails closed (""). */
+export function graphProjectionIdentity(value: unknown, nodeId?: string) {
+  return {
+    graphFingerprint: graphFingerprint(value),
+    get structureFingerprint(): string {
+      try {
+        return graphStructureFingerprint(value);
+      } catch {
+        return "";
+      }
+    },
+    executionNodeId: nodeId,
+  };
 }
 
 /**

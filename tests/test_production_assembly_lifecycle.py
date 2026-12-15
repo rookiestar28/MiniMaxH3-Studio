@@ -404,3 +404,74 @@ def test_registry_refuses_publication_without_replacing_usable_outputs(
         assert entry.preview_sources is original_previews
     else:
         assert dict(entry.preview_sources) == dict(original_previews)
+
+
+def test_a_job_queued_past_the_authorization_lifetime_still_assembles(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # One assembly worker serves every production. A request queued behind another production's
+    # assembly reaches the worker after its mint by the whole wait; the 600 s window starts then.
+    registry, ready, callbacks, _receipts = _m26_store_backed_publication(tmp_path, monkeypatch)
+    registry.dispatch(_m26_assemble_action(ready, "request.lifecycle.queued"))
+    job = registry._entries[ready.workspace_handle].assembly_job
+    assert job is not None
+    from test_production_import import _SlowDerivedLease
+
+    clock = registry._clock_ms
+    # The shared fixture lease stamps fixed inspection times; a real inspection stamps the
+    # current clock, so the derived leases here take theirs from the registry clock.
+    bridge = job.runtime.media_bridge
+    original_derive = bridge.derive_m26_input
+
+    def derive(**kwargs: object) -> object:
+        lease = original_derive(**kwargs)  # type: ignore[arg-type]
+        lease.__class__ = _SlowDerivedLease
+        lease.clock = clock  # type: ignore[attr-defined]
+        return lease
+
+    monkeypatch.setattr(bridge, "derive_m26_input", derive)
+
+    # The shared stand-in executor begins with a fixed expiry, which the moved clock has passed.
+    # Here it begins relative to now; the budget horizon belongs to the real-pipeline tests.
+    import test_production_import as fixtures
+
+    original_executor = fixtures._m26_store_backed_low_level_executor
+
+    def executor(**kwargs: object) -> object:
+        store = kwargs["store"]
+        clock_ms = cast(Callable[[], int], kwargs["clock_ms"])
+        original_begin = store.begin  # type: ignore[attr-defined]
+
+        def begin(**begin_kwargs: object) -> object:
+            begin_kwargs["expires_at_ms"] = clock_ms() + 60_000
+            return original_begin(**begin_kwargs)
+
+        monkeypatch.setattr(store, "begin", begin)
+        try:
+            return original_executor(**kwargs)
+        finally:
+            monkeypatch.setattr(store, "begin", original_begin)
+
+    monkeypatch.setattr(fixtures, "_m26_store_backed_low_level_executor", executor)
+    clock.value = job.authorization.expires_at_ms + 1  # type: ignore[attr-defined]
+    callbacks.pop()()
+    assert _m26_read(registry, ready).assembly.state == "succeeded"
+
+
+def test_publication_offers_the_aggregate_preview_with_its_own_bounds(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    registry, ready, callbacks, _receipts = _m26_store_backed_publication(tmp_path, monkeypatch)
+    observed: dict[str, object] = {}
+    original = cast(Callable[..., object], vars(subject)["prepare_assembly_previews"])
+
+    def prepare(**kwargs: object) -> object:
+        observed.update(kwargs)
+        return original(**kwargs)
+
+    monkeypatch.setattr(subject, "prepare_assembly_previews", prepare)
+    registry.dispatch(_m26_assemble_action(ready, "request.lifecycle.preview-bounds"))
+    callbacks.pop()()
+    assert observed["max_source_bytes"] == 128 * 1024 * 1024
+    assert observed["max_duration_ms"] == 60_000
+    assert _m26_read(registry, ready).assembly.state == "succeeded"

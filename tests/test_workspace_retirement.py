@@ -21,6 +21,7 @@ from typing import Any
 
 import pytest
 
+import scripts.workspace_link_guard as guard
 import scripts.workspace_retirement as retirement
 from scripts.workspace_retirement import (
     Context,
@@ -995,8 +996,11 @@ def test_wsl_symlinks_are_unlinked_and_their_targets_survive(
 ) -> None:
     """WSL symlinks carry a reparse tag Windows never follows and os.readlink cannot read.
 
-    A link to a directory also carries the directory attribute, which os.unlink refuses; the
-    walker must still remove the link object and never its target.
+    Some WSL builds mark a link to a directory with the directory attribute, which os.unlink
+    refuses; others do not (WSL 2.7.11 with this host's distribution, measured 2026-12-15, reads
+    attributes 0x420 for it).  The walker must remove either shape and never the target, so this
+    case asserts the tag and the outcome and leaves the shape to the installed WSL.  The
+    directory-attributed shape is pinned without WSL by the two tests that follow.
     """
     canary = tmp_path / "canary"
     canary.mkdir()
@@ -1006,8 +1010,8 @@ def test_wsl_symlinks_are_unlinked_and_their_targets_survive(
     outside = _wsl_path(canary)
     if inside is None or outside is None:
         pytest.skip("WSL is not available to create WSL symlinks")
-    # A relative link to an existing directory is the shape WSL marks with the directory
-    # attribute; it escapes the entry to the canary.
+    # A relative link to an existing directory escapes the entry to the canary; whether WSL also
+    # marks it with the directory attribute depends on the build, so that is not asserted.
     relative = os.path.relpath(canary, target / "out").replace("\\", "/")
     script = (
         f"cd '{inside}' && ln -s '{relative}' dirlink && ln -s '{outside}/KEEP.txt' filelink "
@@ -1020,7 +1024,6 @@ def test_wsl_symlinks_are_unlinked_and_their_targets_survive(
     metadata = {name: os.lstat(target / "out" / name) for name in names}
     tags = {name: getattr(md, "st_reparse_tag", 0) for name, md in metadata.items()}
     assert set(tags.values()) == {0xA000001D}, tags
-    assert getattr(metadata["dirlink"], "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_DIRECTORY
     context = _context(
         workspace, [_entry(workspace, "wsl-links", "plain_directory", "REMOVE_DISPOSABLE")]
     )
@@ -1029,6 +1032,72 @@ def test_wsl_symlinks_are_unlinked_and_their_targets_survive(
 
     assert not target.exists()
     assert (canary / "KEEP.txt").read_bytes() == b"keep"
+
+
+class _OsRefusingOneUnlink:
+    """The ``os`` module, except that ``unlink`` of one path is refused the way WSL's links are.
+
+    It replaces ``guard.os`` and nothing else: the guard reaches ``os.unlink`` through its own
+    module global, so no other module and no other test sees the refusal.
+    """
+
+    def __init__(self, refused: str) -> None:
+        self._refused = os.path.normcase(refused)
+        self.refusals = 0
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(os, name)
+
+    def unlink(self, path: str, *args: Any, **kwargs: Any) -> None:
+        if os.path.normcase(os.fspath(path)) == self._refused:
+            self.refusals += 1
+            raise PermissionError(5, "Access is denied", path)
+        os.unlink(path, *args, **kwargs)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="the directory attribute and the fallback are Windows")
+def test_a_directory_attributed_link_that_unlink_refuses_is_removed_by_rmdir(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Pins the fallback WSL's directory links need on the builds that mark the attribute.
+
+    A real empty directory stands in for such a link: ``lstat`` reports the directory attribute and
+    the stub makes ``os.unlink`` refuse it as Windows does.  Whether this host's WSL produces the
+    shape is not the point, so no case that creates a link through WSL can be relied on to reach
+    this branch.
+    """
+    target = tmp_path / "target"
+    target.mkdir()
+    (target / "KEEP.txt").write_bytes(b"keep")
+    link = tmp_path / "dirlink"
+    link.mkdir()
+    assert getattr(os.lstat(link), "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_DIRECTORY
+    refusing = _OsRefusingOneUnlink(guard._io_path(link))
+    monkeypatch.setattr(guard, "os", refusing)
+
+    guard._unlink_reparse_point(link)
+
+    assert refusing.refusals == 1
+    assert not os.path.lexists(link)
+    assert (target / "KEEP.txt").read_bytes() == b"keep"
+
+
+@pytest.mark.skipif(os.name != "nt", reason="the directory attribute and the fallback are Windows")
+def test_a_file_that_unlink_refuses_is_never_removed_by_the_fallback(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The fallback is for the directory attribute only; any other refusal must propagate."""
+    link = tmp_path / "filelink"
+    link.write_bytes(b"keep")
+    assert not getattr(os.lstat(link), "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_DIRECTORY
+    refusing = _OsRefusingOneUnlink(guard._io_path(link))
+    monkeypatch.setattr(guard, "os", refusing)
+
+    with pytest.raises(PermissionError):
+        guard._unlink_reparse_point(link)
+
+    assert refusing.refusals == 1
+    assert link.read_bytes() == b"keep"
 
 
 def test_a_reparse_point_of_an_unproven_kind_is_refused(

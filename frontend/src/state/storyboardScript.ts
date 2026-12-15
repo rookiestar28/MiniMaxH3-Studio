@@ -7,6 +7,7 @@
 // them instead of reusing them. Carrying them over places a 15 s clip's cuts at the start of a
 // longer video and stretches the last shot across the rest.
 
+import type { SegmentationPolicy } from "../contracts/productionPlanningCodec";
 import type { StoryboardShotDraft } from "./nleWorkspaceState";
 
 export const STORYBOARD_SCRIPT_MAX_CHARACTERS = 65_536;
@@ -192,6 +193,40 @@ export function splitStoryboardScript(
     ),
     timing: "even" as const,
   });
+}
+
+// The server keeps a shot whole when its text holds a `<d>...</d>` block (`_DIALOGUE` in
+// `comfyui_h3_context/core/production_storyboard.py`: one to 4,096 characters; the server refuses
+// a shot text that holds NUL, so `[\s\S]` matches the same blocks).
+const DIALOGUE_BLOCK = /<d>[\s\S]{1,4096}?<\/d>/u;
+
+// The most seconds one segment holds under each policy; Automatic cuts at most 15 s.
+const SEGMENT_SECONDS: Readonly<Record<SegmentationPolicy, number>> = {
+  auto_storyboard: 15,
+  fixed_5: 5,
+  fixed_10: 10,
+  fixed_12: 12,
+  fixed_15: 15,
+};
+
+/**
+ * Whether a shot that must stay whole is longer than one segment can hold, so no plan can place
+ * it: a shot with the Hard boundary box ticked, or with an exact-dialogue block in its text.
+ *
+ * GUARD: the server refuses such a plan with a bare 422 that names no reason. This is the only
+ * place the sidebar can tell that refusal from the others; if it matches more shots than the
+ * server keeps whole, an unrelated refusal is blamed on the user's dialogue shot.
+ */
+export function wholeShotTooLong(
+  rows: readonly StoryboardShotDraft[],
+  policy: SegmentationPolicy,
+): boolean {
+  const limit = SEGMENT_SECONDS[policy] * 1000;
+  return rows.some(
+    (row) =>
+      (row.hardBoundary || DIALOGUE_BLOCK.test(row.text)) &&
+      row.endMilliseconds - row.startMilliseconds > limit,
+  );
 }
 
 /**

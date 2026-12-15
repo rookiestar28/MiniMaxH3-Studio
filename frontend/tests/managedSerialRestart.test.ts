@@ -33,6 +33,9 @@ const intent: ManagedSerialSequenceStartIntent = {
     generation_plan_fingerprint: fp("3"),
     compiler_fingerprint: fp("4"),
     host_capability_fingerprint: fp("5"),
+    generation_acceleration: {
+      image_to_video: { mode: "lightning" as const, steps: 6 },
+    },
     explicit_intent: "generate_approved_sequence",
   },
   qualificationFingerprint: fp("6"),

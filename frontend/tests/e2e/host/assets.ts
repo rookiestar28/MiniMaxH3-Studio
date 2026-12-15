@@ -169,6 +169,8 @@ export type HostAssetResolutionReceipt = Readonly<{
   exactDefaultRoles: number;
   relocatedDefaultRoles: number;
   officialVariantRoles: number;
+  absentTurboRoles: number;
+  compiledAbsentTurboLoaders: number;
 }>;
 
 /**
@@ -206,20 +208,12 @@ export async function hostAssetResolutionReceipt(
     let exactDefaultRoles = 0;
     let relocatedDefaultRoles = 0;
     let officialVariantRoles = 0;
+    let absentTurboRoles = 0;
+    let compiledAbsentTurboLoaders = 0;
     for (const spec of expected) {
       const declared = new Set(
         spec.accepted_basenames.map((value) => value.toLowerCase()),
       );
-      const candidates = output
-        .filter((node) => node.class_type === spec.loader_type)
-        .map((node) => node.inputs?.[spec.widget_name])
-        .filter(
-          (value): value is string =>
-            typeof value === "string" && declared.has(basename(value)),
-        );
-      if (candidates.length !== 1) continue;
-      uniqueCompiledRoles += 1;
-      const selected = candidates[0]!;
       const definitions = Object.values(
         (
           window as unknown as {
@@ -244,6 +238,31 @@ export async function hostAssetResolutionReceipt(
             ).nodeData
           : undefined;
       const inventory = nodeData?.input?.required?.[spec.widget_name];
+      // A host without the step LoRA runs with that loader bypassed: its role is not compiled.
+      if (
+        spec.slot.endsWith("turbo_lora") &&
+        Array.isArray(inventory) &&
+        Array.isArray(inventory[0]) &&
+        !inventory[0].some(
+          (value) => typeof value === "string" && declared.has(basename(value)),
+        )
+      ) {
+        absentTurboRoles += 1;
+        compiledAbsentTurboLoaders += output.filter(
+          (node) => node.class_type === spec.loader_type,
+        ).length;
+        continue;
+      }
+      const candidates = output
+        .filter((node) => node.class_type === spec.loader_type)
+        .map((node) => node.inputs?.[spec.widget_name])
+        .filter(
+          (value): value is string =>
+            typeof value === "string" && declared.has(basename(value)),
+        );
+      if (candidates.length !== 1) continue;
+      uniqueCompiledRoles += 1;
+      const selected = candidates[0]!;
       if (
         Array.isArray(inventory) &&
         Array.isArray(inventory[0]) &&
@@ -264,6 +283,8 @@ export async function hostAssetResolutionReceipt(
       exactDefaultRoles,
       relocatedDefaultRoles,
       officialVariantRoles,
+      absentTurboRoles,
+      compiledAbsentTurboLoaders,
     };
   }, specs);
 }
@@ -271,14 +292,16 @@ export async function hostAssetResolutionReceipt(
 export function expectCompleteHostAssetResolution(
   receipt: HostAssetResolutionReceipt,
 ): void {
-  expect(receipt.uniqueCompiledRoles).toBe(receipt.requiredRoles);
-  expect(receipt.exactInventoryRoles).toBe(receipt.requiredRoles);
-  expect(receipt.declaredOfficialRoles).toBe(receipt.requiredRoles);
+  expect(receipt.compiledAbsentTurboLoaders).toBe(0);
+  const roles = receipt.requiredRoles - receipt.absentTurboRoles;
+  expect(receipt.uniqueCompiledRoles).toBe(roles);
+  expect(receipt.exactInventoryRoles).toBe(roles);
+  expect(receipt.declaredOfficialRoles).toBe(roles);
   expect(
     receipt.exactDefaultRoles +
       receipt.relocatedDefaultRoles +
       receipt.officialVariantRoles,
-  ).toBe(receipt.requiredRoles);
+  ).toBe(roles);
   expect(receipt.officialVariantRoles).toBeGreaterThan(0);
 }
 
@@ -523,11 +546,25 @@ export async function runRegistrationPhaseFive(
     appModeContainer.getByText("Delivers 5 s (124 frames).", { exact: true }),
   ).toBeVisible();
   await appModeContainer
-    .getByRole("textbox", { name: "Intent" })
+    .getByRole("textbox", { name: "Any good ideas?" })
     .fill("A red kite crosses the sky while the camera follows its arc.");
+  // The intent stage's Start only prepares the canvas and queues nothing (c48e69602); the second
+  // press below queues it. The stage is not changed: once projected no stage tab is rendered, and
+  // editing the setup returns to the open stage.
   await appModeContainer
     .getByRole("button", { name: "Start H3 App Mode" })
     .click();
+  await expect(
+    appModeContainer.locator('[data-shell-reason="canvas_ready"]'),
+  ).toHaveCount(1, { timeout: 60_000 });
+  expect(appModeQueueRequests).toBe(0);
+  const appModeQueueAction = appModeContainer.locator(
+    '[data-h3-focus-key="app-submit"]',
+  );
+  await expect(appModeQueueAction).toHaveText(
+    "Apply and queue current H3 graph",
+  );
+  await appModeQueueAction.click();
   const appModeEntry = appModeContainer.locator(".h3-app-mode");
   try {
     await expect(
@@ -677,15 +714,29 @@ export async function runRegistrationPhaseFive(
     "#h3-context-e2e-container .h3-context-metadata",
   );
   await expect(metadata).toBeVisible();
-  await expect(metadata.locator(".h3-context-version")).toHaveText("v1.0.2");
-  const githubLink = metadata.getByRole("link", { name: "View on GitHub" });
+  // IMPORTANT: read the version from the repository, never a literal: a literal here went
+  // stale at the next version bump and only a supplied-host run could show it (planner
+  // ruling on READY-I1008, 2026-12-14).
+  const packageVersion = /^version = "(\d+\.\d+\.\d+)"$/mu.exec(
+    await readFile(resolve(repositoryRoot, "pyproject.toml"), "utf8"),
+  )?.[1];
+  if (packageVersion === undefined)
+    throw new Error("package version is absent");
+  await expect(metadata.locator(".h3-context-version")).toHaveText(
+    packageVersion,
+  );
+  //  (board 03): the link ends the title bar's row, outside the metadata block.
+  const githubLink = page
+    .locator("#h3-context-e2e-container .h3-context-header")
+    .getByRole("link", { name: "View on GitHub" });
   await expect(githubLink).toHaveAttribute("href", repositoryUrl);
   await expect(githubLink).toHaveAttribute("target", "_blank");
   await expect(githubLink).toHaveAttribute("rel", "noopener noreferrer");
   const metadataStyles = await metadata.evaluate((element) => {
     const style = getComputedStyle(element);
-    const link = element.querySelector<HTMLElement>(".h3-context-github");
-    if (link === null) throw new Error("metadata link is absent");
+    const link =
+      element.parentElement?.querySelector<HTMLElement>(".h3-context-github");
+    if (!link) throw new Error("title bar link is absent");
     const linkStyle = getComputedStyle(link);
     return {
       fontFamily: style.fontFamily,
@@ -698,13 +749,15 @@ export async function runRegistrationPhaseFive(
       idleBackground: linkStyle.backgroundColor,
     };
   });
-  expect(metadataStyles.fontFamily.toLowerCase()).toContain("arial");
-  expect(metadataStyles.fontSize).toBe("12px");
+  //  (board 03): the version block sets its text with `--h3-t-meta` (11 px in
+  // Latin); the link is a 32 px raised control.
+  expect(metadataStyles.fontFamily.toLowerCase()).toContain("system-ui");
+  expect(metadataStyles.fontSize).toBe("11px");
   expect(metadataStyles.groupGap).toBe("8px");
   expect(metadataStyles.linkGap).toBe("6px");
-  expect(metadataStyles.padding).toBe("4px 8px");
+  expect(metadataStyles.padding).toBe("0px 12px");
   expect(metadataStyles.borderWidth).toBe("1px");
-  expect(metadataStyles.radius).toBe("5px");
+  expect(metadataStyles.radius).toBe("7px");
   const networkAfterAppModeStart = captureInteractionNetworkPhase(
     "after_app_mode_start",
   );

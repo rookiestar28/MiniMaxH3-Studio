@@ -49,7 +49,11 @@ from comfyui_h3_context.core.m26_assembly import (
     build_production_assembly_capability,
     mint_m26_assembly_authorization,
 )
-from comfyui_h3_context.core.managed_sequence import EligibleSegmentExecutionV1
+from comfyui_h3_context.core.managed_sequence import (
+    EligibleSegmentExecutionV1,
+    GenerationAccelerationV1,
+    GroupAccelerationV1,
+)
 from comfyui_h3_context.core.production_storyboard import ManagedExecutionQualificationV1
 from comfyui_h3_context.core.production_workbench import ProductionWorkbenchProjection
 from comfyui_h3_context.core.segment_workspace import derive_segment_manifests
@@ -240,6 +244,9 @@ class _PublicationBridge:
                 host_capability_fingerprint=self.original.materialization_receipts[
                     0
                 ].capability_fingerprint,
+                generation_acceleration=GenerationAccelerationV1(
+                    image_to_video=GroupAccelerationV1("lightning", 6)
+                ),
                 explicit_intent="generate_approved_sequence",
             )
         )
@@ -577,19 +584,28 @@ def test_stale_original_workspace_blocks_final_publication_but_allows_parent_cle
     bridge = _PublicationBridge(tmp_path, monkeypatch)
     bridge.complete_child(0)
     bridge.complete_child(1, publish_terminal=False)
-    changed = bridge.production.dispatch(
-        {
-            "schema": "h3.context.production_workbench.action.v1",
-            "request_id": "bridge.selection",
-            "action": "set_selection",
-            "payload": {
-                "workspace_handle": bridge.handle,
-                "expected_workspace_revision": bridge.original.workspace.revision,
-                "expected_workspace_fingerprint": bridge.original.workspace.fingerprint,
-                "segment_ids": [bridge.manifests[0].segment_id],
-            },
-        }
-    ).projection
+    selection = {
+        "schema": "h3.context.production_workbench.action.v1",
+        "request_id": "bridge.selection",
+        "action": "set_selection",
+        "payload": {
+            "workspace_handle": bridge.handle,
+            "expected_workspace_revision": bridge.original.workspace.revision,
+            "expected_workspace_fingerprint": bridge.original.workspace.fingerprint,
+            "segment_ids": [bridge.manifests[0].segment_id],
+        },
+    }
+    # The live parent withholds the selection, so the workspace cannot go stale through it.
+    refused = bridge.production.dispatch(selection)
+    assert (refused.status, refused.code) == (409, "workspace_sequence_live")
+    # The publication guard below must still hold for a revision that does not pass through
+    # that guard, so this test simulates one: for this one call only, the registry is told no
+    # parent is live.
+    with monkeypatch.context() as unguarded:
+        unguarded.setattr(bridge.production, "_managed_parent_live", lambda _handle: False)
+        changed = bridge.production.dispatch(
+            {**selection, "request_id": "bridge.selection.unguarded"}
+        ).projection
     assert isinstance(changed, ProductionWorkbenchProjection)
     with pytest.raises(Exception, match="stale_workspace|production_publication"):
         bridge.service.record_terminal(bridge.last_terminal)

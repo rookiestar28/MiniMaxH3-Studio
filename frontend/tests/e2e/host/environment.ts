@@ -19,6 +19,12 @@ export * from "./execution";
 //  registration phase Two.
 // prettier-ignore
 import type { HostOfficialAssetManifest, CandidateInjectionState } from "./candidate";
+import {
+  judgeBoundaries,
+  LIFTED_CARD_SELECTORS,
+  RAISED_CONTROL_SELECTORS,
+} from "./boundaryContrast";
+import { readHostThemeSignal, setHostThemeSignal } from "./cellPresentation";
 // prettier-ignore
 import type { LayoutState, AppModePhase, LayoutGridKind, LayoutVariant, LayoutPlacement, LayoutWidthMode, LayoutLocale, LayoutTheme, LayoutLifecycle, HostPersistenceSnapshot, LayoutCaptureEvidence, LayoutEvidenceJoin, LayoutEvidenceRow, LayoutCell, LayoutStateContract, LayoutRect, LayoutOwnerStyle, LayoutControlGeometry, LayoutNavigationTab, LayoutHeaderGeometry, LayoutFocusTargetKind, LayoutMeasurement } from "./layout";
 // prettier-ignore
@@ -39,6 +45,7 @@ export async function runRegistrationPhaseTwo(
   // prettier-ignore
   const { context, page, testInfo, allowedOrigin, networkAttribution, candidateNetworkAttribution, captureInteractionNetworkPhase, interactionErrors, initialInjectionCount, initialStorageKeys, registryEvidence, coInstallDefinitions, workflowTemplateDialog, appModeContainer, shellStatus, awaitAppModePhase, visualDirectory, snapshotHostStorage, snapshotHostPersistence, seedHostPersistenceSentinel, originalHostPersistence, initialHostStorage, hostPersistenceBefore, storageSentinelDigest, hostPersistenceBeforeDigest, snapshotHostOwner, layoutEvidence, captureManifest, visualPhase, candidateIdentity, hostReportPath, captureSettledScreenshot, applyLayoutCell } = state;
   const captureLayoutMatrix = async (state: LayoutState): Promise<void> => {
+    const hostThemeSignal = await page.evaluate(readHostThemeSignal);
     for (const cell of layoutMatrix) {
       await page.setViewportSize({ width: cell.viewportWidth, height: 900 });
       await applyLayoutCell(cell, { rerender: state !== "projected" });
@@ -350,7 +357,7 @@ export async function runRegistrationPhaseTwo(
             if (isDisabled(candidate)) return false;
             const labelText = candidate.closest("label")?.textContent ?? "";
             return (
-              candidate.getAttribute("aria-label") === "Intent" ||
+              candidate.getAttribute("aria-label") === "Any good ideas?" ||
               /\bIntent\b/i.test(labelText)
             );
           });
@@ -455,11 +462,29 @@ export async function runRegistrationPhaseTwo(
             const lineTops = new Set(
               lineRects.map((value) => Math.round(value.top)),
             );
+            //  C8 (D4): a stage name may break only at its slash, so
+            // each part of it must stay on one line. A label without parts
+            // (an App Mode tab) is one part.
+            const parts = [
+              ...label.querySelectorAll<HTMLElement>(".h3-stage-tab-part"),
+            ];
+            const lineCountOf = (node: Node): number => {
+              const partRange = document.createRange();
+              partRange.selectNodeContents(node);
+              return new Set(
+                [...partRange.getClientRects()]
+                  .filter((value) => value.width > 0 && value.height > 0)
+                  .map((value) => Math.round(value.top)),
+              ).size;
+            };
             return {
               stage: tab.getAttribute("data-stage"),
               tab: rect(tabBounds),
               label: rect(labelBounds),
               labelLineCount: lineTops.size,
+              labelPartsUnbroken: (parts.length > 0 ? parts : [label]).every(
+                (part) => lineCountOf(part) === 1,
+              ),
               labelFullyVisible:
                 labelBounds.left >= tabBounds.left - 1 &&
                 labelBounds.right <= tabBounds.right + 1 &&
@@ -482,6 +507,16 @@ export async function runRegistrationPhaseTwo(
             );
           const headerElement =
             sidebar.querySelector<HTMLElement>(".h3-context-header");
+          //  L1 (plan 7.2): the page switch sits on the bar's first line
+          // and the metadata block fills its second.
+          const headingElement = sidebar.querySelector<HTMLElement>(
+            ".h3-context-heading",
+          );
+          const pageNavigationElement =
+            sidebar.querySelector<HTMLElement>("nav.h3n");
+          const metadataBlockElement = sidebar.querySelector<HTMLElement>(
+            ".h3-context-metadata",
+          );
           const dotElement = sidebar.querySelector<HTMLElement>(
             ".h3-context-state-dot",
           );
@@ -498,36 +533,70 @@ export async function runRegistrationPhaseTwo(
             dotElement === null ||
             titleElement === null ||
             versionElement === null ||
-            githubElement === null
+            githubElement === null ||
+            headingElement === null ||
+            metadataBlockElement === null
           )
             throw new Error("canonical H3 header elements are absent");
           const headerStyle = getComputedStyle(headerElement);
-          // measure what `--h3-panel-1` actually resolves to inside the
-          // header, rather than pinning the colour happened to produce on
-          // one host and one theme. Both sides then come from getComputedStyle,
-          // so they compare without parsing colour syntax.
+          // measure what `--h3-glass-fill` actually resolves to inside
+          // the header, rather than pinning the colour one host and one theme
+          // happen to produce ( C9: the bar is the glass layer). Both
+          // sides then come from getComputedStyle, so they compare without
+          // parsing colour syntax.
           const backgroundProbe = document.createElement("div");
-          backgroundProbe.style.backgroundColor = "var(--h3-panel-1)";
+          backgroundProbe.style.backgroundColor = "var(--h3-glass-fill)";
           headerElement.append(backgroundProbe);
           const expectedHeaderBackground =
             getComputedStyle(backgroundProbe).backgroundColor;
           backgroundProbe.remove();
+          const edgeProbe = document.createElement("div");
+          edgeProbe.style.boxShadow =
+            "var(--h3-glass-edge), var(--h3-glass-shadow)";
+          headerElement.append(edgeProbe);
+          const expectedHeaderBoxShadow = getComputedStyle(edgeProbe).boxShadow;
+          edgeProbe.remove();
           const titleStyle = getComputedStyle(titleElement);
           const versionStyle = getComputedStyle(versionElement);
           const githubStyle = getComputedStyle(githubElement);
+          const systemColorProbe = document.createElement("div");
+          systemColorProbe.style.color = "CanvasText";
+          headerElement.append(systemColorProbe);
+          const expectedForcedBorderColor =
+            getComputedStyle(systemColorProbe).color;
+          systemColorProbe.remove();
           const headerGeometry: LayoutHeaderGeometry = {
             header: rect(headerElement.getBoundingClientRect()),
             dot: rect(dotElement.getBoundingClientRect()),
             title: rect(titleElement.getBoundingClientRect()),
             version: rect(versionElement.getBoundingClientRect()),
             github: rect(githubElement.getBoundingClientRect()),
+            heading: rect(headingElement.getBoundingClientRect()),
+            metadata: rect(metadataBlockElement.getBoundingClientRect()),
+            navigation:
+              pageNavigationElement === null
+                ? null
+                : rect(pageNavigationElement.getBoundingClientRect()),
+            navigationInHeader:
+              pageNavigationElement !== null &&
+              headerElement.contains(pageNavigationElement),
+            pageKeys: [
+              ...(pageNavigationElement?.querySelectorAll<HTMLElement>(
+                ":scope > button",
+              ) ?? []),
+            ].map((key) => rect(key.getBoundingClientRect())),
             display: headerStyle.display,
             alignItems: headerStyle.alignItems,
             justifyContent: headerStyle.justifyContent,
             gap: headerStyle.gap,
-            padding: `${headerStyle.paddingTop} ${headerStyle.paddingRight}`,
+            padding: `${headerStyle.paddingTop} ${headerStyle.paddingRight} ${headerStyle.paddingBottom} ${headerStyle.paddingLeft}`,
+            paddingRight: headerStyle.paddingRight,
             borderBottomWidth: headerStyle.borderBottomWidth,
             borderBottomStyle: headerStyle.borderBottomStyle,
+            borderBottomColor: headerStyle.borderBottomColor,
+            expectedForcedBorderColor,
+            boxShadow: headerStyle.boxShadow,
+            expectedHeaderBoxShadow,
             backgroundColor: headerStyle.backgroundColor,
             expectedHeaderBackground,
             titleFontFamily: titleStyle.fontFamily,
@@ -539,7 +608,8 @@ export async function runRegistrationPhaseTwo(
             githubBorderRadius: githubStyle.borderRadius,
             titleText: titleElement.textContent?.trim() ?? "",
             versionText: versionElement.textContent?.trim() ?? "",
-            githubText: githubElement.textContent?.trim() ?? "",
+            // The link draws the brand only (board 03); its accessible name carries the words.
+            githubText: githubElement.getAttribute("aria-label") ?? "",
             githubHref: githubElement.href,
             githubTarget: githubElement.getAttribute("target"),
             githubRel: githubElement.getAttribute("rel"),
@@ -550,58 +620,89 @@ export async function runRegistrationPhaseTwo(
                   null && recoveryAction !== null
               : target.requiredGridSelector !== null &&
                 sidebar.querySelector(target.requiredGridSelector) !== null;
-          const colorChannels = (value: string): readonly number[] => {
-            const channels = value.match(/-?(?:\d+\.?\d*|\.\d+)/g)?.map(Number);
-            if (channels === undefined || channels.length < 3)
-              throw new Error("computed boundary color is unavailable");
-            return value.startsWith("color(srgb")
-              ? channels.slice(0, 3)
-              : channels.slice(0, 3).map((channel) => channel / 255);
+          // IMPORTANT: the page only reports computed strings; `boundaryContrast.ts` judges them
+          // (planner ruling REPLY-2197). Keep this after every focus read above: it moves focus
+          // to see each raised control's ring and then puts it back.
+          const form = sidebar.querySelector<HTMLElement>(".h3-app-mode-form");
+          const surfaceBehind = (element: Element): string[] => {
+            const layers: string[] = [];
+            for (
+              let node = element.parentElement;
+              node !== null;
+              node = node.parentElement
+            )
+              layers.push(getComputedStyle(node).backgroundColor);
+            return layers;
           };
-          const relativeLuminance = (value: string): number => {
-            const linear = colorChannels(value).map((channel) =>
-              channel <= 0.04045
-                ? channel / 12.92
-                : ((channel + 0.055) / 1.055) ** 2.4,
-            );
-            return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
+          const edge = (element: Element) => {
+            const style = getComputedStyle(element);
+            return {
+              borderColor: style.borderTopColor,
+              borderWidth: Number.parseFloat(style.borderTopWidth),
+              borderStyle: style.borderTopStyle,
+              backgroundColor: style.backgroundColor,
+              surface: surfaceBehind(element),
+            };
           };
-          const contrast = (left: string, right: string): number => {
-            const leftLuminance = relativeLuminance(left);
-            const rightLuminance = relativeLuminance(right);
-            return (
-              (Math.max(leftLuminance, rightLuminance) + 0.05) /
-              (Math.min(leftLuminance, rightLuminance) + 0.05)
-            );
+          const controlSample = (control: HTMLElement) => {
+            const raised = control.matches(target.raisedControlSelector);
+            const style = getComputedStyle(control);
+            const icon = control.querySelector("svg");
+            const rest = {
+              name: `${control.tagName.toLowerCase()} ${
+                control.getAttribute("data-h3-focus-key") ?? ""
+              }`.trim(),
+              raised,
+              disabled: control.matches(":disabled"),
+              ...edge(control),
+              backgroundImage: style.backgroundImage,
+              textColor: style.color,
+              chevron:
+                control instanceof HTMLSelectElement &&
+                !control.multiple &&
+                control.size <= 1,
+              markColor: icon === null ? null : getComputedStyle(icon).color,
+            };
+            const before = document.activeElement as HTMLElement | null;
+            // A control that already holds focus does not turn `:focus-visible` on a second
+            // focus(), so it is blurred first (planner ruling REPLY-2201).
+            const probed = raised && !rest.disabled;
+            if (probed) {
+              control.blur();
+              control.focus({
+                focusVisible: true,
+                preventScroll: true,
+              } as FocusOptions);
+            }
+            const focused = getComputedStyle(control);
+            const ring = {
+              outlineColor: focused.outlineColor,
+              outlineStyle: focused.outlineStyle,
+              outlineWidth: Number.parseFloat(focused.outlineWidth),
+            };
+            if (probed) {
+              control.blur();
+              before?.focus({ preventScroll: true });
+            }
+            return { ...rest, ...ring };
           };
-          const taskBoundary =
-            sidebar.querySelector<HTMLElement>(".h3-app-mode-form");
-          const taskControl = taskBoundary?.querySelector<HTMLElement>(
-            "select, input, textarea",
-          );
-          const taskParent = taskBoundary?.parentElement;
-          const taskStyle =
-            taskBoundary === null ? undefined : getComputedStyle(taskBoundary);
-          const controlStyle =
-            taskControl === null || taskControl === undefined
-              ? undefined
-              : getComputedStyle(taskControl);
-          const sectionBoundaryContrast =
-            taskStyle === undefined ||
-            taskParent === null ||
-            taskParent === undefined
-              ? null
-              : contrast(
-                  taskStyle.borderTopColor,
-                  getComputedStyle(taskParent).backgroundColor,
-                );
-          const controlBoundaryContrast =
-            controlStyle === undefined
-              ? null
-              : contrast(
-                  controlStyle.borderTopColor,
-                  controlStyle.backgroundColor,
-                );
+          const boundarySamples = {
+            section:
+              form === null
+                ? null
+                : {
+                    name: "form",
+                    lifted: form.matches(target.liftedCardSelector),
+                    ...edge(form),
+                  },
+            controls: [
+              ...(form?.querySelectorAll<HTMLElement>(
+                "button, select, input, textarea",
+              ) ?? []),
+            ]
+              .filter((control) => control.getClientRects().length > 0)
+              .map(controlSample),
+          };
           return {
             gridKind: target.gridKind,
             requiredGridLabel: target.requiredGridLabel,
@@ -660,7 +761,12 @@ export async function runRegistrationPhaseTwo(
               metadataBounds !== undefined &&
               !metadataInPanelViewport &&
               (panelElement.scrollTop > 0 || sidebar.scrollTop > 0),
-            legacyStageColumnCount: gridColumns(".h3-stage-tabs"),
+            // IMPORTANT: the App Mode strip also carries `.h3-stage-tabs` (, board 03). The
+            // legacy measure must still read only the workspace's stage strip (planner ruling
+            // on READY-I1008, 2026-12-14; no assertion changes).
+            legacyStageColumnCount: gridColumns(
+              ".h3-stage-tabs:not(.h3-app-mode-tabs)",
+            ),
             appModeStageColumnCount: gridColumns(".h3-app-mode-stages"),
             appModeTabColumnCount: gridColumns(".h3-app-mode-tabs"),
             requiredGridPresent,
@@ -670,6 +776,13 @@ export async function runRegistrationPhaseTwo(
             navigationNonOverlapping,
             navigationLabelsSingleLine: navigationTabs.every(
               (value) => value.labelLineCount === 1,
+            ),
+            navigationLabelsUnbroken: navigationTabs.every(
+              (value) => value.labelPartsUnbroken && value.labelLineCount <= 2,
+            ),
+            navigationEqualHeights: navigationTabs.every(
+              (value) =>
+                Math.abs(value.tab.height - navigationTabs[0].tab.height) <= 1,
             ),
             navigationLabelsVisible: navigationTabs.every(
               (value) => value.labelFullyVisible,
@@ -697,14 +810,14 @@ export async function runRegistrationPhaseTwo(
             placement: target.placement,
             widthMode: target.widthMode,
             oppositePanel: target.oppositePanel,
-            locale: target.locale,
-            theme: target.theme,
+            // Read from the rendered root, never echoed from the cell (REPLY-2201).
+            locale: sidebar.getAttribute("lang") as LayoutLocale,
+            theme: sidebar.getAttribute("data-h3-host-theme") as LayoutTheme,
             lifecycle: target.lifecycle,
             oppositePanelBounds:
               oppositeBounds === undefined ? null : rect(oppositeBounds),
             availableWidth,
-            sectionBoundaryContrast,
-            controlBoundaryContrast,
+            boundarySamples,
             liveResizeFrom: target.liveResizeFrom,
             liveResizeTo: target.liveResizeTo,
             storageUnchanged: target.storageUnchanged,
@@ -722,6 +835,8 @@ export async function runRegistrationPhaseTwo(
             layoutStateContracts[state].requiredGridSelector,
           requiredGridLabel: layoutStateContracts[state].requiredGridLabel,
           focusTargetRequired: layoutStateContracts[state].focusTargetRequired,
+          raisedControlSelector: RAISED_CONTROL_SELECTORS.join(", "),
+          liftedCardSelector: LIFTED_CARD_SELECTORS.join(", "),
         },
       )) as LayoutMeasurement;
       const finalHostStorage = await snapshotHostStorage();
@@ -731,6 +846,8 @@ export async function runRegistrationPhaseTwo(
         storageUnchanged:
           JSON.stringify(initialHostStorage) ===
           JSON.stringify(finalHostStorage),
+        // The ratios travel with the row into the attached matrix (planner ruling REPLY-2197).
+        boundaries: judgeBoundaries(measurement.boundarySamples),
         hostOwnerBefore,
         hostOwnerAfter,
       };
@@ -779,6 +896,9 @@ export async function runRegistrationPhaseTwo(
       panel.style.width = "480px";
       panel.style.flexBasis = "480px";
     });
+    // The steps after a matrix read English names and the host's own theme.
+    await setSupportedH3Language(page, "en");
+    await page.evaluate(setHostThemeSignal, hostThemeSignal);
   };
   // prettier-ignore
   return { ...state, captureLayoutMatrix };

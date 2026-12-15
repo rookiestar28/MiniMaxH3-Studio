@@ -54,6 +54,7 @@ type Geometry = Readonly<{
     row: Box;
     rowOverflow: number;
     chip: Box | null;
+    chipNatural: number;
     chipOverflow: number;
     buttons: readonly {
       control: string | null;
@@ -88,6 +89,17 @@ async function geometry(page: Page, scope: string): Promise<Geometry> {
         chip: group.querySelector(".h3-nle-chip")
           ? rect(group.querySelector(".h3-nle-chip")!)
           : null,
+        // The chip's width when nothing stretches or squeezes it.
+        chipNatural: ((chip: Element | null) => {
+          if (chip === null) return 0;
+          const probe = chip.cloneNode(true) as HTMLElement;
+          probe.style.position = "absolute";
+          probe.style.whiteSpace = "nowrap";
+          chip.parentElement!.append(probe);
+          const natural = probe.getBoundingClientRect().width;
+          probe.remove();
+          return natural;
+        })(group.querySelector(".h3-nle-chip")),
         chipOverflow: group.querySelector(".h3-nle-chip")
           ? group.querySelector(".h3-nle-chip")!.scrollWidth -
             group.querySelector(".h3-nle-chip")!.clientWidth
@@ -199,22 +211,63 @@ function assertToolbarGeometry(
       `${where} ${group.label} spans the same width`,
     ).toBeLessThanOrEqual(1);
     const ordered = [...group.buttons].sort((a, b) => a.y - b.y || a.x - b.x);
-    ordered.forEach((button, index) => {
-      // Shorter rows start at the left on the same column lines.
-      if (group !== main)
+    //  (plan revision 11, changed assertion C7; the rule of 2026-12-08): the rule is
+    // per line of tiles. A full line keeps the main row's column lines and the main tile width; a
+    // short last line of n tiles stretches from edge to edge, n equal tiles with 8 px gaps. A group
+    // with a chip keeps its tile on column 1 and the chip from the next column (below).
+    if (group !== main && group.chip === null)
+      for (let start = 0; start < ordered.length; start += perLine) {
+        const line = ordered.slice(start, start + perLine);
+        const n = line.length;
+        const share = (main!.row.right - main!.row.left - (n - 1) * 8) / n;
+        line.forEach((button, index) => {
+          const id = `${where} ${button.control}`;
+          if (n === perLine)
+            expect(
+              Math.abs(button.x - columns[index]!.x),
+              `${id} on column ${index + 1}`,
+            ).toBeLessThanOrEqual(1);
+          else
+            expect(
+              Math.abs(button.x - (main!.row.left + index * (share + 8))),
+              `${id} on its share ${index + 1} of ${n}`,
+            ).toBeLessThanOrEqual(1);
+          expect(
+            Math.abs(button.width - (n === perLine ? tile : share)),
+            `${id} ${n === perLine ? "shared tile" : `one ${n}th of the row`} width`,
+          ).toBeLessThanOrEqual(1);
+        });
+        const last = line[n - 1]!;
+        expect(
+          Math.abs(last.x + last.width - main!.row.right),
+          `${where} ${group.label} line ends at the row's right edge`,
+        ).toBeLessThanOrEqual(1);
+      }
+    else if (group !== main)
+      ordered.forEach((button, index) => {
         expect(
           Math.abs(button.x - columns[index % perLine]!.x),
           `${where} ${button.control} on column ${index + 1}`,
         ).toBeLessThanOrEqual(1);
-    });
+      });
     if (group.chip !== null) {
       expect(
         Math.abs(group.chip.left - columns[ordered.length % perLine]!.x),
         `${where} ${group.label} chip starts on the next column`,
       ).toBeLessThanOrEqual(1);
+      // Changed assertion (; OWNER-356, which replaces the row rule of 2026-12-08): the chip
+      // is board 05's pill, at its own width beside the key, never past the content edge.
       expect(
-        Math.abs(group.chip.right - main!.row.right),
-        `${where} ${group.label} chip reaches the right edge`,
+        Math.abs(
+          group.chip.right -
+            group.chip.left -
+            Math.min(group.chipNatural, main!.row.right - group.chip.left),
+        ),
+        `${where} ${group.label} chip keeps its own width`,
+      ).toBeLessThanOrEqual(1);
+      expect(
+        group.chip.right - main!.row.right,
+        `${where} ${group.label} chip stays inside the content box`,
       ).toBeLessThanOrEqual(1);
       expect(
         group.chipOverflow,
@@ -226,10 +279,12 @@ function assertToolbarGeometry(
     const buttons = [...group.buttons].sort((a, b) => a.y - b.y || a.x - b.x);
     for (const button of buttons) {
       const id = `${where} ${button.control}`;
-      expect(
-        Math.abs(button.width - tile),
-        `${id} shared tile width`,
-      ).toBeLessThanOrEqual(1);
+      // C7 (revision 11): a chipless shorter group's widths are held per line above.
+      if (group === main || group.chip !== null)
+        expect(
+          Math.abs(button.width - tile),
+          `${id} shared tile width`,
+        ).toBeLessThanOrEqual(1);
       expect(button.width, `${id} target width`).toBeGreaterThanOrEqual(44);
       expect(button.height, `${id} height`).toBeCloseTo(44, 0);
       expect(button.text, `${id} visible text`).toBe("");
@@ -331,6 +386,60 @@ test.describe("M25-41 sidebar planning toolbar", () => {
     await page.goto("/?mode=production&planning=1");
   });
 
+  test("hover description dismisses on Escape with focus outside and a stationary pointer", async ({
+    page,
+  }) => {
+    const production = page.getByRole("button", { name: PRODUCTION_TAB });
+    await production.click();
+    await setSidebarWidth(page, 704);
+    const prepare = page.locator(
+      '[data-h3-nle-control="planning.prepare_context"]',
+    );
+    await prepare.scrollIntoViewIfNeeded();
+    await production.focus();
+    await page.evaluate(() => {
+      const pointer = { count: 0, x: 0, y: 0 };
+      (
+        window as Window & { hoverDescriptionPointer?: typeof pointer }
+      ).hoverDescriptionPointer = pointer;
+      document.addEventListener("pointermove", (event) => {
+        pointer.count += 1;
+        pointer.x = event.clientX;
+        pointer.y = event.clientY;
+      });
+    });
+    await prepare.hover();
+    const tip = page
+      .locator(".h3-icon-group")
+      .filter({ has: prepare })
+      .getByRole("tooltip");
+    await expect(tip).toBeVisible();
+    await expect(production).toBeFocused();
+    expect(
+      await prepare.evaluate((button) =>
+        button.closest(".h3-icon-group")!.contains(document.activeElement),
+      ),
+    ).toBe(false);
+    const pointer = () =>
+      page.evaluate(
+        () =>
+          (
+            window as Window & {
+              hoverDescriptionPointer?: { count: number; x: number; y: number };
+            }
+          ).hoverDescriptionPointer!,
+      );
+    const before = await pointer();
+    await page.keyboard.press("Escape");
+    await expect(tip).toBeHidden();
+    await expect(production).toBeFocused();
+    expect(await pointer()).toEqual(before);
+    expect(await prepare.evaluate((button) => button.matches(":hover"))).toBe(
+      true,
+    );
+    await expect(prepare).not.toHaveAttribute("aria-describedby");
+  });
+
   test("icon actions tile a shared five-column grid in three locales at five widths", async ({
     page,
   }) => {
@@ -350,19 +459,39 @@ test.describe("M25-41 sidebar planning toolbar", () => {
             await geometry(page, section),
             `${locale} @ ${width} ${theme}`,
           );
-          const hues = await page.evaluate(
+          //  (board 03, REPLY-2176): each action keeps its own assigned hue, and an
+          // unavailable one is drawn in the disabled grey instead of it.
+          const tiles = await page.evaluate(
             (ids) =>
-              ids.map(
-                (id) =>
-                  getComputedStyle(
-                    document.querySelector(`[data-h3-nle-control="${id}"]`)!,
-                  ).color,
-              ),
+              ids.map((id) => {
+                const node = document.querySelector<HTMLButtonElement>(
+                  `[data-h3-nle-control="${id}"]`,
+                )!;
+                const style = getComputedStyle(node);
+                const probe = document.createElement("span");
+                probe.style.color = "var(--h3-text-disabled)";
+                node.parentElement!.append(probe);
+                const grey = getComputedStyle(probe).color;
+                probe.remove();
+                return {
+                  hue: style.getPropertyValue("--h3-icon-hue").trim(),
+                  color: style.color,
+                  grey,
+                  unavailable:
+                    node.disabled ||
+                    node.getAttribute("aria-disabled") === "true",
+                };
+              }),
             [...MAIN],
           );
-          expect(new Set(hues).size, `${locale} @ ${width} ${theme} hues`).toBe(
-            5,
-          );
+          expect(
+            new Set(tiles.map((tile) => tile.hue)).size,
+            `${locale} @ ${width} ${theme} hues`,
+          ).toBe(5);
+          for (const tile of tiles.filter((entry) => entry.unavailable))
+            expect(tile.color, `${locale} @ ${width} ${theme} disabled`).toBe(
+              tile.grey,
+            );
         }
     }
   });
@@ -650,5 +779,72 @@ test.describe("M25-41 sidebar planning toolbar", () => {
       expect(mark.name?.length ?? 0).toBeGreaterThan(0);
     }
     await page.emulateMedia({ forcedColors: null });
+  });
+});
+
+// the list's layout rule lived only in the clip editor's style sheet, which reaches the
+// page only while that editor is open. Never open it here: its sheet would hide the defect.
+test.describe("the proposed plan list in the sidebar", () => {
+  test("each proposed segment shows one ordinal and its parts on separate lines", async ({
+    page,
+  }) => {
+    await page.goto("/?mode=production&planning=1&proposal=1");
+    await page.getByRole("button", { name: PRODUCTION_TAB }).click();
+    await setSidebarWidth(page, 704);
+    const items = page.locator(
+      '[data-h3-nle-region="proposal"] li[data-h3-nle-segment]',
+    );
+    await expect(items).toHaveCount(3);
+    await expect(page.locator("[data-h3-nle-root]")).toHaveCount(0);
+
+    // the join is a presentational strip between two cards, so reading order is the
+    // card above, the strip, then the next card's heading and prompt.
+    const reading = await items.nth(1).evaluate((card) => {
+      const join = card.previousElementSibling!;
+      const above = join.previousElementSibling!;
+      const heading = card.querySelector(":scope > .h3-seg-title")!;
+      const prompt = heading.nextElementSibling!;
+      const button = join.querySelector("button");
+      const box = (node: Element) => {
+        const { top, bottom, left, right } = node.getBoundingClientRect();
+        return { top, bottom, left, right };
+      };
+      return {
+        display: getComputedStyle(card).display,
+        stripRole: join.getAttribute("role"),
+        text: (card as HTMLElement).innerText,
+        heading: box(heading),
+        above: box(above),
+        join: box(join),
+        card: box(card),
+        prompt: box(prompt),
+        button: button === null ? null : box(button),
+        overflow: card.scrollWidth - card.clientWidth,
+      };
+    });
+    console.log(
+      `proposal item reading: ${JSON.stringify({ ...reading, text: undefined })}`,
+    );
+
+    // A list item draws the browser's own number beside the ordinal the text already carries.
+    expect(reading.display).not.toBe("list-item");
+    expect(reading.text.match(/(?<!\d)2\. /g)).toHaveLength(1);
+    // The strip sits between the two cards, heading above prompt, each on its own lines.
+    expect(reading.stripRole).toBe("presentation");
+    expect(reading.join.top).toBeGreaterThanOrEqual(reading.above.bottom - 0.5);
+    expect(reading.card.top).toBeGreaterThanOrEqual(reading.join.bottom - 0.5);
+    expect(reading.prompt.top).toBeGreaterThanOrEqual(reading.heading.bottom);
+    // A strip is a 44 px target row, and its button stays inside it.
+    expect(reading.join.bottom - reading.join.top).toBeGreaterThanOrEqual(44);
+    if (reading.button !== null) {
+      expect(reading.button.top).toBeGreaterThanOrEqual(reading.join.top - 0.5);
+      expect(reading.button.bottom).toBeLessThanOrEqual(
+        reading.join.bottom + 0.5,
+      );
+      expect(reading.button.right).toBeLessThanOrEqual(
+        reading.join.right + 0.5,
+      );
+    }
+    expect(reading.overflow).toBeLessThanOrEqual(1);
   });
 });

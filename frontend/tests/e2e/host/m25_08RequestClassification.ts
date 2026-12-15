@@ -4,7 +4,10 @@ export type M2508PostRouteClass =
   "queue" | "provider" | "generation" | "coordinator" | "other";
 
 export type M2508CoordinatorActionClass =
-  "prepare_managed_run" | "submit_managed_run" | "unexpected";
+  | "prepare_managed_run"
+  | "submit_managed_run"
+  | "close_managed_run"
+  | "unexpected";
 
 export function normalizeM2508HostApiPath(path: string): string {
   // IMPORTANT: ComfyUI 1.51.9 `fetchApi` adds exactly one `/api` transport prefix. Compare the
@@ -34,7 +37,9 @@ export function classifyM2508CoordinatorAction(
   if (body === null || typeof body !== "object" || Array.isArray(body))
     return "unexpected";
   const action = (body as { action?: unknown }).action;
-  return action === "prepare_managed_run" || action === "submit_managed_run"
+  return action === "prepare_managed_run" ||
+    action === "submit_managed_run" ||
+    action === "close_managed_run"
     ? action
     : "unexpected";
 }

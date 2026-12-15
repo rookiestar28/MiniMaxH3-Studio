@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import sys
 from hashlib import sha256
+from pathlib import Path
 from types import ModuleType, SimpleNamespace
 from typing import Protocol, cast
 from unittest.mock import patch
@@ -14,12 +16,19 @@ from deployment_request_doubles import LOOPBACK_ORIGIN as OWNED_ORIGIN
 
 from comfyui_h3_context.adapters import composition_root
 from comfyui_h3_context.adapters.managed_sequence_service import (
+    MANAGED_PREPARED_CONTEXT_ACTION_SCHEMA,
     MANAGED_SEQUENCE_ACTION_ROUTE,
     MANAGED_SEQUENCE_ACTION_SCHEMA,
     MANAGED_SEQUENCE_PROJECTION_ROUTE,
+    MAX_MANAGED_SEQUENCE_ACTION_ARRAY,
+    MAX_MANAGED_SEQUENCE_OWNED_LINK_IDS,
+    AuthorizeManagedSequenceRequestV1,
+    BindManagedSequenceChildRequestV1,
     FailBoundManagedSequenceChildRequestV1,
     FailPreparedManagedSequenceChildRequestV1,
+    ManagedChildCorrelationV1,
     ManagedModeQualificationRegistry,
+    ManagedPreparedGraphObservationV1,
     ManagedSequenceMutationResultV1,
     ManagedSequenceSegmentMutationRequestV1,
     ManagedSequenceService,
@@ -33,6 +42,8 @@ from comfyui_h3_context.adapters.managed_sequence_service import (
 )
 from comfyui_h3_context.core.contracts import TaskMode
 from comfyui_h3_context.core.managed_sequence import (
+    GenerationAccelerationV1,
+    GroupAccelerationV1,
     ManagedModeQualificationV1,
     ManagedSequenceAuthorizationV1,
     ManagedSequenceSegmentAuthorizationV1,
@@ -71,6 +82,9 @@ def _authorization(sequence_id: str) -> ManagedSequenceAuthorizationV1:
         generation_plan_fingerprint=_fp("generation.plan"),
         compiler_fingerprint=_fp("compiler.current"),
         host_capability_fingerprint=_fp("capability.current"),
+        generation_acceleration=GenerationAccelerationV1(
+            image_to_video=GroupAccelerationV1("lightning", 6)
+        ),
         segments=(segment,),
     )
 
@@ -136,6 +150,90 @@ def test_closed_decoder_rejects_duplicate_unknown_and_oversized_bodies() -> None
         )
     with pytest.raises(ValueError, match="body bound"):
         decode_managed_sequence_action_json(b"x" * 32_769)
+
+
+def _bind_payload() -> dict[str, object]:
+    observation = ManagedPreparedGraphObservationV1(
+        route="existing",
+        graph_fingerprint=_fp("graph.current"),
+        compiled_prompt_fingerprint=_fp("compiled.current"),
+        owned_projection_fingerprint=_fp("projection.current"),
+        owned_node_ids=("1",),
+        owned_link_ids=(),
+        model_fingerprint=_fp("model.current"),
+        runtime_fingerprint=_fp("runtime.current"),
+        fingerprint_domain="output_producing_graph",
+        expected_frames=100,
+        source_identity=None,
+        timeout_ms=60_000,
+        native_anchor_node_id="native.1",
+    )
+    return {
+        "parent_sequence_id": "managed.sequence.1",
+        "expected_revision": 4,
+        "authorization_fingerprint": _fp("authorization.current"),
+        "segment_id": "segment.2",
+        "eligible_execution_fingerprint": _fp("execution.2"),
+        "materialization_receipt_fingerprint": _fp("materialization.2"),
+        "graph_fingerprint": observation.graph_fingerprint,
+        "compiled_prompt_fingerprint": observation.compiled_prompt_fingerprint,
+        "owned_projection_fingerprint": observation.owned_projection_fingerprint,
+        "previous_owned_projection_fingerprint": _fp("projection.previous"),
+        "active_workflow_fingerprint": _fp("workflow.active"),
+        "correlation": ManagedChildCorrelationV1(
+            pending_correlation_id="managed.pending.segment.2",
+            execution_node_id="shell.2",
+        ).to_wire(),
+        "observation": observation.to_wire(),
+    }
+
+
+def test_bind_accepts_complete_ownership_through_the_inclusive_link_ceiling() -> None:
+    payload = _bind_payload()
+    observation = cast(dict[str, object], payload["observation"])
+    links = [str(index) for index in range(1, 41)]
+    observation["owned_link_ids"] = links
+    decoded = decode_managed_sequence_action_json(_wire("bind_prepared_child", payload, "bind.2"))
+    assert isinstance(decoded.request, BindManagedSequenceChildRequestV1)
+    assert decoded.request.observation.owned_link_ids == tuple(links)
+
+    observation["owned_link_ids"] = [*links, "41"]
+    with pytest.raises(ValueError, match="managed sequence array bound"):
+        decode_managed_sequence_action_json(_wire("bind_prepared_child", payload, "bind.2"))
+    with pytest.raises(ManagedSequenceServiceError, match="invalid_child_owned_graph_identity"):
+        ManagedPreparedGraphObservationV1.from_wire(observation)
+
+
+@pytest.mark.parametrize(
+    ("action", "schema", "field"),
+    [
+        ("bind_prepared_child", MANAGED_SEQUENCE_ACTION_SCHEMA, "owned_node_ids"),
+        ("bind_prepared_child", MANAGED_SEQUENCE_ACTION_SCHEMA, "unrelated_list"),
+        ("prepare_sequence_child", MANAGED_SEQUENCE_ACTION_SCHEMA, "owned_link_ids"),
+        ("bind_prepared_child", MANAGED_PREPARED_CONTEXT_ACTION_SCHEMA, "owned_link_ids"),
+    ],
+)
+def test_owned_link_exception_is_scoped_to_the_bind_schema_action_and_field(
+    action: str, schema: str, field: str
+) -> None:
+    payload = _bind_payload()
+    observation = cast(dict[str, object], payload["observation"])
+    observation[field] = [str(index) for index in range(1, 34)]
+    envelope = json.loads(_wire(action, payload, "bind.2"))
+    envelope["schema"] = schema
+    with pytest.raises(ValueError, match="managed sequence array bound"):
+        decode_managed_sequence_action_json(json.dumps(envelope).encode())
+
+
+def test_managed_bind_ownership_limits_match_the_typescript_client() -> None:
+    client = Path(__file__).resolve().parents[1] / "frontend/src/host/managedSequenceClient.ts"
+    source = client.read_text(encoding="utf-8")
+    pattern = r"^export const MAX_MANAGED_OWNED_(NODE|LINK)_IDS = ([0-9]+);$"
+    claims = dict(re.findall(pattern, source, re.M))
+    assert claims == {
+        "NODE": str(MAX_MANAGED_SEQUENCE_ACTION_ARRAY),
+        "LINK": str(MAX_MANAGED_SEQUENCE_OWNED_LINK_IDS),
+    }
 
 
 def test_canvas_rollback_decoder_requires_the_exact_explicit_write_evidence() -> None:
@@ -267,6 +365,91 @@ def test_pre_ack_queue_outcomes_have_closed_prompt_free_decoders(
     assert "queue_prompt_id" not in cast(_WireRequest, decoded.request).to_wire()
 
 
+def _authorize_payload(acceleration: object) -> dict[str, object]:
+    return {
+        "workspace_handle": "pw_" + "a" * 40,
+        "expected_workspace_revision": 7,
+        "expected_workspace_fingerprint": _fp("workspace.current"),
+        "expected_plan_fingerprint": _fp("production.plan"),
+        "generation_plan_fingerprint": _fp("generation.plan"),
+        "compiler_fingerprint": _fp("compiler.current"),
+        "host_capability_fingerprint": _fp("capability.current"),
+        "generation_acceleration": acceleration,
+        "explicit_intent": "generate_approved_sequence",
+    }
+
+
+@pytest.mark.parametrize(
+    "acceleration",
+    [
+        {"image_to_video": {"mode": "lightning"}},
+        {"image_to_video": {"mode": "lightning", "steps": 0}},
+        {"image_to_video": {"mode": "lightning", "steps": 51}},
+        {"image_to_video": {"mode": "lightning", "steps": True}},
+        {"image_to_video": {"mode": "lightning", "steps": "6"}},
+        {"image_to_video": {"mode": "lightning", "steps": 6, "extra": 1}},
+        {"image_to_video": {"mode": "standard"}},
+        {"image_to_video": {"mode": "turbo", "steps": 6}},
+        {"image_to_video": {"steps": 6}},
+        {"text_to_video": {"mode": "lightning", "steps": 6}},
+        {"mode": "standard"},
+        {"mode": "lightning", "steps": 6},
+        {},
+        "standard",
+        None,
+        [],
+    ],
+)
+def test_authorize_refuses_a_malformed_generation_acceleration_whole(acceleration: object) -> None:
+    with pytest.raises(ManagedSequenceServiceError) as raised:
+        decode_managed_sequence_action_json(
+            _wire("authorize_sequence", _authorize_payload(acceleration), "authorize.bad")
+        )
+    assert raised.value.code == "generation_acceleration"
+    assert raised.value.status == 422
+
+
+def test_authorize_payload_is_closed_on_the_generation_acceleration_key() -> None:
+    missing = _authorize_payload({"image_to_video": {"mode": "standard", "steps": 20}})
+    del missing["generation_acceleration"]
+    extra = _authorize_payload({"image_to_video": {"mode": "standard", "steps": 20}})
+    extra["current_setting"] = True
+    for body in (missing, extra):
+        with pytest.raises(ManagedSequenceServiceError) as raised:
+            decode_managed_sequence_action_json(_wire("authorize_sequence", body, "authorize.key"))
+        assert raised.value.code == "invalid_action_envelope"
+        assert raised.value.status == 400
+
+
+def test_authorize_decodes_each_closed_member_into_the_request() -> None:
+    for wire, expected in (
+        (
+            {"image_to_video": {"mode": "lightning", "steps": 1}},
+            GenerationAccelerationV1(image_to_video=GroupAccelerationV1("lightning", 1)),
+        ),
+        (
+            {"reference_to_video": {"mode": "standard", "steps": 50}},
+            GenerationAccelerationV1(reference_to_video=GroupAccelerationV1("standard", 50)),
+        ),
+        (
+            {
+                "image_to_video": {"mode": "standard", "steps": 20},
+                "reference_to_video": {"mode": "lightning", "steps": 8},
+            },
+            GenerationAccelerationV1(
+                image_to_video=GroupAccelerationV1("standard", 20),
+                reference_to_video=GroupAccelerationV1("lightning", 8),
+            ),
+        ),
+    ):
+        decoded = decode_managed_sequence_action_json(
+            _wire("authorize_sequence", _authorize_payload(wire), "authorize.member")
+        )
+        assert type(decoded.request) is AuthorizeManagedSequenceRequestV1
+        assert decoded.request.to_wire()["generation_acceleration"] == wire
+        assert decoded.request.generation_acceleration == expected
+
+
 def test_qualification_registry_exposes_only_one_current_exact_claim() -> None:
     now = 100.0
     registry = ManagedModeQualificationRegistry(clock=lambda: now)
@@ -312,6 +495,7 @@ def test_authorize_and_start_dispatch_claim_only_exact_backend_qualification() -
                 "generation_plan_fingerprint": _fp("generation.plan"),
                 "compiler_fingerprint": _fp("compiler.current"),
                 "host_capability_fingerprint": _fp("capability.current"),
+                "generation_acceleration": {"image_to_video": {"mode": "lightning", "steps": 6}},
                 "explicit_intent": "generate_approved_sequence",
             },
             "authorize.1",
@@ -459,6 +643,7 @@ async def _drive_owned_post_and_side_effect_free_get() -> None:
                 "generation_plan_fingerprint": _fp("generation.plan"),
                 "compiler_fingerprint": _fp("compiler.current"),
                 "host_capability_fingerprint": _fp("capability.current"),
+                "generation_acceleration": {"image_to_video": {"mode": "lightning", "steps": 6}},
                 "explicit_intent": "generate_approved_sequence",
             },
             "authorize.route.1",

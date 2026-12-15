@@ -2,6 +2,10 @@ export const INPUT_GEOMETRY_REQUEST_SCHEMA =
   "h3.context.input_geometry.request.v2" as const;
 export const INPUT_GEOMETRY_RECEIPT_SCHEMA =
   "h3.context.input_geometry.receipt.v2" as const;
+export const INPUT_VIDEO_IDENTITY_REQUEST_SCHEMA =
+  "h3.context.input_geometry.request.v3" as const;
+export const INPUT_VIDEO_IDENTITY_RECEIPT_SCHEMA =
+  "h3.context.input_geometry.receipt.v3" as const;
 export const INPUT_GEOMETRY_ERROR_SCHEMA =
   "h3.context.input_geometry.error.v1" as const;
 export const INPUT_GEOMETRY_ROUTE = "/h3-context/v1/input/geometry" as const;
@@ -44,6 +48,19 @@ export type InputGeometryReceipt = Readonly<{
   source_fingerprint: string;
 }>;
 
+export type InputVideoIdentityRequest = Readonly<{
+  schema: typeof INPUT_VIDEO_IDENTITY_REQUEST_SCHEMA;
+  kind: "video";
+  locator: string;
+}>;
+
+export type InputVideoIdentityReceipt = Readonly<{
+  schema: typeof INPUT_VIDEO_IDENTITY_RECEIPT_SCHEMA;
+  kind: "video";
+  receipt_handle: string;
+  source_fingerprint: string;
+}>;
+
 export type InputGeometryClientFailure =
   | "invalid_request"
   | "seam_unavailable"
@@ -68,6 +85,10 @@ type FetchResponse = Readonly<{
   ok: boolean;
   status: number;
   text(): Promise<string>;
+}>;
+
+type ClientOptions = Readonly<{
+  fetchApi?: (path: string, init: RequestInit) => Promise<FetchResponse>;
 }>;
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -138,6 +159,47 @@ function decodeReceipt(value: unknown): InputGeometryReceipt {
   });
 }
 
+function validateVideoRequest(
+  value: InputVideoIdentityRequest,
+): InputVideoIdentityRequest {
+  if (
+    !isObject(value) ||
+    !hasExactKeys(value, ["schema", "kind", "locator"]) ||
+    value.schema !== INPUT_VIDEO_IDENTITY_REQUEST_SCHEMA ||
+    value.kind !== "video" ||
+    !isSafeInputLocator(value.locator)
+  )
+    throw new InputGeometryClientError("invalid_request");
+  return value;
+}
+
+function decodeVideoReceipt(value: unknown): InputVideoIdentityReceipt {
+  // CRITICAL: identity is not a browser assertion of decoded streams or source geometry.
+  // Keep this alternative closed and kind-bearing; image V2 cannot authorize video input.
+  if (
+    !isObject(value) ||
+    !hasExactKeys(value, [
+      "schema",
+      "kind",
+      "receipt_handle",
+      "source_fingerprint",
+    ]) ||
+    value.schema !== INPUT_VIDEO_IDENTITY_RECEIPT_SCHEMA ||
+    value.kind !== "video" ||
+    typeof value.receipt_handle !== "string" ||
+    !receiptHandle.test(value.receipt_handle) ||
+    typeof value.source_fingerprint !== "string" ||
+    !fingerprint.test(value.source_fingerprint)
+  )
+    throw new InputGeometryClientError("payload_rejected", 200);
+  return Object.freeze({
+    schema: INPUT_VIDEO_IDENTITY_RECEIPT_SCHEMA,
+    kind: "video",
+    receipt_handle: value.receipt_handle,
+    source_fingerprint: value.source_fingerprint,
+  });
+}
+
 function decodeSafeError(
   body: string,
   status: number,
@@ -161,17 +223,14 @@ function decodeSafeError(
   return new InputGeometryClientError("route_rejected", status);
 }
 
-export function createInputGeometryClient({
-  fetchApi,
-}: {
-  fetchApi?: (path: string, init: RequestInit) => Promise<FetchResponse>;
-}) {
+function createIdentityClient<Request, Receipt>(
+  { fetchApi }: ClientOptions,
+  validate: (value: Request) => Request,
+  decode: (value: unknown) => Receipt,
+) {
   return Object.freeze({
-    async observe(
-      value: InputGeometryRequest,
-      signal?: AbortSignal,
-    ): Promise<InputGeometryReceipt> {
-      const request = validateRequest(value);
+    async observe(value: Request, signal?: AbortSignal): Promise<Receipt> {
+      const request = validate(value);
       if (typeof fetchApi !== "function")
         throw new InputGeometryClientError("seam_unavailable");
       const body = JSON.stringify(request);
@@ -214,11 +273,23 @@ export function createInputGeometryClient({
       if (response.status !== 200)
         throw new InputGeometryClientError("route_rejected", response.status);
       try {
-        return decodeReceipt(JSON.parse(responseBody));
+        return decode(JSON.parse(responseBody));
       } catch (error) {
         if (error instanceof InputGeometryClientError) throw error;
         throw new InputGeometryClientError("payload_rejected", 200);
       }
     },
   });
+}
+
+export function createInputGeometryClient(options: ClientOptions) {
+  return createIdentityClient(options, validateRequest, decodeReceipt);
+}
+
+export function createInputVideoIdentityClient(options: ClientOptions) {
+  return createIdentityClient(
+    options,
+    validateVideoRequest,
+    decodeVideoReceipt,
+  );
 }

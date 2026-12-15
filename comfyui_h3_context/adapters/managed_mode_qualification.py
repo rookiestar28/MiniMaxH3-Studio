@@ -12,17 +12,27 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from ..core.canonical import canonical_fingerprint
+from ..core.constraints import HardConstraintSet
 from ..core.contracts import MediaKind, TaskMode
 from ..core.generation_profile import FamilyDisposition, materialization_bases
 from ..core.guide_conformance import evaluate_guide_conformance
-from ..core.managed_sequence import ManagedModeQualificationV1, ManagedModeQualificationV2
+from ..core.managed_sequence import (
+    ManagedModeQualificationV1,
+    ManagedModeQualificationV2,
+    ManagedModeQualificationV3,
+    ManagedProducerQualification,
+)
 from ..core.native_composition import NativeCompositionDisposition
 from ..core.native_guide import NativeGuideCapability
 from ..core.native_keyframe_structure import is_production_admission as is_keyframe_admission
 from ..core.native_mode_matrix import build_default_native_mode_matrix
+from ..core.native_reference_structure import is_production_admission as is_reference_admission
 from ..core.native_source_compatibility import NativeSourceObservation
 from ..core.production_import import ProductionAutomaticPlanAuthorityV2
+from ..core.reference_segment_execution import executed_segment
+from ..core.sequence_continuation import ContinuationReadiness
 from . import comfyui_generation_profile as profile_adapter
+from .comfyui_continuation_probe import ContinuationProbe
 from .comfyui_generation_profile import build_generation_profile
 from .comfyui_production_workspace import ProductionWorkbenchError, ProductionWorkspaceRegistry
 from .managed_asset_resolution import (
@@ -30,6 +40,8 @@ from .managed_asset_resolution import (
     build_managed_native_composition,
 )
 from .production_context_materializer import (
+    MAX_PRODUCTION_CANONICAL_LOWERING_PROMPT_LENGTH,
+    CanonicalProductionMaterializationSnapshot,
     ProductionCanonicalLoweringV2,
     claim_canonical_production_materialization,
 )
@@ -39,12 +51,15 @@ QUALIFICATION_TTL_SECONDS = 60
 _MAX_ISSUED_SOURCES = 8
 _LOGGER = logging.getLogger(__name__)
 _NOT_ISSUED = object()
+#: The native input each visual reference kind feeds; audio never appears here.
+_VISUAL_NATIVE_INPUTS = {MediaKind.IMAGE: "ref_images", MediaKind.VIDEO: "ref_videos"}
 #: The composition reasons that say the loaded native source was read and no audited lineage admits
 #: it. They are the only holds that get the distinct public reason below.
 _UNRECOGNIZED_SOURCE_COMPOSITION_REASONS = frozenset(
     {
         "native_t2va_structure_changed",
         "native_keyframe_structure_changed",
+        "native_reference_structure_changed",
     }
 )
 _COMPILER_SOURCES = (
@@ -65,6 +80,8 @@ _COMPILER_SOURCES = (
     "core/native_t2va_baseline.py",
     "core/native_keyframe_structure.py",
     "core/native_keyframe_baseline.py",
+    "core/native_reference_structure.py",
+    "core/native_reference_baseline.py",
     "core/native_baseline_v0_44.py",
     "core/native_guide.py",
     "core/native_h3.py",
@@ -77,10 +94,14 @@ _COMPILER_SOURCES = (
     "core/production_storyboard.py",
     "core/profiles.py",
     "core/prompt_fidelity.py",
+    "core/reference_segment_execution.py",
     "core/registry.py",
     "core/rendering.py",
+    "core/sequence_continuation.py",
+    "core/sequence_execution.py",
     "core/validation_lifecycle.py",
     "adapters/comfyui_generation_profile.py",
+    "adapters/comfyui_continuation_probe.py",
     "adapters/production_context_materializer.py",
     "adapters/managed_mode_qualification.py",
     "adapters/managed_asset_resolution.py",
@@ -103,6 +124,34 @@ def compiler_identity() -> str:
     return canonical_fingerprint(digests)
 
 
+def _visual_recipe_available(
+    snapshot: CanonicalProductionMaterializationSnapshot, source: object
+) -> bool:
+    """Whether one visual Ref2VA child has its closed canonical recipe and an admitted source.
+
+    CRITICAL: the recipe record is the only authority. It exists only for the ordered one-image,
+    one-video or image-plus-video sets of public Registry slots, never for an audio-bearing set,
+    so deriving this from the wiring alone, or accepting a missing record, would let an audio or
+    hand-built reference set past the audio hold. The native-input names here mirror the
+    visual compatibility scope; the audited reference verdict, not the blob, admits the source.
+    """
+    lowering = snapshot.canonical_lowering
+    bindings = snapshot.wiring.bindings
+    return (
+        type(lowering) is ProductionCanonicalLoweringV2
+        and lowering.task_mode is TaskMode.REF2VA
+        and len(bindings) == len(lowering.binding_assets)
+        and all(
+            (row.asset_id, row.kind) == (asset_id, kind)
+            and row.native_input == _VISUAL_NATIVE_INPUTS.get(kind)
+            and row.native_slot != row.native_input
+            for row, (asset_id, _role, kind) in zip(bindings, lowering.binding_assets, strict=True)
+        )
+        and type(source) is NativeSourceObservation
+        and is_reference_admission(source.reference)
+    )
+
+
 class ManagedQualificationProducer:
     """One preparation at a time; each ephemeral Context is released before its successor."""
 
@@ -111,9 +160,17 @@ class ManagedQualificationProducer:
         production_registry: ProductionWorkspaceRegistry,
         *,
         clock: Callable[[], float] = time.monotonic,
+        continuation_probe: Callable[[], ContinuationReadiness] | None = None,
     ) -> None:
         self._production = production_registry
         self._clock = clock
+        # The semantic host probe, repeated no more often than the qualification TTL. Injected so a
+        # test can present each missing capability without a host.
+        self._continuation_probe = (
+            ContinuationProbe(clock=clock).observe
+            if continuation_probe is None
+            else continuation_probe
+        )
         self._lock = threading.Lock()
         self._issued_lock = threading.Lock()
         # Fingerprint -> (expiry, loaded-source observation at issuance). In-process only.
@@ -126,7 +183,7 @@ class ManagedQualificationProducer:
         return float(value)
 
     def _remember(
-        self, qualification: ManagedModeQualificationV2, source: NativeSourceObservation | None
+        self, qualification: ManagedProducerQualification, source: NativeSourceObservation | None
     ) -> None:
         now = self._now()
         with self._issued_lock:
@@ -141,7 +198,7 @@ class ManagedQualificationProducer:
             live[qualification.fingerprint] = (qualification.expires_at, source)
             self._issued = live
 
-    def _issued_source(self, qualification: ManagedModeQualificationV2) -> object:
+    def _issued_source(self, qualification: ManagedProducerQualification) -> object:
         """The source observed at issuance, or a sentinel equal to no observation."""
         with self._issued_lock:
             issued = self._issued.get(qualification.fingerprint)
@@ -150,7 +207,7 @@ class ManagedQualificationProducer:
     @contextmanager
     def guard_current(
         self,
-        qualification: ManagedModeQualificationV2,
+        qualification: ManagedProducerQualification,
         *,
         workspace_handle: str,
         expected_workspace_revision: int,
@@ -184,8 +241,8 @@ class ManagedQualificationProducer:
         expected_workspace_revision: int,
         expected_workspace_fingerprint: str,
         expected_plan_fingerprint: str,
-        previous: ManagedModeQualificationV2 | None = None,
-    ) -> ManagedModeQualificationV2:
+        previous: ManagedProducerQualification | None = None,
+    ) -> ManagedModeQualificationV3:
         if not self._lock.acquire(blocking=False):
             raise ProductionWorkbenchError("qualification_busy", 423)
         try:
@@ -262,6 +319,44 @@ class ManagedQualificationProducer:
                         )
                     if composition.observed_source() != source:
                         raise ProductionWorkbenchError("qualification_changed", 409)
+                    # CRITICAL: a segment that keeps hard constraints never has a canonical
+                    # lowering (_derive_canonical_lowering refuses any non-empty set), so the
+                    # binding check below would hold it as a frame or host problem and tell the
+                    # user to update ComfyUI, which cannot help. Key this reason on the constraint
+                    # set itself, never on `lowering is None`: a missing lowering has other causes
+                    # that must keep their reason. Keep it after the composition and source checks,
+                    # so a host that needs an update is still told so first. It only names a hold
+                    # that already happens; retire it with any change that certifies constraints.
+                    if snapshot.report.request.hard_constraints != HardConstraintSet.empty():
+                        raise ProductionWorkbenchError(
+                            "qualification_segment_hard_constrained", 409
+                        )
+                    # CRITICAL: a source plan whose intent graph declares subjects (the "H3 Intent
+                    # Graph Producer" node) never has a canonical lowering either: the segment is
+                    # rebuilt around that explicit graph and no longer equals the plan the
+                    # canonical rebuild certifies. Without this reason the binding check below
+                    # holds it as a frame or host problem and tells the user to update ComfyUI,
+                    # which cannot help. Key it on the declared subjects, never on
+                    # `lowering is None`; keep it after the composition, source and constraint
+                    # checks, so a host that needs an update, or a constraint, is still named
+                    # first, and before the length check, because the remedy for subjects (describe
+                    # them in the shot rows) adds text. It only names a hold that already happens;
+                    # retire it with any change that certifies such a plan.
+                    if snapshot.report.plan.intent_graph.subjects:
+                        raise ProductionWorkbenchError(
+                            "qualification_segment_intent_graph_subjects", 409
+                        )
+                    # CRITICAL: the bound is the lowering's own, imported and never copied: a
+                    # copy that drifted would name a hold that no longer happens or miss one that
+                    # does. The text measured is the segment's rendered prompt as it runs, the
+                    # exact `local_prompt` the lowering measures, never a single shot row: the
+                    # render adds a heading and a label to every shot, so several short rows can
+                    # each pass the per-row limit and still exceed this one. A film with an adopted
+                    # still runs a longer string than its text segment. It only names a hold that
+                    # already happens; retire it with any change that lifts the bound.
+                    running = executed_segment(authority.proposal, segment).local_prompt
+                    if len(running) > MAX_PRODUCTION_CANONICAL_LOWERING_PROMPT_LENGTH:
+                        raise ProductionWorkbenchError("qualification_segment_prompt_too_long", 409)
                     admission = composition.detail
                     roles = {
                         TaskMode.T2VA: (),
@@ -270,29 +365,34 @@ class ManagedQualificationProducer:
                         TaskMode.FL2VA: ("first_frame", "last_frame"),
                     }.get(snapshot.report.request.task_mode)
                     lowering = snapshot.canonical_lowering
-                    # CRITICAL: readiness qualifies only the canonical frame recipe and loaded
-                    # native/guide support. Exact locator/receipt claims remain a Start gate.
-                    if (
-                        roles is None
-                        or lowering is None
-                        or tuple(row.native_input for row in snapshot.wiring.bindings) != roles
-                        or any(
-                            row.kind is not MediaKind.IMAGE or row.native_slot != row.native_input
-                            for row in snapshot.wiring.bindings
-                        )
-                        or (
-                            roles
-                            and (
-                                type(lowering) is not ProductionCanonicalLoweringV2
-                                or lowering.task_mode is not snapshot.report.request.task_mode
-                                or tuple(role.value for role in lowering.binding_roles) != roles
-                                or type(source) is not NativeSourceObservation
-                                or not is_keyframe_admission(source.keyframes)
-                                or type(source.guide) is not NativeGuideCapability
-                                or not source.guide.admitted
+                    # CRITICAL: readiness qualifies only the canonical frame or visual recipe and
+                    # loaded native/guide support. Exact locator/receipt claims remain a Start gate.
+                    if snapshot.report.request.task_mode is TaskMode.REF2VA:
+                        bindings_unavailable = not _visual_recipe_available(snapshot, source)
+                    else:
+                        bindings_unavailable = (
+                            roles is None
+                            or lowering is None
+                            or tuple(row.native_input for row in snapshot.wiring.bindings) != roles
+                            or any(
+                                row.kind is not MediaKind.IMAGE
+                                or row.native_slot != row.native_input
+                                for row in snapshot.wiring.bindings
+                            )
+                            or (
+                                bool(roles)
+                                and (
+                                    type(lowering) is not ProductionCanonicalLoweringV2
+                                    or lowering.task_mode is not snapshot.report.request.task_mode
+                                    or tuple(role.value for role in lowering.binding_roles) != roles
+                                    or type(source) is not NativeSourceObservation
+                                    or not is_keyframe_admission(source.keyframes)
+                                    or type(source.guide) is not NativeGuideCapability
+                                    or not source.guide.admitted
+                                )
                             )
                         )
-                    ):
+                    if bindings_unavailable:
                         raise ProductionWorkbenchError(
                             "qualification_host_bindings_unavailable", 409
                         )
@@ -327,7 +427,7 @@ class ManagedQualificationProducer:
             ):
                 raise ProductionWorkbenchError("qualification_changed", 409)
             assets.assert_current()
-            result = ManagedModeQualificationV2(
+            base = ManagedModeQualificationV2(
                 ManagedModeQualificationV1(
                     matrix.fingerprint,
                     compiler,
@@ -342,9 +442,21 @@ class ManagedQualificationProducer:
                 profile.fingerprint(),
                 assets.inventory_fingerprint,
             )
+            # IMPORTANT: readiness is one observation bounded by the qualification TTL. A
+            # re-observation of an issued qualification reuses its recorded fact, so a claim inside
+            # the TTL compares equal instead of re-running the probe and possibly flapping.
+            continuation = (
+                previous.continuation
+                if type(previous) is ManagedModeQualificationV3
+                else self._continuation_probe()
+            )
+            result = ManagedModeQualificationV3(base, continuation)
             if self._now() >= result.expires_at:
                 raise ProductionWorkbenchError("qualification_expired", 409)
-            if previous is not None and result != previous:
+            if previous is not None and (
+                result.base
+                != (previous.base if type(previous) is ManagedModeQualificationV3 else previous)
+            ):
                 raise ProductionWorkbenchError("qualification_changed", 409)
             if previous is None:
                 self._remember(result, source)

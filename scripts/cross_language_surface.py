@@ -312,6 +312,11 @@ DECLARED: tuple[_Declared, ...] = (
         "ResolvedScene",
         ("compositionCodec.ts",),
     ),
+    _Declared(
+        "comfyui_h3_context/core/production_workbench.py",
+        "ProductionDeliveredVideoProjection",
+        ("productionWorkbenchCodec.ts",),
+    ),
 )
 
 #: Key lists that are NOT whole-wire shapes and must stay handwritten, with the reason each one is

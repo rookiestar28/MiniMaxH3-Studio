@@ -4,6 +4,8 @@ import {
   decodeProductionWorkbenchProjection,
   encodeProductionAction,
 } from "../src/contracts/productionWorkbenchCodec";
+import { pinnedGenerationFrames } from "../src/contracts/continuationLattice";
+import wireCases from "./fixtures/delivered_geometry_wire_cases.json";
 import { unavailableProductionAssemblyWire } from "./support/productionAssemblyWire";
 
 const fingerprint = `sha256:${"a".repeat(64)}`;
@@ -39,6 +41,8 @@ function wire() {
           frame_count: 124,
           width: 768,
           height: 512,
+          generated_frames: 124,
+          head_trim_frames: 0,
         },
       },
     ],
@@ -164,6 +168,8 @@ describe("M17-12 Production workbench wire", () => {
       frameCount: 124,
       width: 768,
       height: 512,
+      generatedFrames: 124,
+      headTrimFrames: 0,
     });
     expect(Object.isFrozen(decoded)).toBe(true);
     expect(Object.isFrozen(decoded.segments)).toBe(true);
@@ -531,6 +537,7 @@ describe("M17-12 Production workbench wire", () => {
             delivered_geometry: {
               ...candidate.segments[0]!.delivered_geometry,
               frame_count: frameCount,
+              generated_frames: frameCount,
             },
           },
         ],
@@ -718,5 +725,169 @@ describe("assembly profiles and seam lines", () => {
     expect(() =>
       decodeProductionWorkbenchProjection(succeeded(change)),
     ).toThrow(message);
+  });
+});
+
+// The shared fixture's accepted cases are the server's own output (a cut, a joined segment before
+// and after a selection change, a degraded join); its refused cases are the shapes the Python end
+// refuses too. A joined segment delivers the pinned lattice count minus the pin, so its delivered
+// count differs from its duration's: only the run's recorded trim tells the two shapes apart.
+describe("the delivered geometry of a joined segment", () => {
+  type GeometryCase = {
+    duration: Record<string, unknown>;
+    delivered_geometry: {
+      format: string;
+      frame_count: number;
+      width: number;
+      height: number;
+      generated_frames: number;
+      head_trim_frames: number;
+    };
+  };
+  const decodeCase = (item: GeometryCase) => {
+    const candidate = wire();
+    return decodeProductionWorkbenchProjection({
+      ...candidate,
+      segments: [
+        {
+          ...candidate.segments[0],
+          duration: item.duration,
+          delivered_geometry: item.delivered_geometry,
+        },
+      ],
+    });
+  };
+
+  it.each(Object.entries(wireCases.accepted as Record<string, GeometryCase>))(
+    "decodes the server's %s case",
+    (_name, item) => {
+      const geometry = item.delivered_geometry;
+      expect(decodeCase(item).segments[0]!.deliveredGeometry).toEqual({
+        format: geometry.format,
+        frameCount: geometry.frame_count,
+        width: geometry.width,
+        height: geometry.height,
+        generatedFrames: geometry.generated_frames,
+        headTrimFrames: geometry.head_trim_frames,
+      });
+    },
+  );
+
+  it.each(Object.entries(wireCases.refused as Record<string, GeometryCase>))(
+    "refuses the %s case",
+    (_name, item) => {
+      expect(() => decodeCase(item)).toThrow(
+        /segment (delivered frame count is inconsistent|head trim is invalid)/,
+      );
+    },
+  );
+
+  it("computes the backend's pinned generation count for every whole second", () => {
+    const table = wireCases.pinned_generation_frames as Record<
+      string,
+      number | null
+    >;
+    expect(Object.keys(table)).toHaveLength(15);
+    for (const [seconds, expected] of Object.entries(table))
+      expect(pinnedGenerationFrames(Number(seconds))).toBe(expected);
+  });
+});
+
+describe("the closed inner code of a failed assembly", () => {
+  function failed(extra: Record<string, unknown> = {}) {
+    const base = wire();
+    return {
+      ...base,
+      assembly: {
+        ...base.assembly,
+        state: "failed",
+        progress: { completed: 1, total: 3 },
+        capability_fingerprint: fp("b"),
+        managed_sequence_fingerprint: fp("c"),
+        artifact_receipt_fingerprints: [fp("1"), fp("2"), fp("3")],
+        cut_boundary_receipt_fingerprints: [fp("4"), fp("5")],
+        output_profile_id: "legacy_av_30fps_48khz_stereo",
+        assembly_job_id: "assembly.failed",
+        authorization_fingerprint: fp("e"),
+        receipt_fingerprint: null,
+        failure_code: "assembly_execution_failed",
+        output_profiles: [
+          {
+            output_profile_id: "legacy_av_30fps_48khz_stereo",
+            capability_fingerprint: fp("b"),
+          },
+        ],
+        seams: [],
+        ...extra,
+      },
+      // A failed assembly offers exactly one assembly action: retry.
+      allowed_actions: [...base.allowed_actions, "retry_assembly"],
+    };
+  }
+
+  it("reads the optional key, and null when the producer omits it", () => {
+    const withDetail = decodeProductionWorkbenchProjection(
+      failed({ failure_detail_code: "store:transaction_begin_failed" }),
+    );
+    expect(withDetail.assembly.failureDetailCode).toBe(
+      "store:transaction_begin_failed",
+    );
+    expect(
+      decodeProductionWorkbenchProjection(failed()).assembly.failureDetailCode,
+    ).toBeNull();
+  });
+
+  it.each([
+    "store",
+    "media",
+    "transport",
+    "import",
+    "artifact_store",
+    "reconstruction",
+    "assembly_invariant",
+    "artifact_receipt",
+    "unclassified",
+    "media:unsupported_container",
+  ])("accepts %s", (detail) => {
+    expect(
+      decodeProductionWorkbenchProjection(
+        failed({ failure_detail_code: detail }),
+      ).assembly.failureDetailCode,
+    ).toBe(detail);
+  });
+
+  it.each(["nope", "store:", "store:a b", "", "import:code"])(
+    "refuses %j, which is neither a family nor an allowed pair",
+    (detail) => {
+      // `import:code` is shaped like a pair, but only store, media and transport carry a code.
+      // The browser pattern is looser than the backend allowlist by design: it refuses the shapes
+      // that can carry text, and the producer keeps the exact list.
+      expect(() =>
+        decodeProductionWorkbenchProjection(
+          failed({ failure_detail_code: detail }),
+        ),
+      ).toThrow();
+    },
+  );
+
+  it("refuses a non-string detail, and the key on a state that is not failed", () => {
+    expect(() =>
+      decodeProductionWorkbenchProjection(failed({ failure_detail_code: 5 })),
+    ).toThrow();
+    expect(() =>
+      decodeProductionWorkbenchProjection({
+        ...wire(),
+        assembly: {
+          ...unavailableProductionAssemblyWire(),
+          failure_detail_code: "store",
+        },
+      }),
+    ).toThrow();
+  });
+
+  it("still refuses any other unknown member of the assembly object", () => {
+    expect(() =>
+      decodeProductionWorkbenchProjection(failed({ failure_message: "x" })),
+    ).toThrow();
   });
 });

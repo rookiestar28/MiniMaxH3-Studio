@@ -58,6 +58,12 @@ import {
   type SpliceOptions,
   type SpliceResult,
 } from "./templateGraphTopology";
+import {
+  TEMPLATE_WIDGET_NAMES,
+  widgetNamesOf,
+  writeWidgetValue,
+  writeWidgetValues,
+} from "./widgetValueWrite";
 
 export {
   FAMILY_ANCHOR,
@@ -763,7 +769,11 @@ export function spliceContextPipeline(
     // CRITICAL: new/replace owns the pinned scale settings and these four edges as one
     // authority. Retaining a template drift or an old edge makes the visible branch and
     // queued graph disagree.
-    scale.widgets_values = [...I2VA_SCALE_WIDGET_VALUES];
+    writeWidgetValues(
+      scale,
+      TEMPLATE_WIDGET_NAMES.ImageScaleToTotalPixels,
+      I2VA_SCALE_WIDGET_VALUES,
+    );
     disconnect(scale, "image");
     connect(source, 0, scale, "image", "IMAGE");
     const sizeOrigin = inputOrigin(size, "image");
@@ -916,7 +926,8 @@ export function spliceContextPipeline(
     if (reused !== undefined) {
       spent.add(reused);
       if (source !== undefined)
-        reused.widgets_values = [...source.widgetValues];
+        // A loader class outside the table has no name to mirror under; its map is left as is.
+        writeWidgetValues(reused, widgetNamesOf(type), source.widgetValues);
       return reused;
     }
     // IMPORTANT: reused loaders advance spent, created loaders do not. A separate
@@ -1123,17 +1134,6 @@ export function spliceContextPipeline(
 }
 
 /**
- * Point the template's artifact sink at this run's own output location.
- *
- * The prefix is the sink's first widget on every pinned template
- * (`video/MiniMax_H3` by default), and there is exactly one sink -- which App
- * Mode independently requires of the compiled prompt. Writing it by widget
- * position rather than by name is unavoidable here: a serialized litegraph node
- * carries widget *values* without their names, and the name only exists in the
- * host's node definition. The single-sink requirement is what keeps that
- * positional write from landing on some other node's first widget.
- */
-/**
  * Blank the prompt widget the link has just replaced.
  *
  * Once `prompt` arrives as a link the stored widget value drives nothing, and
@@ -1151,18 +1151,34 @@ export function spliceContextPipeline(
 function clearPromptWidgetValue(anchor: Json): void {
   const widgets = anchor.widgets_values;
   if (!Array.isArray(widgets) || typeof widgets[0] !== "string") return;
-  anchor.widgets_values = ["", ...widgets.slice(1)];
+  // The named copy is blanked with the positional one; a 1.61 frontend restores the named value.
+  writeWidgetValue(anchor, 0, "prompt", "");
 }
 
+/**
+ * Point the template's artifact sink at this run's own output location.
+ *
+ * The prefix is the sink's first widget on every pinned template
+ * (`video/MiniMax_H3` by default), and there is exactly one sink -- which App
+ * Mode independently requires of the compiled prompt. The slot is positional
+ * because the template's serialized node is the only place the value lives on
+ * a frontend older than 1.61.2; the single-sink requirement is what keeps that
+ * write from landing on some other node's first widget. A node that also
+ * carries a named map (`filename_prefix`) is written there too, because the
+ * frontends that restore by name would otherwise bring the template's default
+ * location back.
+ */
 function applyArtifactPrefix(workflow: Json, prefix: string): boolean {
   const sinks = nodeList(workflow).filter((node) => node.type === "SaveVideo");
   if (sinks.length !== 1) return false;
   const sink = sinks[0]!;
-  const widgets = Array.isArray(sink.widgets_values)
-    ? [...sink.widgets_values]
-    : [];
-  if (widgets.length === 0 || typeof widgets[0] !== "string") return false;
-  widgets[0] = prefix;
-  sink.widgets_values = widgets;
+  const widgets = sink.widgets_values;
+  if (
+    !Array.isArray(widgets) ||
+    widgets.length === 0 ||
+    typeof widgets[0] !== "string"
+  )
+    return false;
+  writeWidgetValue(sink, 0, "filename_prefix", prefix);
   return true;
 }

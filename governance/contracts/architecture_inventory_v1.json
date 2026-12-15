@@ -361,6 +361,7 @@
         "adapters.comfyui_authoring_output",
         "adapters.comfyui_authoring_output_runtime",
         "adapters.comfyui_authoring_workspace",
+        "adapters.comfyui_film_download",
         "adapters.comfyui_input_geometry",
         "adapters.comfyui_media_preview",
         "adapters.comfyui_media_runtime",
@@ -373,6 +374,8 @@
         "adapters.durable_state_store",
         "adapters.editor_recovery_service",
         "adapters.editor_recovery_store",
+        "adapters.film_download_authority",
+        "adapters.m26_assembly_failure",
         "adapters.m26_production_assembly",
         "adapters.managed_artifact_scopes",
         "adapters.managed_asset_resolution",
@@ -399,6 +402,16 @@
         "adapters.sequence_media_bindings",
         "adapters.sequence_media_observation",
         "adapters.workspace_state_service"
+      ],
+      "runtime_cycle": false
+    },
+    {
+      "closes_through": [
+        "type_checking"
+      ],
+      "members": [
+        "adapters.prompt_model_residency",
+        "adapters.prompt_model_transport"
       ],
       "runtime_cycle": false
     },
@@ -724,6 +737,13 @@
         "function_local"
       ],
       "source": "adapters.comfyui_production_workspace",
+      "target": "adapters.comfyui_film_download"
+    },
+    {
+      "kinds": [
+        "function_local"
+      ],
+      "source": "adapters.comfyui_production_workspace",
       "target": "adapters.comfyui_media_preview"
     },
     {
@@ -892,7 +912,21 @@
         "function_local"
       ],
       "source": "adapters.composition_root",
+      "target": "adapters.sequence_continuation_registry"
+    },
+    {
+      "kinds": [
+        "function_local"
+      ],
+      "source": "adapters.composition_root",
       "target": "adapters.workspace_state_service"
+    },
+    {
+      "kinds": [
+        "function_local"
+      ],
+      "source": "adapters.executable_admission",
+      "target": "adapters.posix_exec_pin"
     },
     {
       "kinds": [
@@ -935,6 +969,20 @@
       ],
       "source": "adapters.media_runtime_manager",
       "target": "adapters.comfyui_authoring_media_preview"
+    },
+    {
+      "kinds": [
+        "function_local"
+      ],
+      "source": "adapters.media_subprocess",
+      "target": "adapters.executable_admission"
+    },
+    {
+      "kinds": [
+        "function_local"
+      ],
+      "source": "adapters.media_subprocess",
+      "target": "adapters.posix_exec_pin"
     },
     {
       "kinds": [
@@ -1005,6 +1053,13 @@
       ],
       "source": "adapters.project_document_service",
       "target": "core.editor_recovery"
+    },
+    {
+      "kinds": [
+        "type_checking"
+      ],
+      "source": "adapters.prompt_model_transport",
+      "target": "adapters.prompt_model_residency"
     },
     {
       "kinds": [
@@ -1939,14 +1994,28 @@
       ],
       "source": "semantic_proposal_node",
       "target": "adapters.comfyui_execution"
+    },
+    {
+      "kinds": [
+        "function_local"
+      ],
+      "source": "sequence_continuation_nodes",
+      "target": "adapters.composition_root"
+    },
+    {
+      "kinds": [
+        "function_local"
+      ],
+      "source": "sequence_continuation_nodes",
+      "target": "adapters.sequence_continuation_registry"
     }
   ],
   "edge_kind_totals": {
-    "function_local": 114,
-    "module_level": 1801,
-    "type_checking": 128
+    "function_local": 121,
+    "module_level": 1921,
+    "type_checking": 129
   },
-  "fingerprint": "sha256:12da8e95627d37393d679d82d519292608eb7f0af573213010c8cb862add4194",
+  "fingerprint": "sha256:384ed46984cd9323f2fedb9eb1c330a0f19564f61138b090c28faaddded5379f",
   "forbidden_imports": [],
   "layer_inversions": [],
   "modules": [
@@ -1954,24 +2023,28 @@
       "disposition": "movable",
       "inbound": 0,
       "layer": "node_ui",
-      "lines": 183,
+      "lines": 185,
       "module": "__init__",
-      "outbound": 30,
+      "outbound": 31,
       "owning_rules": [
         "direct_module"
       ],
       "owning_tests": [
+        "tests/test_continuation_capture_geometry.py",
         "tests/test_continuation_route_study.py",
         "tests/test_core_lazy_exports.py",
         "tests/test_host_queue_validation.py",
         "tests/test_installation_profiles.py",
+        "tests/test_m23_47_composition_root.py",
         "tests/test_node_surface.py",
         "tests/test_package_boundary.py",
         "tests/test_package_compatibility_policy.py",
         "tests/test_public_manifest.py",
         "tests/test_ref2va_reference_contract.py",
         "tests/test_segment_artifact_store.py",
-        "tests/test_sequence_continuation_canary.py"
+        "tests/test_sequence_continuation_canary.py",
+        "tests/test_sequence_continuation_contracts.py",
+        "tests/test_sequence_continuation_nodes.py"
       ],
       "reasons": []
     },
@@ -1987,20 +2060,28 @@
       ],
       "owning_tests": [
         "tests/test_architecture_inventory.py",
+        "tests/test_assembly_long_paths.py",
         "tests/test_authoring_font_derivations.py",
         "tests/test_authoring_fonts.py",
         "tests/test_authoring_workspace.py",
         "tests/test_av_reconstruction_transport.py",
         "tests/test_cjk_fonts.py",
         "tests/test_comfyui_media_runtime.py",
+        "tests/test_continuation_readiness.py",
+        "tests/test_continuation_service.py",
         "tests/test_continuity_handoff.py",
+        "tests/test_degraded_continuation_join.py",
         "tests/test_durable_state_long_paths.py",
         "tests/test_editor_recovery_route.py",
+        "tests/test_film_download.py",
         "tests/test_frame_mode_sequence_start.py",
         "tests/test_frame_mode_sequences.py",
         "tests/test_frame_sequence_readiness_start.py",
+        "tests/test_hard_constrained_readiness.py",
+        "tests/test_host_reference_records.py",
         "tests/test_import_fixture_media_source.py",
         "tests/test_keyframe_match_media.py",
+        "tests/test_loopback_long_wait.py",
         "tests/test_m23_18_input_geometry.py",
         "tests/test_m23_31_join_invariants.py",
         "tests/test_m23_47_composition_root.py",
@@ -2015,6 +2096,7 @@
         "tests/test_m25_authoring_initialization.py",
         "tests/test_m25_authoring_media_leases.py",
         "tests/test_m25_authoring_output_runtime.py",
+        "tests/test_m25_authoring_render_jobs.py",
         "tests/test_m25_media_derivative_routes.py",
         "tests/test_m25_native_renderer.py",
         "tests/test_m25_render_job_leases.py",
@@ -2025,6 +2107,7 @@
         "tests/test_m26_04_qualification_producer.py",
         "tests/test_m26_04_service_recovery_regressions.py",
         "tests/test_m26_05_public_assembly_requalification.py",
+        "tests/test_m26_assembly_failure.py",
         "tests/test_managed_artifact_scopes.py",
         "tests/test_managed_sequence_expiry_recovery.py",
         "tests/test_manual_media_tools.py",
@@ -2036,12 +2119,19 @@
         "tests/test_native_source_compatibility.py",
         "tests/test_perception_settings.py",
         "tests/test_perception_settings_lifecycle.py",
+        "tests/test_planning_reference_route.py",
+        "tests/test_planning_reference_still.py",
         "tests/test_platform_native_api_access.py",
+        "tests/test_posix_storage_transactions.py",
         "tests/test_production_assembly_lifecycle.py",
         "tests/test_production_import.py",
         "tests/test_project_document_route.py",
         "tests/test_provider_connection.py",
         "tests/test_qualified_perception.py",
+        "tests/test_recovery_owner.py",
+        "tests/test_reference_card_start.py",
+        "tests/test_reference_segment_execution.py",
+        "tests/test_reference_still_store.py",
         "tests/test_render_native_path_operands.py",
         "tests/test_render_path_refusal.py",
         "tests/test_renderer_qualification_subjects.py",
@@ -2050,12 +2140,22 @@
         "tests/test_retained_asset_route.py",
         "tests/test_retained_asset_service.py",
         "tests/test_seam_observation_media.py",
+        "tests/test_sequence_continuation_store.py",
         "tests/test_sequence_media_maximum_envelope.py",
         "tests/test_sequence_media_observation.py",
         "tests/test_sequence_media_prebind_failure.py",
         "tests/test_sequence_media_results.py",
+        "tests/test_sibling_readiness_reasons.py",
         "tests/test_store_long_paths.py",
+        "tests/test_stored_cut_proposals.py",
         "tests/test_title_glyph_admission.py",
+        "tests/test_video_input_identity.py",
+        "tests/test_visual_reference_bindings.py",
+        "tests/test_visual_reference_child_binding.py",
+        "tests/test_visual_reference_prepared_context.py",
+        "tests/test_visual_reference_release.py",
+        "tests/test_visual_reference_sequences.py",
+        "tests/test_visual_reference_start.py",
         "tests/test_workspace_route_workers.py",
         "tests/test_workspace_state_route.py"
       ],
@@ -2065,9 +2165,9 @@
       "disposition": "movable",
       "inbound": 1,
       "layer": "adapters",
-      "lines": 465,
+      "lines": 509,
       "module": "adapters.assisted_draft_execution",
-      "outbound": 14,
+      "outbound": 16,
       "owning_rules": [
         "direct_module"
       ],
@@ -2076,6 +2176,7 @@
         "tests/test_comfyui_assisted_draft.py",
         "tests/test_dialogue_speakers.py",
         "tests/test_instruction_refinement.py",
+        "tests/test_local_prompt_model_wait.py",
         "tests/test_prompt_model_dialects.py"
       ],
       "reasons": []
@@ -2187,6 +2288,7 @@
         "tests/test_m25_75_first_use_counts.py",
         "tests/test_m25_77_clip_audio_rework_counts.py",
         "tests/test_m25_authoring_render_executor.py",
+        "tests/test_m25_authoring_render_jobs.py",
         "tests/test_m25_generated_media_derivatives.py",
         "tests/test_m25_media_derivative_source.py",
         "tests/test_m25_native_renderer.py",
@@ -2325,7 +2427,7 @@
       "disposition": "movable",
       "inbound": 3,
       "layer": "adapters",
-      "lines": 423,
+      "lines": 425,
       "module": "adapters.authoring_render_executor",
       "outbound": 11,
       "owning_rules": [
@@ -2353,7 +2455,7 @@
       "disposition": "movable",
       "inbound": 2,
       "layer": "adapters",
-      "lines": 651,
+      "lines": 974,
       "module": "adapters.authoring_render_graph",
       "outbound": 6,
       "owning_rules": [
@@ -2377,18 +2479,20 @@
       "disposition": "movable",
       "inbound": 3,
       "layer": "adapters",
-      "lines": 363,
+      "lines": 383,
       "module": "adapters.authoring_render_leases",
       "outbound": 10,
       "owning_rules": [
         "direct_module",
         "importlib_literal",
-        "qualification_subject"
+        "qualification_subject",
+        "submodule_as_name"
       ],
       "owning_tests": [
         "tests/test_m25_29_production_authoring_import.py",
         "tests/test_m25_77_clip_audio_amplitude.py",
         "tests/test_m25_authoring_audio_rate_compatibility.py",
+        "tests/test_m25_authoring_render_jobs.py",
         "tests/test_m25_native_renderer.py",
         "tests/test_m25_render_job_leases.py",
         "tests/test_renderer_qualification_subjects.py"
@@ -2490,6 +2594,7 @@
         "tests/test_m25_authoring_initialization.py",
         "tests/test_m25_authoring_output_service.py",
         "tests/test_m25_authoring_render_executor.py",
+        "tests/test_m25_authoring_render_jobs.py",
         "tests/test_m25_generated_media_derivatives.py",
         "tests/test_m25_media_derivative_source.py",
         "tests/test_m25_native_renderer.py",
@@ -2506,9 +2611,9 @@
       "disposition": "movable",
       "inbound": 6,
       "layer": "adapters",
-      "lines": 589,
+      "lines": 685,
       "module": "adapters.authoring_render_store",
-      "outbound": 5,
+      "outbound": 6,
       "owning_rules": [
         "direct_module",
         "importlib_literal",
@@ -2523,6 +2628,7 @@
         "tests/test_m25_authoring_render_executor.py",
         "tests/test_m25_authoring_render_jobs.py",
         "tests/test_m25_native_renderer.py",
+        "tests/test_posix_storage_transactions.py",
         "tests/test_render_native_path_operands.py",
         "tests/test_render_path_refusal.py",
         "tests/test_renderer_qualification_subjects.py",
@@ -2534,7 +2640,7 @@
       "disposition": "movable",
       "inbound": 3,
       "layer": "adapters",
-      "lines": 236,
+      "lines": 238,
       "module": "adapters.authoring_renderer_qualification",
       "outbound": 6,
       "owning_rules": [
@@ -2617,9 +2723,9 @@
     },
     {
       "disposition": "movable",
-      "inbound": 19,
+      "inbound": 21,
       "layer": "adapters",
-      "lines": 3904,
+      "lines": 3946,
       "module": "adapters.av_reconstruction_media",
       "outbound": 13,
       "owning_rules": [
@@ -2628,6 +2734,7 @@
         "submodule_as_name"
       ],
       "owning_tests": [
+        "tests/test_assembly_long_paths.py",
         "tests/test_authoring_media_preview.py",
         "tests/test_authoring_source_binding.py",
         "tests/test_av_reconstruction_media.py",
@@ -2635,6 +2742,7 @@
         "tests/test_av_seam_media.py",
         "tests/test_av_seam_pipeline.py",
         "tests/test_comfyui_media_runtime.py",
+        "tests/test_film_download.py",
         "tests/test_import_fixture_media_source.py",
         "tests/test_m17_14_production_closeout.py",
         "tests/test_m25_29_production_authoring_import.py",
@@ -2650,6 +2758,7 @@
         "tests/test_m25_native_renderer.py",
         "tests/test_m25_render_job_leases.py",
         "tests/test_m25_render_source_currentness.py",
+        "tests/test_m26_assembly_failure.py",
         "tests/test_media_preview.py",
         "tests/test_production_import.py",
         "tests/test_renderer_qualification_subjects.py",
@@ -2664,7 +2773,7 @@
       "disposition": "movable",
       "inbound": 1,
       "layer": "adapters",
-      "lines": 775,
+      "lines": 784,
       "module": "adapters.av_reconstruction_pipeline",
       "outbound": 11,
       "owning_rules": [
@@ -2673,6 +2782,7 @@
       "owning_tests": [
         "tests/test_av_reconstruction_pipeline.py",
         "tests/test_av_seam_pipeline.py",
+        "tests/test_film_download.py",
         "tests/test_m17_14_production_closeout.py",
         "tests/test_media_preview.py"
       ],
@@ -2680,21 +2790,25 @@
     },
     {
       "disposition": "movable",
-      "inbound": 7,
+      "inbound": 10,
       "layer": "adapters",
-      "lines": 1775,
+      "lines": 1952,
       "module": "adapters.av_reconstruction_store",
-      "outbound": 6,
+      "outbound": 7,
       "owning_rules": [
         "direct_module"
       ],
       "owning_tests": [
+        "tests/test_assembly_long_paths.py",
         "tests/test_av_reconstruction_pipeline.py",
         "tests/test_av_reconstruction_store.py",
         "tests/test_av_seam_pipeline.py",
         "tests/test_av_seam_store.py",
+        "tests/test_film_download.py",
         "tests/test_m17_14_production_closeout.py",
+        "tests/test_m26_assembly_failure.py",
         "tests/test_media_preview.py",
+        "tests/test_posix_storage_transactions.py",
         "tests/test_production_assembly_lifecycle.py",
         "tests/test_production_import.py"
       ],
@@ -2702,7 +2816,7 @@
     },
     {
       "disposition": "movable",
-      "inbound": 3,
+      "inbound": 4,
       "layer": "adapters",
       "lines": 122,
       "module": "adapters.av_reconstruction_transport",
@@ -2713,6 +2827,7 @@
       "owning_tests": [
         "tests/test_av_reconstruction_media.py",
         "tests/test_av_reconstruction_transport.py",
+        "tests/test_m26_assembly_failure.py",
         "tests/test_production_import.py"
       ],
       "reasons": []
@@ -2808,7 +2923,7 @@
       "disposition": "movable",
       "inbound": 8,
       "layer": "adapters",
-      "lines": 2556,
+      "lines": 2560,
       "module": "adapters.comfyui_authoring_workspace",
       "outbound": 27,
       "owning_rules": [
@@ -2859,9 +2974,24 @@
     },
     {
       "disposition": "movable",
+      "inbound": 1,
+      "layer": "adapters",
+      "lines": 250,
+      "module": "adapters.comfyui_continuation_probe",
+      "outbound": 3,
+      "owning_rules": [
+        "submodule_as_name"
+      ],
+      "owning_tests": [
+        "tests/test_continuation_readiness.py"
+      ],
+      "reasons": []
+    },
+    {
+      "disposition": "movable",
       "inbound": 0,
       "layer": "adapters",
-      "lines": 641,
+      "lines": 660,
       "module": "adapters.comfyui_continuity",
       "outbound": 6,
       "owning_rules": [
@@ -2870,6 +3000,7 @@
       ],
       "owning_tests": [
         "tests/test_continuity_handoff.py",
+        "tests/test_host_reference_records.py",
         "tests/test_m17_14_production_closeout.py"
       ],
       "reasons": []
@@ -2920,11 +3051,26 @@
     },
     {
       "disposition": "movable",
-      "inbound": 3,
+      "inbound": 2,
       "layer": "adapters",
-      "lines": 719,
+      "lines": 380,
+      "module": "adapters.comfyui_film_download",
+      "outbound": 5,
+      "owning_rules": [
+        "submodule_as_name"
+      ],
+      "owning_tests": [
+        "tests/test_film_download.py"
+      ],
+      "reasons": []
+    },
+    {
+      "disposition": "movable",
+      "inbound": 4,
+      "layer": "adapters",
+      "lines": 855,
       "module": "adapters.comfyui_generation_profile",
-      "outbound": 10,
+      "outbound": 11,
       "owning_rules": [
         "direct_module",
         "submodule_as_name"
@@ -2937,7 +3083,8 @@
         "tests/test_native_behaviour_oracles.py",
         "tests/test_native_composition.py",
         "tests/test_native_source_admission_producer.py",
-        "tests/test_native_source_compatibility.py"
+        "tests/test_native_source_compatibility.py",
+        "tests/test_visual_reference_sequences.py"
       ],
       "reasons": []
     },
@@ -2945,11 +3092,12 @@
       "disposition": "movable",
       "inbound": 6,
       "layer": "adapters",
-      "lines": 619,
+      "lines": 872,
       "module": "adapters.comfyui_input_geometry",
-      "outbound": 5,
+      "outbound": 6,
       "owning_rules": [
-        "direct_module"
+        "direct_module",
+        "submodule_as_name"
       ],
       "owning_tests": [
         "tests/test_frame_mode_sequence_start.py",
@@ -2959,8 +3107,13 @@
         "tests/test_m23_29_observed_admission.py",
         "tests/test_managed_artifact_runtime.py",
         "tests/test_managed_sequence_canvas.py",
+        "tests/test_reference_card_start.py",
         "tests/test_sequence_media_bindings.py",
-        "tests/test_sequence_media_observation.py"
+        "tests/test_sequence_media_observation.py",
+        "tests/test_video_input_identity.py",
+        "tests/test_visual_reference_bindings.py",
+        "tests/test_visual_reference_child_binding.py",
+        "tests/test_visual_reference_start.py"
       ],
       "reasons": []
     },
@@ -2997,9 +3150,9 @@
     },
     {
       "disposition": "movable",
-      "inbound": 3,
+      "inbound": 4,
       "layer": "adapters",
-      "lines": 583,
+      "lines": 598,
       "module": "adapters.comfyui_media_preview",
       "outbound": 3,
       "owning_rules": [
@@ -3007,6 +3160,7 @@
         "submodule_as_name"
       ],
       "owning_tests": [
+        "tests/test_film_download.py",
         "tests/test_m25_42_disconnected_route_responses.py",
         "tests/test_media_preview.py",
         "tests/test_media_preview_static.py",
@@ -3096,23 +3250,29 @@
     },
     {
       "disposition": "movable",
-      "inbound": 15,
+      "inbound": 16,
       "layer": "adapters",
-      "lines": 6928,
+      "lines": 7495,
       "module": "adapters.comfyui_production_workspace",
-      "outbound": 27,
+      "outbound": 31,
       "owning_rules": [
         "direct_module",
         "submodule_as_name"
       ],
       "owning_tests": [
+        "tests/test_assembly_seam_labels.py",
         "tests/test_canonical_global_label_binding.py",
+        "tests/test_continuous_join_planning.py",
         "tests/test_coordinator_artifact_concurrency.py",
+        "tests/test_degraded_continuation_join.py",
         "tests/test_editor_recovery.py",
         "tests/test_editor_recovery_service.py",
+        "tests/test_film_download.py",
         "tests/test_frame_sequence_readiness_start.py",
         "tests/test_full_reference_frame_ownership.py",
+        "tests/test_hard_constrained_readiness.py",
         "tests/test_import_fixture_media_source.py",
+        "tests/test_joined_delivered_geometry.py",
         "tests/test_m17_14_production_closeout.py",
         "tests/test_m23_15_sequence_coordinator.py",
         "tests/test_m23_31_join_invariants.py",
@@ -3132,12 +3292,16 @@
         "tests/test_m26_05_public_assembly_requalification.py",
         "tests/test_m26_07_storyboard_source_bridge.py",
         "tests/test_m26_08_reference_bearing_planning.py",
+        "tests/test_m26_assembly_failure.py",
         "tests/test_managed_artifact_runtime.py",
         "tests/test_managed_child_response.py",
+        "tests/test_managed_film_coordinator_capacity.py",
         "tests/test_managed_generation_publication_bridge.py",
         "tests/test_managed_sequence_canvas.py",
         "tests/test_media_preview.py",
         "tests/test_native_source_admission_producer.py",
+        "tests/test_planning_reference_route.py",
+        "tests/test_planning_reference_still.py",
         "tests/test_product_shell_node.py",
         "tests/test_production_assembly_lifecycle.py",
         "tests/test_production_import.py",
@@ -3146,8 +3310,12 @@
         "tests/test_project_document_relink.py",
         "tests/test_project_document_route.py",
         "tests/test_project_document_service.py",
+        "tests/test_reference_prompt_bound.py",
+        "tests/test_reference_still_privacy.py",
         "tests/test_retained_asset_restore.py",
         "tests/test_retained_asset_source.py",
+        "tests/test_selection_during_managed_sequence.py",
+        "tests/test_sibling_readiness_reasons.py",
         "tests/test_workspace_route_workers.py"
       ],
       "reasons": []
@@ -3180,10 +3348,12 @@
         "tests/test_assisted_hard_content.py",
         "tests/test_assisted_prompt_proposal.py",
         "tests/test_comfyui_assisted_draft.py",
+        "tests/test_local_prompt_model_wait.py",
         "tests/test_m23_47_route_seam.py",
         "tests/test_provider_connection.py",
         "tests/test_provider_session_authority.py",
-        "tests/test_provider_settings.py"
+        "tests/test_provider_settings.py",
+        "tests/test_think_when_declared.py"
       ],
       "reasons": []
     },
@@ -3204,7 +3374,7 @@
     },
     {
       "disposition": "movable",
-      "inbound": 24,
+      "inbound": 25,
       "layer": "adapters",
       "lines": 555,
       "module": "adapters.comfyui_route_seam",
@@ -3225,7 +3395,7 @@
     },
     {
       "disposition": "need_evidence",
-      "inbound": 1,
+      "inbound": 3,
       "layer": "adapters",
       "lines": 37,
       "module": "adapters.comfyui_sequence_continuation",
@@ -3240,16 +3410,20 @@
       "disposition": "movable",
       "inbound": 2,
       "layer": "adapters",
-      "lines": 4168,
+      "lines": 4432,
       "module": "adapters.comfyui_sequence_coordinator",
-      "outbound": 29,
+      "outbound": 31,
       "owning_rules": [
         "direct_module",
         "submodule_as_name"
       ],
       "owning_tests": [
+        "tests/test_continuation_predecessor_pair.py",
+        "tests/test_continuation_vocabulary.py",
         "tests/test_coordinator_artifact_concurrency.py",
+        "tests/test_degraded_continuation_join.py",
         "tests/test_frame_sequence_readiness_start.py",
+        "tests/test_joined_delivered_geometry.py",
         "tests/test_m23_15_sequence_coordinator.py",
         "tests/test_m23_15_sequence_coordinator_route.py",
         "tests/test_m23_29_observed_admission.py",
@@ -3265,11 +3439,14 @@
         "tests/test_managed_artifact_runtime.py",
         "tests/test_managed_artifact_scopes.py",
         "tests/test_managed_child_response.py",
+        "tests/test_managed_film_coordinator_capacity.py",
         "tests/test_managed_generation_publication_bridge.py",
         "tests/test_managed_sequence_canvas.py",
         "tests/test_managed_sequence_expiry_recovery.py",
+        "tests/test_selection_during_managed_sequence.py",
         "tests/test_sequence_media_bindings.py",
         "tests/test_sequence_media_observation.py",
+        "tests/test_visual_reference_child_binding.py",
         "tests/test_workspace_route_workers.py"
       ],
       "reasons": []
@@ -3286,11 +3463,13 @@
         "submodule_as_name"
       ],
       "owning_tests": [
+        "tests/test_asset_choice_fingerprint.py",
         "tests/test_assisted_hard_content.py",
         "tests/test_assisted_prompt_proposal.py",
         "tests/test_authoring_workspace.py",
         "tests/test_canonical_global_label_binding.py",
         "tests/test_comfyui_assisted_draft.py",
+        "tests/test_continuation_service.py",
         "tests/test_frame_canonical_lowering.py",
         "tests/test_frame_mode_sequence_start.py",
         "tests/test_frame_mode_sequences.py",
@@ -3319,6 +3498,7 @@
         "tests/test_managed_sequence_canvas.py",
         "tests/test_media_preview.py",
         "tests/test_native_mode_qualification.py",
+        "tests/test_planning_reference_route.py",
         "tests/test_product_shell_node.py",
         "tests/test_production_import.py",
         "tests/test_production_workbench.py",
@@ -3326,6 +3506,8 @@
         "tests/test_semantic_proposal_review.py",
         "tests/test_sidebar_workspace_adapter.py",
         "tests/test_sidebar_workspace_static.py",
+        "tests/test_visual_reference_lowering.py",
+        "tests/test_visual_reference_start.py",
         "tests/test_workspace_route_workers.py"
       ],
       "reasons": []
@@ -3376,11 +3558,11 @@
     },
     {
       "disposition": "movable",
-      "inbound": 19,
+      "inbound": 20,
       "layer": "adapters",
-      "lines": 313,
+      "lines": 321,
       "module": "adapters.composition_root",
-      "outbound": 17,
+      "outbound": 18,
       "owning_rules": [
         "direct_module",
         "submodule_as_name"
@@ -3405,7 +3587,9 @@
         "tests/test_native_source_admission_producer.py",
         "tests/test_production_assembly_lifecycle.py",
         "tests/test_project_document_route.py",
+        "tests/test_reference_segment_execution.py",
         "tests/test_retained_asset_route.py",
+        "tests/test_video_input_identity.py",
         "tests/test_workspace_state_route.py"
       ],
       "reasons": []
@@ -3429,9 +3613,9 @@
       "disposition": "movable",
       "inbound": 4,
       "layer": "adapters",
-      "lines": 708,
+      "lines": 751,
       "module": "adapters.durable_state_store",
-      "outbound": 6,
+      "outbound": 7,
       "owning_rules": [
         "direct_module",
         "importlib_literal",
@@ -3448,7 +3632,7 @@
       "disposition": "movable",
       "inbound": 2,
       "layer": "adapters",
-      "lines": 617,
+      "lines": 622,
       "module": "adapters.editor_recovery_service",
       "outbound": 7,
       "owning_rules": [
@@ -3465,9 +3649,9 @@
       "disposition": "need_evidence",
       "inbound": 1,
       "layer": "adapters",
-      "lines": 631,
+      "lines": 636,
       "module": "adapters.editor_recovery_store",
-      "outbound": 10,
+      "outbound": 11,
       "owning_rules": [],
       "owning_tests": [],
       "reasons": [
@@ -3476,19 +3660,38 @@
     },
     {
       "disposition": "movable",
-      "inbound": 6,
+      "inbound": 7,
       "layer": "adapters",
-      "lines": 242,
+      "lines": 265,
       "module": "adapters.executable_admission",
-      "outbound": 2,
+      "outbound": 3,
       "owning_rules": [
-        "direct_module"
+        "direct_module",
+        "importlib_literal"
       ],
       "owning_tests": [
         "tests/test_m25_30_media_runtime_resolution.py",
         "tests/test_m25_33_media_setup_entry.py",
         "tests/test_m25_74_derivative_rework_counts.py",
-        "tests/test_m25_74_executable_pin_scope.py"
+        "tests/test_m25_74_executable_pin_scope.py",
+        "tests/test_posix_exec_pin.py",
+        "tests/test_posix_pin_rules.py"
+      ],
+      "reasons": []
+    },
+    {
+      "disposition": "movable",
+      "inbound": 2,
+      "layer": "adapters",
+      "lines": 113,
+      "module": "adapters.film_download_authority",
+      "outbound": 4,
+      "owning_rules": [
+        "direct_module",
+        "submodule_as_name"
+      ],
+      "owning_tests": [
+        "tests/test_film_download.py"
       ],
       "reasons": []
     },
@@ -3496,14 +3699,15 @@
       "disposition": "movable",
       "inbound": 3,
       "layer": "adapters",
-      "lines": 802,
+      "lines": 846,
       "module": "adapters.joint_av_latent_store",
-      "outbound": 5,
+      "outbound": 6,
       "owning_rules": [
         "direct_module"
       ],
       "owning_tests": [
-        "tests/test_joint_av_latent_store.py"
+        "tests/test_joint_av_latent_store.py",
+        "tests/test_posix_storage_transactions.py"
       ],
       "reasons": []
     },
@@ -3524,17 +3728,16 @@
     },
     {
       "disposition": "movable",
-      "inbound": 4,
+      "inbound": 2,
       "layer": "adapters",
-      "lines": 565,
-      "module": "adapters.m26_production_assembly",
-      "outbound": 14,
+      "lines": 192,
+      "module": "adapters.m26_assembly_failure",
+      "outbound": 9,
       "owning_rules": [
-        "direct_module"
+        "submodule_as_name"
       ],
       "owning_tests": [
-        "tests/test_production_assembly_lifecycle.py",
-        "tests/test_production_import.py"
+        "tests/test_m26_assembly_failure.py"
       ],
       "reasons": []
     },
@@ -3542,9 +3745,29 @@
       "disposition": "movable",
       "inbound": 4,
       "layer": "adapters",
-      "lines": 617,
+      "lines": 619,
+      "module": "adapters.m26_production_assembly",
+      "outbound": 16,
+      "owning_rules": [
+        "direct_module"
+      ],
+      "owning_tests": [
+        "tests/test_assembly_seam_labels.py",
+        "tests/test_degraded_continuation_join.py",
+        "tests/test_m26_assembly_failure.py",
+        "tests/test_production_assembly_lifecycle.py",
+        "tests/test_production_import.py",
+        "tests/test_selection_during_managed_sequence.py"
+      ],
+      "reasons": []
+    },
+    {
+      "disposition": "movable",
+      "inbound": 4,
+      "layer": "adapters",
+      "lines": 651,
       "module": "adapters.managed_artifact_scopes",
-      "outbound": 5,
+      "outbound": 6,
       "owning_rules": [
         "submodule_as_name"
       ],
@@ -3573,17 +3796,19 @@
       "disposition": "movable",
       "inbound": 1,
       "layer": "adapters",
-      "lines": 363,
+      "lines": 475,
       "module": "adapters.managed_mode_qualification",
-      "outbound": 15,
+      "outbound": 20,
       "owning_rules": [
         "direct_module",
         "submodule_as_name"
       ],
       "owning_tests": [
+        "tests/test_hard_constrained_readiness.py",
         "tests/test_m26_04_qualification_producer.py",
         "tests/test_native_lineage_qualification.py",
-        "tests/test_native_source_admission_producer.py"
+        "tests/test_native_source_admission_producer.py",
+        "tests/test_sibling_readiness_reasons.py"
       ],
       "reasons": []
     },
@@ -3630,18 +3855,23 @@
       "disposition": "movable",
       "inbound": 3,
       "layer": "adapters",
-      "lines": 4634,
+      "lines": 5481,
       "module": "adapters.managed_sequence_service",
-      "outbound": 16,
+      "outbound": 22,
       "owning_rules": [
         "direct_module",
         "submodule_as_name"
       ],
       "owning_tests": [
+        "tests/test_asset_choice_fingerprint.py",
+        "tests/test_continuation_plan_import.py",
+        "tests/test_continuation_service.py",
         "tests/test_coordinator_artifact_concurrency.py",
+        "tests/test_degraded_continuation_join.py",
         "tests/test_frame_mode_sequence_start.py",
         "tests/test_frame_mode_sequences.py",
         "tests/test_frame_sequence_readiness_start.py",
+        "tests/test_joined_delivered_geometry.py",
         "tests/test_m23_15_sequence_coordinator.py",
         "tests/test_m23_47_route_seam.py",
         "tests/test_m26_02_version_joins.py",
@@ -3652,14 +3882,24 @@
         "tests/test_m26_04_qualification_producer.py",
         "tests/test_m26_04_service_recovery_regressions.py",
         "tests/test_managed_child_response.py",
+        "tests/test_managed_film_artifact_quota.py",
+        "tests/test_managed_film_coordinator_capacity.py",
         "tests/test_managed_generation_publication_bridge.py",
         "tests/test_managed_sequence_canvas.py",
         "tests/test_managed_sequence_expiry_recovery.py",
+        "tests/test_planning_reference_route.py",
         "tests/test_production_import.py",
+        "tests/test_reference_card_start.py",
+        "tests/test_selection_during_managed_sequence.py",
         "tests/test_sequence_media_maximum_envelope.py",
         "tests/test_sequence_media_observation.py",
         "tests/test_sequence_media_prebind_failure.py",
-        "tests/test_sequence_media_results.py"
+        "tests/test_sequence_media_results.py",
+        "tests/test_stored_cut_proposals.py",
+        "tests/test_visual_reference_child_binding.py",
+        "tests/test_visual_reference_prepared_context.py",
+        "tests/test_visual_reference_release.py",
+        "tests/test_visual_reference_start.py"
       ],
       "reasons": []
     },
@@ -3667,9 +3907,9 @@
       "disposition": "movable",
       "inbound": 7,
       "layer": "adapters",
-      "lines": 457,
+      "lines": 473,
       "module": "adapters.media_preview_authority",
-      "outbound": 7,
+      "outbound": 8,
       "owning_rules": [
         "direct_module"
       ],
@@ -3769,15 +4009,17 @@
     },
     {
       "disposition": "movable",
-      "inbound": 17,
+      "inbound": 19,
       "layer": "adapters",
-      "lines": 824,
+      "lines": 877,
       "module": "adapters.media_subprocess",
-      "outbound": 2,
+      "outbound": 5,
       "owning_rules": [
-        "direct_module"
+        "direct_module",
+        "importlib_literal"
       ],
       "owning_tests": [
+        "tests/test_assembly_long_paths.py",
         "tests/test_av_reconstruction_media.py",
         "tests/test_av_reconstruction_pipeline.py",
         "tests/test_av_reconstruction_store.py",
@@ -3794,6 +4036,7 @@
         "tests/test_media_admission.py",
         "tests/test_media_preview.py",
         "tests/test_media_subprocess_hardening.py",
+        "tests/test_posix_exec_pin.py",
         "tests/test_production_import.py",
         "tests/test_retained_asset_restore.py",
         "tests/test_seam_observation_media.py"
@@ -3917,6 +4160,59 @@
     },
     {
       "disposition": "movable",
+      "inbound": 0,
+      "layer": "adapters",
+      "lines": 699,
+      "module": "adapters.posix_containment",
+      "outbound": 2,
+      "owning_rules": [
+        "direct_module",
+        "importlib_literal"
+      ],
+      "owning_tests": [
+        "tests/test_posix_cgroup_collection.py",
+        "tests/test_posix_containment.py",
+        "tests/test_posix_job_supervisor.py"
+      ],
+      "reasons": []
+    },
+    {
+      "disposition": "movable",
+      "inbound": 3,
+      "layer": "adapters",
+      "lines": 464,
+      "module": "adapters.posix_exec_pin",
+      "outbound": 0,
+      "owning_rules": [
+        "direct_module",
+        "importlib_literal"
+      ],
+      "owning_tests": [
+        "tests/test_m25_74_executable_pin_scope.py",
+        "tests/test_posix_exec_pin.py",
+        "tests/test_posix_job_supervisor.py",
+        "tests/test_posix_pin_rules.py"
+      ],
+      "reasons": []
+    },
+    {
+      "disposition": "movable",
+      "inbound": 2,
+      "layer": "adapters",
+      "lines": 294,
+      "module": "adapters.posix_filesystem_qualifier",
+      "outbound": 1,
+      "owning_rules": [
+        "direct_module"
+      ],
+      "owning_tests": [
+        "tests/test_linux_fs_policy.py",
+        "tests/test_recovery_owner.py"
+      ],
+      "reasons": []
+    },
+    {
+      "disposition": "movable",
       "inbound": 1,
       "layer": "adapters",
       "lines": 45,
@@ -3931,10 +4227,48 @@
       "reasons": []
     },
     {
+      "disposition": "movable",
+      "inbound": 1,
+      "layer": "adapters",
+      "lines": 396,
+      "module": "adapters.posix_job_supervisor",
+      "outbound": 0,
+      "owning_rules": [
+        "direct_module",
+        "importlib_literal"
+      ],
+      "owning_tests": [
+        "tests/test_posix_containment.py",
+        "tests/test_posix_job_supervisor.py",
+        "tests/test_posix_lineage.py"
+      ],
+      "reasons": []
+    },
+    {
+      "disposition": "movable",
+      "inbound": 9,
+      "layer": "adapters",
+      "lines": 455,
+      "module": "adapters.posix_storage_ops",
+      "outbound": 2,
+      "owning_rules": [
+        "direct_module",
+        "qualification_subject",
+        "submodule_as_name"
+      ],
+      "owning_tests": [
+        "tests/test_linux_fs_policy.py",
+        "tests/test_m25_native_renderer.py",
+        "tests/test_posix_storage_transactions.py",
+        "tests/test_renderer_qualification_subjects.py"
+      ],
+      "reasons": []
+    },
+    {
       "disposition": "need_evidence",
       "inbound": 1,
       "layer": "adapters",
-      "lines": 94,
+      "lines": 102,
       "module": "adapters.production_assembly_execution",
       "outbound": 7,
       "owning_rules": [],
@@ -3963,9 +4297,9 @@
       "disposition": "movable",
       "inbound": 3,
       "layer": "adapters",
-      "lines": 766,
+      "lines": 851,
       "module": "adapters.production_context_materializer",
-      "outbound": 19,
+      "outbound": 20,
       "owning_rules": [
         "direct_module",
         "submodule_as_name"
@@ -3975,6 +4309,7 @@
         "tests/test_frame_mode_sequence_start.py",
         "tests/test_frame_mode_sequences.py",
         "tests/test_full_reference_frame_ownership.py",
+        "tests/test_hard_constrained_readiness.py",
         "tests/test_m24_05_authority_migration.py",
         "tests/test_m26_03_context_materializer.py",
         "tests/test_m26_03_planning_atomicity.py",
@@ -3982,7 +4317,13 @@
         "tests/test_m26_03_prepared_context.py",
         "tests/test_m26_08_reference_bearing_planning.py",
         "tests/test_managed_generation_publication_bridge.py",
-        "tests/test_managed_sequence_canvas.py"
+        "tests/test_managed_sequence_canvas.py",
+        "tests/test_planning_reference_route.py",
+        "tests/test_reference_segment_execution.py",
+        "tests/test_sibling_readiness_reasons.py",
+        "tests/test_visual_reference_lowering.py",
+        "tests/test_visual_reference_prepared_context.py",
+        "tests/test_visual_reference_start.py"
       ],
       "reasons": []
     },
@@ -3990,9 +4331,9 @@
       "disposition": "need_evidence",
       "inbound": 1,
       "layer": "adapters",
-      "lines": 75,
+      "lines": 83,
       "module": "adapters.production_media_use",
-      "outbound": 6,
+      "outbound": 7,
       "owning_rules": [],
       "owning_tests": [],
       "reasons": [
@@ -4003,9 +4344,9 @@
       "disposition": "movable",
       "inbound": 2,
       "layer": "adapters",
-      "lines": 609,
+      "lines": 797,
       "module": "adapters.production_planning_service",
-      "outbound": 13,
+      "outbound": 17,
       "owning_rules": [
         "direct_module",
         "submodule_as_name"
@@ -4019,6 +4360,8 @@
         "tests/test_m26_07_storyboard_source_bridge.py",
         "tests/test_m26_08_reference_bearing_planning.py",
         "tests/test_native_source_admission_producer.py",
+        "tests/test_planning_reference_route.py",
+        "tests/test_stored_cut_proposals.py",
         "tests/test_workspace_route_workers.py"
       ],
       "reasons": []
@@ -4027,7 +4370,7 @@
       "disposition": "movable",
       "inbound": 3,
       "layer": "adapters",
-      "lines": 251,
+      "lines": 255,
       "module": "adapters.production_planning_source",
       "outbound": 8,
       "owning_rules": [
@@ -4043,7 +4386,8 @@
         "tests/test_m26_03_prepared_context.py",
         "tests/test_m26_07_storyboard_source_bridge.py",
         "tests/test_m26_08_reference_bearing_planning.py",
-        "tests/test_managed_sequence_canvas.py"
+        "tests/test_managed_sequence_canvas.py",
+        "tests/test_visual_reference_lowering.py"
       ],
       "reasons": []
     },
@@ -4085,17 +4429,35 @@
       "disposition": "movable",
       "inbound": 2,
       "layer": "adapters",
-      "lines": 1583,
-      "module": "adapters.prompt_model_transport",
-      "outbound": 8,
+      "lines": 94,
+      "module": "adapters.prompt_model_residency",
+      "outbound": 3,
       "owning_rules": [
         "direct_module"
+      ],
+      "owning_tests": [
+        "tests/test_local_prompt_model_wait.py"
+      ],
+      "reasons": []
+    },
+    {
+      "disposition": "movable",
+      "inbound": 3,
+      "layer": "adapters",
+      "lines": 1810,
+      "module": "adapters.prompt_model_transport",
+      "outbound": 9,
+      "owning_rules": [
+        "direct_module",
+        "submodule_as_name"
       ],
       "owning_tests": [
         "tests/test_assisted_authoring_closeout.py",
         "tests/test_chosen_model_budget.py",
         "tests/test_comfyui_assisted_draft.py",
         "tests/test_instruction_refinement.py",
+        "tests/test_local_prompt_model_wait.py",
+        "tests/test_loopback_long_wait.py",
         "tests/test_m22_14_remote_provider_activation.py",
         "tests/test_m22_14_remote_qualification.py",
         "tests/test_m22_15_anthropic_provider.py",
@@ -4140,17 +4502,19 @@
       "disposition": "movable",
       "inbound": 6,
       "layer": "adapters",
-      "lines": 151,
+      "lines": 310,
       "module": "adapters.recovery_owner",
-      "outbound": 5,
+      "outbound": 8,
       "owning_rules": [
-        "direct_module"
+        "direct_module",
+        "submodule_as_name"
       ],
       "owning_tests": [
         "tests/test_editor_recovery_route.py",
         "tests/test_editor_recovery_service.py",
         "tests/test_m23_47_route_seam.py",
         "tests/test_m23_57_owned_edge_deployment.py",
+        "tests/test_recovery_owner.py",
         "tests/test_retained_asset_encoded.py",
         "tests/test_retained_asset_route.py",
         "tests/test_retained_asset_service.py",
@@ -4163,7 +4527,39 @@
       "disposition": "movable",
       "inbound": 2,
       "layer": "adapters",
-      "lines": 458,
+      "lines": 176,
+      "module": "adapters.reference_still_operation",
+      "outbound": 5,
+      "owning_rules": [
+        "direct_module"
+      ],
+      "owning_tests": [
+        "tests/test_planning_reference_still.py"
+      ],
+      "reasons": []
+    },
+    {
+      "disposition": "movable",
+      "inbound": 1,
+      "layer": "adapters",
+      "lines": 197,
+      "module": "adapters.reference_still_store",
+      "outbound": 4,
+      "owning_rules": [
+        "direct_module",
+        "submodule_as_name"
+      ],
+      "owning_tests": [
+        "tests/test_planning_reference_still.py",
+        "tests/test_reference_still_store.py"
+      ],
+      "reasons": []
+    },
+    {
+      "disposition": "movable",
+      "inbound": 2,
+      "layer": "adapters",
+      "lines": 465,
       "module": "adapters.retained_asset_service",
       "outbound": 14,
       "owning_rules": [
@@ -4199,9 +4595,9 @@
       "disposition": "movable",
       "inbound": 1,
       "layer": "adapters",
-      "lines": 974,
+      "lines": 976,
       "module": "adapters.retained_asset_store",
-      "outbound": 15,
+      "outbound": 16,
       "owning_rules": [
         "direct_module"
       ],
@@ -4248,14 +4644,15 @@
       "disposition": "movable",
       "inbound": 2,
       "layer": "adapters",
-      "lines": 235,
+      "lines": 246,
       "module": "adapters.seam_observation_media",
-      "outbound": 4,
+      "outbound": 5,
       "owning_rules": [
         "direct_module",
         "submodule_as_name"
       ],
       "owning_tests": [
+        "tests/test_assembly_long_paths.py",
         "tests/test_keyframe_match_media.py",
         "tests/test_seam_observation_media.py"
       ],
@@ -4263,17 +4660,18 @@
     },
     {
       "disposition": "movable",
-      "inbound": 28,
+      "inbound": 30,
       "layer": "adapters",
-      "lines": 2116,
+      "lines": 2408,
       "module": "adapters.segment_artifact_store",
-      "outbound": 3,
+      "outbound": 4,
       "owning_rules": [
         "direct_module",
         "qualification_subject",
         "submodule_as_name"
       ],
       "owning_tests": [
+        "tests/test_assembly_seam_labels.py",
         "tests/test_av_reconstruction_pipeline.py",
         "tests/test_av_reconstruction_store.py",
         "tests/test_av_reconstruction_transport.py",
@@ -4282,7 +4680,9 @@
         "tests/test_editor_recovery_route.py",
         "tests/test_editor_recovery_service.py",
         "tests/test_editor_recovery_store.py",
+        "tests/test_film_download.py",
         "tests/test_import_fixture_media_source.py",
+        "tests/test_joined_delivered_geometry.py",
         "tests/test_joint_av_latent_store.py",
         "tests/test_m17_14_production_closeout.py",
         "tests/test_m23_15_sequence_coordinator.py",
@@ -4295,13 +4695,19 @@
         "tests/test_m26_02_version_joins.py",
         "tests/test_m26_04_capacity.py",
         "tests/test_m26_05_public_assembly_requalification.py",
+        "tests/test_m26_assembly_failure.py",
         "tests/test_managed_artifact_scopes.py",
+        "tests/test_managed_film_artifact_quota.py",
         "tests/test_managed_generation_publication_bridge.py",
+        "tests/test_posix_storage_ops.py",
+        "tests/test_posix_storage_transactions.py",
         "tests/test_production_import.py",
         "tests/test_renderer_qualification_subjects.py",
         "tests/test_retained_asset_source.py",
         "tests/test_segment_artifact_store.py",
-        "tests/test_store_long_paths.py"
+        "tests/test_selection_during_managed_sequence.py",
+        "tests/test_store_long_paths.py",
+        "tests/test_video_input_identity.py"
       ],
       "reasons": []
     },
@@ -4309,7 +4715,49 @@
       "disposition": "movable",
       "inbound": 3,
       "layer": "adapters",
-      "lines": 338,
+      "lines": 270,
+      "module": "adapters.sequence_continuation_registry",
+      "outbound": 2,
+      "owning_rules": [
+        "direct_module"
+      ],
+      "owning_tests": [
+        "tests/test_continuation_capture_geometry.py",
+        "tests/test_continuation_service.py",
+        "tests/test_degraded_continuation_join.py",
+        "tests/test_m26_03_prepared_context.py",
+        "tests/test_selection_during_managed_sequence.py",
+        "tests/test_sequence_continuation_nodes.py",
+        "tests/test_sequence_continuation_registry.py",
+        "tests/test_sequence_continuation_store.py"
+      ],
+      "reasons": []
+    },
+    {
+      "disposition": "movable",
+      "inbound": 1,
+      "layer": "adapters",
+      "lines": 318,
+      "module": "adapters.sequence_continuation_store",
+      "outbound": 2,
+      "owning_rules": [
+        "direct_module",
+        "submodule_as_name"
+      ],
+      "owning_tests": [
+        "tests/test_degraded_continuation_join.py",
+        "tests/test_selection_during_managed_sequence.py",
+        "tests/test_sequence_continuation_nodes.py",
+        "tests/test_sequence_continuation_registry.py",
+        "tests/test_sequence_continuation_store.py"
+      ],
+      "reasons": []
+    },
+    {
+      "disposition": "movable",
+      "inbound": 3,
+      "layer": "adapters",
+      "lines": 580,
       "module": "adapters.sequence_media_bindings",
       "outbound": 5,
       "owning_rules": [
@@ -4320,9 +4768,15 @@
       "owning_tests": [
         "tests/test_frame_mode_sequence_start.py",
         "tests/test_managed_sequence_canvas.py",
+        "tests/test_reference_card_start.py",
         "tests/test_sequence_media_bindings.py",
         "tests/test_sequence_media_maximum_envelope.py",
-        "tests/test_sequence_media_observation.py"
+        "tests/test_sequence_media_observation.py",
+        "tests/test_visual_reference_bindings.py",
+        "tests/test_visual_reference_child_binding.py",
+        "tests/test_visual_reference_prepared_context.py",
+        "tests/test_visual_reference_release.py",
+        "tests/test_visual_reference_start.py"
       ],
       "reasons": []
     },
@@ -4330,14 +4784,16 @@
       "disposition": "movable",
       "inbound": 2,
       "layer": "adapters",
-      "lines": 127,
+      "lines": 285,
       "module": "adapters.sequence_media_observation",
       "outbound": 3,
       "owning_rules": [
-        "direct_module"
+        "direct_module",
+        "submodule_as_name"
       ],
       "owning_tests": [
-        "tests/test_sequence_media_observation.py"
+        "tests/test_sequence_media_observation.py",
+        "tests/test_visual_reference_bindings.py"
       ],
       "reasons": []
     },
@@ -4386,7 +4842,7 @@
       "disposition": "movable",
       "inbound": 2,
       "layer": "adapters",
-      "lines": 347,
+      "lines": 354,
       "module": "adapters.workspace_state_service",
       "outbound": 4,
       "owning_rules": [
@@ -4395,6 +4851,7 @@
       "owning_tests": [
         "tests/test_m23_47_route_seam.py",
         "tests/test_m23_57_owned_edge_deployment.py",
+        "tests/test_recovery_owner.py",
         "tests/test_workspace_state_route.py",
         "tests/test_workspace_state_service.py"
       ],
@@ -4414,7 +4871,8 @@
         "tests/test_frame_canonical_lowering.py",
         "tests/test_m24_05_native_declaration.py",
         "tests/test_m26_03_context_materializer.py",
-        "tests/test_managed_sequence_canvas.py"
+        "tests/test_managed_sequence_canvas.py",
+        "tests/test_visual_reference_lowering.py"
       ],
       "reasons": []
     },
@@ -4436,7 +4894,8 @@
         "tests/test_m25_authoring_media_leases.py",
         "tests/test_m26_03_context_materializer.py",
         "tests/test_ref2va_reference_contract.py",
-        "tests/test_reference_node.py"
+        "tests/test_reference_node.py",
+        "tests/test_visual_reference_lowering.py"
       ],
       "reasons": []
     },
@@ -4444,7 +4903,7 @@
       "disposition": "movable",
       "inbound": 0,
       "layer": "core",
-      "lines": 3558,
+      "lines": 3567,
       "module": "core.__init__",
       "outbound": 102,
       "owning_rules": [
@@ -4476,14 +4935,17 @@
         "tests/test_constraints.py",
         "tests/test_context_reporting.py",
         "tests/test_continuity_handoff.py",
+        "tests/test_continuity_plan_pin_drift.py",
         "tests/test_core_lazy_exports.py",
         "tests/test_core_public_surface.py",
         "tests/test_cross_reference_graph.py",
+        "tests/test_degraded_continuation_join.py",
         "tests/test_dialogue_language.py",
         "tests/test_dialogue_speakers.py",
         "tests/test_directive_authority_engine.py",
         "tests/test_directive_semantics.py",
         "tests/test_downstream_producer_nodes.py",
+        "tests/test_draft_structure.py",
         "tests/test_drift_process.py",
         "tests/test_evidence.py",
         "tests/test_exact_ocr_observation.py",
@@ -4502,12 +4964,15 @@
         "tests/test_generation_sequence.py",
         "tests/test_graph_binding.py",
         "tests/test_hierarchical_evidence_reduction.py",
+        "tests/test_host_reference_records.py",
         "tests/test_human_review.py",
         "tests/test_image_observation.py",
         "tests/test_instruction_refinement.py",
         "tests/test_intent_graph.py",
+        "tests/test_joined_delivered_geometry.py",
         "tests/test_linting.py",
         "tests/test_local_adapters.py",
+        "tests/test_local_prompt_model_wait.py",
         "tests/test_local_qualification.py",
         "tests/test_local_reconstruction.py",
         "tests/test_m17_14_production_closeout.py",
@@ -4546,6 +5011,7 @@
         "tests/test_native_lineage_tables.py",
         "tests/test_native_mode_matrix.py",
         "tests/test_native_mode_qualification.py",
+        "tests/test_native_reference_structure.py",
         "tests/test_native_source_compatibility.py",
         "tests/test_native_t2va_structure.py",
         "tests/test_native_vlm_observation.py",
@@ -4565,11 +5031,13 @@
         "tests/test_perception_tracking.py",
         "tests/test_performance_gate.py",
         "tests/test_pipeline_nodes.py",
+        "tests/test_planning_reference_still.py",
         "tests/test_preview_node.py",
         "tests/test_product_shell.py",
         "tests/test_product_shell_node.py",
         "tests/test_product_shell_package.py",
         "tests/test_production_duration.py",
+        "tests/test_production_duration_floor.py",
         "tests/test_production_workbench.py",
         "tests/test_production_workbench_static.py",
         "tests/test_profiles.py",
@@ -4619,6 +5087,7 @@
         "tests/test_visual_benchmark.py",
         "tests/test_visual_evidence_fusion.py",
         "tests/test_visual_qualification.py",
+        "tests/test_visual_reference_sequences.py",
         "tests/test_workflow_fixtures.py",
         "tests/test_workflow_migration.py",
         "tests/test_workspace_route_workers.py"
@@ -4663,9 +5132,9 @@
       "disposition": "movable",
       "inbound": 3,
       "layer": "core",
-      "lines": 731,
+      "lines": 768,
       "module": "core.assisted_draft",
-      "outbound": 6,
+      "outbound": 7,
       "owning_rules": [
         "direct_module"
       ],
@@ -4676,7 +5145,9 @@
         "tests/test_assisted_prompt_proposal.py",
         "tests/test_comfyui_assisted_draft.py",
         "tests/test_dialogue_speakers.py",
+        "tests/test_draft_structure.py",
         "tests/test_instruction_refinement.py",
+        "tests/test_local_prompt_model_wait.py",
         "tests/test_prompt_model_dialects.py"
       ],
       "reasons": []
@@ -4685,7 +5156,7 @@
       "disposition": "movable",
       "inbound": 2,
       "layer": "core",
-      "lines": 372,
+      "lines": 386,
       "module": "core.assisted_draft_orchestration",
       "outbound": 4,
       "owning_rules": [
@@ -4694,7 +5165,9 @@
       "owning_tests": [
         "tests/test_assisted_draft_orchestration.py",
         "tests/test_assisted_prompt_proposal.py",
-        "tests/test_comfyui_assisted_draft.py"
+        "tests/test_comfyui_assisted_draft.py",
+        "tests/test_draft_structure.py",
+        "tests/test_local_prompt_model_wait.py"
       ],
       "reasons": []
     },
@@ -4802,10 +5275,12 @@
       "module": "core.audit_override",
       "outbound": 6,
       "owning_rules": [
+        "direct_module",
         "hub_symbol"
       ],
       "owning_tests": [
         "tests/test_audit_override.py",
+        "tests/test_reference_segment_execution.py",
         "tests/test_sidebar_workspace.py",
         "tests/test_validation_lifecycle.py"
       ],
@@ -4942,6 +5417,7 @@
         "tests/test_m25_authoring_render_receipts.py",
         "tests/test_m25_native_renderer.py",
         "tests/test_m25_render_job_leases.py",
+        "tests/test_posix_storage_transactions.py",
         "tests/test_render_path_refusal.py",
         "tests/test_renderer_qualification_subjects.py"
       ],
@@ -4967,9 +5443,9 @@
     },
     {
       "disposition": "movable",
-      "inbound": 18,
+      "inbound": 20,
       "layer": "core",
-      "lines": 2298,
+      "lines": 2328,
       "module": "core.av_reconstruction",
       "outbound": 5,
       "owning_rules": [
@@ -4977,6 +5453,7 @@
         "hub_symbol"
       ],
       "owning_tests": [
+        "tests/test_assembly_long_paths.py",
         "tests/test_av_reconstruction.py",
         "tests/test_av_reconstruction_media.py",
         "tests/test_av_reconstruction_pipeline.py",
@@ -4988,11 +5465,14 @@
         "tests/test_m25_30_media_runtime_resolution.py",
         "tests/test_m25_77_clip_audio_amplitude.py",
         "tests/test_m25_authoring_audio_rate_compatibility.py",
+        "tests/test_m26_assembly_failure.py",
         "tests/test_media_preview.py",
         "tests/test_native_assembly_profile.py",
+        "tests/test_posix_storage_transactions.py",
         "tests/test_production_import.py",
         "tests/test_production_workbench.py",
-        "tests/test_seam_observation_media.py"
+        "tests/test_seam_observation_media.py",
+        "tests/test_visual_reference_prepared_context.py"
       ],
       "reasons": []
     },
@@ -5100,7 +5580,7 @@
     },
     {
       "disposition": "movable",
-      "inbound": 142,
+      "inbound": 145,
       "layer": "core",
       "lines": 293,
       "module": "core.canonical",
@@ -5111,6 +5591,7 @@
         "qualification_subject"
       ],
       "owning_tests": [
+        "tests/test_assembly_seam_labels.py",
         "tests/test_assisted_prompt_proposal.py",
         "tests/test_audit_override.py",
         "tests/test_authoring_workspace.py",
@@ -5123,9 +5604,13 @@
         "tests/test_canonical.py",
         "tests/test_canonical_cross_language.py",
         "tests/test_comfyui_assisted_draft.py",
+        "tests/test_continuation_service.py",
+        "tests/test_continuation_vocabulary.py",
         "tests/test_continuity_handoff.py",
+        "tests/test_degraded_continuation_join.py",
         "tests/test_frame_canonical_lowering.py",
         "tests/test_frame_mode_sequences.py",
+        "tests/test_local_prompt_model_wait.py",
         "tests/test_local_reconstruction.py",
         "tests/test_m17_14_production_closeout.py",
         "tests/test_m21_02_vlm_binding_contact_sheet.py",
@@ -5147,6 +5632,7 @@
         "tests/test_m26_03_context_materializer.py",
         "tests/test_m26_03_planning_source.py",
         "tests/test_m26_05_public_assembly_requalification.py",
+        "tests/test_managed_artifact_scopes.py",
         "tests/test_managed_child_response.py",
         "tests/test_native_composition.py",
         "tests/test_native_mode_qualification.py",
@@ -5155,6 +5641,7 @@
         "tests/test_production_import.py",
         "tests/test_production_storyboard.py",
         "tests/test_recompute_closure.py",
+        "tests/test_reference_segment_execution.py",
         "tests/test_renderer_qualification_subjects.py",
         "tests/test_resolved_font_admission.py",
         "tests/test_retained_asset_restore.py",
@@ -5166,9 +5653,12 @@
         "tests/test_sequence_media_maximum_envelope.py",
         "tests/test_sidebar_workspace.py",
         "tests/test_sidebar_workspace_adapter.py",
+        "tests/test_stored_cut_proposals.py",
         "tests/test_timeline_authoring.py",
         "tests/test_transaction_transparency.py",
         "tests/test_validation_lifecycle.py",
+        "tests/test_visual_reference_lowering.py",
+        "tests/test_visual_reference_prepared_context.py",
         "tests/test_wipe_render_schedule.py",
         "tests/test_workflow_fixtures.py",
         "tests/test_workflow_migration.py"
@@ -5190,7 +5680,8 @@
         "tests/test_dialogue_speakers.py",
         "tests/test_full_reference_frame_ownership.py",
         "tests/test_m26_07_storyboard_source_bridge.py",
-        "tests/test_pipeline_nodes.py"
+        "tests/test_pipeline_nodes.py",
+        "tests/test_reference_segment_execution.py"
       ],
       "reasons": []
     },
@@ -5198,7 +5689,7 @@
       "disposition": "movable",
       "inbound": 6,
       "layer": "core",
-      "lines": 971,
+      "lines": 983,
       "module": "core.capability_manifest",
       "outbound": 3,
       "owning_rules": [
@@ -5210,6 +5701,7 @@
         "tests/test_m22_16_compatibility_closeout.py",
         "tests/test_public_manifest_v2.py",
         "tests/test_reachability.py",
+        "tests/test_sequence_continuation_contracts.py",
         "tests/test_supported_host_e2e.py"
       ],
       "reasons": []
@@ -5253,7 +5745,7 @@
       "disposition": "movable",
       "inbound": 2,
       "layer": "core",
-      "lines": 638,
+      "lines": 665,
       "module": "core.compatibility",
       "outbound": 2,
       "owning_rules": [
@@ -5262,6 +5754,7 @@
       ],
       "owning_tests": [
         "tests/test_compatibility.py",
+        "tests/test_host_reference_records.py",
         "tests/test_source_drift_checkpoint.py"
       ],
       "reasons": []
@@ -5359,7 +5852,7 @@
     },
     {
       "disposition": "movable",
-      "inbound": 35,
+      "inbound": 36,
       "layer": "core",
       "lines": 680,
       "module": "core.constraints",
@@ -5388,6 +5881,7 @@
         "tests/test_full_reference_evaluation.py",
         "tests/test_full_reference_timeline.py",
         "tests/test_full_rendering.py",
+        "tests/test_hard_constrained_readiness.py",
         "tests/test_hierarchical_evidence_reduction.py",
         "tests/test_image_observation.py",
         "tests/test_instruction_refinement.py",
@@ -5435,7 +5929,7 @@
     },
     {
       "disposition": "movable",
-      "inbound": 52,
+      "inbound": 53,
       "layer": "core",
       "lines": 624,
       "module": "core.context_reporting",
@@ -5490,7 +5984,8 @@
         "tests/test_sidebar_workspace_adapter.py",
         "tests/test_source_profiled_prompt.py",
         "tests/test_ui_projection_lifecycle.py",
-        "tests/test_validation_lifecycle.py"
+        "tests/test_validation_lifecycle.py",
+        "tests/test_visual_reference_sequences.py"
       ],
       "reasons": []
     },
@@ -5498,21 +5993,27 @@
       "disposition": "movable",
       "inbound": 6,
       "layer": "core",
-      "lines": 1216,
+      "lines": 1345,
       "module": "core.continuity_handoff",
       "outbound": 6,
       "owning_rules": [
         "direct_module",
-        "hub_symbol"
+        "hub_symbol",
+        "submodule_as_name"
       ],
       "owning_tests": [
         "tests/test_av_reconstruction.py",
         "tests/test_av_reconstruction_pipeline.py",
+        "tests/test_continuation_vocabulary.py",
         "tests/test_continuity_handoff.py",
+        "tests/test_continuity_plan_pin_drift.py",
+        "tests/test_degraded_continuation_join.py",
         "tests/test_generation_profile.py",
         "tests/test_generation_profile_adapter.py",
+        "tests/test_host_reference_records.py",
         "tests/test_m17_14_production_closeout.py",
         "tests/test_native_assembly_profile.py",
+        "tests/test_production_import.py",
         "tests/test_production_workbench.py"
       ],
       "reasons": []
@@ -5538,7 +6039,7 @@
     },
     {
       "disposition": "movable",
-      "inbound": 125,
+      "inbound": 130,
       "layer": "core",
       "lines": 348,
       "module": "core.contracts",
@@ -5565,14 +6066,22 @@
         "tests/test_constrained_semantic_planning.py",
         "tests/test_constraints.py",
         "tests/test_context_reporting.py",
+        "tests/test_continuation_predecessor_pair.py",
+        "tests/test_continuation_readiness.py",
+        "tests/test_continuation_service.py",
+        "tests/test_continuation_vocabulary.py",
         "tests/test_continuity_handoff.py",
+        "tests/test_continuity_plan_pin_drift.py",
+        "tests/test_continuous_join_planning.py",
         "tests/test_contracts_v2.py",
         "tests/test_cross_reference_graph.py",
+        "tests/test_degraded_continuation_join.py",
         "tests/test_dialogue_language.py",
         "tests/test_dialogue_speakers.py",
         "tests/test_directive_authority_engine.py",
         "tests/test_directive_semantics.py",
         "tests/test_downstream_producer_nodes.py",
+        "tests/test_draft_structure.py",
         "tests/test_evidence.py",
         "tests/test_execution_coordinator.py",
         "tests/test_failure_containment.py",
@@ -5651,6 +6160,8 @@
         "tests/test_parsing.py",
         "tests/test_pipeline_nodes.py",
         "tests/test_pipeline_transaction.py",
+        "tests/test_planning_reference_route.py",
+        "tests/test_planning_reference_still.py",
         "tests/test_preview_node.py",
         "tests/test_product_shell.py",
         "tests/test_product_shell_node.py",
@@ -5673,7 +6184,10 @@
         "tests/test_ref2va_reference_contract.py",
         "tests/test_reference_node.py",
         "tests/test_reference_role_resolution.py",
+        "tests/test_reference_segment_execution.py",
         "tests/test_reference_set_authoring.py",
+        "tests/test_reference_still_adoption.py",
+        "tests/test_reference_still_text.py",
         "tests/test_registry.py",
         "tests/test_rendering.py",
         "tests/test_request_node.py",
@@ -5682,6 +6196,7 @@
         "tests/test_security_corpus.py",
         "tests/test_segment_artifact_store.py",
         "tests/test_segment_workspace.py",
+        "tests/test_segmentation_proposal_execution.py",
         "tests/test_selective_rerun.py",
         "tests/test_semantic_enrichment.py",
         "tests/test_semantic_graph_comparator.py",
@@ -5700,7 +6215,13 @@
         "tests/test_ui_projection_lifecycle.py",
         "tests/test_unified_evidence_graph.py",
         "tests/test_validation_lifecycle.py",
-        "tests/test_video_analysis.py"
+        "tests/test_video_analysis.py",
+        "tests/test_visual_reference_bindings.py",
+        "tests/test_visual_reference_capacity.py",
+        "tests/test_visual_reference_child_binding.py",
+        "tests/test_visual_reference_lowering.py",
+        "tests/test_visual_reference_prepared_context.py",
+        "tests/test_visual_reference_sequences.py"
       ],
       "reasons": []
     },
@@ -5795,7 +6316,25 @@
       ],
       "owning_tests": [
         "tests/test_downstream_producer_nodes.py",
-        "tests/test_m24_05_native_declaration.py"
+        "tests/test_hard_constrained_readiness.py",
+        "tests/test_m24_05_native_declaration.py",
+        "tests/test_m26_04_qualification_producer.py",
+        "tests/test_sibling_readiness_reasons.py"
+      ],
+      "reasons": []
+    },
+    {
+      "disposition": "movable",
+      "inbound": 1,
+      "layer": "core",
+      "lines": 73,
+      "module": "core.draft_structure",
+      "outbound": 5,
+      "owning_rules": [
+        "direct_module"
+      ],
+      "owning_tests": [
+        "tests/test_draft_structure.py"
       ],
       "reasons": []
     },
@@ -5854,7 +6393,7 @@
     },
     {
       "disposition": "movable",
-      "inbound": 152,
+      "inbound": 153,
       "layer": "core",
       "lines": 413,
       "module": "core.errors",
@@ -5887,6 +6426,7 @@
         "tests/test_constrained_semantic_planning.py",
         "tests/test_constraints.py",
         "tests/test_context_reporting.py",
+        "tests/test_continuous_join_planning.py",
         "tests/test_contracts_v2.py",
         "tests/test_cross_reference_graph.py",
         "tests/test_dialogue_language.py",
@@ -5992,6 +6532,7 @@
         "tests/test_visual_benchmark.py",
         "tests/test_visual_evidence_fusion.py",
         "tests/test_visual_qualification.py",
+        "tests/test_visual_reference_sequences.py",
         "tests/test_workspace_route_workers.py"
       ],
       "reasons": []
@@ -6162,9 +6703,9 @@
     },
     {
       "disposition": "movable",
-      "inbound": 4,
+      "inbound": 5,
       "layer": "core",
-      "lines": 563,
+      "lines": 614,
       "module": "core.generation_profile",
       "outbound": 1,
       "owning_rules": [
@@ -6174,6 +6715,7 @@
         "tests/test_generation_profile.py",
         "tests/test_generation_profile_adapter.py",
         "tests/test_host_version_tolerance.py",
+        "tests/test_m26_04_managed_sequence.py",
         "tests/test_m26_04_qualification_producer.py",
         "tests/test_native_behaviour_oracles.py",
         "tests/test_native_composition.py",
@@ -6194,6 +6736,7 @@
       ],
       "owning_tests": [
         "tests/test_av_reconstruction.py",
+        "tests/test_continuation_predecessor_pair.py",
         "tests/test_continuity_handoff.py",
         "tests/test_generation_sequence.py",
         "tests/test_m17_14_production_closeout.py",
@@ -6225,6 +6768,7 @@
       ],
       "owning_tests": [
         "tests/test_continuity_handoff.py",
+        "tests/test_continuity_plan_pin_drift.py",
         "tests/test_graph_binding.py",
         "tests/test_m17_14_production_closeout.py"
       ],
@@ -6242,9 +6786,12 @@
         "hub_symbol"
       ],
       "owning_tests": [
+        "tests/test_continuation_readiness.py",
+        "tests/test_degraded_continuation_join.py",
         "tests/test_m24_05_guide_conformance.py",
         "tests/test_m24_05_native_declaration.py",
         "tests/test_m24_05_readiness_ownership.py",
+        "tests/test_m26_03_prepared_context.py",
         "tests/test_m26_04_qualification_producer.py",
         "tests/test_sidebar_workspace.py"
       ],
@@ -6401,6 +6948,7 @@
         "tests/test_latent_resume_canary.py",
         "tests/test_masked_av_canary.py",
         "tests/test_masked_av_continuation.py",
+        "tests/test_posix_storage_transactions.py",
         "tests/test_two_ended_av_bridge.py",
         "tests/test_two_ended_bridge_canary.py"
       ],
@@ -6427,7 +6975,7 @@
     },
     {
       "disposition": "movable",
-      "inbound": 25,
+      "inbound": 27,
       "layer": "core",
       "lines": 275,
       "module": "core.length",
@@ -6462,6 +7010,22 @@
         "tests/test_assisted_hard_content.py",
         "tests/test_linting.py",
         "tests/test_security_corpus.py"
+      ],
+      "reasons": []
+    },
+    {
+      "disposition": "movable",
+      "inbound": 2,
+      "layer": "core",
+      "lines": 143,
+      "module": "core.linux_fs_policy",
+      "outbound": 0,
+      "owning_rules": [
+        "direct_module"
+      ],
+      "owning_tests": [
+        "tests/test_linux_fs_policy.py",
+        "tests/test_recovery_owner.py"
       ],
       "reasons": []
     },
@@ -6532,16 +7096,19 @@
     },
     {
       "disposition": "movable",
-      "inbound": 5,
+      "inbound": 6,
       "layer": "core",
-      "lines": 1842,
+      "lines": 1921,
       "module": "core.m26_assembly",
-      "outbound": 6,
+      "outbound": 7,
       "owning_rules": [
         "direct_module"
       ],
       "owning_tests": [
+        "tests/test_assembly_seam_labels.py",
         "tests/test_av_reconstruction_pipeline.py",
+        "tests/test_degraded_continuation_join.py",
+        "tests/test_m26_assembly_failure.py",
         "tests/test_m26_completed_assembly_qualification.py",
         "tests/test_managed_generation_publication_bridge.py",
         "tests/test_native_assembly_profile.py",
@@ -6553,13 +7120,14 @@
       "disposition": "movable",
       "inbound": 1,
       "layer": "core",
-      "lines": 179,
+      "lines": 220,
       "module": "core.managed_generation_publication",
       "outbound": 6,
       "owning_rules": [
         "direct_module"
       ],
       "owning_tests": [
+        "tests/test_continuation_predecessor_pair.py",
         "tests/test_m26_managed_generation_publication.py"
       ],
       "reasons": []
@@ -6629,19 +7197,27 @@
     },
     {
       "disposition": "movable",
-      "inbound": 4,
+      "inbound": 5,
       "layer": "core",
-      "lines": 2112,
+      "lines": 2493,
       "module": "core.managed_sequence",
-      "outbound": 3,
+      "outbound": 5,
       "owning_rules": [
         "direct_module",
         "submodule_as_name"
       ],
       "owning_tests": [
+        "tests/test_asset_choice_fingerprint.py",
+        "tests/test_continuation_plan_import.py",
+        "tests/test_continuation_readiness.py",
+        "tests/test_continuation_service.py",
+        "tests/test_continuation_vocabulary.py",
+        "tests/test_degraded_continuation_join.py",
         "tests/test_frame_mode_sequence_start.py",
         "tests/test_frame_sequence_readiness_start.py",
+        "tests/test_joined_delivered_geometry.py",
         "tests/test_m23_15_sequence_coordinator.py",
+        "tests/test_m26_02_version_joins.py",
         "tests/test_m26_03_prepared_context.py",
         "tests/test_m26_04_managed_sequence.py",
         "tests/test_m26_04_managed_sequence_route.py",
@@ -6650,11 +7226,21 @@
         "tests/test_m26_04_recovery_regressions.py",
         "tests/test_m26_04_service_recovery_regressions.py",
         "tests/test_managed_child_response.py",
+        "tests/test_managed_film_artifact_quota.py",
         "tests/test_managed_generation_publication_bridge.py",
+        "tests/test_managed_sequence_canvas.py",
         "tests/test_managed_sequence_expiry_recovery.py",
+        "tests/test_planning_reference_route.py",
+        "tests/test_production_import.py",
+        "tests/test_selection_during_managed_sequence.py",
         "tests/test_sequence_media_maximum_envelope.py",
         "tests/test_sequence_media_prebind_failure.py",
-        "tests/test_sequence_media_results.py"
+        "tests/test_sequence_media_results.py",
+        "tests/test_stored_cut_proposals.py",
+        "tests/test_visual_reference_child_binding.py",
+        "tests/test_visual_reference_prepared_context.py",
+        "tests/test_visual_reference_release.py",
+        "tests/test_visual_reference_start.py"
       ],
       "reasons": []
     },
@@ -6740,9 +7326,9 @@
     },
     {
       "disposition": "movable",
-      "inbound": 2,
+      "inbound": 3,
       "layer": "core",
-      "lines": 348,
+      "lines": 491,
       "module": "core.native_baseline_v0_44",
       "outbound": 0,
       "owning_rules": [
@@ -6757,7 +7343,7 @@
       "disposition": "movable",
       "inbound": 5,
       "layer": "core",
-      "lines": 331,
+      "lines": 367,
       "module": "core.native_composition",
       "outbound": 10,
       "owning_rules": [
@@ -6766,7 +7352,8 @@
       "owning_tests": [
         "tests/test_native_composition.py",
         "tests/test_native_composition_edges.py",
-        "tests/test_native_source_compatibility.py"
+        "tests/test_native_source_compatibility.py",
+        "tests/test_visual_reference_sequences.py"
       ],
       "reasons": []
     },
@@ -6786,7 +7373,8 @@
         "tests/test_m26_04_qualification_producer.py",
         "tests/test_native_keyframe_structure.py",
         "tests/test_native_lineage_qualification.py",
-        "tests/test_native_source_compatibility.py"
+        "tests/test_native_source_compatibility.py",
+        "tests/test_visual_reference_sequences.py"
       ],
       "reasons": []
     },
@@ -6810,6 +7398,7 @@
         "tests/test_frame_canonical_lowering.py",
         "tests/test_frame_sequence_readiness_start.py",
         "tests/test_instruction_refinement.py",
+        "tests/test_joined_delivered_geometry.py",
         "tests/test_m17_14_production_closeout.py",
         "tests/test_m17_17_ref2va_soundtrack_ownership.py",
         "tests/test_m21_03_sidebar_diagnostic_parameters.py",
@@ -6832,6 +7421,7 @@
         "tests/test_native_lineage_qualification.py",
         "tests/test_native_mode_qualification.py",
         "tests/test_native_source_compatibility.py",
+        "tests/test_planning_reference_route.py",
         "tests/test_product_shell.py",
         "tests/test_product_shell_node.py",
         "tests/test_production_import.py",
@@ -6842,6 +7432,8 @@
         "tests/test_sidebar_workspace.py",
         "tests/test_sidebar_workspace_adapter.py",
         "tests/test_source_drift_checkpoint.py",
+        "tests/test_visual_reference_lowering.py",
+        "tests/test_visual_reference_sequences.py",
         "tests/test_workflow_fixtures.py"
       ],
       "reasons": []
@@ -6876,7 +7468,8 @@
         "tests/test_m26_04_qualification_producer.py",
         "tests/test_native_keyframe_structure.py",
         "tests/test_native_lineage_qualification.py",
-        "tests/test_native_source_compatibility.py"
+        "tests/test_native_source_compatibility.py",
+        "tests/test_visual_reference_sequences.py"
       ],
       "reasons": []
     },
@@ -6899,12 +7492,45 @@
       "reasons": []
     },
     {
+      "disposition": "need_evidence",
+      "inbound": 1,
+      "layer": "core",
+      "lines": 131,
+      "module": "core.native_reference_baseline",
+      "outbound": 0,
+      "owning_rules": [],
+      "owning_tests": [],
+      "reasons": [
+        "no test imports this module directly or through a hub symbol"
+      ]
+    },
+    {
+      "disposition": "movable",
+      "inbound": 3,
+      "layer": "core",
+      "lines": 137,
+      "module": "core.native_reference_structure",
+      "outbound": 3,
+      "owning_rules": [
+        "direct_module",
+        "importlib_literal",
+        "submodule_as_name"
+      ],
+      "owning_tests": [
+        "tests/test_m26_04_qualification_producer.py",
+        "tests/test_native_lineage_qualification.py",
+        "tests/test_native_reference_structure.py",
+        "tests/test_visual_reference_sequences.py"
+      ],
+      "reasons": []
+    },
+    {
       "disposition": "movable",
       "inbound": 4,
       "layer": "core",
-      "lines": 132,
+      "lines": 164,
       "module": "core.native_source_compatibility",
-      "outbound": 6,
+      "outbound": 7,
       "owning_rules": [
         "direct_module"
       ],
@@ -6913,7 +7539,8 @@
         "tests/test_m26_04_qualification_producer.py",
         "tests/test_native_composition_edges.py",
         "tests/test_native_lineage_qualification.py",
-        "tests/test_native_source_compatibility.py"
+        "tests/test_native_source_compatibility.py",
+        "tests/test_visual_reference_sequences.py"
       ],
       "reasons": []
     },
@@ -6934,7 +7561,7 @@
     },
     {
       "disposition": "movable",
-      "inbound": 4,
+      "inbound": 5,
       "layer": "core",
       "lines": 913,
       "module": "core.native_t2va_structure",
@@ -6947,6 +7574,7 @@
         "tests/test_native_keyframe_structure.py",
         "tests/test_native_lineage_qualification.py",
         "tests/test_native_lineage_tables.py",
+        "tests/test_native_reference_structure.py",
         "tests/test_native_source_compatibility.py",
         "tests/test_native_t2va_structure.py"
       ],
@@ -7001,7 +7629,8 @@
         "tests/test_capability_manifest.py",
         "tests/test_node_contracts.py",
         "tests/test_perception_producer_nodes.py",
-        "tests/test_semantic_chosen_model.py"
+        "tests/test_semantic_chosen_model.py",
+        "tests/test_sequence_continuation_contracts.py"
       ],
       "reasons": []
     },
@@ -7009,7 +7638,7 @@
       "disposition": "need_evidence",
       "inbound": 1,
       "layer": "core",
-      "lines": 1901,
+      "lines": 1975,
       "module": "core.node_contracts_registry",
       "outbound": 3,
       "owning_rules": [],
@@ -7073,6 +7702,7 @@
         "tests/test_production_import.py",
         "tests/test_qualified_perception.py",
         "tests/test_ref2va_reference_contract.py",
+        "tests/test_reference_segment_execution.py",
         "tests/test_registry.py",
         "tests/test_rendering.py",
         "tests/test_request_node.py",
@@ -7186,15 +7816,17 @@
     },
     {
       "disposition": "movable",
-      "inbound": 4,
+      "inbound": 5,
       "layer": "core",
       "lines": 469,
       "module": "core.parsing",
       "outbound": 3,
       "owning_rules": [
+        "direct_module",
         "hub_symbol"
       ],
       "owning_tests": [
+        "tests/test_draft_structure.py",
         "tests/test_parsing.py",
         "tests/test_security_corpus.py",
         "tests/test_source_profiled_prompt.py"
@@ -7378,22 +8010,25 @@
         "tests/test_native_source_compatibility.py",
         "tests/test_product_shell.py",
         "tests/test_product_shell_node.py",
-        "tests/test_product_shell_package.py"
+        "tests/test_product_shell_package.py",
+        "tests/test_visual_reference_sequences.py"
       ],
       "reasons": []
     },
     {
       "disposition": "movable",
-      "inbound": 1,
+      "inbound": 2,
       "layer": "core",
-      "lines": 148,
+      "lines": 171,
       "module": "core.production_accumulation",
       "outbound": 2,
       "owning_rules": [
-        "direct_module"
+        "direct_module",
+        "submodule_as_name"
       ],
       "owning_tests": [
-        "tests/test_m25_35_production_membership.py"
+        "tests/test_m25_35_production_membership.py",
+        "tests/test_planning_reference_still.py"
       ],
       "reasons": []
     },
@@ -7416,15 +8051,20 @@
       "disposition": "movable",
       "inbound": 4,
       "layer": "core",
-      "lines": 842,
+      "lines": 1009,
       "module": "core.production_duration",
       "outbound": 2,
       "owning_rules": [
-        "direct_module"
+        "direct_module",
+        "submodule_as_name"
       ],
       "owning_tests": [
+        "tests/test_assembly_seam_labels.py",
         "tests/test_canonical_global_label_binding.py",
+        "tests/test_continuation_plan_import.py",
+        "tests/test_continuous_join_planning.py",
         "tests/test_full_reference_frame_ownership.py",
+        "tests/test_joined_delivered_geometry.py",
         "tests/test_m26_02_duration_constraints.py",
         "tests/test_m26_02_semantic_preservation.py",
         "tests/test_m26_02_version_joins.py",
@@ -7433,25 +8073,38 @@
         "tests/test_m26_05_public_assembly_requalification.py",
         "tests/test_m26_07_storyboard_source_bridge.py",
         "tests/test_m26_08_reference_bearing_planning.py",
+        "tests/test_m26_assembly_failure.py",
         "tests/test_managed_child_response.py",
         "tests/test_native_source_admission_producer.py",
         "tests/test_production_duration.py",
+        "tests/test_production_duration_floor.py",
         "tests/test_production_import.py",
-        "tests/test_production_storyboard.py"
+        "tests/test_production_storyboard.py",
+        "tests/test_reference_segment_execution.py",
+        "tests/test_reference_still_text.py",
+        "tests/test_segmentation_proposal_execution.py",
+        "tests/test_selection_during_managed_sequence.py",
+        "tests/test_visual_reference_capacity.py"
       ],
       "reasons": []
     },
     {
       "disposition": "movable",
-      "inbound": 9,
+      "inbound": 10,
       "layer": "core",
-      "lines": 1086,
+      "lines": 1412,
       "module": "core.production_import",
-      "outbound": 8,
+      "outbound": 10,
       "owning_rules": [
         "direct_module"
       ],
       "owning_tests": [
+        "tests/test_assembly_seam_labels.py",
+        "tests/test_continuation_plan_import.py",
+        "tests/test_continuation_predecessor_pair.py",
+        "tests/test_continuation_vocabulary.py",
+        "tests/test_degraded_continuation_join.py",
+        "tests/test_film_download.py",
         "tests/test_frame_mode_sequence_start.py",
         "tests/test_frame_sequence_readiness_start.py",
         "tests/test_full_reference_frame_ownership.py",
@@ -7463,7 +8116,11 @@
         "tests/test_m26_03_prepared_context.py",
         "tests/test_m26_completed_assembly_qualification.py",
         "tests/test_managed_child_response.py",
-        "tests/test_production_import.py"
+        "tests/test_production_import.py",
+        "tests/test_reference_segment_execution.py",
+        "tests/test_stored_cut_proposals.py",
+        "tests/test_visual_reference_lowering.py",
+        "tests/test_visual_reference_start.py"
       ],
       "reasons": []
     },
@@ -7493,6 +8150,7 @@
         "direct_module"
       ],
       "owning_tests": [
+        "tests/test_degraded_continuation_join.py",
         "tests/test_dialogue_speakers.py",
         "tests/test_full_reference_frame_ownership.py",
         "tests/test_m26_02_semantic_contract.py",
@@ -7500,24 +8158,30 @@
         "tests/test_m26_03_planning_source.py",
         "tests/test_m26_07_storyboard_source_bridge.py",
         "tests/test_production_import.py",
-        "tests/test_production_storyboard.py"
+        "tests/test_production_storyboard.py",
+        "tests/test_proposal_prompt_heading_parity.py"
       ],
       "reasons": []
     },
     {
       "disposition": "movable",
-      "inbound": 8,
+      "inbound": 13,
       "layer": "core",
-      "lines": 2311,
+      "lines": 2925,
       "module": "core.production_storyboard",
-      "outbound": 8,
+      "outbound": 10,
       "owning_rules": [
         "direct_module",
         "submodule_as_name"
       ],
       "owning_tests": [
         "tests/test_canonical_global_label_binding.py",
+        "tests/test_continuation_plan_import.py",
+        "tests/test_continuation_vocabulary.py",
+        "tests/test_continuous_join_planning.py",
+        "tests/test_degraded_continuation_join.py",
         "tests/test_full_reference_frame_ownership.py",
+        "tests/test_joined_delivered_geometry.py",
         "tests/test_m26_02_semantic_preservation.py",
         "tests/test_m26_02_version_joins.py",
         "tests/test_m26_03_context_materializer.py",
@@ -7525,24 +8189,36 @@
         "tests/test_m26_03_planning_service.py",
         "tests/test_m26_03_planning_source.py",
         "tests/test_m26_03_prepared_context.py",
+        "tests/test_m26_04_qualification_producer.py",
         "tests/test_m26_07_storyboard_source_bridge.py",
         "tests/test_m26_08_reference_bearing_planning.py",
         "tests/test_m26_completed_assembly_qualification.py",
         "tests/test_managed_child_response.py",
         "tests/test_managed_generation_publication_bridge.py",
         "tests/test_native_source_admission_producer.py",
+        "tests/test_planning_reference_route.py",
+        "tests/test_production_duration_floor.py",
         "tests/test_production_import.py",
-        "tests/test_production_storyboard.py"
+        "tests/test_production_storyboard.py",
+        "tests/test_reference_card_reuse.py",
+        "tests/test_reference_prompt_bound.py",
+        "tests/test_reference_segment_execution.py",
+        "tests/test_reference_still_adoption.py",
+        "tests/test_reference_still_text.py",
+        "tests/test_segmentation_proposal_execution.py",
+        "tests/test_sibling_readiness_reasons.py",
+        "tests/test_stored_cut_proposals.py",
+        "tests/test_visual_reference_capacity.py"
       ],
       "reasons": []
     },
     {
       "disposition": "movable",
-      "inbound": 4,
+      "inbound": 5,
       "layer": "core",
-      "lines": 917,
+      "lines": 1050,
       "module": "core.production_workbench",
-      "outbound": 4,
+      "outbound": 5,
       "owning_rules": [
         "direct_module",
         "hub_symbol"
@@ -7550,9 +8226,11 @@
       "owning_tests": [
         "tests/test_canonical_global_label_binding.py",
         "tests/test_coordinator_artifact_concurrency.py",
+        "tests/test_film_download.py",
         "tests/test_frame_sequence_readiness_start.py",
         "tests/test_full_reference_frame_ownership.py",
         "tests/test_import_fixture_media_source.py",
+        "tests/test_joined_delivered_geometry.py",
         "tests/test_m17_14_production_closeout.py",
         "tests/test_m23_15_sequence_coordinator.py",
         "tests/test_m23_31_coordinator_projection.py",
@@ -7568,10 +8246,12 @@
         "tests/test_m26_05_public_assembly_requalification.py",
         "tests/test_m26_07_storyboard_source_bridge.py",
         "tests/test_m26_08_reference_bearing_planning.py",
+        "tests/test_m26_assembly_failure.py",
         "tests/test_managed_artifact_runtime.py",
         "tests/test_managed_generation_publication_bridge.py",
         "tests/test_managed_sequence_canvas.py",
         "tests/test_media_preview.py",
+        "tests/test_planning_reference_route.py",
         "tests/test_product_shell_node.py",
         "tests/test_production_assembly_lifecycle.py",
         "tests/test_production_import.py",
@@ -7580,13 +8260,14 @@
         "tests/test_project_document_service.py",
         "tests/test_recovery_metadata_readers.py",
         "tests/test_retained_asset_restore.py",
-        "tests/test_retained_asset_source.py"
+        "tests/test_retained_asset_source.py",
+        "tests/test_selection_during_managed_sequence.py"
       ],
       "reasons": []
     },
     {
       "disposition": "movable",
-      "inbound": 4,
+      "inbound": 5,
       "layer": "core",
       "lines": 609,
       "module": "core.profiles",
@@ -7659,13 +8340,14 @@
         "tests/test_prompt_model_budget.py",
         "tests/test_prompt_model_session.py",
         "tests/test_remote_prompt_model.py",
-        "tests/test_remote_provider_policy.py"
+        "tests/test_remote_provider_policy.py",
+        "tests/test_think_when_declared.py"
       ],
       "reasons": []
     },
     {
       "disposition": "movable",
-      "inbound": 1,
+      "inbound": 2,
       "layer": "core",
       "lines": 5,
       "module": "core.prompt_model_dialects.__init__",
@@ -7674,7 +8356,9 @@
         "direct_module"
       ],
       "owning_tests": [
-        "tests/test_prompt_model_dialects.py"
+        "tests/test_local_prompt_model_wait.py",
+        "tests/test_prompt_model_dialects.py",
+        "tests/test_think_when_declared.py"
       ],
       "reasons": []
     },
@@ -7695,7 +8379,7 @@
       "disposition": "need_evidence",
       "inbound": 6,
       "layer": "core",
-      "lines": 95,
+      "lines": 122,
       "module": "core.prompt_model_dialects.common",
       "outbound": 1,
       "owning_rules": [],
@@ -7718,17 +8402,19 @@
       ]
     },
     {
-      "disposition": "need_evidence",
-      "inbound": 1,
+      "disposition": "movable",
+      "inbound": 2,
       "layer": "core",
-      "lines": 53,
+      "lines": 98,
       "module": "core.prompt_model_dialects.ollama_chat",
       "outbound": 2,
-      "owning_rules": [],
-      "owning_tests": [],
-      "reasons": [
-        "no test imports this module directly or through a hub symbol"
-      ]
+      "owning_rules": [
+        "submodule_as_name"
+      ],
+      "owning_tests": [
+        "tests/test_think_when_declared.py"
+      ],
+      "reasons": []
     },
     {
       "disposition": "need_evidence",
@@ -7744,21 +8430,24 @@
       ]
     },
     {
-      "disposition": "need_evidence",
+      "disposition": "movable",
       "inbound": 2,
       "layer": "core",
-      "lines": 109,
+      "lines": 135,
       "module": "core.prompt_model_execution_budget",
       "outbound": 4,
-      "owning_rules": [],
-      "owning_tests": [],
-      "reasons": [
-        "no test imports this module directly or through a hub symbol"
-      ]
+      "owning_rules": [
+        "direct_module"
+      ],
+      "owning_tests": [
+        "tests/test_local_prompt_model_wait.py",
+        "tests/test_think_when_declared.py"
+      ],
+      "reasons": []
     },
     {
       "disposition": "movable",
-      "inbound": 23,
+      "inbound": 24,
       "layer": "core",
       "lines": 2917,
       "module": "core.prompt_model_provider",
@@ -7774,7 +8463,10 @@
         "tests/test_assisted_prompt_proposal.py",
         "tests/test_chosen_model_budget.py",
         "tests/test_comfyui_assisted_draft.py",
+        "tests/test_draft_structure.py",
         "tests/test_instruction_refinement.py",
+        "tests/test_local_prompt_model_wait.py",
+        "tests/test_loopback_long_wait.py",
         "tests/test_m22_13_local_qualification.py",
         "tests/test_m22_14_remote_provider_activation.py",
         "tests/test_m22_14_remote_qualification.py",
@@ -7798,7 +8490,8 @@
         "tests/test_provider_settings.py",
         "tests/test_remote_prompt_model.py",
         "tests/test_remote_provider_policy.py",
-        "tests/test_remote_qualification_evidence.py"
+        "tests/test_remote_qualification_evidence.py",
+        "tests/test_think_when_declared.py"
       ],
       "reasons": []
     },
@@ -7825,7 +8518,8 @@
         "tests/test_prompt_model_session.py",
         "tests/test_provider_connection.py",
         "tests/test_provider_settings.py",
-        "tests/test_remote_prompt_model.py"
+        "tests/test_remote_prompt_model.py",
+        "tests/test_think_when_declared.py"
       ],
       "reasons": []
     },
@@ -7899,7 +8593,8 @@
         "tests/test_provider_connection.py",
         "tests/test_provider_readiness.py",
         "tests/test_provider_session_authority.py",
-        "tests/test_provider_settings.py"
+        "tests/test_provider_settings.py",
+        "tests/test_think_when_declared.py"
       ],
       "reasons": []
     },
@@ -8014,15 +8709,18 @@
       "disposition": "movable",
       "inbound": 7,
       "layer": "core",
-      "lines": 476,
+      "lines": 488,
       "module": "core.recompute_closure",
       "outbound": 2,
       "owning_rules": [
         "direct_module",
-        "hub_symbol"
+        "hub_symbol",
+        "submodule_as_name"
       ],
       "owning_tests": [
+        "tests/test_continuation_predecessor_pair.py",
         "tests/test_continuity_handoff.py",
+        "tests/test_degraded_continuation_join.py",
         "tests/test_generation_sequence.py",
         "tests/test_latent_checkpoint_resume.py",
         "tests/test_m17_14_production_closeout.py",
@@ -8143,6 +8841,38 @@
     },
     {
       "disposition": "movable",
+      "inbound": 0,
+      "layer": "core",
+      "lines": 105,
+      "module": "core.reference_route_readiness",
+      "outbound": 1,
+      "owning_rules": [
+        "direct_module"
+      ],
+      "owning_tests": [
+        "tests/test_reference_route_readiness.py"
+      ],
+      "reasons": []
+    },
+    {
+      "disposition": "movable",
+      "inbound": 5,
+      "layer": "core",
+      "lines": 170,
+      "module": "core.reference_segment_execution",
+      "outbound": 5,
+      "owning_rules": [
+        "direct_module"
+      ],
+      "owning_tests": [
+        "tests/test_planning_reference_route.py",
+        "tests/test_reference_prompt_bound.py",
+        "tests/test_reference_segment_execution.py"
+      ],
+      "reasons": []
+    },
+    {
+      "disposition": "movable",
       "inbound": 3,
       "layer": "core",
       "lines": 1249,
@@ -8163,6 +8893,27 @@
     },
     {
       "disposition": "movable",
+      "inbound": 4,
+      "layer": "core",
+      "lines": 293,
+      "module": "core.reference_still",
+      "outbound": 4,
+      "owning_rules": [
+        "direct_module"
+      ],
+      "owning_tests": [
+        "tests/test_planning_reference_route.py",
+        "tests/test_planning_reference_still.py",
+        "tests/test_reference_card_reuse.py",
+        "tests/test_reference_still_adoption.py",
+        "tests/test_reference_still_privacy.py",
+        "tests/test_reference_still_store.py",
+        "tests/test_reference_still_text.py"
+      ],
+      "reasons": []
+    },
+    {
+      "disposition": "movable",
       "inbound": 6,
       "layer": "core",
       "lines": 57,
@@ -8178,7 +8929,7 @@
     },
     {
       "disposition": "movable",
-      "inbound": 35,
+      "inbound": 36,
       "layer": "core",
       "lines": 391,
       "module": "core.registry",
@@ -8198,6 +8949,7 @@
         "tests/test_directive_authority_engine.py",
         "tests/test_directive_semantics.py",
         "tests/test_downstream_producer_nodes.py",
+        "tests/test_draft_structure.py",
         "tests/test_feasible_av_timeline_planner.py",
         "tests/test_frame_canonical_lowering.py",
         "tests/test_full_reference_timeline.py",
@@ -8234,8 +8986,10 @@
         "tests/test_official_oracle_capture.py",
         "tests/test_pipeline_nodes.py",
         "tests/test_production_import.py",
+        "tests/test_production_storyboard.py",
         "tests/test_ref2va_reference_contract.py",
         "tests/test_reference_role_resolution.py",
+        "tests/test_reference_segment_execution.py",
         "tests/test_reference_set_authoring.py",
         "tests/test_registry.py",
         "tests/test_rendering.py",
@@ -8247,7 +9001,11 @@
         "tests/test_sidebar_workspace_adapter.py",
         "tests/test_task_mode_retention_classifier.py",
         "tests/test_temporal_event_alignment.py",
-        "tests/test_video_analysis.py"
+        "tests/test_video_analysis.py",
+        "tests/test_visual_reference_bindings.py",
+        "tests/test_visual_reference_lowering.py",
+        "tests/test_visual_reference_prepared_context.py",
+        "tests/test_visual_reference_sequences.py"
       ],
       "reasons": []
     },
@@ -8349,7 +9107,7 @@
       "disposition": "movable",
       "inbound": 7,
       "layer": "core",
-      "lines": 1321,
+      "lines": 1353,
       "module": "core.rendering",
       "outbound": 8,
       "owning_rules": [
@@ -8359,6 +9117,8 @@
       ],
       "owning_tests": [
         "tests/test_base_planning.py",
+        "tests/test_continuous_join_planning.py",
+        "tests/test_degraded_continuation_join.py",
         "tests/test_dialogue_language.py",
         "tests/test_dialogue_speakers.py",
         "tests/test_full_reference_evaluation.py",
@@ -8445,9 +9205,9 @@
     },
     {
       "disposition": "movable",
-      "inbound": 20,
+      "inbound": 24,
       "layer": "core",
-      "lines": 178,
+      "lines": 197,
       "module": "core.safe_paths",
       "outbound": 0,
       "owning_rules": [
@@ -8458,6 +9218,7 @@
       "owning_tests": [
         "tests/test_m23_15_sequence_coordinator.py",
         "tests/test_m25_authoring_render_executor.py",
+        "tests/test_m25_authoring_render_jobs.py",
         "tests/test_m25_native_renderer.py",
         "tests/test_render_native_path_operands.py",
         "tests/test_render_path_refusal.py",
@@ -8504,7 +9265,7 @@
     },
     {
       "disposition": "movable",
-      "inbound": 22,
+      "inbound": 23,
       "layer": "core",
       "lines": 467,
       "module": "core.segment_artifacts",
@@ -8518,6 +9279,7 @@
         "tests/test_av_reconstruction_media.py",
         "tests/test_av_reconstruction_transport.py",
         "tests/test_av_seam_pipeline.py",
+        "tests/test_continuation_predecessor_pair.py",
         "tests/test_continuity_handoff.py",
         "tests/test_generation_sequence.py",
         "tests/test_joint_av_latent.py",
@@ -8532,6 +9294,7 @@
         "tests/test_managed_child_response.py",
         "tests/test_managed_sequence_canvas.py",
         "tests/test_media_preview.py",
+        "tests/test_posix_storage_transactions.py",
         "tests/test_production_import.py",
         "tests/test_production_workbench.py",
         "tests/test_segment_artifact_store.py",
@@ -8552,8 +9315,13 @@
       ],
       "owning_tests": [
         "tests/test_av_reconstruction.py",
+        "tests/test_continuation_plan_import.py",
+        "tests/test_continuation_predecessor_pair.py",
         "tests/test_continuity_handoff.py",
+        "tests/test_continuous_join_planning.py",
+        "tests/test_degraded_continuation_join.py",
         "tests/test_generation_sequence.py",
+        "tests/test_joined_delivered_geometry.py",
         "tests/test_latent_checkpoint_resume.py",
         "tests/test_m17_14_production_closeout.py",
         "tests/test_m23_15_sequence_coordinator.py",
@@ -8572,8 +9340,10 @@
         "tests/test_production_workbench.py",
         "tests/test_project_document.py",
         "tests/test_recompute_closure.py",
+        "tests/test_reference_segment_execution.py",
         "tests/test_segment_artifact_store.py",
         "tests/test_segment_workspace.py",
+        "tests/test_selection_during_managed_sequence.py",
         "tests/test_selective_rerun.py",
         "tests/test_semantic_proposal_transaction.py"
       ],
@@ -8950,6 +9720,62 @@
     },
     {
       "disposition": "movable",
+      "inbound": 14,
+      "layer": "core",
+      "lines": 543,
+      "module": "core.sequence_continuation",
+      "outbound": 3,
+      "owning_rules": [
+        "direct_module"
+      ],
+      "owning_tests": [
+        "tests/test_assembly_seam_labels.py",
+        "tests/test_continuation_capture_geometry.py",
+        "tests/test_continuation_plan_import.py",
+        "tests/test_continuation_predecessor_pair.py",
+        "tests/test_continuation_readiness.py",
+        "tests/test_continuation_service.py",
+        "tests/test_continuation_vocabulary.py",
+        "tests/test_continuous_join_planning.py",
+        "tests/test_degraded_continuation_join.py",
+        "tests/test_joined_delivered_geometry.py",
+        "tests/test_m26_03_prepared_context.py",
+        "tests/test_managed_film_coordinator_capacity.py",
+        "tests/test_production_duration_floor.py",
+        "tests/test_production_import.py",
+        "tests/test_reference_prompt_bound.py",
+        "tests/test_reference_segment_execution.py",
+        "tests/test_selection_during_managed_sequence.py",
+        "tests/test_sequence_continuation_core.py",
+        "tests/test_sequence_continuation_nodes.py",
+        "tests/test_sequence_continuation_registry.py",
+        "tests/test_sequence_continuation_store.py",
+        "tests/test_stored_cut_proposals.py"
+      ],
+      "reasons": []
+    },
+    {
+      "disposition": "movable",
+      "inbound": 7,
+      "layer": "core",
+      "lines": 161,
+      "module": "core.sequence_execution",
+      "outbound": 1,
+      "owning_rules": [
+        "direct_module"
+      ],
+      "owning_tests": [
+        "tests/test_reference_route_readiness.py",
+        "tests/test_reference_segment_execution.py",
+        "tests/test_reference_still_adoption.py",
+        "tests/test_reference_still_store.py",
+        "tests/test_segmentation_proposal_execution.py",
+        "tests/test_sequence_execution_descriptor.py"
+      ],
+      "reasons": []
+    },
+    {
+      "disposition": "movable",
       "inbound": 3,
       "layer": "core",
       "lines": 917,
@@ -9252,10 +10078,12 @@
         "tests/test_assisted_prompt_proposal.py",
         "tests/test_canonical_global_label_binding.py",
         "tests/test_comfyui_assisted_draft.py",
+        "tests/test_continuation_predecessor_pair.py",
         "tests/test_frame_canonical_lowering.py",
         "tests/test_frame_sequence_readiness_start.py",
         "tests/test_generation_sequence.py",
         "tests/test_instruction_refinement.py",
+        "tests/test_joined_delivered_geometry.py",
         "tests/test_m17_14_production_closeout.py",
         "tests/test_m17_17_ref2va_soundtrack_ownership.py",
         "tests/test_m21_03_sidebar_diagnostic_parameters.py",
@@ -9279,6 +10107,7 @@
         "tests/test_native_composition.py",
         "tests/test_native_mode_qualification.py",
         "tests/test_native_source_compatibility.py",
+        "tests/test_planning_reference_route.py",
         "tests/test_product_shell.py",
         "tests/test_production_import.py",
         "tests/test_production_workbench.py",
@@ -9287,7 +10116,9 @@
         "tests/test_sidebar_workspace.py",
         "tests/test_sidebar_workspace_adapter.py",
         "tests/test_transaction_transparency.py",
-        "tests/test_ui_projection_lifecycle.py"
+        "tests/test_ui_projection_lifecycle.py",
+        "tests/test_visual_reference_lowering.py",
+        "tests/test_visual_reference_sequences.py"
       ],
       "reasons": []
     },
@@ -9344,6 +10175,21 @@
       "owning_tests": [
         "tests/test_full_reference_timeline.py",
         "tests/test_video_analysis.py"
+      ],
+      "reasons": []
+    },
+    {
+      "disposition": "movable",
+      "inbound": 1,
+      "layer": "core",
+      "lines": 52,
+      "module": "core.video_container_recognition",
+      "outbound": 0,
+      "owning_rules": [
+        "importlib_literal"
+      ],
+      "owning_tests": [
+        "tests/test_video_container_recognition.py"
       ],
       "reasons": []
     },
@@ -9541,7 +10387,9 @@
         "direct_module"
       ],
       "owning_tests": [
-        "tests/test_m24_05_native_declaration.py"
+        "tests/test_m24_05_native_declaration.py",
+        "tests/test_m26_04_qualification_producer.py",
+        "tests/test_sibling_readiness_reasons.py"
       ],
       "reasons": []
     },
@@ -9637,9 +10485,9 @@
       "disposition": "movable",
       "inbound": 2,
       "layer": "node_ui",
-      "lines": 358,
+      "lines": 384,
       "module": "nodes",
-      "outbound": 10,
+      "outbound": 11,
       "owning_rules": [
         "direct_module",
         "submodule_as_name"
@@ -9657,6 +10505,7 @@
         "tests/test_dialogue_language.py",
         "tests/test_dialogue_speakers.py",
         "tests/test_downstream_producer_nodes.py",
+        "tests/test_draft_structure.py",
         "tests/test_frame_sequence_readiness_start.py",
         "tests/test_full_reference_integration.py",
         "tests/test_host_queue_validation.py",
@@ -9702,10 +10551,13 @@
         "tests/test_semantic_intents.py",
         "tests/test_semantic_proposal_node.py",
         "tests/test_semantic_proposal_producer.py",
+        "tests/test_sequence_continuation_contracts.py",
+        "tests/test_sibling_readiness_reasons.py",
         "tests/test_sidebar_workspace.py",
         "tests/test_sidebar_workspace_adapter.py",
         "tests/test_ui_projection_lifecycle.py",
-        "tests/test_validation_lifecycle.py"
+        "tests/test_validation_lifecycle.py",
+        "tests/test_visual_reference_sequences.py"
       ],
       "reasons": []
     },
@@ -9831,6 +10683,24 @@
       "disposition": "movable",
       "inbound": 1,
       "layer": "node_ui",
+      "lines": 277,
+      "module": "sequence_continuation_nodes",
+      "outbound": 4,
+      "owning_rules": [
+        "submodule_as_name"
+      ],
+      "owning_tests": [
+        "tests/test_continuation_capture_geometry.py",
+        "tests/test_m23_47_composition_root.py",
+        "tests/test_sequence_continuation_contracts.py",
+        "tests/test_sequence_continuation_nodes.py"
+      ],
+      "reasons": []
+    },
+    {
+      "disposition": "movable",
+      "inbound": 1,
+      "layer": "node_ui",
       "lines": 495,
       "module": "timeline_producer_nodes",
       "outbound": 20,
@@ -9877,7 +10747,7 @@
     },
     {
       "authority": "comfyui_h3_context/core/__init__.py",
-      "declared": 987,
+      "declared": 990,
       "overlaps": [
         {
           "other": "acceptance_abi",

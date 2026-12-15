@@ -356,7 +356,7 @@ def validate_matrix(value: object) -> None:
     }:
         _fail("public_contract")
     if (
-        public.get("node_count") != 28
+        public.get("node_count") != 30
         or public.get("workflow_modes") != EXPECTED_WORKFLOW_MODES
         or not all(
             isinstance(public.get(key), str) and _FINGERPRINT.fullmatch(public[key]) is not None

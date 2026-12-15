@@ -23,6 +23,7 @@ from comfyui_h3_context.adapters.comfyui_generation_profile import (
     ANCHOR_NODE_TYPES,
     GENERATION_PROFILE_ROUTE,
     OFFICIAL_SLOT_ASSETS,
+    OFFICIAL_TURBO_ASSETS,
     TEMPLATE_DEFAULT_ASSETS,
     build_generation_profile,
     observe_host,
@@ -31,6 +32,7 @@ from comfyui_h3_context.adapters.comfyui_generation_profile import (
     observe_slots,
     observe_template_capabilities,
     observe_template_digests,
+    observe_turbo_loras,
 )
 from comfyui_h3_context.core.continuity_handoff import QUALIFIED_COMFYUI_HOST_VERSION
 from comfyui_h3_context.core.generation_profile import (
@@ -39,6 +41,7 @@ from comfyui_h3_context.core.generation_profile import (
     FamilyDisposition,
     GenerationProfile,
     HostObservation,
+    ModeFamily,
     Remediation,
     SlotDisposition,
     TemplateCapability,
@@ -899,4 +902,148 @@ class OfficialNameResolutionTests(unittest.TestCase):
         self.assertEqual(
             set(entry.unsatisfied_slots),
             {AssetSlot.VIDEO_UNET, AssetSlot.TEXT_ENCODER, AssetSlot.AUDIO_VAE},
+        )
+
+
+class TurboLoraObservationTests(unittest.TestCase):
+    """The Lightning LoRA of each family is observed like a slot and reported as a status.
+
+    The inventory is read, a status is taken from it, and nothing else leaves the
+    observation: the rows below pin that no file name, path or private entry
+    reaches a value, and that a host with no inventory reads as "not resolved".
+    """
+
+    def _status(self, **inventory: list[str]) -> dict[ModeFamily, SlotDisposition]:
+        with _HostModules(folder_paths=folder_module(**inventory)):
+            return {item.family: item.disposition for item in observe_turbo_loras()}
+
+    def _row(self, family: ModeFamily) -> tuple[str, str, tuple[str, ...]]:
+        for row_family, folder, default, accepted in OFFICIAL_TURBO_ASSETS:
+            if row_family is family:
+                return folder, default, accepted
+        raise AssertionError(f"no turbo row for {family.value}")
+
+    def test_the_rows_are_the_two_manifest_turbo_slots_in_family_order(self) -> None:
+        manifest_path = (
+            REPO_ROOT / "comfyui_h3_context" / "contracts" / "official_h3_assets_v2.json"
+        )
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        by_slot = {row["slot"]: row for row in manifest["slots"]}
+        expected = tuple(
+            (
+                family,
+                by_slot[slot]["folder_category"],
+                by_slot[slot]["template_default"],
+                tuple(by_slot[slot]["accepted_basenames"]),
+            )
+            for family, slot in (
+                (ModeFamily.IMAGE_TO_VIDEO, "image_turbo_lora"),
+                (ModeFamily.REFERENCE_TO_VIDEO, "reference_turbo_lora"),
+            )
+        )
+        self.assertEqual(OFFICIAL_TURBO_ASSETS, expected)
+
+    def test_a_published_default_resolves_as_present_for_its_own_family_only(self) -> None:
+        for family in ModeFamily:
+            folder, default, _accepted = self._row(family)
+            with self.subTest(family=family.value):
+                status = self._status(**{folder: [default]})
+                self.assertIs(status[family], SlotDisposition.PRESENT)
+                other = next(item for item in ModeFamily if item is not family)
+                self.assertIs(status[other], SlotDisposition.ABSENT)
+
+    def test_another_official_variant_is_relocated(self) -> None:
+        folder, default, accepted = self._row(ModeFamily.IMAGE_TO_VIDEO)
+        variant = next(name for name in accepted if name != default)
+        status = self._status(**{folder: [variant]})
+        self.assertIs(status[ModeFamily.IMAGE_TO_VIDEO], SlotDisposition.RELOCATED)
+
+    def test_a_subdirectory_is_relocated_on_either_separator(self) -> None:
+        for separator in ("/", "\\"):
+            for family in ModeFamily:
+                folder, default, _accepted = self._row(family)
+                with self.subTest(family=family.value, separator=separator):
+                    status = self._status(**{folder: [f"H3{separator}{default}"]})
+                    self.assertIs(status[family], SlotDisposition.RELOCATED)
+
+    def test_a_private_or_unsafe_entry_never_counts_and_never_leaks(self) -> None:
+        for family in ModeFamily:
+            folder, default, _accepted = self._row(family)
+            private = "a_users_private_lora.safetensors"
+            entries = [
+                private,
+                f"/absolute/{default}",
+                f"../{default}",
+                f"https://example.invalid/{default}",
+                f"C:\\Users\\someone\\{default}",
+            ]
+            with (
+                self.subTest(family=family.value),
+                _HostModules(folder_paths=folder_module(**{folder: entries})),
+            ):
+                observed = observe_turbo_loras()
+                self.assertTrue(
+                    all(item.disposition is SlotDisposition.ABSENT for item in observed)
+                )
+                self.assertNotIn(private, repr(observed))
+
+    def test_no_host_or_a_failing_inventory_reads_as_absent(self) -> None:
+        self.assertNotIn("folder_paths", sys.modules)
+        silent = observe_turbo_loras()
+        self.assertEqual({item.family for item in silent}, set(ModeFamily))
+        self.assertTrue(all(item.disposition is SlotDisposition.ABSENT for item in silent))
+
+        def explode(folder: str) -> list[str]:
+            raise RuntimeError("host inventory unavailable")
+
+        with _HostModules(folder_paths=host_folder_paths_module(resolver=explode)):
+            failing = observe_turbo_loras()
+        self.assertTrue(all(item.disposition is SlotDisposition.ABSENT for item in failing))
+
+    def test_the_host_observation_carries_it_and_the_profile_reports_it(self) -> None:
+        inventory: dict[str, list[str]] = {}
+        for _slot, folder, filename in TEMPLATE_DEFAULT_ASSETS:
+            inventory.setdefault(folder, []).append(filename)
+        folder, default, _accepted = self._row(ModeFamily.IMAGE_TO_VIDEO)
+        inventory.setdefault(folder, []).append(default)
+        with _HostModules(
+            nodes=node_module(*ANCHOR_NODE_TYPES),
+            comfyui_version=version_module(QUALIFIED_COMFYUI_HOST_VERSION),
+            folder_paths=folder_module(**inventory),
+        ):
+            observed = observe_host()
+            profile = qualify_generation_profile(
+                HostObservation(
+                    anchor_node_types=observed.anchor_node_types,
+                    template_digests=PINNED_TEMPLATE_DIGESTS,
+                    slots=observed.slots,
+                    host_version=observed.host_version,
+                    template_capabilities=CAPABILITIES,
+                    turbo_loras=observed.turbo_loras,
+                ),
+                expected_template_digests=PINNED_TEMPLATE_DIGESTS,
+            )
+        self.assertEqual(
+            {item.family: item.disposition for item in observed.turbo_loras},
+            {
+                ModeFamily.IMAGE_TO_VIDEO: SlotDisposition.PRESENT,
+                ModeFamily.REFERENCE_TO_VIDEO: SlotDisposition.ABSENT,
+            },
+        )
+        self.assertEqual(
+            {entry.template_name: entry.turbo_lora for entry in profile.families},
+            {
+                "video_minimax_h3_t2v": SlotDisposition.PRESENT,
+                "video_minimax_h3_i2v": SlotDisposition.PRESENT,
+                "video_minimax_h3_r2v": SlotDisposition.ABSENT,
+            },
+        )
+        # A missing LoRA is advisory: the reference basis is still generation-ready.
+        self.assertTrue(all(entry.available for entry in profile.families))
+
+    def test_an_empty_host_observation_has_one_absent_status_per_family(self) -> None:
+        observation = observe_host()
+        self.assertEqual({item.family for item in observation.turbo_loras}, set(ModeFamily))
+        self.assertTrue(
+            all(item.disposition is SlotDisposition.ABSENT for item in observation.turbo_loras)
         )

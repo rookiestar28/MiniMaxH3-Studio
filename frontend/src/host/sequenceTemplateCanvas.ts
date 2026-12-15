@@ -1,4 +1,5 @@
 import { readQueueMetadataCompatibleGraph } from "./graphSerialization";
+import { writeWidgetValues } from "./widgetValueWrite";
 import {
   i2vaDimensionSelector,
   isRecord,
@@ -108,13 +109,10 @@ export function inheritSequenceTemplateCanvas(
   const target = structuredClone(readQueueMetadataCompatibleGraph(child).graph);
   const values = tuple(selector(source));
   const destination = selector(target);
+  // `tuple` refused a destination whose named map lacks any of `keys` or disagrees with its
+  // positional values, so the shared writer copies the three values into the same two places the
+  // inline copy did and never has a key to add.
   tuple(destination);
-  destination.widgets_values = [...values];
-  if (Object.hasOwn(destination, "widgets_values_named")) {
-    destination.widgets_values_named = {
-      ...(destination.widgets_values_named as Json),
-      ...Object.fromEntries(keys.map((key, index) => [key, values[index]])),
-    };
-  }
+  writeWidgetValues(destination, keys, values);
   return target;
 }

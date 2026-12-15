@@ -92,6 +92,7 @@ import { createProductionDestinationStore } from "../src/host/productionDestinat
 import { createProductionAuthoringImportClient } from "../src/host/productionAuthoringImportClient";
 import { createProductionGenerationController } from "../src/host/productionGeneration";
 import { createProductionMediaPreviewClient } from "../src/host/productionMediaPreview";
+import { createProductionFilmDownloadClient } from "../src/host/productionFilmDownload";
 import { createProductionPlanningClient } from "../src/host/productionPlanningActions";
 import { createProductionProposalDispatcher } from "../src/host/productionProposalDispatcher";
 import { createProviderSettingsClient } from "../src/host/providerSettingsActions";
@@ -786,6 +787,12 @@ const productionMediaPreviewClient = createProductionMediaPreviewClient({
     init: RequestInit,
   ) => Promise<Response>,
 });
+const productionFilmDownloadClient = createProductionFilmDownloadClient({
+  fetchApi: fetchApi as unknown as (
+    route: string,
+    init: RequestInit,
+  ) => Promise<Response>,
+});
 const durationResolutionClient = createDurationResolutionClient({ fetchApi });
 const inputGeometryClient = createInputGeometryClient({ fetchApi });
 const buildProvenanceClient = createBuildProvenanceClient({ fetchApi });
@@ -882,6 +889,7 @@ const deps: ShellDeps = Object.freeze({
   authoringMediaPreviewClient,
   providerSettingsActions,
   productionMediaPreviewClient,
+  productionFilmDownloadClient,
   durationResolutionClient,
   inputGeometryClient,
   buildProvenanceClient,

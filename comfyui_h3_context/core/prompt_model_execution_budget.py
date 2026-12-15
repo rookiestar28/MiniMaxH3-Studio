@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from .prompt_model_budget import (
@@ -25,10 +26,24 @@ def options_for_metadata(
 ) -> RequestOptions:
     facts = None if request.model is None else request.model.metadata
     if facts is None:
-        return options
+        # No metadata is no evidence: `think: true` is never sent on a request alone.
+        return replace(options, ollama_think_on=False) if options.ollama_think_on else options
     think_off = options.ollama_think_off
+    think_on = False
     if request.family is PromptModelFamily.OLLAMA:
-        think_off = think_off and "thinking" in facts.capabilities
+        capable = "thinking" in facts.capabilities
+        # GUARD (the thinking default follows the decision, 2026-12-12): `think: true` only
+        # for a model whose own metadata lists `thinking`, allows the control and does not make
+        # reasoning mandatory. Any other model keeps the request it got before, byte for byte;
+        # never decide this from the model's name, and never relax it: Ollama's route here has no
+        # retry for a refused `think: true`.
+        think_on = (
+            options.ollama_think_on
+            and capable
+            and facts.reasoning_control_supported is not False
+            and facts.reasoning_mandatory is not True
+        )
+        think_off = think_off and capable and not think_on
         if facts.reasoning_control_supported is False or facts.reasoning_mandatory is True:
             think_off = False
     return RequestOptions(
@@ -37,11 +52,22 @@ def options_for_metadata(
         and facts.reasoning_control_supported is not False
         and facts.reasoning_mandatory is not True,
         ollama_think_off=think_off,
+        # GUARD: carried by hand. A dropped field falls back to 0 and the model reloads per call.
+        keep_alive_seconds=options.keep_alive_seconds,
+        ollama_think_on=think_on,
     )
 
 
 def _needs_headroom(request: PromptModelSessionRequest, options: RequestOptions) -> bool:
     facts = None if request.model is None else request.model.metadata
+    # GUARD: a call that is going to think needs the headroom, whatever the model says about whether
+    # thinking is mandatory. `reasoning_mandatory is False` means "may be switched off", which is
+    # exactly what a model that publishes the control reports; reading it as "no reasoning here"
+    # left a `think: true` call with the 2048-token limit for its reasoning and its answer together.
+    # The flag is already resolved against the metadata by `options_for_metadata`, so it is True
+    # only for a model that lists `thinking` and allows the control.
+    if request.family is PromptModelFamily.OLLAMA and options.ollama_think_on:
+        return True
     if facts is not None and facts.reasoning_mandatory is False:
         return False
     if facts is not None and facts.reasoning_mandatory is True:

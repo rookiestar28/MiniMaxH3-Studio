@@ -8,6 +8,7 @@ import { test, expect, type Page, type Request } from "@playwright/test";
 import { writeFile } from "node:fs/promises";
 import { buildPresentationStageReport } from "../../../e2e/presentationStageReport";
 
+import { assertTimingBudgets } from "../helpers/hostedTimingBudget";
 import { openExportPanel } from "../helpers/nleExport";
 import {
   openIntegratedShell,
@@ -456,9 +457,14 @@ for (const shape of ["continuous-preview"] as const) {
     );
     expect(unattributedSidebarCommits).toBe(0);
     expect(growth).toBeLessThanOrEqual(128 * 1024 * 1024);
-    expect(renderP95).toBeLessThanOrEqual(16);
-    expect(presentationP95).toBeLessThanOrEqual(50);
-    expect(presentationMax).toBeLessThanOrEqual(150);
+    // IMPORTANT: only these three millisecond thresholds go through the Hosted rule. The heap
+    // bound above and every count, bound and floor below stay hard on every runner, so a Hosted
+    // run that is merely slow records the value and still fails on a structural regression.
+    assertTimingBudgets([
+      { name: "render-p95", valueMs: renderP95, budgetMs: 16 },
+      { name: "presentation-p95", valueMs: presentationP95, budgetMs: 50 },
+      { name: "presentation-max", valueMs: presentationMax, budgetMs: 150 },
+    ]);
     expect(maxima.rows).toBeLessThanOrEqual(8);
     expect(maxima.clips).toBeLessThanOrEqual(96);
     expect(maxima.dom).toBeLessThanOrEqual(1500);

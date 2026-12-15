@@ -108,11 +108,11 @@ def _renders(tmp_path: Path) -> dict[str, tuple[float, ...]]:
         "-f",
         "lavfi",
         "-i",
-        "testsrc2=size=320x240:rate=24:duration=4",
+        "testsrc2=size=320x240:rate=24:duration=3.75",
         "-f",
         "lavfi",
         "-i",
-        f"aevalsrc='{TONE}*sin(2*PI*1000*t)':s=48000:d=4",
+        f"aevalsrc='{TONE}*sin(2*PI*1000*t)':s=48000:d=3.75",
         "-c:v",
         "libx264",
         "-bf",
@@ -142,7 +142,10 @@ def _renders(tmp_path: Path) -> dict[str, tuple[float, ...]]:
     )
     body = encoded.read_bytes()
     production, projection, authoring, before, history, _store = _registries_with_ready_output(
-        tmp_path, artifact_bodies=(body,), frame_count=96
+        # 90 frames (3.75 s): a count a run can deliver, and the window below stays inside it.
+        tmp_path,
+        artifact_bodies=(body,),
+        frame_count=90,
     )
     request = _import_request(projection, before, history)
     response = authoring.import_production_outputs(

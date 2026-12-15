@@ -19,6 +19,7 @@ from ..core.av_reconstruction import (
     AVReconstructionError,
     AVReconstructionPlan,
     AVReconstructionReceipt,
+    execution_budget_ms,
 )
 from ..core.av_seam_policy import (
     AV_SEAM_RECEIPT_SCHEMA,
@@ -369,11 +370,17 @@ def execute_av_reconstruction(
     except AVReconstructionError as exc:
         raise AVReconstructionPipelineError("approval_stale") from exc
 
+    # IMPORTANT: the approval gates the start (checked just above); the transaction
+    # expiry is only the horizon after which recovery may reclaim an abandoned transaction.
+    # Freshness during execution is guarded by content: execute_plan re-stages, re-hashes and
+    # re-probes every input before the first encode. Do not pass approval.expires_at_ms here:
+    # it made every valid render that ended after the approval fail at commit
+    # (transaction_expired). A budget above the store TTL is refused by begin, never capped.
     transaction: AVStoreTransaction = store.begin(
         transaction_id=transaction_id,
         plan_fingerprint=plan.fingerprint,
         approval_fingerprint=approval.fingerprint,
-        expires_at_ms=approval.expires_at_ms,
+        expires_at_ms=now + execution_budget_ms(plan),
     )
     with store.claim_execution(transaction) as claim:
         if claim.completed_receipt is not None:
@@ -628,7 +635,9 @@ def execute_seamed_av_reconstruction(
         transaction_id=transaction_id,
         plan_fingerprint=seam_plan.fingerprint,
         approval_fingerprint=seam_approval.fingerprint,
-        expires_at_ms=seam_approval.expires_at_ms,
+        # IMPORTANT: as in execute_av_reconstruction; the seamed execution runs a subset
+        # of the base plan's budgeted steps, so the base plan's budget bounds it.
+        expires_at_ms=now + execution_budget_ms(plan),
     )
     with store.claim_execution(transaction) as claim:
         if claim.completed_receipt is not None:

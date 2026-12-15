@@ -14,6 +14,7 @@ import {
   type ManagedSerialSequenceStartIntent,
 } from "../src/host/managedSequence";
 import type { SequenceCoordinatorResult } from "../src/host/sequenceCoordinator";
+import type { ManagedGenerationAcceleration } from "../src/host/templateAcceleration";
 import type {
   ManagedSerialAppModeStart,
   ManagedSerialResolveChild,
@@ -26,6 +27,8 @@ import {
 export type ManagedSequenceHarnessSnapshot = Readonly<{
   queueCalls: number;
   actions: readonly string[];
+  /** What the parent was authorized with: the value every child must run on, as a backend would echo it. */
+  authorizedAcceleration: ManagedGenerationAcceleration;
   runner: ReturnType<
     ReturnType<typeof createManagedSerialSequenceRunner>["snapshot"]
   >;
@@ -79,6 +82,10 @@ export function createManagedSequenceHarnessEngine(
   let childState = fingerprint("1");
   let detached = false;
   let queueCalls = 0;
+  // like the backend, the engine fixes the acceleration at authorize and echoes exactly it.
+  let authorizedAcceleration: ManagedGenerationAcceleration = {
+    image_to_video: { mode: "standard", steps: 20 },
+  };
   const actions: string[] = [];
   const artifactSeen = new Set<number>();
   const terminalSeen = new Set<number>();
@@ -108,6 +115,8 @@ export function createManagedSequenceHarnessEngine(
     async send(_requestId, action, payload) {
       actions.push(`parent:${action}`);
       if (action === "authorize_sequence") {
+        authorizedAcceleration =
+          payload.generation_acceleration as ManagedGenerationAcceleration;
         revision = 0;
         return mutation("authorized");
       }
@@ -400,6 +409,7 @@ export function createManagedSequenceHarnessEngine(
           options: { useExisting: true },
           workflowAuthority,
           activeWorkflowFingerprint: boundWorkflowLabel,
+          generationAcceleration: authorizedAcceleration,
           previousOwnedProjectionFingerprint:
             index === 0 ? fingerprint("0") : ownedProjection,
         };
@@ -423,6 +433,11 @@ export function createManagedSequenceHarnessEngine(
       generation_plan_fingerprint: fingerprint("c"),
       compiler_fingerprint: fingerprint("d"),
       host_capability_fingerprint: fingerprint("e"),
+      // The hermetic journeys measure frames, media and recovery, so they run the standard path as
+      // they did before the setting existed.
+      generation_acceleration: {
+        image_to_video: { mode: "standard" as const, steps: 20 },
+      },
       explicit_intent: "generate_approved_sequence",
     }),
     qualificationFingerprint: fingerprint("f"),
@@ -442,6 +457,7 @@ export function createManagedSequenceHarnessEngine(
       Object.freeze({
         queueCalls,
         actions: Object.freeze([...actions]),
+        authorizedAcceleration,
         runner: runner.snapshot(),
       }),
     async sendTerminalPair(promptId: string) {

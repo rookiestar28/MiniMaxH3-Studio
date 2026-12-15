@@ -17,16 +17,32 @@ from ..core.production_duration import ProductionDurationIntentV1, SegmentationP
 from ..core.production_import import ProductionImportRequestV1
 from ..core.production_semantics import ProductionSemanticError
 from ..core.production_storyboard import (
+    DEFAULT_SEGMENT_JOINS,
     ProductionPlanningContextV2,
     ProductionStoryboardAdmissionRequestV1,
     ProductionStoryboardAdmissionService,
     ProductionStoryboardAdmissionV2,
+    ProductionStoryboardError,
+    SegmentationProposalRefusalCodeV1,
+    SegmentationProposalRefusalV1,
     SegmentationProposalV2,
+    SegmentationProposalV3,
+    SegmentJoinSettingV1,
     StoryboardShotV1,
     StoryboardSourceKindV1,
     build_segmentation_proposal,
 )
+from ..core.reference_segment_execution import (
+    ReferenceSegmentExecutionError,
+    reference_prompts_fit,
+)
+from ..core.reference_still import (
+    ReferenceStillError,
+    ReferenceStillRecipeV1,
+    derive_reference_still_text,
+)
 from ..core.segment_workspace import MultiSegmentWorkspace
+from ..core.sequence_execution import ExecutionOriginV1, SequenceExecutionDescriptorV1
 from .comfyui_production_workspace import ProductionWorkbenchError, ProductionWorkspaceRegistry
 from .comfyui_route_seam import (
     RoutePolicy,
@@ -39,6 +55,14 @@ from .production_planning_source import (
     ProductionPlanningSourceError,
     ProductionPlanningSourceSnapshot,
     build_production_planning_context,
+)
+from .reference_still_operation import (
+    ReferenceStillStateV1,
+    begin_reference_still,
+    build_host_reference_still_store,
+    cancel_reference_still,
+    complete_reference_still,
+    reference_still_members,
 )
 
 PRODUCTION_PLANNING_ACTION_SCHEMA = "h3.context.production_planning.action.v1"
@@ -70,10 +94,35 @@ _KEYS = {
     "admit_storyboard": _PLAN_KEYS | {"source_kind", "typed_rows", "user_reviewed"},
     "propose": _PLAN_KEYS | {"admission_id"},
     "import_plan": _PLAN_KEYS | {"proposal_id"},
+    "begin_reference_still": _PLAN_KEYS | {"proposal_id"},
+    "complete_reference_still": _PLAN_KEYS
+    | {"proposal_id", "operation_id", "filename", "subfolder"},
+    "cancel_reference_still": _PLAN_KEYS | {"proposal_id", "operation_id"},
     "read_plan": _PLAN_KEYS,
     "prepare_managed_readiness": _CAS_KEYS | {"expected_plan_fingerprint"},
     "read_managed_readiness": _CAS_KEYS
     | {"expected_plan_fingerprint", "qualification_fingerprint"},
+}
+# IMPORTANT: optional members keep every existing payload decoding unchanged (F5). Absent
+# ``segment_joins`` means the plan's default join; absent ``cut_boundaries_milliseconds``
+# means no boundary has been switched to a cut; absent ``reference_route`` means the plan runs
+# in the task mode it was planned in.
+_OPTIONAL_KEYS: dict[str, frozenset[str]] = {
+    "prepare_context": frozenset({"segment_joins"}),
+    "propose": frozenset({"cut_boundaries_milliseconds", "reference_route"}),
+}
+_STILL_ACTIONS = frozenset(
+    {"begin_reference_still", "complete_reference_still", "cancel_reference_still"}
+)
+MAX_SWITCHED_BOUNDARIES = 14
+MAX_REFERENCE_STILL_STEPS = 200
+# A text-only film also says what its still is made with: the browser resolves the model files and
+# the sampling steps, so the card's recipe cannot be computed without them.
+_REFERENCE_ROUTE_KEYS = {
+    ExecutionOriginV1.TEXT_ONLY.value: frozenset(
+        {"origin", "asset_binding_fingerprint", "steps", "fast_generation"}
+    ),
+    ExecutionOriginV1.USER_REFERENCES.value: frozenset({"origin"}),
 }
 
 
@@ -118,6 +167,56 @@ def _shape(value: object, depth: int = 0) -> int:
     raise _reject()
 
 
+def _check_reference_route(value: object) -> None:
+    """The closed shape of a request to run the plan on the reference route."""
+    if type(value) is not dict or type(value.get("origin")) is not str:
+        raise _reject()
+    if frozenset(value) != _REFERENCE_ROUTE_KEYS.get(value["origin"]):
+        raise _reject()
+    if value["origin"] == ExecutionOriginV1.TEXT_ONLY.value:
+        _text(value["asset_binding_fingerprint"], _HASH)
+        _integer(value["steps"], 1, MAX_REFERENCE_STILL_STEPS)
+        if type(value["fast_generation"]) is not bool:
+            raise _reject()
+
+
+def _on_reference_route(
+    context: ProductionPlanningContextV2,
+    plan: SegmentationProposalV2,
+    request: dict[str, object],
+) -> tuple[SegmentationProposalV3, ReferenceStillStateV1 | None]:
+    """``plan``, unchanged, with the descriptor of the run the request asks for."""
+    from . import production_context_materializer as lowering
+
+    # "Cuts only" keeps today's children, and a plan of one segment has nothing to join.
+    if context.segment_joins is SegmentJoinSettingV1.CUTS or len(plan.segments) < 2:
+        raise _reject("planning_reference_route_unsupported", 422)
+    try:
+        if request["origin"] == ExecutionOriginV1.USER_REFERENCES.value:
+            return (
+                SegmentationProposalV3.over(plan, SequenceExecutionDescriptorV1.user_references()),
+                None,
+            )
+        still = derive_reference_still_text(plan)
+        recipe = ReferenceStillRecipeV1(
+            still.text_digest,
+            still.still_text_rule,
+            cast(str, request["asset_binding_fingerprint"]),
+            cast(int, request["steps"]),
+            cast(bool, request["fast_generation"]),
+        )
+        # CRITICAL: the bound is the lowering's own, read here and never copied. A plan accepted
+        # with a longer prompt would make its still and then fail at its first segment.
+        if not reference_prompts_fit(
+            plan, max_prompt_length=lowering.MAX_PRODUCTION_CANONICAL_LOWERING_PROMPT_LENGTH
+        ):
+            raise _reject("planning_reference_prompt_too_long", 422)
+        pending = SequenceExecutionDescriptorV1.pending_text_only(recipe.key)
+        return SegmentationProposalV3.over(plan, pending), ReferenceStillStateV1(recipe)
+    except (ReferenceStillError, ReferenceSegmentExecutionError, ProductionStoryboardError):
+        raise _reject("planning_reference_route_unsupported", 422) from None
+
+
 def decode_production_planning_action(value: object) -> dict[str, object]:
     """Validate the same closed contract for HTTP and internal application callers."""
     if _shape(value) > 12_000 or len(canonical_bytes(value)) > MAX_PLANNING_ACTION_BYTES:
@@ -132,7 +231,9 @@ def decode_production_planning_action(value: object) -> dict[str, object]:
     if type(kind) is not str or kind not in _KEYS:
         raise _reject()
     payload = action["payload"]
-    if type(payload) is not dict or set(payload) != _KEYS[kind]:
+    if type(payload) is not dict or not (
+        _KEYS[kind] <= set(payload) <= _KEYS[kind] | _OPTIONAL_KEYS.get(kind, frozenset())
+    ):
         raise _reject()
     _text(payload["workspace_handle"], _WORKSPACE)
     _integer(payload["expected_workspace_revision"])
@@ -154,6 +255,13 @@ def decode_production_planning_action(value: object) -> dict[str, object]:
             SegmentationPolicyV1(payload["policy"])
         except ValueError:
             raise _reject() from None
+        if "segment_joins" in payload:
+            if type(payload["segment_joins"]) is not str:
+                raise _reject()
+            try:
+                SegmentJoinSettingV1(payload["segment_joins"])
+            except ValueError:
+                raise _reject() from None
     else:
         _text(payload["planning_context_id"], _IDENTIFIER)
     if kind == "admit_storyboard":
@@ -173,9 +281,23 @@ def decode_production_planning_action(value: object) -> dict[str, object]:
                 raise ValueError()
         except ValueError:
             raise _reject() from None
-    for key in ("admission_id", "proposal_id"):
+    if kind == "complete_reference_still":
+        # Bounded text only: the still store decides whether it names this run's file.
+        for key, limit in (("filename", 128), ("subfolder", 256)):
+            if type(payload[key]) is not str or len(cast(str, payload[key])) > limit:
+                raise _reject()
+    for key in ("admission_id", "proposal_id", "operation_id"):
         if key in payload:
             _text(payload[key], _IDENTIFIER)
+    if "reference_route" in payload:
+        _check_reference_route(payload["reference_route"])
+    if "cut_boundaries_milliseconds" in payload:
+        switched = payload["cut_boundaries_milliseconds"]
+        if type(switched) is not list or len(switched) > MAX_SWITCHED_BOUNDARIES:
+            raise _reject()
+        values = [_integer(value, 1, 59_999) for value in switched]
+        if values != sorted(set(values)):
+            raise _reject()
     # Never retain an alias to caller-mutable dictionaries or reviewed rows.
     return cast(dict[str, object], json.loads(canonical_bytes(action)))
 
@@ -210,6 +332,8 @@ class _PlanningEntry:
     workspace_fingerprint: str
     admission: ProductionStoryboardAdmissionV2 | None = None
     proposal: SegmentationProposalV2 | None = None
+    # Only a text-only plan on the reference route has one.
+    still: ReferenceStillStateV1 | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -247,6 +371,7 @@ class ProductionPlanningService:
         self._entries: dict[str, _PlanningEntry] = {}
         self._requests: dict[str, _Replay] = {}
         self._lock = threading.RLock()
+        self._stills = build_host_reference_still_store()
 
     def _prune(self) -> None:
         now = self._clock()
@@ -276,6 +401,30 @@ class ProductionPlanningService:
             pass
         return entry
 
+    def _still(
+        self, entry: _PlanningEntry, kind: str, payload: dict[str, object]
+    ) -> _PlanningEntry:
+        """Begin, complete or cancel the still of the entry's proposal, as one new revision."""
+        from dataclasses import replace
+
+        proposal = entry.proposal
+        if proposal is None or proposal.proposal_id != payload["proposal_id"]:
+            raise _reject("planning_proposal_stale", 409)
+        if kind == "begin_reference_still":
+            still = begin_reference_still(proposal, entry.still)
+        elif kind == "cancel_reference_still":
+            still = cancel_reference_still(proposal, entry.still, str(payload["operation_id"]))
+        else:
+            proposal, still = complete_reference_still(
+                proposal,
+                entry.still,
+                operation_id=str(payload["operation_id"]),
+                filename=str(payload["filename"]),
+                subfolder=str(payload["subfolder"]),
+                store=self._stills,
+            )
+        return replace(entry, revision=entry.revision + 1, proposal=proposal, still=still)
+
     @staticmethod
     def _result(request_id: str, handle: str, entry: _PlanningEntry) -> PlanningActionResult:
         proposal = entry.proposal
@@ -291,6 +440,7 @@ class ProductionPlanningService:
             "source_duration_seconds": entry.context.source_context_duration_seconds,
             "target_seconds": entry.context.production_target_duration_seconds,
             "policy": entry.context.production_duration_intent.policy.value,
+            "segment_joins": entry.context.segment_joins.value,
             "admission_id": entry.admission.admission_id if entry.admission else None,
             "proposal": None
             if proposal is None
@@ -307,10 +457,19 @@ class ProductionPlanningService:
                         "ordinal": segment.ordinal,
                         "task_mode": segment.task_mode.value,
                         "duration_seconds": segment.duration.requested_seconds,
+                        "join_policy": segment.join_policy,
                         "local_prompt": segment.local_prompt,
                     }
                     for segment in proposal.segments
                 ],
+                # Only a plan that asked for the reference route says how it runs, so every
+                # other projection keeps its keys.
+                **(
+                    {"execution": proposal.execution.to_wire()}
+                    if isinstance(proposal, SegmentationProposalV3)
+                    else {}
+                ),
+                **reference_still_members(proposal, entry.still),
             },
         }
         body = canonical_bytes(wire)
@@ -378,6 +537,9 @@ class ProductionPlanningService:
                 duration_intent=ProductionDurationIntentV1(
                     target_seconds=cast(int, payload["target_seconds"]),
                     policy=SegmentationPolicyV1(payload["policy"]),
+                ),
+                segment_joins=SegmentJoinSettingV1(
+                    payload.get("segment_joins", DEFAULT_SEGMENT_JOINS.value)
                 ),
             )
         except (ProductionSemanticError, ProductionPlanningSourceError):
@@ -485,10 +647,36 @@ class ProductionPlanningService:
                         or entry.admission.admission_id != payload["admission_id"]
                     ):
                         raise _reject("planning_admission_stale", 409)
-                    candidate = build_segmentation_proposal(entry.context, entry.admission)
+                    candidate = build_segmentation_proposal(
+                        entry.context,
+                        entry.admission,
+                        cut_boundaries_milliseconds=frozenset(
+                            cast(list[int], payload.get("cut_boundaries_milliseconds", []))
+                        ),
+                    )
                     if type(candidate) is not SegmentationProposalV2:
+                        # A switch that names no continuous boundary of this plan is stale:
+                        # the plan changed under the client, as any other 409 says.
+                        if (
+                            type(candidate) is SegmentationProposalRefusalV1
+                            and candidate.code
+                            is SegmentationProposalRefusalCodeV1.SOURCE_BINDING_STALE
+                            and "cut_boundaries_milliseconds" in payload
+                        ):
+                            raise _reject("planning_join_switch_stale", 409)
                         raise _reject("planning_semantic_review_required", 422)
-                    entry = replace(entry, revision=entry.revision + 1, proposal=candidate)
+                    still = None
+                    if "reference_route" in payload:
+                        candidate, still = _on_reference_route(
+                            entry.context,
+                            candidate,
+                            cast(dict[str, object], payload["reference_route"]),
+                        )
+                    entry = replace(
+                        entry, revision=entry.revision + 1, proposal=candidate, still=still
+                    )
+                elif kind in _STILL_ACTIONS:
+                    entry = self._still(entry, kind, payload)
             result = self._result(request_id, handle, entry)
             if kind == "read_plan":
                 return result

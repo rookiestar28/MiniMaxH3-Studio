@@ -34,6 +34,9 @@ MAX_REQUIRED_CUTS = 63
 # typed timing-constraint ranges. These remain separate because touching endpoints are legal cuts.
 MAX_FORBIDDEN_CUT_INTERVALS = 192
 PREFERRED_AUTO_SEGMENT_SECONDS = (5, 10, 12, 15)
+# Automatic segmentation keeps every part at least this long wherever a feasible partition allows
+# it (OWNER-221). A preference ranked first, not a domain bound: some storyboards admit none.
+PREFERRED_MINIMUM_AUTO_SEGMENT_SECONDS = 10
 
 
 class ProductionDurationError(ValueError):
@@ -292,6 +295,101 @@ class SegmentCutConstraintsV1:
         return cls(
             required_cut_milliseconds=tuple(cast(list[int], required)),
             forbidden_cut_intervals_milliseconds=tuple(converted_intervals),
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class ContinuousBoundaryRulesV1:
+    """The per-boundary rules of a plan whose joins may be continuous; a solver argument only.
+
+    A boundary is continuous unless it lies in ``cut_milliseconds`` (a storyboard shot change or a
+    required cut). The segment that starts at a continuous boundary carries its predecessor's pin,
+    so it may show at most ``max_continued_seconds``; and no ``quiet_event_milliseconds`` start may
+    lie within ``quiet_margin_milliseconds`` on either side of a continuous boundary. A joined
+    segment also holds no ``shot_start_milliseconds`` entry whose generated frame, its shown frame
+    plus ``head_frames``, reaches the frame count its own Context declares (F17). A boundary at a
+    cut keeps the base domain and the base constraints.
+
+    IMPORTANT: this is never a wire member, an action member or a user field. It is derived from
+    the storyboard each time, so the stored constraint bytes and the managed payload stay as they
+    are, and a plan whose boundaries all fall at cuts solves exactly as it did without it.
+    """
+
+    cut_milliseconds: frozenset[int]
+    max_continued_seconds: int
+    quiet_event_milliseconds: tuple[int, ...] = ()
+    quiet_margin_milliseconds: int = 0
+    shot_start_milliseconds: tuple[int, ...] = ()
+    head_frames: int = 0
+
+    def __post_init__(self) -> None:
+        if type(self.cut_milliseconds) is not frozenset or any(
+            type(value) is not int or not 0 < value < MAX_PRODUCTION_DURATION_SECONDS * 1000
+            for value in self.cut_milliseconds
+        ):
+            raise ProductionDurationError("continuous_rules_cuts")
+        _closed_int(
+            self.max_continued_seconds,
+            "continuous_rules_max_seconds",
+            MIN_H3_SEGMENT_SECONDS,
+            MAX_H3_SEGMENT_SECONDS,
+        )
+        events = self.quiet_event_milliseconds
+        if type(events) is not tuple or events != tuple(sorted(set(events))):
+            raise ProductionDurationError("continuous_rules_events")
+        for value in events:
+            _closed_int(value, "continuous_rules_events", 0, MAX_PRODUCTION_DURATION_SECONDS * 1000)
+        _closed_int(
+            self.quiet_margin_milliseconds,
+            "continuous_rules_margin",
+            0,
+            MAX_H3_SEGMENT_SECONDS * 1000,
+        )
+        starts = self.shot_start_milliseconds
+        if type(starts) is not tuple or starts != tuple(sorted(set(starts))):
+            raise ProductionDurationError("continuous_rules_shot_starts")
+        for value in starts:
+            _closed_int(
+                value, "continuous_rules_shot_starts", 1, MAX_PRODUCTION_DURATION_SECONDS * 1000
+            )
+        _closed_int(self.head_frames, "continuous_rules_head_frames", 0, _length.FPS * 15)
+
+    def cap_only(self) -> ContinuousBoundaryRulesV1:
+        """The same joins with the cap alone, for the plan no quiet, fitting partition admits."""
+
+        return ContinuousBoundaryRulesV1(self.cut_milliseconds, self.max_continued_seconds)
+
+    def is_continuous(self, boundary_milliseconds: int) -> bool:
+        return boundary_milliseconds not in self.cut_milliseconds
+
+    def quiet_at(self, boundary_milliseconds: int) -> bool:
+        margin = self.quiet_margin_milliseconds
+        return not any(
+            boundary_milliseconds - margin <= event <= boundary_milliseconds + margin
+            for event in self.quiet_event_milliseconds
+        )
+
+    def shot_changes_fit(self, start_milliseconds: int, end_milliseconds: int) -> bool:
+        """Whether a joined segment over ``[start, end)`` keeps every shot change inside its clip.
+
+        CRITICAL (F17): a joined segment's prompt places each shot change at its generated time,
+        the shown time plus the pin head (F6), but its Context still declares the shown length.
+        The import's validator (Guide 4.2, ``fidelity.shot_timestamp.out_of_duration``) refuses a
+        cut time at or past ``frame_count / FPS`` of that declared length. This is the same test
+        in whole frames and the same ``resolve_milliseconds`` frame count, so the two cannot drift:
+        ``FPS * (local + head) < 1000 * frame_count`` with ``head = head_frames * 1000 / FPS``.
+        Deriving the bound from a fixed margin instead admits proposals the import then refuses;
+        the refused tail varies from 958 to 1625 ms with the length.
+        """
+
+        frame_count = _length.resolve_milliseconds(
+            end_milliseconds - start_milliseconds
+        ).frame_count
+        return all(
+            _length.FPS * (start - start_milliseconds) + 1000 * self.head_frames
+            < 1000 * frame_count
+            for start in self.shot_start_milliseconds
+            if start_milliseconds < start < end_milliseconds
         )
 
 
@@ -607,6 +705,7 @@ def _transition_respects_constraints(
     next_elapsed_seconds: int,
     target_seconds: int,
     constraints: SegmentCutConstraintsV1,
+    continuation: ContinuousBoundaryRulesV1 | None = None,
 ) -> bool:
     start_milliseconds = elapsed_seconds * 1000
     end_milliseconds = next_elapsed_seconds * 1000
@@ -617,27 +716,61 @@ def _transition_respects_constraints(
         for anchor in constraints.required_cut_milliseconds
     ):
         return False
+    if continuation is not None:
+        # CRITICAL: the continuous rules bind per boundary (the planner's ruling on the 13 s cap):
+        # only a segment that starts at a continuous boundary carries the pin and is capped, and
+        # only a continuous boundary needs a quiet head and tail. Applying either to a cut boundary
+        # moves the partition of a plan whose boundaries all fall at shot changes, so its segment
+        # ids and prompts would stop matching the plans built before continuous joins existed.
+        if (
+            elapsed_seconds
+            and continuation.is_continuous(start_milliseconds)
+            and (
+                next_elapsed_seconds - elapsed_seconds > continuation.max_continued_seconds
+                or not continuation.shot_changes_fit(start_milliseconds, end_milliseconds)
+            )
+        ):
+            return False
+        if (
+            next_elapsed_seconds != target_seconds
+            and continuation.is_continuous(end_milliseconds)
+            and not continuation.quiet_at(end_milliseconds)
+        ):
+            return False
     return next_elapsed_seconds == target_seconds or not any(
         interval_start < end_milliseconds < interval_end
         for interval_start, interval_end in constraints.forbidden_cut_intervals_milliseconds
     )
 
 
+def _short_terms(parts: tuple[int, ...]) -> tuple[int, int]:
+    floor = PREFERRED_MINIMUM_AUTO_SEGMENT_SECONDS
+    short = [seconds for seconds in parts if seconds < floor]
+    return -len(short), -sum(floor - seconds for seconds in short)
+
+
+# IMPORTANT: the short terms (how many parts fall under 10 s, then by how much) rank above
+# soft-boundary alignment and above the part count (OWNER-221; the item's acceptance reads "unless
+# no partition allows it"). Moving them below alignment or below -len brings back the 5 s
+# remainders, such as (15, 13, 15, 12, 5) for a required cut at 28 s in 60 s. Feasibility (required
+# cuts, forbidden intervals, the continuous-join rules) stays in _transition_respects_constraints
+# and is never scored. Both keys must keep the same order of terms: the DP keeps one prefix per
+# (elapsed, count) state, which is exact only while the partial key ranks like the final one.
 def _master_partial_score(
     parts: tuple[int, ...], boundaries: frozenset[int]
-) -> tuple[int, int, tuple[int, ...]]:
+) -> tuple[int, int, int, int, tuple[int, ...]]:
     elapsed = 0
     unaligned = 0
     for seconds in parts:
         elapsed += seconds
         unaligned += int(elapsed not in boundaries)
     preferred = sum(seconds in PREFERRED_AUTO_SEGMENT_SECONDS for seconds in parts)
-    return -unaligned, preferred, parts
+    return (*_short_terms(parts), -unaligned, preferred, parts)
 
 
 def _master_final_score(
     parts: tuple[int, ...], boundaries: frozenset[int]
-) -> tuple[int, int, int, tuple[int, ...]]:
+) -> tuple[int, int, int, int, int, tuple[int, ...]]:
     elapsed = 0
     unaligned = 0
     for seconds in parts[:-1]:
@@ -645,11 +778,13 @@ def _master_final_score(
         unaligned += int(elapsed not in boundaries)
     preferred = sum(seconds in PREFERRED_AUTO_SEGMENT_SECONDS for seconds in parts)
     # The final tuple deliberately retains the accepted larger-first lexicographic tie-break.
-    return -unaligned, -len(parts), preferred, parts
+    return (*_short_terms(parts), -unaligned, -len(parts), preferred, parts)
 
 
 def _constraint_aware_automatic_partition(
-    intent: ProductionDurationIntentV1, constraints: SegmentCutConstraintsV1
+    intent: ProductionDurationIntentV1,
+    constraints: SegmentCutConstraintsV1,
+    continuation: ContinuousBoundaryRulesV1 | None = None,
 ) -> tuple[int, ...] | None:
     """Bounded feasible-first DP using the M26 master optimization order."""
 
@@ -664,7 +799,7 @@ def _constraint_aware_automatic_partition(
             for seconds in range(intent.segment_min_seconds, intent.segment_max_seconds + 1):
                 next_elapsed = elapsed + seconds
                 if next_elapsed > target or not _transition_respects_constraints(
-                    elapsed, next_elapsed, target, constraints
+                    elapsed, next_elapsed, target, constraints, continuation
                 ):
                     continue
                 candidate = current + (seconds,)
@@ -697,17 +832,35 @@ def _required_cut_conflict(
 
 
 def _partition_respects_constraints(
-    parts: tuple[int, ...], intent: ProductionDurationIntentV1, constraints: SegmentCutConstraintsV1
+    parts: tuple[int, ...],
+    intent: ProductionDurationIntentV1,
+    constraints: SegmentCutConstraintsV1,
+    continuation: ContinuousBoundaryRulesV1 | None = None,
 ) -> bool:
     elapsed = 0
     for seconds in parts:
         next_elapsed = elapsed + seconds
         if not _transition_respects_constraints(
-            elapsed, next_elapsed, intent.target_seconds, constraints
+            elapsed, next_elapsed, intent.target_seconds, constraints, continuation
         ):
             return False
         elapsed = next_elapsed
     return True
+
+
+def _continued_segment_too_long(
+    parts: tuple[int, ...], continuation: ContinuousBoundaryRulesV1
+) -> bool:
+    elapsed = 0
+    for seconds in parts:
+        if (
+            elapsed
+            and continuation.is_continuous(elapsed * 1000)
+            and seconds > continuation.max_continued_seconds
+        ):
+            return True
+        elapsed += seconds
+    return False
 
 
 def _fixed_partition(
@@ -743,13 +896,22 @@ def solve_segment_duration_plan(
     intent: ProductionDurationIntentV1,
     *,
     constraints: SegmentCutConstraintsV1 | None = None,
+    continuation: ContinuousBoundaryRulesV1 | None = None,
 ) -> SegmentDurationPlanV1 | SegmentDurationPlanRefusalV1:
-    """Return one exact requested-total plan or one typed refusal, with no side effects."""
+    """Return one exact requested-total plan or one typed refusal, with no side effects.
+
+    ``continuation`` adds the per-boundary rules of a plan whose joins may be continuous. It needs
+    ``constraints``: the legacy numeric call (V1) never plans a continuous join.
+    """
 
     if type(intent) is not ProductionDurationIntentV1:
         raise ProductionDurationError("solver_intent")
     if constraints is not None and type(constraints) is not SegmentCutConstraintsV1:
         raise ProductionDurationError("solver_constraints")
+    if continuation is not None and (
+        constraints is None or type(continuation) is not ContinuousBoundaryRulesV1
+    ):
+        raise ProductionDurationError("solver_continuation")
     if constraints is not None:
         conflict = _required_cut_conflict(intent, constraints)
         if conflict is not None:
@@ -760,7 +922,7 @@ def solve_segment_duration_plan(
         parts = (
             _automatic_partition(intent)
             if constraints is None
-            else _constraint_aware_automatic_partition(intent, constraints)
+            else _constraint_aware_automatic_partition(intent, constraints, continuation)
         )
         if parts is None:
             return _refusal(
@@ -775,8 +937,12 @@ def solve_segment_duration_plan(
             return _refusal(intent, refusal_code)
         if parts is None:
             raise ProductionDurationError("fixed_partition_internal")
+        # A fixed length past the continued cap is out of the domain of the segment it would start
+        # (fixed 15 s inside a shot); a fixed length at cuts keeps the base domain.
+        if continuation is not None and _continued_segment_too_long(parts, continuation):
+            return _refusal(intent, DurationPlanRefusalCodeV1.FIXED_SEGMENT_OUT_OF_DOMAIN)
         if constraints is not None and not _partition_respects_constraints(
-            parts, intent, constraints
+            parts, intent, constraints, continuation
         ):
             return _refusal(intent, DurationPlanRefusalCodeV1.FIXED_CUT_CONFLICT)
 
@@ -830,6 +996,7 @@ __all__ = [
     "SEGMENT_DURATION_ALLOCATION_SCHEMA",
     "SEGMENT_DURATION_PLAN_REFUSAL_SCHEMA",
     "SEGMENT_DURATION_PLAN_SCHEMA",
+    "ContinuousBoundaryRulesV1",
     "DurationPlanRefusalCodeV1",
     "ProductionDurationError",
     "ProductionDurationIntentV1",

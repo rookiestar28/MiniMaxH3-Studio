@@ -154,7 +154,7 @@
       ],
       "properties": {
         "node_count": {
-          "const": 28
+          "const": 30
         },
         "node_ids_fingerprint": {
           "$ref": "#/$defs/fingerprint"

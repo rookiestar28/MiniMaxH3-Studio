@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import type { Locale } from "../i18n/catalog";
 import { ProjectRecoveryControls } from "./ProjectRecoveryControls";
 import type {
@@ -39,6 +39,7 @@ const COPY = {
     uncertain:
       "Media link outcome is unknown. Open the saved file as a new project before continuing.",
     dirty: "Unsaved edits",
+    stop: ".",
   },
   "zh-TW": {
     project: "專案檔案",
@@ -65,6 +66,7 @@ const COPY = {
     error: "專案操作失敗",
     uncertain: "媒體連結結果尚未確認。請先以新專案開啟已儲存的檔案再繼續。",
     dirty: "有未儲存的編輯",
+    stop: "。",
   },
   "zh-CN": {
     project: "项目文件",
@@ -91,17 +93,22 @@ const COPY = {
     error: "项目操作失败",
     uncertain: "媒体关联结果尚未确认。请先作为新项目打开已保存的文件再继续。",
     dirty: "有未保存的编辑",
+    stop: "。",
   },
 } as const;
 export function ProjectFileControls({
   binding,
   locale,
   compact = false,
+  card = false,
 }: {
   binding?: ProjectFileBinding;
   locale: Locale;
   compact?: boolean;
+  /** The Production page draws the controls as a titled card (, board 05). */
+  card?: boolean;
 }) {
+  const headingId = useId();
   const input = useRef<HTMLInputElement>(null),
     menu = useRef<HTMLDetailsElement>(null);
   const [choices, setChoices] = useState<Record<string, string>>({});
@@ -113,6 +120,13 @@ export function ProjectFileControls({
   const picker = (
     globalThis as typeof globalThis & { showSaveFilePicker?: ProjectSavePicker }
   ).showSaveFilePicker;
+  const statusText =
+    state.error === "relink_outcome_unknown"
+      ? text.uncertain
+      : state.status === "download"
+        ? text.downloadStatus
+        : text[state.status];
+  const statusLine = state.dirty ? `${statusText} · ${text.dirty}` : statusText;
   const body = (
     <div
       className="h3-project-file"
@@ -125,8 +139,8 @@ export function ProjectFileControls({
         }
       }}
     >
-      <label>
-        {text.title}
+      <label className="h3-field-row" data-h3-row={card ? undefined : "stack"}>
+        <span>{text.title}</span>
         <input
           aria-label={text.title}
           maxLength={256}
@@ -137,7 +151,7 @@ export function ProjectFileControls({
       </label>
       <NleIconGroup label={text.project}>
         <NleIconButton
-          icon="project"
+          icon="folder"
           hue="production"
           kind="action"
           control="open-project-file"
@@ -163,7 +177,7 @@ export function ProjectFileControls({
         />
         {picker === undefined ? null : (
           <NleIconButton
-            icon="export"
+            icon="import"
             hue="info"
             kind="action"
             control="download-project-file"
@@ -177,7 +191,7 @@ export function ProjectFileControls({
         )}
         {binding.previous === undefined ? null : (
           <NleIconButton
-            icon="stepBack"
+            icon="history"
             hue="info"
             kind="action"
             control="previous-project-file"
@@ -217,13 +231,10 @@ export function ProjectFileControls({
         role={state.status === "error" ? "alert" : "status"}
         aria-live="polite"
         data-h3-project-status={state.status}
+        // The end of the sentence, for a layout that reads the status and the privacy note on one line.
+        data-h3-stop={/[.。]$/.test(statusLine) ? undefined : text.stop}
       >
-        {state.error === "relink_outcome_unknown"
-          ? text.uncertain
-          : state.status === "download"
-            ? text.downloadStatus
-            : text[state.status]}
-        {state.dirty ? ` · ${text.dirty}` : ""}
+        {statusLine}
       </p>
       {state.missingMedia.length === 0 ? null : (
         <fieldset>
@@ -241,7 +252,7 @@ export function ProjectFileControls({
           </button>
           {state.missingMedia.map((id) => (
             <div className="h3-project-media-row" key={id}>
-              <label>
+              <label className="h3-field-row" data-h3-row="stack">
                 <span>{id}</span>
                 <select
                   aria-label={`${text.choose}: ${id}`}
@@ -279,6 +290,7 @@ export function ProjectFileControls({
         binding={binding.recovery}
         locale={locale}
         blocked={busy}
+        card={card}
       />
     </div>
   );
@@ -299,6 +311,11 @@ export function ProjectFileControls({
       </summary>
       {body}
     </details>
+  ) : card ? (
+    <section className="h3p-card" aria-labelledby={headingId}>
+      <h3 id={headingId}>{text.project}</h3>
+      {body}
+    </section>
   ) : (
     body
   );

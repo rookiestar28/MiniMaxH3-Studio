@@ -186,6 +186,9 @@ it("uses a fresh prepare identity for explicit retry and replays each delivery w
         },
         workflowAuthority,
         activeWorkflowFingerprint: fp("d"),
+        generationAcceleration: {
+          image_to_video: { mode: "lightning" as const, steps: 6 },
+        },
         previousOwnedProjectionFingerprint: fp("e"),
       };
     },
@@ -231,6 +234,9 @@ it("uses a fresh prepare identity for explicit retry and replays each delivery w
         generation_plan_fingerprint: fp("c"),
         compiler_fingerprint: fp("d"),
         host_capability_fingerprint: fp("e"),
+        generation_acceleration: {
+          image_to_video: { mode: "lightning" as const, steps: 6 },
+        },
         explicit_intent: "generate_approved_sequence",
       },
       qualificationFingerprint: fp("f"),

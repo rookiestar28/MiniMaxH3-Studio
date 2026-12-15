@@ -8,6 +8,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Profiler } from "react";
+import userEvent from "@testing-library/user-event";
 
 import {
   alignedTransform,
@@ -90,14 +91,14 @@ describe("packaged title glyph admission", () => {
       expect(onIntent).not.toHaveBeenCalled();
       fireEvent.change(input, { target: { value: "Supported draft" } });
       expect(apply.disabled).toBe(false);
-      fireEvent.click(screen.getByRole("checkbox", { name: italic }));
+      fireEvent.click(screen.getByRole("switch", { name: italic }));
       const styleApply = view.container.querySelector<HTMLButtonElement>(
         '[data-h3-nle-control="text.style"]',
       )!;
       expect(styleApply.disabled).toBe(true);
       expect(screen.getByRole("alert").textContent).toBe(italicMessage);
       expect(
-        (screen.getByRole("checkbox", { name: italic }) as HTMLInputElement)
+        (screen.getByRole("switch", { name: italic }) as HTMLInputElement)
           .checked,
       ).toBe(true);
       fireEvent.click(styleApply);
@@ -271,13 +272,33 @@ describe("complete title decoration edits", () => {
       expect(style.size_px).toBe(48);
     },
   );
+  it("toggles the four text-style switches with Space", async () => {
+    subject("clip-3", undefined, undefined, decorated());
+    fireEvent.click(screen.getByRole("tab", { name: /^Text$/ }));
+    for (const name of [
+      "Italic",
+      "Enable stroke",
+      "Enable shadow",
+      "Enable background",
+    ]) {
+      const toggle = screen.getByRole("switch", { name }) as HTMLInputElement;
+      const before = toggle.checked;
+      toggle.focus();
+      await userEvent.keyboard(" ");
+      expect(
+        (screen.getByRole("switch", { name }) as HTMLInputElement).checked,
+        name,
+      ).toBe(!before);
+    }
+  });
+
   it("changes RGB without losing alpha, and submits extra controls in one complete command", async () => {
     const { onIntent } = subject("clip-3", undefined, undefined, decorated());
     fireEvent.click(screen.getByRole("tab", { name: /^Text$/ }));
     fireEvent.change(screen.getByLabelText("Stroke Colour"), {
       target: { value: "#112233" },
     });
-    fireEvent.click(screen.getByRole("checkbox", { name: "Italic" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Italic" }));
     fireEvent.change(screen.getByRole("combobox", { name: "Text alignment" }), {
       target: { value: "right" },
     });
@@ -356,7 +377,7 @@ describe("complete title decoration edits", () => {
       snapshot,
     );
     fireEvent.click(screen.getByRole("tab", { name: /^Text$/ }));
-    fireEvent.click(screen.getByRole("checkbox", { name: "Enable stroke" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Enable stroke" }));
     const strokeGroup = screen.getByRole("region", { name: /^Stroke$/ });
     fireEvent.change(
       within(strokeGroup).getByRole("spinbutton", {
@@ -1014,20 +1035,25 @@ describe("M25-64 inspector", () => {
     expect(text).not.toMatch(/\b(?:clip|track|asset)-\d+\b|vid-|img-/u);
   });
 
-  it("heads a clip with its timeline name, its range and its length instead of its id", () => {
+  it("heads a clip with its timeline name and a display box of its start, end and length, instead of its id", () => {
     subject("clip-0");
     const header = document.querySelector<HTMLElement>(".h3-nle-clip-header")!;
     const clip = snapshotFixture(SMOKE_SHAPE, 11).clips.find(
       (member) => member.clipId === "clip-0",
     )!;
     expect(header.querySelector("h4")!.textContent).toMatch(/^Clip \d{2}$/u);
-    const range = header.querySelector(
-      "[data-h3-nle-clip-range]",
-    )!.textContent!;
-    const [span, length] = range.split(" · ");
-    expect(span).toMatch(
-      /^\d{2}:\d{2}:\d{2}:\d{2} – \d{2}:\d{2}:\d{2}:\d{2}$/u,
+    const box = header.querySelector<HTMLElement>("[data-h3-nle-clip-range]")!;
+    expect(box.classList.contains("h3-readout")).toBe(true);
+    expect([...box.querySelectorAll("dt")].map((n) => n.textContent)).toEqual([
+      "Start",
+      "End",
+      "Duration",
+    ]);
+    const [start, end, length] = [...box.querySelectorAll("dd")].map(
+      (n) => n.textContent!,
     );
+    for (const timecode of [start, end])
+      expect(timecode).toMatch(/^\d{2}:\d{2}:\d{2}:\d{2}$/u);
     expect(length).toBe(`${(clip.durationFrames / 24).toFixed(2)} s`);
     // Tabs first, then the header, then the panel, as in the canvas.
     const section = document.querySelector<HTMLElement>(

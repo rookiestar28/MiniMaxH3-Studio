@@ -576,6 +576,16 @@ os._exit(0)
     assert sentinel.read_bytes() == b"preserve"
 
 
+# CRITICAL: each publication branch has its own seam, and a failure injected at the wrong
+# seam proves nothing. The portable branch publishes with os.replace; the Linux branch never
+# reaches it and publishes through PosixStorageOps.publish_directory. Both feed the one
+# rollback in RenderOutputStore.commit (the shared "except BaseException" handler), so each
+# variant wraps the real operation of its own branch: the rename really happens, then the
+# call raises.
+@pytest.mark.skipif(
+    sys.platform == "linux",
+    reason="the portable os.replace seam is not reached on Linux; the Linux variant covers it",
+)
 def test_failure_after_actual_rename_rolls_back_owned_artifact(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -588,6 +598,32 @@ def test_failure_after_actual_rename_rolls_back_owned_artifact(
         raise OSError("synthetic interrupted return")
 
     monkeypatch.setattr(stores().os, "replace", interrupted_rename)
+    try:
+        with pytest.raises(stores().RenderStoreError, match="store_unavailable"):
+            store.commit(stage, receipt, verify_output=lambda _path: receipt.observed)
+        assert store.staging_count == store.retained_count == 0
+        assert not stage.output_path.exists()
+    finally:
+        store.close()
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.skipif(
+    sys.platform != "linux",
+    reason="the publish_directory seam exists only on the Linux publication branch",
+)
+def test_linux_failure_after_actual_publication_rolls_back_owned_artifact(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = stores().RenderOutputStore(tmp_path)
+    stage, receipt = staged(store)
+    publish = stores().PosixStorageOps.publish_directory
+
+    def interrupted_publish(self: Any, source: str, target: str, expected: Any) -> None:
+        publish(self, source, target, expected)
+        raise OSError("synthetic interrupted return")
+
+    monkeypatch.setattr(stores().PosixStorageOps, "publish_directory", interrupted_publish)
     try:
         with pytest.raises(stores().RenderStoreError, match="store_unavailable"):
             store.commit(stage, receipt, verify_output=lambda _path: receipt.observed)

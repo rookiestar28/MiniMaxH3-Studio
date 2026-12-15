@@ -142,7 +142,8 @@ describe("storyboard script controls", () => {
     fireEvent.click(control("planning.script_split"));
     expect(actions.setStoryboardRows).not.toHaveBeenCalled();
     expect(status()!.dataset.code).toBe("script_mixed_timing");
-    expect(status()!.classList.contains("h3-nle-danger")).toBe(true);
+    expect(status()!.classList.contains("h3-notice")).toBe(true);
+    expect(status()!.getAttribute("data-tone")).toBe("danger");
     expect(status()!.textContent).toBe(
       nleCopy("en").sequence.scriptErrors.script_mixed_timing,
     );

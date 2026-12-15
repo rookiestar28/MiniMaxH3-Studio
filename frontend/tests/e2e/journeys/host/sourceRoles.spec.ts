@@ -1,19 +1,48 @@
 import { resolve } from "node:path";
 // prettier-ignore
-import { expect, test, } from "../../host/fixture";
+import { expect, test, type BrowserContext, type Page, } from "../../host/fixture";
 import { OFFICIAL_LENGTH_EXPRESSION } from "../../../../src/host/templateMaterialization";
 // prettier-ignore
 import { hostUrl, candidateBundle, expectedCoInstallSidebarIds, candidateInjectionCount, assertCandidateBundleInjection, monitorH3Network, monitorCandidateInitiatorNetwork, beginSettledH3InteractionPhase, expectCandidateInteractionNetworkLocal, setSupportedH3Language, instrumentHostGraphLoads, hostGraphLoads, resetHostGraphLoads, hostWorkflowAuthorityReceipt, supportedHostQueueCounts, waitForAppModeQueue, privateDiagnosticLeakReceipt, readVisibleGraph, hostAssetResolutionReceipt, expectCompleteHostAssetResolution, } from "../../host/environment";
+import { writeDefaultFastGeneration } from "../../host/fastGenerationSetting";
 
 // prettier-ignore
-test("exact host keeps I2VA, FL2VA, and L2VA source roles opaque and ordered", async ({ context, page }) => {
-  test.setTimeout(180_000);
+const sourceRoutes = [{ mode: "i2va", first: true, last: false }, { mode: "fl2va", first: true, last: true }, { mode: "l2va", first: false, last: true }] as const;
+
+// CRITICAL: one test, and so one browser context, per route. A second page in one context shares
+// its storage; the fl2va walk on such a page found the panel offering an existing graph, and that
+// action ignores the frame selections this walk checks.
+for (const route of sourceRoutes)
+  test(`exact host keeps the ${route.mode} source roles opaque and ordered`, async ({
+    context,
+    page,
+  }) => {
+    test.setTimeout(90_000);
+    await walkSourceRoutes(context, page, [route], false);
+  });
+
+// The press with no source has a test per mode, since each mode writes its own template.
+for (const route of sourceRoutes)
+  test(`exact host prepares the ${route.mode} canvas with no source chosen`, async ({
+    context,
+    page,
+  }) => {
+    test.setTimeout(60_000);
+    await walkSourceRoutes(context, page, [route], true);
+  });
+
+async function walkSourceRoutes(
+  context: BrowserContext,
+  page: Page,
+  routes: ReadonlyArray<(typeof sourceRoutes)[number]>,
+  sourceless: boolean,
+) {
   if (hostUrl === undefined) throw new Error("H3_CONTEXT_HOST_URL is required");
   const allowedOrigin = new URL(hostUrl).origin;
-  // prettier-ignore
-  const routes = [{ mode: "i2va", first: true, last: false }, { mode: "fl2va", first: true, last: true }, { mode: "l2va", first: false, last: true }] as const;
   for (const [index, route] of routes.entries()) {
     const routePage = index === 0 ? page : await context.newPage();
+    const pageErrors: string[] = [];
+    routePage.on("pageerror", (error) => pageErrors.push(error.message));
     const networkAttribution = monitorH3Network(routePage, allowedOrigin);
     const candidateNetworkAttribution = await monitorCandidateInitiatorNetwork(
       context,
@@ -42,9 +71,7 @@ test("exact host keeps I2VA, FL2VA, and L2VA source roles opaque and ordered", a
     await routePage.waitForFunction(() => {
       const app = (window as unknown as { comfyAPI?: { app?: { app?: any } } })
         .comfyAPI?.app?.app;
-      return (
-        typeof app?.graph?.serialize === "function" && app.canvas != null
-      );
+      return typeof app?.graph?.serialize === "function" && app.canvas != null;
     });
     await assertCandidateBundleInjection(
       routePage,
@@ -52,6 +79,8 @@ test("exact host keeps I2VA, FL2VA, and L2VA source roles opaque and ordered", a
       injectionCountBeforeNavigation,
     );
     await setSupportedH3Language(routePage, "en");
+    // Read at the click, so it must be in place before the press that writes the canvas.
+    await writeDefaultFastGeneration(routePage);
     const MAX_PUBLIC_GRAPH_STABILITY_FRAMES = 120;
     const REQUIRED_STABLE_GRAPH_FRAMES = 8;
     await routePage.evaluate(
@@ -91,7 +120,7 @@ test("exact host keeps I2VA, FL2VA, and L2VA source roles opaque and ordered", a
         panel.append(content);
         document.body.append(panel);
         tab.render(container);
-        app.loadApiJson(
+        await app.loadApiJson(
           {
             "17": {
               class_type: "LoadImage",
@@ -104,7 +133,9 @@ test("exact host keeps I2VA, FL2VA, and L2VA source roles opaque and ordered", a
           },
           "m15-15-visible-host-sources",
         );
-        await app.loadGraphData(app.graph.serialize());
+        // CRITICAL: awaited loadApiJson is the single graph writer. Replaying the same serialized
+        // graph raced it, and the host raised its "Loading aborted" dialog, which took the focus
+        // from the panel so the next fill typed into nothing.
         const requiredImageSourceCount = 2;
         const MAX_SYNTHETIC_IMAGE_ADDITIONS = 2;
         const importPublicHostModule = (
@@ -451,6 +482,17 @@ test("exact host keeps I2VA, FL2VA, and L2VA source roles opaque and ordered", a
       pending: 0,
     });
 
+    // A fresh page can open ComfyUI's template selector, which keeps the focus: `fill` then types
+    // into nothing while `selectOption` and a scripted click still work. Close it as the shared
+    // openers do.
+    const templateDialog = routePage.locator(
+      '[role="dialog"][aria-labelledby="global-workflow-template-selector"]',
+    );
+    if (await templateDialog.isVisible()) {
+      await routePage.keyboard.press("Escape");
+      await expect(templateDialog).toBeHidden();
+    }
+
     await beginSettledH3InteractionPhase(
       routePage,
       networkAttribution,
@@ -458,8 +500,80 @@ test("exact host keeps I2VA, FL2VA, and L2VA source roles opaque and ordered", a
     );
     const container = routePage.locator("#h3-context-m15-15-container");
     await expect(container.getByLabel("Task mode")).toBeVisible();
-    await container.getByLabel("Task mode").selectOption(route.mode);
-    const intent = container.getByRole("textbox", { name: "Intent" });
+    // Who moves the focus, and from where: a focus() call runs this listener on its own stack.
+    await routePage.evaluate(() => {
+      const log: string[] = [];
+      (window as unknown as { __h3FocusLog: string[] }).__h3FocusLog = log;
+      document.addEventListener(
+        "focusin",
+        (event) => {
+          const target = event.target as HTMLElement;
+          const stack = (new Error().stack ?? "")
+            .split("\n")
+            .slice(2, 6)
+            .map((line) => line.trim().replace(/https?:\/\/[^/]+/g, ""))
+            .join(" < ");
+          log.push(
+            `${target.tagName.toLowerCase()}[${target.dataset.h3FocusKey ?? ""}] ${stack}`,
+          );
+          if (log.length > 12) log.shift();
+        },
+        true,
+      );
+    });
+    const taskMode = container.getByLabel("Task mode");
+    await taskMode.selectOption(route.mode);
+    // The press-free checks below also hold on the default t2va panel, so the mode and the typed
+    // idea are read back step by step. A failure names the step that lost them.
+    const panelState = async (): Promise<string> => {
+      const shell = await container
+        .locator("[data-shell-status]")
+        .evaluateAll((elements) =>
+          elements.map(
+            (element) =>
+              `status=${element.getAttribute("data-shell-status")} reason=${element.getAttribute("data-shell-reason")}`,
+          ),
+        );
+      const mode = await taskMode.evaluateAll((elements) =>
+        elements.map((element) => (element as HTMLSelectElement).value),
+      );
+      const focus = await routePage.evaluate(() => {
+        const active = document.activeElement as HTMLElement | null;
+        const dialog = active?.closest('[role="dialog"]');
+        const field = document.querySelector(
+          '#h3-context-m15-15-container [data-h3-focus-key="app-intent"]',
+        );
+        const inert = field?.closest("[inert]");
+        const titleId = dialog?.getAttribute("aria-labelledby");
+        return {
+          tag: active?.tagName.toLowerCase() ?? "none",
+          key: active?.dataset.h3FocusKey ?? "none",
+          dialog:
+            dialog?.getAttribute("aria-labelledby") ??
+            dialog?.getAttribute("aria-label") ??
+            (dialog ? "unlabelled" : "none"),
+          // The id alone does not name a host dialog; its title text does.
+          title: titleId
+            ? (document.getElementById(titleId)?.textContent?.trim() ??
+              "absent")
+            : "none",
+          field:
+            field === null ? "absent" : inert ? `inert:${inert.tagName}` : "ok",
+          log: (window as unknown as { __h3FocusLog?: string[] }).__h3FocusLog,
+        };
+      });
+      // The failure message is cut short by the row runner; the whole record goes to the console.
+      console.log(`H3_FOCUS_RECORD=${JSON.stringify(focus)}`);
+      const focused = `${focus.tag} focus_key=${focus.key} focus_dialog=${focus.dialog} dialog_title=${JSON.stringify(focus.title.slice(0, 120))} field=${focus.field}`;
+      const dialogOpen = await templateDialog.isVisible();
+      return `shell=[${shell.join("; ")}] task_mode=[${mode.join()}] focused=${focused} template_dialog=${dialogOpen} page_errors=${JSON.stringify(pageErrors.slice(0, 5).map((message) => message.slice(0, 200)))}`;
+    };
+    await namingPanelState(
+      "after the mode select",
+      panelState,
+      expect(taskMode).toHaveValue(route.mode),
+    );
+    const intent = container.getByRole("textbox", { name: "Any good ideas?" });
     const duration = container.getByRole("spinbutton", {
       name: "Clip duration (seconds)",
     });
@@ -471,17 +585,57 @@ test("exact host keeps I2VA, FL2VA, and L2VA source roles opaque and ordered", a
     } as const;
     await expect(intent).toBeEnabled();
     await expect(duration).toBeEnabled();
-    await expect(submit).toBeDisabled();
+    // Preparing the canvas needs no source (3c2b6f3d9): Start is enabled and nothing is reported
+    // missing before the press.
+    await expect(submit).toBeEnabled();
     await expect(
       container.getByText(blockerByMode[route.mode], { exact: true }),
-    ).toHaveAttribute("role", "status");
+    ).toHaveCount(0);
     await intent.fill(`M17 ${route.mode} editable draft`);
+    await namingPanelState(
+      "after the fill",
+      panelState,
+      expect(intent).toHaveValue(`M17 ${route.mode} editable draft`),
+    );
     await duration.fill("8");
-    await expect(intent).toHaveValue(`M17 ${route.mode} editable draft`);
+    await namingPanelState(
+      "after the duration",
+      panelState,
+      expect(intent).toHaveValue(`M17 ${route.mode} editable draft`),
+    );
     await expect(duration).toHaveValue("8");
     await expect(
       container.getByText("Delivers 8 s (192 frames).", { exact: true }),
     ).toBeVisible();
+    if (sourceless) {
+      // The press with no source writes the canvas, queues nothing and keeps the reminder of
+      // what is still to choose (c48e69602, 3c2b6f3d9).
+      let promptRequests = 0;
+      routePage.on("request", (request) => {
+        if (
+          request.method() === "POST" &&
+          new URL(request.url()).pathname.endsWith("/prompt")
+        )
+          promptRequests += 1;
+      });
+      await submit.evaluate((button) => (button as HTMLButtonElement).click());
+      await expect(
+        container.locator('[data-shell-reason="canvas_ready"]'),
+      ).toHaveCount(1, { timeout: 60_000 });
+      const guidance = container.locator("[data-h3-prepared-source-guidance]");
+      await expect(guidance).toBeVisible();
+      await expect(guidance).toHaveAttribute("role", "status");
+      expect(promptRequests).toBe(0);
+      expect(
+        await routePage.evaluate(
+          () =>
+            (window as unknown as { __h3M1515Queue?: unknown[] }).__h3M1515Queue
+              ?.length ?? 0,
+        ),
+      ).toBe(0);
+      expectCandidateInteractionNetworkLocal(candidateNetworkAttribution);
+      continue;
+    }
     const sourceLabel = route.first
       ? "First frame source"
       : "Last frame source";
@@ -593,6 +747,8 @@ test("exact host keeps I2VA, FL2VA, and L2VA source roles opaque and ordered", a
     if (atomicJoinEvidence === undefined)
       throw new Error("atomic image-source evidence is unavailable");
     const availableSources = atomicJoinEvidence.renderedIds;
+    // The frame choices are applied only by the action that replaces the canvas.
+    await expect(submit).toHaveText("Replace canvas and start H3 App Mode");
     if (route.first)
       await container
         .getByLabel("First frame source")
@@ -616,6 +772,48 @@ test("exact host keeps I2VA, FL2VA, and L2VA source roles opaque and ordered", a
     await container
       .getByRole("button", { name: "Replace canvas and start H3 App Mode" })
       .evaluate((button) => (button as HTMLButtonElement).click());
+    // Replacing writes the canvas and queues nothing (c48e69602); queueing is the second press.
+    await expect(
+      container.locator('[data-shell-reason="canvas_ready"]'),
+    ).toHaveCount(1, { timeout: 60_000 });
+    expect(
+      await routePage.evaluate(
+        () =>
+          (window as unknown as { __h3M1515Queue?: unknown[] }).__h3M1515Queue
+            ?.length ?? 0,
+      ),
+    ).toBe(0);
+    expect(await hostGraphLoads(routePage)).toBe(1);
+    expect(await hostWorkflowAuthorityReceipt(routePage)).toEqual({
+      activeStable: true,
+      openWorkflowDelta: 0,
+      graphLoadWorkflowMatches: [true],
+    });
+    expect(
+      await routePage.evaluate(async () => {
+        const compileReceipt = (
+          window as unknown as {
+            __h3M2308CompileReceipt?: () => Promise<Record<string, unknown>>;
+          }
+        ).__h3M2308CompileReceipt;
+        if (compileReceipt === undefined)
+          throw new Error("the bounded native compile receipt is unavailable");
+        return await compileReceipt();
+      }),
+    ).toMatchObject({
+      taskMode: route.mode,
+      firstBound: route.first,
+      lastBound: route.last,
+      bindingsDistinct: true,
+      typedFirstMatches: true,
+      typedLastMatches: true,
+    });
+    await resetHostGraphLoads(routePage);
+    const queueAction = container.locator('[data-h3-focus-key="app-submit"]');
+    await expect(queueAction).toHaveText("Apply and queue current H3 graph");
+    await queueAction.evaluate((button) =>
+      (button as HTMLButtonElement).click(),
+    );
     await waitForAppModeQueue(
       routePage,
       "h3-context-m15-15-container",
@@ -648,6 +846,12 @@ test("exact host keeps I2VA, FL2VA, and L2VA source roles opaque and ordered", a
         throw new Error("the bounded native compile receipt is unavailable");
       return await compileReceipt();
     });
+    // Fast generation is on at eight steps by default; without the step LoRA the product runs the
+    // standard steps instead and says so, which is a missing precondition and not this row's subject.
+    expect(
+      receipt.templateTurboMode,
+      "precondition: fast generation did not apply; is the template's step LoRA installed?",
+    ).toBe(true);
     expect(receipt).toMatchObject({
       taskMode: route.mode,
       requestDurationSeconds: 8,
@@ -662,10 +866,10 @@ test("exact host keeps I2VA, FL2VA, and L2VA source roles opaque and ordered", a
       typedLastMatches: true,
       registryFeedsPlan: true,
       imageNodeCount: route.mode === "fl2va" ? 2 : 1,
-      templateTurboMode: false,
+      templateTurboMode: true,
       templateBaseSteps: 20,
       templateTurboSteps: 8,
-      templateEffectiveSteps: 20,
+      templateEffectiveSteps: 8,
       templateTurboLoraSharesControl: true,
     });
     if (candidateBundle !== null && route.mode === "i2va")
@@ -777,7 +981,7 @@ test("exact host keeps I2VA, FL2VA, and L2VA source roles opaque and ordered", a
       container.locator('[data-shell-reason="native_preference"]'),
     ).toHaveCount(1);
     await expect(
-      container.getByRole("textbox", { name: "Intent" }),
+      container.getByRole("textbox", { name: "Any good ideas?" }),
     ).toBeVisible();
     await expect(
       container.getByRole("button", { name: /queue current H3 graph/i }),
@@ -805,4 +1009,19 @@ test("exact host keeps I2VA, FL2VA, and L2VA source roles opaque and ordered", a
     expectCandidateInteractionNetworkLocal(candidateNetworkAttribution);
     if (routePage !== page) await routePage.close();
   }
-});
+}
+
+/** Re-throw a failed assertion with the step it belongs to and what the panel showed then. */
+async function namingPanelState(
+  step: string,
+  panelState: () => Promise<string>,
+  assertion: Promise<void>,
+): Promise<void> {
+  try {
+    await assertion;
+  } catch (error) {
+    throw new Error(`${step}: ${await panelState()}\n${String(error)}`, {
+      cause: error,
+    });
+  }
+}

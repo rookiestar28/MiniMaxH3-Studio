@@ -33,6 +33,7 @@ export type ShellErrorCode =
   | "artifact_locator_rejected"
   | "artifact_authority_mismatch"
   | "artifact_store_unavailable"
+  | "film_storage_full"
   | "run_authority_mismatch"
   | "unsupported_failure"
   | "internal_failure"
@@ -51,6 +52,10 @@ export type ShellState =
       status: "interactive";
       reason: ShellInteractiveReason;
       unchosenSourceRoles?: readonly UnchosenPreparationRole[];
+      /**
+       * The canvas structure identity (the serialized graph without the host's camera) sampled when
+       * a preparation published `canvas_ready`. The name predates the structure identity.
+       */
       preparedGraphFingerprint?: string;
       existingGraph?: boolean;
       inspection?: GraphInspection;
@@ -161,6 +166,10 @@ export type ShellAction =
       type: "graph";
       inspection: GraphInspection;
       appModeAvailable?: boolean;
+      /**
+       * The canvas structure identity read with this refresh; compared with
+       * `preparedGraphFingerprint`. Sent only while that field is set.
+       */
       graphFingerprint?: string;
     }
   | {
@@ -299,6 +308,7 @@ const shellErrorCodesForProjection = new Set<string>([
   "artifact_locator_rejected",
   "artifact_authority_mismatch",
   "artifact_store_unavailable",
+  "film_storage_full",
   "run_authority_mismatch",
   "unsupported_failure",
   "internal_failure",
@@ -515,6 +525,21 @@ export function reduceShellState(
         "The visible H3 graph needs a Product Shell connection before binding.",
     };
   }
+  // CRITICAL: readiness lives until the canvas structure changes, not until the next refresh.
+  // A rescan whose structure identity equals the one sampled at the publication leaves the whole
+  // state alone, whichever source delivered it (a hook, a graph event, a view remount or an
+  // executed event) and however late. On frontend 1.61.x a refresh follows the publication, and
+  // turning it into `native_preference` hid the "Canvas ready" cue and the retry condition of
+  // every caller that waits for it. Do not keep readiness for every compatible graph (a foreign
+  // canvas would show a stale cue) and do not compare the whole-graph digest (a camera restore
+  // after a load changes `extra.ds` without touching a node, a link or a widget).
+  if (
+    state.status === "interactive" &&
+    state.reason === "canvas_ready" &&
+    state.preparedGraphFingerprint !== undefined &&
+    action.graphFingerprint === state.preparedGraphFingerprint
+  )
+    return state;
   return {
     status: "interactive",
     reason: "native_preference",

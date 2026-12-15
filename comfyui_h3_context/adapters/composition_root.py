@@ -45,6 +45,7 @@ PRODUCTION_PLANNING = "production_planning"
 PROJECT_DOCUMENT = "project_document"
 PROVIDER_SETTINGS = "provider_settings"
 RETAINED_ASSETS = "retained_assets"
+SEQUENCE_CONTINUATION = "sequence_continuation"
 SEQUENCE_COORDINATOR = "sequence_coordinator"
 SIDEBAR_WORKSPACE = "sidebar_workspace"
 WORKSPACE_STATE = "workspace_state"
@@ -65,6 +66,7 @@ COMPONENTS = (
     PROJECT_DOCUMENT,
     PROVIDER_SETTINGS,
     RETAINED_ASSETS,
+    SEQUENCE_CONTINUATION,
     SEQUENCE_COORDINATOR,
     SIDEBAR_WORKSPACE,
     WORKSPACE_STATE,
@@ -130,6 +132,7 @@ def _build(name: str) -> Any:
             production_registry=get(PRODUCTION_WORKSPACE),
             coordinator=get(SEQUENCE_COORDINATOR),
             qualification_guard=get(MANAGED_MODE_QUALIFICATION).guard,
+            continuation=get(SEQUENCE_CONTINUATION),
         )
     if name == MEDIA_RUNTIME:
         from .media_runtime_manager import build_media_runtime_manager
@@ -177,6 +180,10 @@ def _build(name: str) -> Any:
         from .comfyui_provider_settings import build_registry as build_provider_settings
 
         return build_provider_settings()
+    if name == SEQUENCE_CONTINUATION:
+        from .sequence_continuation_registry import build_sequence_continuation
+
+        return build_sequence_continuation()
     if name == SEQUENCE_COORDINATOR:
         from .comfyui_sequence_coordinator import build_coordinator
 
@@ -300,6 +307,7 @@ __all__ = [
     "PRODUCTION_WORKSPACE",
     "PROVIDER_SETTINGS",
     "RETAINED_ASSETS",
+    "SEQUENCE_CONTINUATION",
     "SEQUENCE_COORDINATOR",
     "SIDEBAR_WORKSPACE",
     "WORKSPACE_STATE",

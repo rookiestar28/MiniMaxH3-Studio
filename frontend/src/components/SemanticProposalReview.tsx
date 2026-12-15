@@ -6,6 +6,7 @@ import type {
   SemanticProposalMutation,
   SemanticProposalReviewState,
 } from "../state/semanticProposalReview";
+import { Notice } from "./TextSurfaces";
 
 export type SemanticProposalReviewRequest = {
   action: SemanticProposalMutation;
@@ -124,26 +125,30 @@ export function SemanticProposalReview({
         ) : null}
       </div>
       {state.status === "closed" ? (
-        <button
-          ref={openRef}
-          type="button"
-          aria-expanded="false"
-          aria-controls={contentId}
-          onClick={onOpen}
-        >
-          {text.reviewOpen}
-        </button>
+        <div className="h3-button-row">
+          <button
+            ref={openRef}
+            type="button"
+            aria-expanded="false"
+            aria-controls={contentId}
+            onClick={onOpen}
+          >
+            {text.reviewOpen}
+          </button>
+        </div>
       ) : (
         <div id={contentId} aria-live="polite">
           {state.status === "loading" ? (
             <p role="status">{text.reviewLoading}</p>
           ) : state.status === "error" ? (
-            <div role="alert">
+            <Notice tone="danger" role="alert">
               <p>{text.reviewError}</p>
-              <button type="button" onClick={onOpen}>
-                {text.reviewRetry}
-              </button>
-            </div>
+              <div className="h3-button-row">
+                <button type="button" onClick={onOpen}>
+                  {text.reviewRetry}
+                </button>
+              </div>
+            </Notice>
           ) : projection !== undefined ? (
             <>
               <p className="h3-semantic-review-status">
@@ -193,7 +198,11 @@ export function SemanticProposalReview({
                 <fieldset disabled={busy}>
                   <legend>{text.reviewClarifications}</legend>
                   {projection.clarifications.map((clarification, index) => (
-                    <label key={clarification.clarification_id}>
+                    <label
+                      key={clarification.clarification_id}
+                      className="h3-field-row"
+                      data-h3-row="stack"
+                    >
                       <span>
                         {text.reviewClarification}: {clarification.label}
                       </span>
@@ -225,7 +234,7 @@ export function SemanticProposalReview({
                   </button>
                 </fieldset>
               ) : null}
-              <div className="h3-semantic-review-actions">
+              <div className="h3-semantic-review-actions h3-button-row">
                 {projection.actions.proposal_accept ? (
                   <button
                     type="button"
@@ -254,7 +263,7 @@ export function SemanticProposalReview({
                   </button>
                 ) : null}
               </div>
-              <p className="h3-semantic-review-unavailable">
+              <p className="h3-hint h3-semantic-review-unavailable">
                 {text.reviewOwnerUnavailable}
               </p>
             </>

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { ProjectRecoveryControls } from "../src/components/ProjectRecoveryControls";
 import type { ProjectRecoveryBinding } from "../src/lifecycle/projectRecoverySession";
 import { createProjectRecoverySession } from "../src/lifecycle/projectRecoverySession";
@@ -191,7 +192,7 @@ describe("opted-in recovery session", () => {
     ],
   ] as const)(
     "%s controls synchronize opt-ins, selection and confirmed clear",
-    (locale, enabled, video, save, choose, restore, clear) => {
+    async (locale, enabled, video, save, choose, restore, clear) => {
       const binding: ProjectRecoveryBinding = {
         state: {
           enabled: false,
@@ -222,14 +223,14 @@ describe("opted-in recovery session", () => {
         <ProjectRecoveryControls binding={binding} locale={locale} />,
       );
       expect(
-        (screen.getByRole("checkbox", { name: enabled }) as HTMLInputElement)
+        (screen.getByRole("switch", { name: enabled }) as HTMLInputElement)
           .checked,
       ).toBe(false);
       expect(
-        (screen.getByRole("checkbox", { name: video }) as HTMLInputElement)
+        (screen.getByRole("switch", { name: video }) as HTMLInputElement)
           .disabled,
       ).toBe(true);
-      fireEvent.click(screen.getByRole("checkbox", { name: enabled }));
+      fireEvent.click(screen.getByRole("switch", { name: enabled }));
       expect(binding.settings).toHaveBeenCalledWith(true, false);
       view.rerender(
         <ProjectRecoveryControls
@@ -246,11 +247,18 @@ describe("opted-in recovery session", () => {
         />,
       );
       expect(
-        (screen.getByRole("checkbox", { name: enabled }) as HTMLInputElement)
+        (screen.getByRole("switch", { name: enabled }) as HTMLInputElement)
           .checked,
       ).toBe(true);
-      fireEvent.click(screen.getByRole("checkbox", { name: video }));
+      fireEvent.click(screen.getByRole("switch", { name: video }));
       expect(binding.settings).toHaveBeenCalledWith(true, true);
+      // a switch is still a native checkbox, so Space toggles it from the keyboard.
+      screen.getByRole("switch", { name: video }).focus();
+      await userEvent.keyboard(" ");
+      expect(binding.settings).toHaveBeenCalledTimes(3);
+      screen.getByRole("switch", { name: enabled }).focus();
+      await userEvent.keyboard(" ");
+      expect(binding.settings).toHaveBeenCalledTimes(4);
       fireEvent.click(screen.getByRole("button", { name: save }));
       expect(binding.saveNow).toHaveBeenCalledOnce();
       fireEvent.change(screen.getByRole("combobox", { name: choose }), {
@@ -293,6 +301,35 @@ describe("opted-in recovery session", () => {
         "zh-CN": "恢复保存不可用；编辑尚未确认保存",
       };
       expect(screen.getByRole("alert").textContent).toBe(failureCopy[locale]);
+      const expected = {
+        en: [
+          "ComfyUI's user folder needs a supported local filesystem for saved recovery and media.",
+          "ComfyUI's user folder must be writable, use a private location and be separate from its input, output and temp folders.",
+        ],
+        "zh-TW": [
+          "ComfyUI 的使用者資料夾需要位於支援的本機檔案系統，才能儲存復原資料與媒體。",
+          "ComfyUI 的使用者資料夾必須可寫入、位於私人位置，並與輸入、輸出及暫存資料夾分開。",
+        ],
+        "zh-CN": [
+          "ComfyUI 的用户文件夹需要位于受支持的本地文件系统，才能保存恢复数据和媒体。",
+          "ComfyUI 的用户文件夹必须可写入、位于私有位置，并与输入、输出及临时文件夹分开。",
+        ],
+      };
+      const errors = ["filesystem_unqualified", "storage_unsafe"] as const;
+      for (const [index, error] of errors.entries()) {
+        view.rerender(
+          <ProjectRecoveryControls
+            locale={locale}
+            binding={{
+              ...binding,
+              state: { ...binding.state, status: "error", error },
+            }}
+          />,
+        );
+        expect(screen.getByRole("alert").textContent).toBe(
+          expected[locale][index],
+        );
+      }
     },
   );
 });

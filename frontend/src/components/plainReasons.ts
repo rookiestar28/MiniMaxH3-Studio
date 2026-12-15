@@ -16,6 +16,7 @@ type Table = Readonly<{
 }>;
 type Tables = Readonly<{
   readiness: Table;
+  recoveryStorage: Table;
   proposal: Table;
   planning: Table;
   sequence: Table;
@@ -32,9 +33,20 @@ type Tables = Readonly<{
   mediaRuntime: Table;
   taskMode: Table;
   trackKind: Table;
+  fastGenerationNotice: Table;
 }>;
 
 const en: Tables = {
+  recoveryStorage: {
+    fallback:
+      "ComfyUI's user folder needs a supported local filesystem for saved recovery and media.",
+    codes: {
+      filesystem_unqualified:
+        "ComfyUI's user folder needs a supported local filesystem for saved recovery and media.",
+      storage_unsafe:
+        "ComfyUI's user folder must be writable, use a private location and be separate from its input, output and temp folders.",
+    },
+  },
   readiness: {
     fallback: "Readiness could not be confirmed. Check readiness again.",
     codes: {
@@ -79,7 +91,13 @@ const en: Tables = {
       qualification_compiler_unavailable:
         "This extension's files could not be read. Reinstall the extension.",
       qualification_host_bindings_unavailable:
-        "Sequence generation supports Text to Video, Image to Video, Last Frame and First-Last Frame. Reference to Video sequences are not available yet. For a frame plan, update ComfyUI's native frame and guide support, then check readiness again.",
+        "Sequence generation supports Text to Video, Image to Video, Last Frame, First-Last Frame and Reference to Video with one reference image, one reference video or both. Sequences with reference audio are not available yet, and a reference video's soundtrack is not used. For a frame plan, update ComfyUI's native frame and guide support, then check readiness again.",
+      qualification_segment_hard_constrained:
+        "A segment of this plan carries input from the H3 Hard Constraint Producer node: a manual timing window, exact dialogue or visible text, required or forbidden content, or a keep or change note. Sequence generation cannot use these yet. Put the wording and timing into the shot rows instead, or remove that node's input, then check readiness again.",
+      qualification_segment_intent_graph_subjects:
+        "A segment of this plan carries subjects declared through the H3 Intent Graph Producer node. Sequence generation cannot use subjects declared that way yet. Remove that node's input, or describe the subjects in the shot rows instead, then check readiness again.",
+      qualification_segment_prompt_too_long:
+        "The shots of one segment of this plan have more text than sequence generation can take. A segment can carry up to 4,096 characters, including the labels H3 adds to each shot. Shorten the shot rows of the segment with the most text, then check readiness again.",
       qualification_changed:
         "The host, models or extension changed during the check. Check readiness again.",
     },
@@ -91,6 +109,8 @@ const en: Tables = {
         "A cut falls inside a shot that must stay whole: a hard boundary, exact dialogue or visible text. Change the target, the policy or the shot timing.",
       local_reference_unavailable:
         "A shot refers to media unavailable in its segment. Keep frame references in their first or last segment, or supply an ordinary reference image for appearance that continues across segments.",
+      sequence_reference_capacity_exceeded:
+        "Each Reference to Video segment supports at most 1 image and 1 video. First and last frames count as images in their own segments. Remove extra reference media or change the frame inputs, then plan again.",
       required_asset_missing:
         "A segment lacks the media its generation mode needs. Add the required media, such as an ordinary reference image for Reference to Video. For frame-only input, use Image to Video, First-Last Frame or Last Frame.",
       native_mapping_unavailable:
@@ -99,6 +119,12 @@ const en: Tables = {
         "Check readiness after importing the plan.",
       managed_execution_unsupported:
         "This host cannot run sequence generation.",
+      continuation_head_not_quiet:
+        "A segment would continue a shot within half a second of a line of dialogue or on-screen text, where a continuous join cannot keep the line whole. Switch that boundary to a cut, or change the shot timing, then plan again.",
+      fixed_segment_too_long_to_continue:
+        "A segment that continues a shot can show at most 13 seconds, so a fixed 15-second length cannot be used inside a shot. Choose Automatic, or 5, 10 or 12 seconds, or set the joins to cuts, then plan again.",
+      continuation_shot_change_too_late:
+        "A segment that continues a shot changes shot too close to its end, where the shot change would fall outside the clip. Switch the boundary at the start of that segment to a cut, or move the shot change earlier, then plan again.",
     },
   },
   planning: {
@@ -125,6 +151,36 @@ const en: Tables = {
         "This Context cannot be planned as a whole video. Use a clip length of 4 to 15 whole seconds, give every timing instruction both a start and an end, and write every shot after the first as “[Shot 2] At 00:05.000,”. Then run the Context again.",
       planning_storyboard_unavailable:
         "The generated storyboard describes one clip, so it cannot set the cuts for this target. Write the whole video as a storyboard script below, split it into shots, then use the reviewed rows.",
+      reference_route_continuation_unavailable:
+        "This ComfyUI cannot continue one segment from the last, so the film runs without a reference picture.",
+      reference_route_still_node_missing:
+        "This ComfyUI does not have the node that makes the reference picture, so the film runs without it. Update ComfyUI, then plan again.",
+      reference_route_still_assets_missing:
+        "A model file for the reference picture is missing, so the film runs without it. Check the image model files in Settings > Models, then plan again.",
+      reference_route_r2v_template_missing:
+        "The reference-video template, or the step count of the image template, could not be read, so the film runs without a reference picture.",
+      reference_route_ref2va_model_missing:
+        "A reference-video model file is missing, so the film runs without a reference picture. Check Settings > Models, then plan again.",
+      reference_route_ref2va_lora_missing:
+        "The reference-video Lightning LoRA is missing, so the film runs without a reference picture. Check Settings > Models or turn fast generation off, then plan again.",
+      reference_route_reference_prompt_too_long:
+        "The text is too long to add the reference picture, so the film runs without it. Shorten the text to use it.",
+      reference_still_assets_changed:
+        "The model files changed after this plan was made. Plan again, then import.",
+      reference_still_queue_rejected:
+        "ComfyUI did not accept the reference picture. Check the image model files, then try again.",
+      reference_still_submission_unknown:
+        "ComfyUI may have taken the reference picture but did not confirm it. Wait a moment, then try again.",
+      reference_still_generation_failed:
+        "The reference picture could not be generated. Check ComfyUI, then try again.",
+      reference_still_output_missing:
+        "ComfyUI finished the reference picture but its file was not found. Try again.",
+      reference_still_history_unavailable:
+        "ComfyUI could not report on the reference picture. Check the connection, then try again.",
+      reference_still_prompt_refused:
+        "The reference picture could not be prepared from the current model files. Check Settings > Models, then try again.",
+      planning_whole_shot_too_long:
+        "A shot that must stay whole, because it is a Hard boundary or holds exact dialogue, is longer than one segment can hold. Shorten that shot, or move the line into a shot of its own, then choose Propose segments again.",
       planning_refused_423:
         "Another Production action is running. Try again when it finishes.",
       planning_refused_429:
@@ -135,6 +191,10 @@ const en: Tables = {
     fallback:
       "The sequence stopped on an error. Check the canvas and the queue, then retry the segment.",
     codes: {
+      qualification_continuation_unavailable:
+        "This plan joins segments continuously, which this ComfyUI host cannot generate. In Production, choose Cuts only, then prepare, propose and import the plan again.",
+      continuation_unavailable:
+        "Continuous joins are not available on this ComfyUI server. In Production, choose Cuts only, then prepare, propose and import the plan again.",
       canvas_revalidation_unavailable:
         "The workflow tab this sequence writes to is not open. Return to it to resume; after a page reload, cancel the sequence and start again.",
       already_started:
@@ -143,6 +203,8 @@ const en: Tables = {
         "Browser storage is blocked, so the sequence could not be kept. Allow site storage and start again.",
       sequence_unavailable:
         "The sequence is no longer active. Reconnect, or start again.",
+      model_choice_drift:
+        "The chosen model files differ from the ones this sequence was started with. Restore that choice in Settings, or start the sequence again.",
       child_authority_mismatch:
         "A segment did not match the approved plan. Refresh, then retry the failed segment.",
       workflow_identity_changed:
@@ -162,16 +224,17 @@ const en: Tables = {
       invalid_response:
         "The server's reply could not be used. Reconnect; the sequence may have expired.",
       unsupported_prepared_context:
-        "This segment needs Text to Video, Image to Video, Last Frame or First-Last Frame, its declared frame sources and a prompt of up to 4,096 characters. Reference to Video sequences are not available yet.",
+        "This segment needs Text to Video, Image to Video, Last Frame, First-Last Frame or Reference to Video with one reference image, one reference video or both, its declared sources and a prompt of up to 4,096 characters.",
       sequence_media_binding_missing:
-        "Choose the required first or last frame from a Load Image node on the original workflow, then generate again.",
+        "Choose the required frame, reference image or reference video from a Load Image or Load Video node on the original workflow, then generate again.",
       sequence_media_binding_invalid:
-        "Reselect the plan's frame sources from Load Image nodes on the original workflow, then generate again.",
+        "Reselect the plan's frame or reference sources from Load Image or Load Video nodes on the original workflow, then generate again.",
       compile_failed: sidebarCopy("en").errorMessages.compile_failed,
+      film_storage_full: sidebarCopy("en").errorMessages.film_storage_full,
       sequence_media_changed:
-        "A declared frame source or crop changed. Restore the original image and crop, then retry. To use different media, cancel any running sequence and generate again.",
+        "A declared source (a frame, reference image or reference video) or an image crop changed. Restore the original media and crop, then retry. To use different media, cancel any running sequence and generate again.",
       sequence_media_unavailable:
-        "A declared frame source is unavailable. Restore its Load Image node and image on the original workflow, then retry the segment or generate again.",
+        "A declared source (a frame, reference image or reference video) is unavailable. Restore its Load Image or Load Video node and file on the original workflow, then retry the segment or generate again.",
       artifact_content_invalid:
         "The generated video did not pass verification. Retry the segment.",
       artifact_locator_rejected:
@@ -245,6 +308,8 @@ const en: Tables = {
       target_unavailable:
         "The editor could not be prepared. Refresh Production and try again.",
       ineligible_or_unsupported: "Only ready segment outputs can be imported.",
+      editor_capacity:
+        "The editor project has no room for these videos. It holds at most 3 videos, counting Context reference videos, and 12 reference files in all.",
       invalid_request: "Select one to three segments with ready outputs.",
       workspace_unavailable:
         "The editor, the Production workspace or the selected output is no longer available. Refresh and select again.",
@@ -411,9 +476,30 @@ const en: Tables = {
     fallback: "",
     codes: { video: "Video", audio: "Audio", image: "Picture" },
   },
+  // shown beside the fast-generation status line. A notice, never a blocker: the run still
+  // goes ahead, in normal mode or at the template's own steps.
+  fastGenerationNotice: {
+    fallback: "Fast generation is unavailable for this run.",
+    codes: {
+      fast_generation_lora_missing:
+        "The Lightning LoRA for this mode was not found, so this run uses normal mode at the normal-mode step count. Download the LoRA, or change the steps.",
+      fast_generation_unavailable:
+        "This workflow template has no fast generation switch, so the run uses the template's own steps. Update the templates to enable it.",
+    },
+  },
 };
 
 const zhTW: Tables = {
+  recoveryStorage: {
+    fallback:
+      "ComfyUI 的使用者資料夾需要位於支援的本機檔案系統，才能儲存復原資料與媒體。",
+    codes: {
+      filesystem_unqualified:
+        "ComfyUI 的使用者資料夾需要位於支援的本機檔案系統，才能儲存復原資料與媒體。",
+      storage_unsafe:
+        "ComfyUI 的使用者資料夾必須可寫入、位於私人位置，並與輸入、輸出及暫存資料夾分開。",
+    },
+  },
   readiness: {
     fallback: "無法確認就緒狀態，請再檢查一次。",
     codes: {
@@ -451,7 +537,13 @@ const zhTW: Tables = {
       qualification_compiler_unavailable:
         "無法讀取此擴充功能的檔案，請重新安裝擴充功能。",
       qualification_host_bindings_unavailable:
-        "序列生成支援 Text to Video、Image to Video、Last Frame 與 First-Last Frame，尚未支援 Reference to Video 序列。若是影格計畫，請更新 ComfyUI 的原生影格與引導節點支援，再重新檢查就緒狀態。",
+        "序列生成支援 Text to Video、Image to Video、Last Frame、First-Last Frame，以及使用一張參考圖片、一支參考影片或兩者的 Reference to Video。含參考音訊的序列尚未支援，參考影片的配樂也不會使用。若是影格計畫，請更新 ComfyUI 的原生影格與引導節點支援，再重新檢查就緒狀態。",
+      qualification_segment_hard_constrained:
+        "此計畫的某個分段帶有 H3 Hard Constraint Producer 節點的輸入：手動時間範圍、精確對白或畫面文字、必須或禁止出現的內容，或保留／變更說明。序列生成目前無法使用這些設定。請改在分鏡列寫入文字與時間，或移除該節點的輸入，再重新檢查就緒狀態。",
+      qualification_segment_intent_graph_subjects:
+        "此計畫的某個分段帶有透過 H3 Intent Graph Producer 節點宣告的主體。序列生成目前無法使用這種方式宣告的主體。請移除該節點的輸入，或改在分鏡列描述主體，再重新檢查就緒狀態。",
+      qualification_segment_prompt_too_long:
+        "此計畫某個分段的分鏡文字超出序列生成所能處理的長度。每個分段最多 4,096 個字元，含 H3 為每個分鏡加入的標籤。請縮短文字最多的那個分段內的分鏡列，再重新檢查就緒狀態。",
       qualification_changed:
         "檢查期間主機、模型或擴充功能已變更，請再檢查一次。",
     },
@@ -463,11 +555,19 @@ const zhTW: Tables = {
         "有剪接點落在必須保持完整的鏡頭內（硬邊界、精確對白或畫面文字）。請變更目標時長、分段策略或鏡頭時間。",
       local_reference_unavailable:
         "鏡頭引用了該片段無法使用的素材。請將影格引用保留在其所屬的第一段或最後一段，或提供一般參考圖片以維持跨片段的外觀。",
+      sequence_reference_capacity_exceeded:
+        "每個 Reference to Video 片段最多使用 1 張圖片與 1 支影片；首尾影格在各自所屬片段中計為圖片。請移除多餘的參考素材或更換影格輸入，再重新規劃。",
       required_asset_missing:
         "片段缺少其生成模式所需的素材。請補上必要素材，例如為 Reference to Video 補上一般參考圖片。若只有首尾影格，請使用 Image to Video、First-Last Frame 或 Last Frame。",
       native_mapping_unavailable: "此主機沒有對應片段的原生生成模式。",
       managed_execution_qualification_pending: "匯入計畫後請檢查就緒狀態。",
       managed_execution_unsupported: "此主機無法執行序列生成。",
+      continuation_head_not_quiet:
+        "有片段會在一句對白或畫面文字開始前後半秒內接續鏡頭，連續接合無法保持該句完整。請把該接點改為剪接，或調整鏡頭時間，再重新規劃。",
+      fixed_segment_too_long_to_continue:
+        "接續鏡頭的片段最長只能顯示 13 秒，因此鏡頭內無法使用固定 15 秒的長度。請改用自動、5、10 或 12 秒，或將接合方式設為剪接，再重新規劃。",
+      continuation_shot_change_too_late:
+        "有接續鏡頭的片段在結尾前太接近處換鏡，換鏡點會落在片段之外。請把該片段開頭的接點改為剪接，或把換鏡提前，再重新規劃。",
     },
   },
   planning: {
@@ -490,6 +590,36 @@ const zhTW: Tables = {
         "這份 Context 無法規劃為整部影片。請使用 4 到 15 秒的整數片段長度、為每個時間指示同時指定起點與終點，並將第一個之後的每個鏡頭寫成「[Shot 2] At 00:05.000,」的形式，然後重新執行 Context。",
       planning_storyboard_unavailable:
         "自動產生的分鏡只描述單一片段，無法決定此目標時長的切點。請在下方把整部影片寫成分鏡腳本、切分為鏡頭，然後採用已檢視的分鏡列。",
+      reference_route_continuation_unavailable:
+        "這個 ComfyUI 無法從上一段接續下一段，因此影片不使用參考圖。",
+      reference_route_still_node_missing:
+        "這個 ComfyUI 沒有產生參考圖所需的節點，因此影片不使用參考圖。請更新 ComfyUI 後重新規劃。",
+      reference_route_still_assets_missing:
+        "缺少產生參考圖所需的模型檔，因此影片不使用參考圖。請檢查 Settings > Models 中的影像模型檔後重新規劃。",
+      reference_route_r2v_template_missing:
+        "無法讀取參考影片範本，或影像範本的步數，因此影片不使用參考圖。",
+      reference_route_ref2va_model_missing:
+        "缺少參考影片所需的模型檔，因此影片不使用參考圖。請檢查 Settings > Models 後重新規劃。",
+      reference_route_ref2va_lora_missing:
+        "缺少參考影片的 Lightning LoRA，因此影片不使用參考圖。請檢查 Settings > Models，或關閉快速生成後重新規劃。",
+      reference_route_reference_prompt_too_long:
+        "文字過長，無法加入參考圖，因此影片不使用參考圖。縮短文字即可使用。",
+      reference_still_assets_changed:
+        "規劃之後模型檔已變更。請重新規劃後再匯入。",
+      reference_still_queue_rejected:
+        "ComfyUI 未接受參考圖的請求。請檢查影像模型檔後再試一次。",
+      reference_still_submission_unknown:
+        "ComfyUI 可能已收下參考圖的請求但未確認。請稍候再試一次。",
+      reference_still_generation_failed:
+        "無法產生參考圖。請檢查 ComfyUI 後再試一次。",
+      reference_still_output_missing:
+        "ComfyUI 已完成參考圖，但找不到檔案。請再試一次。",
+      reference_still_history_unavailable:
+        "ComfyUI 無法回報參考圖的狀態。請檢查連線後再試一次。",
+      reference_still_prompt_refused:
+        "無法依目前的模型檔準備參考圖。請檢查 Settings > Models 後再試一次。",
+      planning_whole_shot_too_long:
+        "有一個必須保持完整的鏡頭（設為硬邊界或含有精確台詞）比單一片段能容納的時長還長。請縮短該鏡頭，或把台詞移到獨立的鏡頭，再選擇「提議分段」。",
       planning_refused_423: "另一項製作操作正在進行，完成後再試。",
       planning_refused_429: "伺服器正在處理其他規劃請求，請稍候再試。",
     },
@@ -497,12 +627,18 @@ const zhTW: Tables = {
   sequence: {
     fallback: "序列因錯誤而停止。請檢查畫布與佇列，然後重試該片段。",
     codes: {
+      qualification_continuation_unavailable:
+        "此計畫以連續銜接串起片段，但此 ComfyUI 主機無法生成。請在製作導演台選擇「一律切換」，再重新準備、提議並匯入計畫。",
+      continuation_unavailable:
+        "此 ComfyUI 伺服器無法使用連續銜接。請在製作導演台選擇「一律切換」，再重新準備、提議並匯入計畫。",
       canvas_revalidation_unavailable:
         "此序列寫入的工作流程分頁未開啟。請回到該分頁以繼續；若已重新載入頁面，請取消序列並重新開始。",
       already_started: "此處已有序列在執行。請先重試失敗的片段或取消序列。",
       pointer_unavailable:
         "瀏覽器儲存空間遭封鎖，無法保留序列。請允許網站儲存後重新開始。",
       sequence_unavailable: "序列已不在執行中。請重新連線或重新開始。",
+      model_choice_drift:
+        "目前選擇的模型檔案，與這個序列開始時的不同。請在設定中改回原本的選擇，或重新開始序列。",
       child_authority_mismatch:
         "有片段與核准的計畫不符。請重新整理後重試失敗的片段。",
       workflow_identity_changed:
@@ -520,16 +656,17 @@ const zhTW: Tables = {
         "伺服器拒絕了此序列步驟。請重新整理後重試或取消。",
       invalid_response: "無法使用伺服器的回應。請重新連線；序列可能已過期。",
       unsupported_prepared_context:
-        "此片段需要 Text to Video、Image to Video、Last Frame 或 First-Last Frame、已宣告的影格來源，以及不超過 4,096 個字元的提示詞。尚未支援 Reference to Video 序列。",
+        "此片段需要 Text to Video、Image to Video、Last Frame、First-Last Frame，或使用一張參考圖片、一支參考影片或兩者的 Reference to Video、已宣告的來源，以及不超過 4,096 個字元的提示詞。",
       sequence_media_binding_missing:
-        "請從原始工作流程的 Load Image 節點選擇必要的首影格或尾影格，再重新生成。",
+        "請從原始工作流程的 Load Image 或 Load Video 節點選擇必要的影格、參考圖片或參考影片，再重新生成。",
       sequence_media_binding_invalid:
-        "請從原始工作流程的 Load Image 節點重新選擇計畫的影格來源，再重新生成。",
+        "請從原始工作流程的 Load Image 或 Load Video 節點重新選擇計畫的影格或參考來源，再重新生成。",
       compile_failed: sidebarCopy("zh-TW").errorMessages.compile_failed,
+      film_storage_full: sidebarCopy("zh-TW").errorMessages.film_storage_full,
       sequence_media_changed:
-        "已宣告的影格來源或裁切已變更。請還原原始影像與裁切後重試。若要改用其他媒體，請取消任何執行中的序列，再重新生成。",
+        "已宣告的來源（影格、參考圖片或參考影片）或裁切已變更。請還原原始媒體與裁切後重試。若要改用其他媒體，請取消任何執行中的序列，再重新生成。",
       sequence_media_unavailable:
-        "無法使用已宣告的影格來源。請在原始工作流程還原其 Load Image 節點與影像，再重試片段或重新生成。",
+        "無法使用已宣告的來源（影格、參考圖片或參考影片）。請在原始工作流程還原其 Load Image 或 Load Video 節點與檔案，再重試片段或重新生成。",
       artifact_content_invalid: "生成的影片未通過驗證。請重試該片段。",
       artifact_locator_rejected: "生成的影片檔案遺失或已變更。請重試該片段。",
       artifact_store_unavailable:
@@ -594,6 +731,8 @@ const zhTW: Tables = {
     codes: {
       target_unavailable: "無法準備編輯器。請重新整理製作工作區後再試一次。",
       ineligible_or_unsupported: "只能匯入已就緒的片段輸出。",
+      editor_capacity:
+        "編輯專案放不下這些影片：最多 3 支影片（含 Context 的參考影片），參考檔案合計最多 12 個。",
       invalid_request: "請選取一到三個輸出已就緒的片段。",
       workspace_unavailable:
         "編輯器、製作工作區或選取的輸出已無法使用。請重新整理後再選取。",
@@ -725,9 +864,28 @@ const zhTW: Tables = {
     fallback: "",
     codes: { video: "影片", audio: "音訊", image: "圖片" },
   },
+  fastGenerationNotice: {
+    fallback: "本次無法使用快速生成。",
+    codes: {
+      fast_generation_lora_missing:
+        "找不到此模式的 Lightning LoRA，因此本次以一般模式、依一般模式步數生成。請下載該 LoRA，或更改步數。",
+      fast_generation_unavailable:
+        "此工作流程範本沒有快速生成開關，因此本次使用範本本身的步數。更新範本即可啟用。",
+    },
+  },
 };
 
 const zhCN: Tables = {
+  recoveryStorage: {
+    fallback:
+      "ComfyUI 的用户文件夹需要位于受支持的本地文件系统，才能保存恢复数据和媒体。",
+    codes: {
+      filesystem_unqualified:
+        "ComfyUI 的用户文件夹需要位于受支持的本地文件系统，才能保存恢复数据和媒体。",
+      storage_unsafe:
+        "ComfyUI 的用户文件夹必须可写入、位于私有位置，并与输入、输出及临时文件夹分开。",
+    },
+  },
   readiness: {
     fallback: "无法确认就绪状态，请再检查一次。",
     codes: {
@@ -765,7 +923,13 @@ const zhCN: Tables = {
       qualification_compiler_unavailable:
         "无法读取此扩展的文件，请重新安装扩展。",
       qualification_host_bindings_unavailable:
-        "序列生成支持 Text to Video、Image to Video、Last Frame 和 First-Last Frame，尚不支持 Reference to Video 序列。如果是帧计划，请更新 ComfyUI 的原生帧与引导节点支持，再重新检查就绪状态。",
+        "序列生成支持 Text to Video、Image to Video、Last Frame、First-Last Frame，以及使用一张参考图片、一个参考视频或两者的 Reference to Video。含参考音频的序列尚不支持，参考视频的配乐也不会使用。如果是帧计划，请更新 ComfyUI 的原生帧与引导节点支持，再重新检查就绪状态。",
+      qualification_segment_hard_constrained:
+        "此计划的某个分段带有 H3 Hard Constraint Producer 节点的输入：手动时间范围、精确对白或画面文字、必须或禁止出现的内容，或保留／更改说明。序列生成目前无法使用这些设置。请改在分镜行写入文字与时间，或移除该节点的输入，再重新检查就绪状态。",
+      qualification_segment_intent_graph_subjects:
+        "此计划的某个分段带有通过 H3 Intent Graph Producer 节点声明的主体。序列生成目前无法使用这种方式声明的主体。请移除该节点的输入，或改在分镜行描述主体，再重新检查就绪状态。",
+      qualification_segment_prompt_too_long:
+        "此计划某个分段的分镜文字超出序列生成所能处理的长度。每个分段最多 4,096 个字符，含 H3 为每个分镜添加的标签。请缩短文字最多的那个分段内的分镜行，再重新检查就绪状态。",
       qualification_changed: "检查期间主机、模型或扩展已变更，请再检查一次。",
     },
   },
@@ -776,11 +940,19 @@ const zhCN: Tables = {
         "有剪切点落在必须保持完整的镜头内（硬边界、精确对白或画面文字）。请更改目标时长、分段策略或镜头时间。",
       local_reference_unavailable:
         "镜头引用了该片段无法使用的素材。请将帧引用保留在其所属的第一段或最后一段，或提供普通参考图片以维持跨片段的外观。",
+      sequence_reference_capacity_exceeded:
+        "每个 Reference to Video 片段最多使用 1 张图片与 1 个视频；首尾帧在各自所属片段中计为图片。请移除多余的参考素材或更换帧输入，再重新规划。",
       required_asset_missing:
         "片段缺少其生成模式所需的素材。请补上必要素材，例如为 Reference to Video 补上普通参考图片。若只有首尾帧，请使用 Image to Video、First-Last Frame 或 Last Frame。",
       native_mapping_unavailable: "此主机没有对应片段的原生生成模式。",
       managed_execution_qualification_pending: "导入计划后请检查就绪状态。",
       managed_execution_unsupported: "此主机无法执行序列生成。",
+      continuation_head_not_quiet:
+        "有片段会在一句对白或画面文字开始前后半秒内接续镜头，连续衔接无法保持该句完整。请把该衔接点改为剪切，或调整镜头时间，再重新规划。",
+      fixed_segment_too_long_to_continue:
+        "接续镜头的片段最长只能显示 13 秒，因此镜头内无法使用固定 15 秒的长度。请改用自动、5、10 或 12 秒，或将衔接方式设为剪切，再重新规划。",
+      continuation_shot_change_too_late:
+        "有接续镜头的片段在结尾前太接近处换镜，换镜点会落在片段之外。请把该片段开头的衔接点改为剪切，或把换镜提前，再重新规划。",
     },
   },
   planning: {
@@ -803,6 +975,36 @@ const zhCN: Tables = {
         "这份 Context 无法规划为整部视频。请使用 4 到 15 秒的整数片段时长、为每个时间指示同时指定起点与终点，并将第一个之后的每个镜头写成“[Shot 2] At 00:05.000,”的形式，然后重新运行 Context。",
       planning_storyboard_unavailable:
         "自动生成的分镜只描述单一片段，无法决定此目标时长的切点。请在下方把整部视频写成分镜脚本、切分为镜头，然后采用已查看的分镜行。",
+      reference_route_continuation_unavailable:
+        "这个 ComfyUI 无法从上一段接续下一段，因此视频不使用参考图。",
+      reference_route_still_node_missing:
+        "这个 ComfyUI 没有生成参考图所需的节点，因此视频不使用参考图。请更新 ComfyUI 后重新规划。",
+      reference_route_still_assets_missing:
+        "缺少生成参考图所需的模型文件，因此视频不使用参考图。请检查 Settings > Models 中的图像模型文件后重新规划。",
+      reference_route_r2v_template_missing:
+        "无法读取参考视频模板，或图像模板的步数，因此视频不使用参考图。",
+      reference_route_ref2va_model_missing:
+        "缺少参考视频所需的模型文件，因此视频不使用参考图。请检查 Settings > Models 后重新规划。",
+      reference_route_ref2va_lora_missing:
+        "缺少参考视频的 Lightning LoRA，因此视频不使用参考图。请检查 Settings > Models，或关闭快速生成后重新规划。",
+      reference_route_reference_prompt_too_long:
+        "文字过长，无法加入参考图，因此视频不使用参考图。缩短文字即可使用。",
+      reference_still_assets_changed:
+        "规划之后模型文件已变更。请重新规划后再导入。",
+      reference_still_queue_rejected:
+        "ComfyUI 未接受参考图的请求。请检查图像模型文件后再试一次。",
+      reference_still_submission_unknown:
+        "ComfyUI 可能已收下参考图的请求但未确认。请稍候再试一次。",
+      reference_still_generation_failed:
+        "无法生成参考图。请检查 ComfyUI 后再试一次。",
+      reference_still_output_missing:
+        "ComfyUI 已完成参考图，但找不到文件。请再试一次。",
+      reference_still_history_unavailable:
+        "ComfyUI 无法报告参考图的状态。请检查连接后再试一次。",
+      reference_still_prompt_refused:
+        "无法依当前的模型文件准备参考图。请检查 Settings > Models 后再试一次。",
+      planning_whole_shot_too_long:
+        "有一个必须保持完整的镜头（设为硬边界或含有精确台词）比单个片段能容纳的时长还长。请缩短该镜头，或把台词移到独立的镜头，再选择“提议分段”。",
       planning_refused_423: "另一项制作操作正在进行，完成后再试。",
       planning_refused_429: "服务器正在处理其他规划请求，请稍候再试。",
     },
@@ -810,12 +1012,18 @@ const zhCN: Tables = {
   sequence: {
     fallback: "序列因错误而停止。请检查画布和队列，然后重试该片段。",
     codes: {
+      qualification_continuation_unavailable:
+        "此计划以连续衔接串起片段，但此 ComfyUI 主机无法生成。请在制作导演台选择“一律切换”，再重新准备、提议并导入计划。",
+      continuation_unavailable:
+        "此 ComfyUI 服务器无法使用连续衔接。请在制作导演台选择“一律切换”，再重新准备、提议并导入计划。",
       canvas_revalidation_unavailable:
         "此序列写入的工作流标签页未打开。请回到该标签页以继续；若已重新加载页面，请取消序列并重新开始。",
       already_started: "此处已有序列在运行。请先重试失败的片段或取消序列。",
       pointer_unavailable:
         "浏览器存储被阻止，无法保留序列。请允许网站存储后重新开始。",
       sequence_unavailable: "序列已不再运行。请重新连接或重新开始。",
+      model_choice_drift:
+        "当前选择的模型文件，与此序列开始时的不同。请在设置中改回原来的选择，或重新开始序列。",
       child_authority_mismatch:
         "有片段与批准的计划不符。请刷新后重试失败的片段。",
       workflow_identity_changed:
@@ -831,16 +1039,17 @@ const zhCN: Tables = {
       prepared_context_rejected: "服务器拒绝了此序列步骤。请刷新后重试或取消。",
       invalid_response: "无法使用服务器的响应。请重新连接；序列可能已过期。",
       unsupported_prepared_context:
-        "此片段需要 Text to Video、Image to Video、Last Frame 或 First-Last Frame、已声明的帧来源，以及不超过 4,096 个字符的提示词。尚不支持 Reference to Video 序列。",
+        "此片段需要 Text to Video、Image to Video、Last Frame、First-Last Frame，或使用一张参考图片、一个参考视频或两者的 Reference to Video、已声明的来源，以及不超过 4,096 个字符的提示词。",
       sequence_media_binding_missing:
-        "请从原始工作流的 Load Image 节点选择必要的首帧或尾帧，再重新生成。",
+        "请从原始工作流的 Load Image 或 Load Video 节点选择必要的帧、参考图片或参考视频，再重新生成。",
       sequence_media_binding_invalid:
-        "请从原始工作流的 Load Image 节点重新选择计划的帧来源，再重新生成。",
+        "请从原始工作流的 Load Image 或 Load Video 节点重新选择计划的帧或参考来源，再重新生成。",
       compile_failed: sidebarCopy("zh-CN").errorMessages.compile_failed,
+      film_storage_full: sidebarCopy("zh-CN").errorMessages.film_storage_full,
       sequence_media_changed:
-        "已声明的帧来源或裁剪已更改。请恢复原始图像与裁剪后重试。如需使用其他媒体，请取消任何运行中的序列，再重新生成。",
+        "已声明的来源（帧、参考图片或参考视频）或裁剪已更改。请恢复原始媒体与裁剪后重试。如需使用其他媒体，请取消任何运行中的序列，再重新生成。",
       sequence_media_unavailable:
-        "无法使用已声明的帧来源。请在原始工作流恢复其 Load Image 节点与图像，再重试片段或重新生成。",
+        "无法使用已声明的来源（帧、参考图片或参考视频）。请在原始工作流恢复其 Load Image 或 Load Video 节点与文件，再重试片段或重新生成。",
       artifact_content_invalid: "生成的视频未通过验证。请重试该片段。",
       artifact_locator_rejected: "生成的视频文件丢失或已变更。请重试该片段。",
       artifact_store_unavailable:
@@ -904,6 +1113,8 @@ const zhCN: Tables = {
     codes: {
       target_unavailable: "无法准备编辑器。请刷新制作工作区后重试。",
       ineligible_or_unsupported: "只能导入已就绪的片段输出。",
+      editor_capacity:
+        "编辑项目放不下这些视频：最多 3 个视频（含 Context 的参考视频），参考文件合计最多 12 个。",
       invalid_request: "请选择一到三个输出已就绪的片段。",
       workspace_unavailable:
         "编辑器、制作工作区或所选输出已不可用。请刷新后重新选择。",
@@ -1031,6 +1242,15 @@ const zhCN: Tables = {
   trackKind: {
     fallback: "",
     codes: { video: "视频", audio: "音频", image: "图片" },
+  },
+  fastGenerationNotice: {
+    fallback: "本次无法使用快速生成。",
+    codes: {
+      fast_generation_lora_missing:
+        "找不到此模式的 Lightning LoRA，因此本次以普通模式、按普通模式步数生成。请下载该 LoRA，或更改步数。",
+      fast_generation_unavailable:
+        "此工作流模板没有快速生成开关，因此本次使用模板自身的步数。更新模板即可启用。",
+    },
   },
 };
 

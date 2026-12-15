@@ -153,6 +153,18 @@ describe("M21-03 the notice surface", () => {
     expect(screen.getByRole("button", { name: "Dismiss" })).not.toBeNull();
   });
 
+  it("draws a must-read notice as the shared plate with its mark", () => {
+    const controller = mount();
+    act(() => {
+      controller().publish({ id: "a", tier: "transient", text: "passing" });
+      controller().publish({ id: "b", tier: "must_read", text: "read me" });
+    });
+    const plate = screen.getByText("read me").closest(".h3-notice");
+    expect(plate?.getAttribute("data-tone")).toBe("warn");
+    expect(plate?.querySelector(".h3-notice-mark")).not.toBeNull();
+    expect(screen.getByText("passing").closest(".h3-notice")).toBeNull();
+  });
+
   it("replaces a repeat of the same notice and stays bounded", () => {
     const controller = mount();
     act(() => {

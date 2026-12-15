@@ -3,6 +3,7 @@ import {
   runnerRequestId,
   safeFailureFingerprint,
   mediaFailureCode,
+  createChildAuthority,
   validateStartIntent,
   parentAuthority,
   parentProjectionAuthority,
@@ -12,6 +13,8 @@ import {
 } from "./managedSequenceAuthority";
 import {
   validatePreparedMediaFailurePayload,
+  type ManagedSequenceMutationResult,
+  type ResultSequenceMode,
   type SequenceMediaFailureCode,
 } from "./managedSequenceClient";
 import type {
@@ -24,7 +27,7 @@ import {
   type SequenceCoordinatorResult,
 } from "./sequenceCoordinator";
 import type { ExecutionTerminalEvent } from "./sidebarHost";
-import type { ManagedSequenceMutationResult } from "./managedSequenceClient";
+import type { ManagedGenerationAcceleration } from "./templateAcceleration";
 import {
   ManagedSerialSequenceRunnerError,
   assertManagedSerialSequenceRunnerDependencies,
@@ -58,6 +61,7 @@ export function createManagedSerialSequenceRunner({
   resolveChild,
   historyClient,
   resolveReuse,
+  readModelFiles,
 }: ManagedSerialSequenceRunnerDependencies) {
   assertManagedSerialSequenceRunnerDependencies({
     parentClient,
@@ -78,7 +82,9 @@ export function createManagedSerialSequenceRunner({
   let starting = false;
   let pendingStartIdentity: string | null = null;
   let startAuthorization: ParentAuthority | null = null;
-  let expectedSequenceMode: "t2va" | "i2va" | "l2va" | "fl2va" | null = null;
+  // Pinned by the Start intent or the first adopted result; a later result of another mode is refused.
+  let expectedSequenceMode: "t2va" | ResultSequenceMode | null = null;
+  const childAuthority = createChildAuthority(readModelFiles);
   let reconciledRead = false;
   let effectEpoch = 0;
   let lastSuccessfulTerminalFingerprint: string | null = null;
@@ -536,20 +542,15 @@ export function createManagedSerialSequenceRunner({
         },
       });
     };
-    const unsafeOptions = plan.options as Record<string, unknown> | undefined;
-    if (
-      unsafeOptions?.prepareManaged !== undefined ||
-      unsafeOptions?.expectedIdentity !== undefined ||
-      unsafeOptions?.onQueueSubmitted !== undefined ||
-      unsafeOptions?.preparedCanonicalPrompt !== undefined ||
-      unsafeOptions?.preparedSequenceMedia !== undefined
-    ) {
-      await failPrepared(prepared, "reserved_callback_override");
-      throw new ManagedSerialSequenceRunnerError("child_authority_mismatch");
+    const inspected = childAuthority.inspect(plan);
+    if ("refused" in inspected) {
+      await failPrepared(prepared, inspected.refused);
+      throw new ManagedSerialSequenceRunnerError(inspected.code);
     }
     try {
       await startChild(plan.inputs, {
         ...plan.options,
+        ...inspected,
         preparedCanonicalPrompt: plan.canonicalLowering,
         ...(plan.preparedSequenceMedia === undefined
           ? {}
@@ -593,7 +594,7 @@ export function createManagedSerialSequenceRunner({
     return exclusive(async () => {
       if (started)
         throw new ManagedSerialSequenceRunnerError("already_started");
-      validateStartIntent(intent);
+      const decoded = validateStartIntent(intent);
       const startIdentity = sha256Text(
         JSON.stringify({
           authorization: intent.authorization,
@@ -608,6 +609,7 @@ export function createManagedSerialSequenceRunner({
       )
         throw new ManagedSerialSequenceRunnerError("invalid_start_intent");
       expectedSequenceMode = intent.sequenceTaskMode ?? "t2va";
+      childAuthority.hold(decoded, intent.modelFiles);
       segmentIds = Object.freeze([...intent.segmentIds]);
       if (startAuthorization === null) {
         const authorization = await parentClient.send(

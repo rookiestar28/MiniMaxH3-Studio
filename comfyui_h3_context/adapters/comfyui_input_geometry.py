@@ -1,9 +1,9 @@
-"""Bounded same-origin identity authority for an operator-selected ComfyUI input image.
+"""Bounded same-origin identity authority for operator-selected ComfyUI inputs.
 
 The browser sends one transient host locator. This adapter resolves it only beneath the configured
-ComfyUI input root, reads only a bounded image header, and returns an opaque short-lived receipt.
-Paths, filenames, image bytes, metadata and dimensions never enter the public receipt or an
-exception. Output geometry is deliberately not predicted here.
+ComfyUI input root and returns an opaque short-lived receipt. Images use a bounded header;
+videos use a bounded streaming identity without decoding. Paths, filenames, source bytes,
+metadata and dimensions never enter the public receipt or an exception.
 """
 
 from __future__ import annotations
@@ -25,10 +25,11 @@ from collections import OrderedDict
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import NoReturn
+from typing import NoReturn, cast
 
 from ..core.canonical import canonical_bytes
 from ..core.safe_paths import UnsafePathError, validate_directory, validate_regular_file
+from ..core.video_container_recognition import MAX_VIDEO_HEADER_BYTES, classify_video_header
 from .comfyui_route_seam import RoutePolicy, RouteResult, register_owned_route
 from .composition_root import INPUT_GEOMETRY, component
 from .segment_artifact_store import (
@@ -41,11 +42,15 @@ from .segment_artifact_store import (
 
 INPUT_GEOMETRY_REQUEST_SCHEMA = "h3.context.input_geometry.request.v2"
 INPUT_GEOMETRY_RECEIPT_SCHEMA = "h3.context.input_geometry.receipt.v2"
+INPUT_VIDEO_IDENTITY_REQUEST_SCHEMA = "h3.context.input_geometry.request.v3"
+INPUT_VIDEO_IDENTITY_RECEIPT_SCHEMA = "h3.context.input_geometry.receipt.v3"
 INPUT_GEOMETRY_ERROR_SCHEMA = "h3.context.input_geometry.error.v1"
 INPUT_GEOMETRY_ROUTE = "/h3-context/v1/input/geometry"
 
 MAX_INPUT_GEOMETRY_REQUEST_BYTES = 4_096
 MAX_INPUT_IMAGE_BYTES = 64 * 1024 * 1024
+MAX_INPUT_VIDEO_BYTES = 512 * 1024 * 1024
+_VIDEO_HASH_CHUNK_BYTES = 1024 * 1024
 MAX_IMAGE_METADATA_BYTES = 64 * 1024
 MAX_IMAGE_METADATA_OFFSET = 1 * 1024 * 1024
 MAX_SOURCE_DIMENSION = 32_768
@@ -159,6 +164,61 @@ class InputGeometryReceipt:
     def to_wire(self) -> dict[str, object]:
         return {
             "schema": self.schema,
+            "receipt_handle": self.receipt_handle,
+            "source_fingerprint": self.source_fingerprint,
+        }
+
+
+@dataclass(frozen=True, slots=True)
+class InputVideoIdentityRequest:
+    locator: str = field(repr=False)
+    schema: str = INPUT_VIDEO_IDENTITY_REQUEST_SCHEMA
+    kind: str = "video"
+
+    def __post_init__(self) -> None:
+        if self.schema != INPUT_VIDEO_IDENTITY_REQUEST_SCHEMA or self.kind != "video":
+            raise GeometryPreflightError("invalid_request", 400)
+        _locator_parts(self.locator)
+
+    @classmethod
+    def from_wire(cls, value: object) -> InputVideoIdentityRequest:
+        wire = _closed(value, {"schema", "kind", "locator"}, "request")
+        if wire["schema"] != INPUT_VIDEO_IDENTITY_REQUEST_SCHEMA or wire["kind"] != "video":
+            raise GeometryPreflightError("invalid_request", 400)
+        _locator_parts(wire["locator"])
+        return cls(locator=cast(str, wire["locator"]))
+
+
+@dataclass(frozen=True, slots=True)
+class InputVideoIdentityReceipt:
+    receipt_handle: str
+    source_fingerprint: str
+    schema: str = INPUT_VIDEO_IDENTITY_RECEIPT_SCHEMA
+    kind: str = "video"
+
+    def __post_init__(self) -> None:
+        if (
+            self.schema != INPUT_VIDEO_IDENTITY_RECEIPT_SCHEMA
+            or self.kind != "video"
+            or type(self.receipt_handle) is not str
+            or _RECEIPT_HANDLE.fullmatch(self.receipt_handle) is None
+        ):
+            raise GeometryPreflightError("invalid_geometry_receipt", 400)
+        _fingerprint(self.source_fingerprint, "source_fingerprint")
+
+    @classmethod
+    def from_wire(cls, value: object) -> InputVideoIdentityReceipt:
+        wire = _closed(
+            value, {"schema", "kind", "receipt_handle", "source_fingerprint"}, "geometry_receipt"
+        )
+        if any(type(wire[name]) is not str for name in wire):
+            raise GeometryPreflightError("invalid_geometry_receipt", 400)
+        return cls(**cast(dict[str, str], wire))
+
+    def to_wire(self) -> dict[str, object]:
+        return {
+            "schema": self.schema,
+            "kind": self.kind,
             "receipt_handle": self.receipt_handle,
             "source_fingerprint": self.source_fingerprint,
         }
@@ -356,8 +416,95 @@ def _probe_file(path: Path, *, deadline: float) -> _FileProbe:
 
 
 @dataclass(frozen=True, slots=True)
+class _VideoFileProbe:
+    identity: tuple[int, int, int, int]
+    content_digest: bytes = field(repr=False)
+
+
+def _probe_video_file(path: Path, *, deadline: float) -> _VideoFileProbe:
+    try:
+        leaf = path.lstat()
+    except OSError as exc:
+        raise GeometryPreflightError("input_unavailable", 404) from exc
+    if _is_link_or_reparse(path, leaf) or not stat.S_ISREG(leaf.st_mode) or leaf.st_nlink != 1:
+        raise GeometryPreflightError("input_unsafe", 422)
+    if not 0 <= leaf.st_size <= MAX_INPUT_VIDEO_BYTES:
+        raise GeometryPreflightError("input_too_large", 413)
+    try:
+        with _validated_directories(path.parent):
+            admitted = validate_regular_file(path, maximum_bytes=MAX_INPUT_VIDEO_BYTES)
+            before = admitted.lstat()
+            descriptor = (
+                _windows_open_existing_file(admitted)
+                if os.name == "nt"
+                else os.open(
+                    admitted,
+                    os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0),
+                )
+            )
+            try:
+                opened = os.fstat(descriptor)
+                if (
+                    not stat.S_ISREG(opened.st_mode)
+                    or opened.st_nlink != 1
+                    or _identity(opened) != _identity(before)
+                ):
+                    raise GeometryPreflightError("input_unsafe", 422)
+                if opened.st_size > MAX_INPUT_VIDEO_BYTES:
+                    raise GeometryPreflightError("input_too_large", 413)
+                if time.monotonic() > deadline:
+                    raise GeometryPreflightError("input_unavailable", 404)
+                # CRITICAL: classify only one available prefix. Hash every accepted byte in
+                # bounded chunks; stat/header equality alone misses tail edits with restored mtime.
+                prefix = os.read(descriptor, MAX_VIDEO_HEADER_BYTES)
+                if classify_video_header(prefix) != "native":
+                    raise GeometryPreflightError("media_type_rejected", 415)
+                digest = hashlib.sha256(prefix)
+                total = len(prefix)
+                while total < opened.st_size:
+                    if time.monotonic() > deadline:
+                        raise GeometryPreflightError("input_unavailable", 404)
+                    chunk = os.read(
+                        descriptor, min(_VIDEO_HASH_CHUNK_BYTES, opened.st_size - total)
+                    )
+                    if not chunk:
+                        raise GeometryPreflightError("input_changed", 409)
+                    total += len(chunk)
+                    digest.update(chunk)
+                if time.monotonic() > deadline:
+                    raise GeometryPreflightError("input_unavailable", 404)
+                after_handle = os.fstat(descriptor)
+                after_path = admitted.lstat()
+                # CRITICAL: retain both descriptor and pinned-path identity checks. Either can
+                # change independently during streaming; a renewed receipt must not bless an alias.
+                if (
+                    total != opened.st_size
+                    or _is_link_or_reparse(admitted, after_path)
+                    or after_path.st_nlink != 1
+                    or after_handle.st_nlink != 1
+                    or _identity(after_handle) != _identity(opened)
+                    or _identity(after_path) != _identity(opened)
+                ):
+                    raise GeometryPreflightError("input_changed", 409)
+                return _VideoFileProbe(_identity(opened), digest.digest())
+            finally:
+                os.close(descriptor)
+    except GeometryPreflightError:
+        raise
+    except UnsafePathError as exc:
+        raise GeometryPreflightError("input_unsafe", 422) from exc
+    except ArtifactStoreError as exc:
+        # CRITICAL: directory-pin errors must stay in this content-free media error vocabulary.
+        if exc.code == "unsafe_store_entry":
+            raise GeometryPreflightError("input_unsafe", 422) from exc
+        raise GeometryPreflightError("input_unavailable", 404) from exc
+    except OSError as exc:
+        raise GeometryPreflightError("input_unavailable", 404) from exc
+
+
+@dataclass(frozen=True, slots=True)
 class _ReceiptEntry:
-    receipt: InputGeometryReceipt
+    receipt: InputGeometryReceipt | InputVideoIdentityReceipt
     source_path: Path = field(repr=False)
     source_fingerprint: str
     expires_at: float
@@ -415,6 +562,17 @@ class InputGeometryRegistry:
                 # Source dimensions are part of the private selected-file identity only. They are
                 # never returned or used to predict the graph's delivered output geometry.
                 "source_dimensions": [probe.width, probe.height],
+            }
+        )
+        return "sha256:" + hmac.new(self._secret, payload, hashlib.sha256).hexdigest()
+
+    def _video_source_fingerprint(self, probe: _VideoFileProbe) -> str:
+        payload = canonical_bytes(
+            {
+                "schema": "h3.context.input_geometry.private_identity.v3",
+                "kind": "video",
+                "file_identity": [str(value) for value in probe.identity],
+                "content_digest": probe.content_digest.hex(),
             }
         )
         return "sha256:" + hmac.new(self._secret, payload, hashlib.sha256).hexdigest()
@@ -489,6 +647,83 @@ class InputGeometryRegistry:
             raise GeometryPreflightError("input_changed", 409)
         return receipt
 
+    def observe_video(self, value: object) -> InputVideoIdentityReceipt:
+        request = InputVideoIdentityRequest.from_wire(value)
+        if not self._slots.acquire(blocking=False):
+            raise GeometryPreflightError("geometry_capacity", 429)
+        try:
+            root_value = self._input_root_factory()
+            if not isinstance(root_value, Path):
+                raise GeometryPreflightError("host_input_unavailable", 503)
+            try:
+                root = validate_directory(root_value)
+            except UnsafePathError as exc:
+                raise GeometryPreflightError("host_input_unavailable", 503) from exc
+            parts = _locator_parts(request.locator)
+            source = root.joinpath(*parts)
+            probe = _probe_video_file(source, deadline=time.monotonic() + GEOMETRY_DEADLINE_SECONDS)
+            source_fingerprint = self._video_source_fingerprint(probe)
+            handle = f"ig_{self._token_factory()}"
+            if _RECEIPT_HANDLE.fullmatch(handle) is None:
+                raise GeometryPreflightError("geometry_identity_unavailable", 503)
+            receipt = InputVideoIdentityReceipt(
+                receipt_handle=handle, source_fingerprint=source_fingerprint
+            )
+            now = self._clock()
+            with self._lock:
+                self._prune(now)
+                if handle in self._entries:
+                    raise GeometryPreflightError("geometry_identity_unavailable", 503)
+                # Images and videos share the same bounded pool; adding video must not
+                # double the retained private source authority.
+                if len(self._entries) >= self._max_entries:
+                    raise GeometryPreflightError("geometry_capacity", 429)
+                self._entries[handle] = _ReceiptEntry(
+                    receipt=receipt,
+                    source_path=source,
+                    source_fingerprint=source_fingerprint,
+                    expires_at=now + self._ttl_seconds,
+                    locator_parts=parts,
+                )
+            return receipt
+        finally:
+            self._slots.release()
+
+    def claim_video(
+        self, value: object, *, locator: object | None = None
+    ) -> InputVideoIdentityReceipt:
+        receipt = InputVideoIdentityReceipt.from_wire(value)
+        locator_parts = None if locator is None else _locator_parts(locator)
+        # CRITICAL: claim rehashes the entire video. Reserve the shared I/O slot before
+        # consuming its one-shot receipt so capacity refusal leaves it available.
+        if not self._slots.acquire(blocking=False):
+            raise GeometryPreflightError("geometry_capacity", 429)
+        try:
+            now = self._clock()
+            with self._lock:
+                self._prune(now)
+                entry = self._entries.pop(receipt.receipt_handle, None)
+            if entry is None:
+                raise GeometryPreflightError("geometry_receipt_stale", 409)
+            if entry.receipt != receipt:
+                raise GeometryPreflightError("geometry_receipt_mismatch", 422)
+            if locator_parts is not None and locator_parts != entry.locator_parts:
+                raise GeometryPreflightError("geometry_receipt_mismatch", 422)
+            try:
+                probe = _probe_video_file(
+                    entry.source_path, deadline=time.monotonic() + GEOMETRY_DEADLINE_SECONDS
+                )
+                current_fingerprint = self._video_source_fingerprint(probe)
+            except GeometryPreflightError as exc:
+                if exc.code == "input_unavailable":
+                    raise GeometryPreflightError("input_changed", 409) from exc
+                raise
+            if current_fingerprint != entry.source_fingerprint:
+                raise GeometryPreflightError("input_changed", 409)
+            return receipt
+        finally:
+            self._slots.release()
+
 
 def _pairs(pairs: list[tuple[str, object]]) -> dict[str, object]:
     result: dict[str, object] = {}
@@ -518,7 +753,10 @@ def decode_input_geometry_request_json(payload: bytes) -> dict[str, object]:
         )
         if type(value) is not dict or len(value) > 8:
             raise ValueError("body shape")
-        InputGeometryRequest.from_wire(value)
+        if value.get("schema") == INPUT_VIDEO_IDENTITY_REQUEST_SCHEMA:
+            InputVideoIdentityRequest.from_wire(value)
+        else:
+            InputGeometryRequest.from_wire(value)
         return value
     except GeometryPreflightError:
         raise
@@ -555,6 +793,11 @@ def claim_input_geometry_source(value: object, *, locator: str) -> InputGeometry
     return _registry().claim(value, locator=locator)
 
 
+def claim_input_video_source(value: object, *, locator: str) -> InputVideoIdentityReceipt:
+    """Claim the exact private video locator without exposing source facts or growing the pool."""
+    return _registry().claim_video(value, locator=locator)
+
+
 def _error_body(category: str) -> dict[str, str]:
     return {"schema": INPUT_GEOMETRY_ERROR_SCHEMA, "category": category}
 
@@ -583,8 +826,12 @@ def _refuse(error: BaseException) -> RouteResult:
 
 async def _observe(payload: bytes, _context: object) -> RouteResult:
     action = decode_input_geometry_request_json(payload)
-    # Header probing opens a file and reads from it; keep that off the ComfyUI event loop.
-    receipt = await asyncio.to_thread(_registry().observe, action)
+    # File identity probing performs I/O; keep image headers and video hashing off the event loop.
+    receipt: InputGeometryReceipt | InputVideoIdentityReceipt
+    if action["schema"] == INPUT_VIDEO_IDENTITY_REQUEST_SCHEMA:
+        receipt = await asyncio.to_thread(_registry().observe_video, action)
+    else:
+        receipt = await asyncio.to_thread(_registry().observe, action)
     return RouteResult(200, receipt.to_wire())
 
 
@@ -608,12 +855,18 @@ __all__ = [
     "INPUT_GEOMETRY_RECEIPT_SCHEMA",
     "INPUT_GEOMETRY_REQUEST_SCHEMA",
     "INPUT_GEOMETRY_ROUTE",
+    "INPUT_VIDEO_IDENTITY_RECEIPT_SCHEMA",
+    "INPUT_VIDEO_IDENTITY_REQUEST_SCHEMA",
     "MAX_INPUT_GEOMETRY_REQUEST_BYTES",
     "MAX_INPUT_IMAGE_BYTES",
+    "MAX_INPUT_VIDEO_BYTES",
     "GeometryPreflightError",
     "InputGeometryReceipt",
     "InputGeometryRegistry",
+    "InputVideoIdentityReceipt",
+    "InputVideoIdentityRequest",
     "claim_input_geometry_receipt",
+    "claim_input_video_source",
     "decode_input_geometry_request_json",
     "ensure_input_geometry_route_registered",
 ]

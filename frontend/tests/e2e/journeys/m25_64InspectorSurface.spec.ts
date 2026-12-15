@@ -58,7 +58,7 @@ test("A64-3: with no selection the inspector shows Project settings from the out
   expect(text).not.toMatch(/\b\d+ (clips?|tracks?|assets?)\b/iu);
 });
 
-test("A64-3: a selected clip's header shows its name, range and duration", async ({
+test("A64-3: a selected clip's header shows its name and a display box of its start, end and length", async ({
   page,
 }) => {
   const overlay = await openReference(page);
@@ -71,9 +71,39 @@ test("A64-3: a selected clip's header shows its name, range and duration", async
   const header = overlay.locator(".h3-nle-clip-header");
   await expect(header.locator("[data-h3-nle-clip-name]")).toHaveText("Clip 01");
   // reference-primary: frames 0-48 of the 24/1 output.
-  await expect(header.locator("[data-h3-nle-clip-range]")).toHaveText(
-    "00:00:00:00 – 00:00:02:00 · 2.00 s",
-  );
+  const box = header.locator("[data-h3-nle-clip-range]");
+  await expect(box.locator("dt")).toHaveText(["Start", "End", "Duration"]);
+  await expect(box.locator("dd")).toHaveText([
+    "00:00:00:00",
+    "00:00:02:00",
+    "2.00 s",
+  ]);
+  // A display box: the plate's fill and edge, and each label on the line of its value, left of it.
+  const face = await box.evaluate((element) => {
+    const resolve = (token: string) => {
+      const probe = document.createElement("span");
+      probe.style.backgroundColor = `var(${token})`;
+      element.append(probe);
+      const value = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      return value;
+    };
+    const style = getComputedStyle(element);
+    const rows = [...element.querySelectorAll("dt")].map((label) => {
+      const name = label.getBoundingClientRect();
+      const value = label.nextElementSibling!.getBoundingClientRect();
+      return name.right <= value.left && name.top < value.bottom;
+    });
+    return {
+      drawn: [style.backgroundColor, style.borderTopColor],
+      tokens: [resolve("--h3-readout-fill"), resolve("--h3-readout-edge")],
+      radius: style.borderTopLeftRadius,
+      rows,
+    };
+  });
+  expect(face.drawn).toEqual(face.tokens);
+  expect(face.radius).toBe("8px");
+  expect(face.rows).toEqual([true, true, true]);
   await expect(header).not.toContainText("reference-primary");
 });
 
@@ -111,26 +141,38 @@ test("B-M2564-06: the inspector's bar and value fields render the type and field
       // the text. The same facts as before, each read from the element that now draws it.
       const style = getComputedStyle(element);
       const well = getComputedStyle(element.parentElement!);
+      const face = document.createElement("span");
+      face.style.borderRadius = "var(--h3-radius-control)";
+      face.style.boxShadow = "var(--h3-well-shadow)";
+      element.parentElement!.append(face);
+      const controlRadius = getComputedStyle(face).borderTopLeftRadius;
+      const wellShadow = getComputedStyle(face).boxShadow;
+      face.remove();
       return {
         family: style.fontFamily,
         size: style.fontSize,
         border: well.borderTopColor,
         borderWidth: well.borderTopWidth,
-        subtle: resolve("--h3-line-subtle"),
+        strong: resolve("--h3-line-strong"),
+        controlRadius,
+        wellShadow,
         radius: well.borderTopLeftRadius,
         shadow: [well.boxShadow, style.boxShadow],
         inputBorder: style.borderTopWidth,
       };
     });
-  // Canvas: `font: 12px 'Cascadia Mono', …`, `border: 1px solid #242a33` (the subtle line), radius
-  // 5 px, no inset shadow (`Main.dc.html`, the Scale field).
+  // Canvas: `font: 12px 'Cascadia Mono', …` (`Main.dc.html`, the Scale field). Re-pinned
+  // 2026-12-13 (, the approved text-surface board 05, OWNER-321): the well takes the
+  // input-field face, a strong edge, the control radius and the well shadow, in place of the older
+  // canvas's subtle line, 5 px radius and no shadow. The type and the widths are unchanged.
   expect(field.family).toMatch(/^"?Cascadia Mono"?,/u);
   expect(field.size).toBe("12px");
-  expect(field.border).toBe(field.subtle);
+  expect(field.border).toBe(field.strong);
   expect(field.borderWidth).toBe("1px");
   expect(field.inputBorder).toBe("0px");
-  expect(field.radius).toBe("5px");
-  expect(field.shadow).toEqual(["none", "none"]);
+  expect(field.radius).toBe(field.controlRadius);
+  expect(field.wellShadow).not.toBe("none");
+  expect(field.shadow).toEqual([field.wellShadow, "none"]);
 });
 
 test("A64-6: the regions are rounded panels, and a gutter draws its line only on hover", async ({
@@ -193,8 +235,8 @@ test("B-M2564-07: an unavailable toolbar control reads as unavailable beside an 
   // The empty timeline: Split is unavailable, Snap is available.
   expect(tones.split.unavailable).toBe(true);
   expect(tones.snap.unavailable).toBe(false);
-  // Canvas: available `#d7dde6`, unavailable `#4d5868`, a luminance ratio of about 5.3. The dim
-  // text colour alone gave about 1.9.
+  // Canvas: available `#c3c6cf`, unavailable about `#5d6067`, a luminance ratio of about 3.7
+  // (measured with the UI foundations' text ladder). The dim text colour alone gave about 1.9.
   const ratio = (tones.snap.luminance + 0.05) / (tones.split.luminance + 0.05);
   expect(ratio).toBeGreaterThanOrEqual(3);
 });
@@ -487,7 +529,7 @@ test.describe("the clip inspector's Basic tab follows the design", () => {
           .opacity,
         reset: box(one(transform, ".h3-nle-property-reset")),
         tokens: {
-          subtle: colour("--h3-line-subtle"),
+          strong: colour("--h3-line-strong"),
           ground: colour("--h3-well"),
           accent: colour("--h3-nle-accent"),
         },
@@ -501,11 +543,12 @@ test.describe("the clip inspector's Basic tab follows the design", () => {
     expect(facts.range.left).toBeGreaterThanOrEqual(facts.label.right + 9);
     expect(facts.well.left).toBeGreaterThanOrEqual(facts.range.right + 9);
     expect(facts.nextRowTop - facts.scaleTop).toBeCloseTo(36, 0);
-    // The field: a well with the subtle 1 px border and a 5 px radius, 12 px mono, right aligned.
+    // The field: a well with the input-field face (a strong 1 px border and the 7 px control
+    // radius, re-pinned 2026-12-13 for, board 05), 12 px mono, right aligned.
     expect(facts.wellStyle).toEqual({
       borderWidth: "1px",
-      border: facts.tokens.subtle,
-      radius: "5px",
+      border: facts.tokens.strong,
+      radius: "7px",
       ground: facts.tokens.ground,
     });
     expect(facts.inputStyle.family).toMatch(/^"?Cascadia Mono"?,/u);

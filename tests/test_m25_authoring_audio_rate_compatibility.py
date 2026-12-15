@@ -281,11 +281,11 @@ def test_real_original_import_renders_the_asymmetric_nonzero_audio_window(
         "-f",
         "lavfi",
         "-i",
-        "testsrc2=size=320x240:rate=24:duration=4",
+        "testsrc2=size=320x240:rate=24:duration=3.75",
         "-f",
         "lavfi",
         "-i",
-        f"aevalsrc='0.3*sin(2*PI*({frequency})*t)|0.1*sin(2*PI*({frequency})*t)':s={rate}:d=4",
+        f"aevalsrc='0.3*sin(2*PI*({frequency})*t)|0.1*sin(2*PI*({frequency})*t)':s={rate}:d=3.75",
         "-c:v",
         "libx264",
         "-bf",
@@ -335,7 +335,7 @@ def test_real_original_import_renders_the_asymmetric_nonzero_audio_window(
         proxy_path.write_bytes(proxy.body)
         proxy_facts = probe_authoring_video_facts(proxy_path, adapter, time.monotonic() + 30)
         assert proxy_facts.pixel_aspect_ratio == AuthoringVideoRational(1, 1)
-        assert proxy_facts.frame_count == native_facts.frame_count == 96
+        assert proxy_facts.frame_count == native_facts.frame_count == 90
         assert proxy_facts.embedded_audio == native_facts.embedded_audio
         assert encoded.read_bytes() == body
         assert (native_facts.pixel_aspect_ratio is None) is unspecified_aspect
@@ -344,7 +344,9 @@ def test_real_original_import_renders_the_asymmetric_nonzero_audio_window(
     production, projection, authoring, before, history, _store = _registries_with_ready_output(
         tmp_path,
         artifact_bodies=(body,),
-        frame_count=96,
+        # 90 frames (3.75 s): a count a run can deliver, whose sample counts stay whole at both
+        # rates; the chosen [2, 3) seconds and the tone after them stay inside it.
+        frame_count=90,
     )
     request = _import_request(projection, before, history)
     response = authoring.import_production_outputs(
@@ -357,8 +359,8 @@ def test_real_original_import_renders_the_asymmetric_nonzero_audio_window(
     imported = authoring._entries[request.authoring_workspace_handle].imported_outputs
     source = next(iter(imported.values())).source
     assert source.facts.embedded_audio.sample_rate == rate
-    assert source.facts.embedded_audio.sample_count == 4 * rate
-    assert source.public_asset(asset_id).source_sample_count == 192_000
+    assert source.facts.embedded_audio.sample_count == 90 * rate // 24
+    assert source.public_asset(asset_id).source_sample_count == 180_000
     # IMPORTANT: an asset-only V2 workspace has no render snapshot. Place the imported source
     # through the real transaction contract before deriving this test's custom render window.
     _place_imported_asset_for_render(

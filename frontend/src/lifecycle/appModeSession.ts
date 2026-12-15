@@ -5,7 +5,6 @@ import type { AppModeDraft } from "../components/H3Sidebar";
 import { preparedCanvasState } from "../state/preparedCanvasGuidance";
 import type { ProductionAccumulatedProject } from "../contracts/productionAccumulationCodec";
 import {
-  type AppModeAdmission,
   AppModeError,
   type AppModeInputs,
   type AppModeStartOptions,
@@ -30,12 +29,19 @@ import {
   hasExistingGraphAuthority,
   type ShellErrorCode,
 } from "../state/shellState";
-import { probeGraphSerializer } from "../host/hostSeams";
+import { currentRootGraph, probeGraphSerializer } from "../host/hostSeams";
+import { TASK_MODE_FAMILY } from "../host/templateGraphTopology";
+import { retriedOptions } from "./appModeModelFileView";
+import {
+  refreshedFastGenerationRequest,
+  requestFromSetting,
+} from "../host/templateAcceleration";
 import {
   type ShellRuntime,
   type ActiveManagedRun,
   type ManagedBootstrapProjection,
 } from "./shellSession";
+import { createAppModeAdmissionReader } from "./appModeAdmissionReader";
 import { createManagedSerialSession } from "./managedSerialSession";
 import {
   admitManagedProjectDestination,
@@ -51,6 +57,7 @@ import {
 } from "./managedProjectMember";
 
 import { browserAcceptanceManagedExecutionProjector } from "../host/appModeManagedPreparation";
+import { videoObserverOf } from "../host/appModeSourceObservation";
 import {
   createAppModeLifecycleTransitions,
   routeDecision,
@@ -89,43 +96,7 @@ export function createAppModeSession(ctx: ShellRuntime) {
     startManagedSerialSequence,
   } = managedSerialSession;
 
-  function currentAppModeAdmission(
-    taskMode: string,
-  ): AppModeAdmission | undefined {
-    const known = session.appModeAdmissions.get(taskMode);
-    if (known !== undefined) return known;
-    if (
-      !session.appModeAdmissionsPending.has(taskMode) &&
-      session.appModeAdmissionAttemptRevision.get(taskMode) !==
-        session.appModeDraftRevision
-    ) {
-      session.appModeAdmissionAttemptRevision.set(
-        taskMode,
-        session.appModeDraftRevision,
-      );
-      session.appModeAdmissionsPending.add(taskMode);
-      void deps.appModeController.admission(taskMode).then(
-        (value) => {
-          session.appModeAdmissionsPending.delete(taskMode);
-          // A host that could not be asked is not a decision, so it is not cached:
-          // caching it would leave the sidebar refusing for the rest of the
-          // session over one unreachable read. The next render asks again, and no
-          // re-render is requested here so the retry cannot spin.
-          if (
-            value.status === "refused" &&
-            value.reason === "profile_unavailable"
-          )
-            return;
-          session.appModeAdmissions.set(taskMode, value);
-          actions.renderCurrent();
-        },
-        () => {
-          session.appModeAdmissionsPending.delete(taskMode);
-        },
-      );
-    }
-    return undefined;
-  }
+  const currentAppModeAdmission = createAppModeAdmissionReader(ctx);
 
   function updateAppModeDraft(next: AppModeDraft): void {
     session.appModeDraft = next;
@@ -646,6 +617,8 @@ export function createAppModeSession(ctx: ShellRuntime) {
       existingGraph: existingGraphDuringRun,
     });
     const journalRun = run;
+    // The canvas this run belongs to; `beforeConfigureGraph` abandons the run only for this one.
+    session.runRootGraph = currentRootGraph(deps.app);
     sendAppModeLifecycle({
       type: "CENSUS_RESOLVED",
       decision: routeDecision(requestedRoute),
@@ -750,6 +723,10 @@ export function createAppModeSession(ctx: ShellRuntime) {
               },
             });
           };
+    // CRITICAL: `fastGeneration` is never given a value here. A single clip's request is
+    // made by the Sidebar start and refreshed by a retry; a managed child's is the value its parent
+    // was authorized with. A default at this point would let a child read the live setting instead
+    // of its authorization, so a run that arrives without a request is built exactly as before.
     const runOptions: AppModeStartOptions = {
       ...(options ?? {}),
       signal: runSignal,
@@ -781,6 +758,9 @@ export function createAppModeSession(ctx: ShellRuntime) {
         options?.observeSourceIdentity ??
         ((request, signal) =>
           deps.inputGeometryClient.observe(request, signal)),
+      observeVideoSourceIdentity:
+        options?.observeVideoSourceIdentity ??
+        videoObserverOf(deps.inputVideoIdentityClient),
       onQueueSubmitted: () => {
         options?.onQueueSubmitted?.();
         if (!isCurrentAppModeRun(run)) return;
@@ -799,6 +779,8 @@ export function createAppModeSession(ctx: ShellRuntime) {
       },
     };
     session.pendingAppMode = { run, inputs, options: runOptions };
+    // A new run starts without the previous run's fast-generation outcome.
+    session.fastGenerationRun = undefined;
     session.state = {
       status: "working",
       phase: options?.useExisting === true ? "compiling" : "materializing",
@@ -812,6 +794,8 @@ export function createAppModeSession(ctx: ShellRuntime) {
         : await deps.appModeController.start(inputs, runOptions);
       if (!isCurrentAppModeRun(run))
         throw new AppModeError("cancelled", "the App Mode run was superseded");
+      // kept for the status line, whichever way the run continues below.
+      session.fastGenerationRun = result.fastGeneration;
       sendAppModeLifecycle({
         type: "VALIDATED",
         executionIdentity: result.compiledPromptFingerprint,
@@ -827,6 +811,9 @@ export function createAppModeSession(ctx: ShellRuntime) {
         });
         deps.appModeLifecycle.complete(run);
         session.pendingAppMode = undefined;
+        // IMPORTANT: this samples the structure identity (`structureFingerprint`), and the graph
+        // refresh in `extensionRegistration.tsx` compares the same kind. Sampling the whole-graph
+        // digest on one end would make every later refresh read as a changed canvas.
         session.state = preparedCanvasState(
           inputs,
           actions.currentGraphProjectionIdentity,
@@ -948,7 +935,8 @@ export function createAppModeSession(ctx: ShellRuntime) {
           // AppMode journal vocabulary unchanged; the serial session preserves the reason.
           code:
             error.code === "sequence_media_changed" ||
-            error.code === "sequence_media_unavailable"
+            error.code === "sequence_media_unavailable" ||
+            error.code === "film_storage_full"
               ? "queue_failed"
               : error.code,
           source: error.source,
@@ -1001,7 +989,8 @@ export function createAppModeSession(ctx: ShellRuntime) {
           safeError.code === "incompatible_seam" ||
           safeError.code === "stale_graph" ||
           safeError.code === "rollback_failed" ||
-          safeError.code === "ambiguous_host_ownership"
+          safeError.code === "ambiguous_host_ownership" ||
+          safeError.code === "film_storage_full"
             ? safeError.code
             : "compile_failed";
         if (safeError.reason === undefined)
@@ -1151,9 +1140,23 @@ export function createAppModeSession(ctx: ShellRuntime) {
       actions.renderCurrent();
       return;
     }
+    // A retry is a new run: a request that came from the setting is read again, and any other
+    // request is replayed as it was (templateAcceleration.ts, `refreshedFastGenerationRequest`).
+    const fastGeneration = refreshedFastGenerationRequest(
+      request.options?.fastGeneration,
+      () =>
+        requestFromSetting(
+          session.fastGenerationSettingsAdapter?.readSteps(),
+          TASK_MODE_FAMILY[request.inputs.task_mode]!,
+        ),
+    );
+    const options =
+      request.options === undefined || fastGeneration === undefined
+        ? request.options
+        : retriedOptions(request.options, fastGeneration, session);
     void (request.options?.prepareOnly ? prepareAppModeCanvas : startAppMode)(
       request.inputs,
-      request.options,
+      options,
       session.retryableManagedProductionMember,
     ).catch(() => undefined);
   }

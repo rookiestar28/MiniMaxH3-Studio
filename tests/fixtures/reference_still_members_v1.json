@@ -1,0 +1,21 @@
+{
+  "still_run": {
+    "operation_id": "still_0123456789abcdef",
+    "output_prefix": "h3-context/stills/still_0123456789abcdef/still",
+    "text": "A red car follows the coast road.\n\nShow the main subject described above, large, in a three-quarter view on a plain background.",
+    "noise_seed": 3348414168693753,
+    "steps": 4,
+    "fast_generation": true,
+    "sampler_name": "euler",
+    "scheduler": "simple",
+    "denoise": 1,
+    "shift_video": "12.0",
+    "shift_audio": "3.0",
+    "width": 864,
+    "height": 480
+  },
+  "card_file": {
+    "locator": "h3-context/stills/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee.png",
+    "image_digest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+  }
+}

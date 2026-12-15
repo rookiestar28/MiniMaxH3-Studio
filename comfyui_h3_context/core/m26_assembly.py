@@ -28,15 +28,23 @@ from .generation_sequence import (
     artifact_receipt_matches_job_contract,
 )
 from .production_import import (
+    BoundaryReceipt,
+    DegradedJoinRecordV1,
     ProductionAutomaticPlanAuthorityV1,
     ProductionAutomaticPlanAuthorityV2,
+    ProductionContinuationBoundaryReceiptV1,
     ProductionCutBoundaryReceiptV1,
+    ProductionImportError,
+    effective_boundary_receipts,
 )
 from .production_storyboard import ProposalBlockerCodeV1
 from .segment_artifacts import ArtifactLifecycleState, SegmentArtifactReceipt
+from .sequence_continuation import JOIN_CONTINUATION_V1
 
 DERIVED_AV_INPUT_RECEIPT_SCHEMA = "h3.context.m26.derived_av_input_receipt.v1"
 SEGMENT_SOURCE_CONTRIBUTION_SCHEMA = "h3.context.m26.segment_source_contribution.v1"
+#: A continuous-join contribution. A cut contribution keeps the v1 schema and its exact bytes.
+SEGMENT_SOURCE_CONTRIBUTION_CONTINUATION_SCHEMA = "h3.context.m26.segment_source_contribution.v2"
 PRODUCTION_ASSEMBLY_CAPABILITY_SCHEMA = "h3.context.m26.production_assembly_capability.v1"
 M26_ASSEMBLY_AUTHORIZATION_SCHEMA = "h3.context.m26.assembly_authorization.v1"
 M26_DERIVED_AV_INPUT_PLAN_SCHEMA = "h3.context.m26.derived_av_input_plan.v1"
@@ -58,10 +66,13 @@ M26_TARGET_AUDIO_CHANNELS = 2
 M26_ASSEMBLY_MAX_WORKERS = 1
 MAX_M26_SEGMENTS = 64
 MAX_M26_WIRE_BYTES = 262_144
-#: Seam label thresholds accepted from the continuation route study: a seam is "smooth" when its
-#: jump ratio S1 is below 4 and its luma step S2 is at most 0.015, measured in these integer units.
+#: Seam label thresholds accepted from the continuation route study, in these integer units: the
+#: jump ratio S1 below 4 and the luma step S2 at most 0.015. Which of them a seam's label uses
+#: depends on its boundary policy; see ``seam_is_smooth``.
 SEAM_SMOOTH_S1_MILLI_BELOW = 4_000
 SEAM_SMOOTH_S2_MICRO_AT_MOST = 15_000
+#: The boundary policies a seam can carry: a cut, or a continuous join.
+SEAM_BOUNDARY_POLICIES = ("cut", JOIN_CONTINUATION_V1)
 #: Why a seam carries no label: the bounded decode ran out of budget or failed, or a metric
 #: is undefined for the seam (window past the film, a silent side).
 SEAM_UNMEASURED_REASONS = ("decode_budget", "decode_failed", "metric_undefined")
@@ -311,9 +322,17 @@ class SegmentSourceContributionV1:
     )
     contribution_fingerprint: str | None = None
     schema: str = SEGMENT_SOURCE_CONTRIBUTION_SCHEMA
+    #: The continuation boundary receipt this segment was joined under. Required for a continuous
+    #: join and absent for a cut, so a cut contribution keeps its bytes and its fingerprint.
+    boundary_receipt_fingerprint: str | None = None
 
     def __post_init__(self) -> None:
-        if self.schema != SEGMENT_SOURCE_CONTRIBUTION_SCHEMA:
+        continuation = self.join_policy == JOIN_CONTINUATION_V1
+        if self.schema != (
+            SEGMENT_SOURCE_CONTRIBUTION_CONTINUATION_SCHEMA
+            if continuation
+            else SEGMENT_SOURCE_CONTRIBUTION_SCHEMA
+        ):
             raise M26AssemblyError("source_contribution_schema")
         _identifier(self.segment_id, "source_contribution.segment_id")
         if self.disposition not in {"reused", "generated"}:
@@ -360,8 +379,11 @@ class SegmentSourceContributionV1:
             (self.overlap_frames, "source_contribution.overlap_frames"),
         ):
             _nonnegative(value, field_name, 1_000_000_000)
+        # A continuous join still cuts nothing extra: the Finish node already removed the pin, so
+        # the prefix, burn-in and overlap stay zero for both policies. What a continuation adds is
+        # the boundary receipt it was generated under, and a cut must not carry one.
         if (
-            self.join_policy != "cut"
+            self.join_policy not in {"cut", JOIN_CONTINUATION_V1}
             or any(
                 (
                     self.continuity_prefix_frames,
@@ -371,8 +393,11 @@ class SegmentSourceContributionV1:
                 )
             )
             or self.operations != m26_output_operations(profile_id)
+            or (self.boundary_receipt_fingerprint is not None) is not continuation
         ):
             raise M26AssemblyError("source_contribution_cut_policy")
+        if continuation:
+            _fingerprint(self.boundary_receipt_fingerprint, "source_contribution.boundary_receipt")
         expected = canonical_fingerprint(self._wire_without_fingerprint())
         if self.contribution_fingerprint is None:
             object.__setattr__(self, "contribution_fingerprint", expected)
@@ -386,6 +411,13 @@ class SegmentSourceContributionV1:
         return self.contribution_fingerprint
 
     def _wire_without_fingerprint(self) -> dict[str, object]:
+        wire = self._cut_shaped_wire()
+        if self.join_policy == JOIN_CONTINUATION_V1:
+            cut = cast(dict[str, object], wire["cut"])
+            cut["boundary_receipt_fingerprint"] = self.boundary_receipt_fingerprint
+        return wire
+
+    def _cut_shaped_wire(self) -> dict[str, object]:
         return {
             "schema": self.schema,
             "segment_id": self.segment_id,
@@ -655,12 +687,23 @@ def mint_m26_assembly_authorization(
     automatic_plan: ProductionAutomaticPlanAuthorityV1 | ProductionAutomaticPlanAuthorityV2,
     generation_sequence: GenerationSequenceProjection,
     artifact_receipts: tuple[SegmentArtifactReceipt, ...],
-    cut_boundary_receipts: tuple[ProductionCutBoundaryReceiptV1, ...],
+    cut_boundary_receipts: tuple[BoundaryReceipt, ...],
     capability: ProductionAssemblyCapabilityV1,
     issued_at_ms: int,
     expires_at_ms: int,
+    degraded_joins: tuple[DegradedJoinRecordV1, ...] = (),
 ) -> M26AssemblyAuthorizationV1:
-    """Join exact accepted Production predecessors before any derived-file allocation."""
+    """Join exact accepted Production predecessors before any derived-file allocation.
+
+    ``degraded_joins`` are the accepted result's C-2 records (F18). At each, the boundary
+    receipt is the cut receipt the server builds from the record, derived again here from the
+    proposal; a forged record is refused.
+    """
+
+    try:
+        expected_receipts = effective_boundary_receipts(automatic_plan, degraded_joins)
+    except ProductionImportError as exc:
+        raise M26AssemblyError("assembly_authorization_predecessor_mismatch") from exc
 
     if (
         type(automatic_plan)
@@ -670,7 +713,10 @@ def mint_m26_assembly_authorization(
         or type(artifact_receipts) is not tuple
         or not all(type(item) is SegmentArtifactReceipt for item in artifact_receipts)
         or type(cut_boundary_receipts) is not tuple
-        or not all(type(item) is ProductionCutBoundaryReceiptV1 for item in cut_boundary_receipts)
+        or not all(
+            type(item) in (ProductionCutBoundaryReceiptV1, ProductionContinuationBoundaryReceiptV1)
+            for item in cut_boundary_receipts
+        )
     ):
         raise M26AssemblyError("assembly_authorization_predecessor_type")
     workspace = automatic_plan.workspace
@@ -686,7 +732,7 @@ def mint_m26_assembly_authorization(
         or plan.manifest_fingerprints != automatic_plan.manifest_fingerprints
         or tuple(item.segment_id for item in artifact_receipts) != segment_ids
         or tuple(item.fingerprint for item in cut_boundary_receipts)
-        != tuple(item.fingerprint for item in automatic_plan.cut_boundary_receipts)
+        != tuple(item.fingerprint for item in expected_receipts)
     ):
         raise M26AssemblyError("assembly_authorization_predecessor_mismatch")
     dirty_by_id = {item.segment_id: item for item in plan.jobs}
@@ -1276,6 +1322,19 @@ class SeamMeasurementV1:
         }
 
 
+def seam_is_smooth(measurement: SeamMeasurementV1, boundary_policy: str) -> bool:
+    """Whether a measured seam is labelled smooth under its boundary's rule."""
+
+    # IMPORTANT: the rule differs by boundary policy (OWNER-193, OWNER-218, OWNER-219). At a cut,
+    # S1 and S2 both decide. At a continuous join the visual check is the continuity
+    # standard, and it judged joins whose S2 is above 0.015 normal, so S1 alone decides there and
+    # S2 is only recorded. Re-adding the S2 limit to continuous joins labels joins the owner judged
+    # normal as visible change; dropping it from cuts changes the bytes of every cut-only report.
+    if boundary_policy == JOIN_CONTINUATION_V1:
+        return measurement.s1_milli < SEAM_SMOOTH_S1_MILLI_BELOW
+    return measurement.smooth
+
+
 _SEAM_MEASUREMENT_FIELDS = frozenset(
     {"s1_milli", "s2_micro", "s5_milli", "s6_milli", "s9_centi_db", "s10_ms"}
 )
@@ -1299,7 +1358,8 @@ class ProductionSeamObservationV1:
         _identifier(self.successor_segment_id, "seam.successor")
         _positive(self.output_frame, "seam.output_frame", 1_000_000_000)
         if (
-            self.boundary_policy != "cut"
+            type(self.boundary_policy) is not str
+            or self.boundary_policy not in SEAM_BOUNDARY_POLICIES
             or self.predecessor_segment_id == self.successor_segment_id
         ):
             raise M26AssemblyError("seam_boundary_policy")
@@ -1315,7 +1375,9 @@ class ProductionSeamObservationV1:
     def label(self) -> str:
         if self.measurement is None:
             return "unmeasured"
-        return "smooth" if self.measurement.smooth else "visible_change"
+        return (
+            "smooth" if seam_is_smooth(self.measurement, self.boundary_policy) else "visible_change"
+        )
 
     def to_wire(self) -> dict[str, object]:
         return {
@@ -1527,14 +1589,27 @@ def build_production_seam_report(
     outer_plan: M26DerivedAVInputPlanV1,
     reconstruction_receipt: AVReconstructionReceipt,
     measurements: tuple[SeamMeasurementV1 | str, ...],
+    boundary_policies: tuple[str, ...] | None = None,
 ) -> ProductionSeamReportV1:
-    """Place one measurement or closed reason per cut seam at its exact output frame."""
+    """Place one measurement or closed reason per seam at its exact output frame.
+
+    ``boundary_policies`` gives each boundary's join policy, in order; ``None`` means every boundary
+    is a cut. The assembly places every boundary as a cut, so the policy comes from the boundary
+    receipts the authorization binds, not from the outer plan.
+    """
 
     if (
         type(outer_plan) is not M26DerivedAVInputPlanV1
         or type(reconstruction_receipt) is not AVReconstructionReceipt
         or type(measurements) is not tuple
         or len(measurements) != len(outer_plan.source_contributions) - 1
+    ):
+        raise M26AssemblyError("seam_report_type")
+    policies = ("cut",) * len(measurements) if boundary_policies is None else boundary_policies
+    if (
+        type(policies) is not tuple
+        or len(policies) != len(measurements)
+        or not all(type(item) is str and item in SEAM_BOUNDARY_POLICIES for item in policies)
     ):
         raise M26AssemblyError("seam_report_type")
     _closed_chain_totals(outer_plan, reconstruction_receipt)
@@ -1552,6 +1627,7 @@ def build_production_seam_report(
                 output_frame=cursor,
                 measurement=item if type(item) is SeamMeasurementV1 else None,
                 unmeasured_reason=None if type(item) is SeamMeasurementV1 else cast(str, item),
+                boundary_policy=policies[index],
             )
         )
     return ProductionSeamReportV1(
@@ -1762,6 +1838,9 @@ def build_production_assembly_receipt_v2(
             item.measurement if item.measurement is not None else cast(str, item.unmeasured_reason)
             for item in seam_report.seams
         ),
+        # The policies come from the report itself: this builder holds no boundary receipts, so the
+        # adapter, their only producer, is what places them (tests/test_assembly_seam_labels.py).
+        boundary_policies=tuple(item.boundary_policy for item in seam_report.seams),
     )
     if expected_report != seam_report:
         raise M26AssemblyError("assembly_receipt_seam_report_mismatch")

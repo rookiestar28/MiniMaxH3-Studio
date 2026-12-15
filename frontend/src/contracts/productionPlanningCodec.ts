@@ -10,15 +10,99 @@ export type PlanningAction =
   | "admit_storyboard"
   | "propose"
   | "import_plan"
-  | "read_plan";
+  | "read_plan"
+  | "begin_reference_still"
+  | "complete_reference_still"
+  | "cancel_reference_still";
 export type SegmentationPolicy =
   "auto_storyboard" | "fixed_5" | "fixed_10" | "fixed_12" | "fixed_15";
+// The plan-level join setting. The planner joins a boundary inside one shot when it is
+// "continuous"; a boundary at a shot change is always a cut.
+export type SegmentJoins = "continuous" | "cuts";
+export const SEGMENT_JOINS: readonly SegmentJoins[] = ["continuous", "cuts"];
+// A prepare payload without `segment_joins` asks for this setting.
+export const DEFAULT_SEGMENT_JOINS: SegmentJoins = "continuous";
+// The global task modes whose plans may join continuously, and the one list of allowed joins:
+// for a global mode, the only local shape a continued middle or last segment may have. The
+// backend's `CONTINUOUS_TASK_MODES` and `CONTINUOUS_JOIN_SHAPES` are the authority; a test pins
+// these mirrors to them, so a mode removed there is removed here in the same change.
+export const CONTINUOUS_TASK_MODES: readonly string[] = ["t2va", "ref2va"];
+export const CONTINUOUS_JOIN_SHAPES: Readonly<
+  Record<string, Readonly<{ middle: string; last: string }>>
+> = {
+  t2va: { middle: "t2va", last: "t2va" },
+  ref2va: { middle: "ref2va", last: "ref2va" },
+};
+/**
+ * The global mode of a plan, read from its segments' local modes: segment 1 is local i2va only in
+ * an i2va or fl2va plan, the last segment local l2va only in an l2va or fl2va plan, and every
+ * segment of a Ref2VA plan is local ref2va. A single segment is its own mode.
+ */
+export function planGlobalTaskMode(
+  segments: readonly Readonly<{ task_mode: string }>[],
+): string | null {
+  const first = segments[0]?.task_mode;
+  const last = segments[segments.length - 1]?.task_mode;
+  if (first === undefined || last === undefined) return null;
+  if (segments.length === 1 || first === "ref2va") return first;
+  // IMPORTANT: a frame plan must read as its own mode although the table holds none of them.
+  // An l2va plan opens with a local t2va segment, so reading the first segment alone would take
+  // it for a text plan and offer it joins the backend refuses.
+  if (first === "i2va") return last === "l2va" ? "fl2va" : "i2va";
+  return last === "l2va" ? "l2va" : "t2va";
+}
+export type SegmentJoinPolicy = "cut" | "continuation_v1";
 export type PlanningSegment = Readonly<{
   segment_id: string;
   ordinal: number;
   task_mode: string;
   duration_seconds: number;
+  join_policy: SegmentJoinPolicy;
   local_prompt: string;
+}>;
+export const EXECUTION_DESCRIPTOR_SCHEMA =
+  "h3.context.sequence_execution_descriptor.v1" as const;
+export const MAX_REFERENCE_STILL_STEPS = 200;
+// What `propose` sends to ask for the reference route. A text-only film also says what its still is
+// made with, because the model files and the steps are resolved here, in the browser.
+export type ReferenceRouteRequest =
+  | Readonly<{
+      origin: "text_only";
+      asset_binding_fingerprint: string;
+      steps: number;
+      fast_generation: boolean;
+    }>
+  | Readonly<{ origin: "user_references" }>;
+export type ExecutionDescriptor = Readonly<{
+  schema: typeof EXECUTION_DESCRIPTOR_SCHEMA;
+  execution_mode: "ref2va";
+  origin: "text_only" | "user_references";
+  card: Readonly<{
+    state: "pending" | "ready";
+    recipe_key: string;
+    receipt_fingerprint: string | null;
+  }> | null;
+}>;
+// One open still run: all the browser needs to build and queue the still's graph.
+export type ReferenceStillRun = Readonly<{
+  operation_id: string;
+  output_prefix: string;
+  text: string;
+  noise_seed: number;
+  steps: number;
+  fast_generation: boolean;
+  sampler_name: string;
+  scheduler: string;
+  denoise: number;
+  shift_video: string;
+  shift_audio: string;
+  width: number;
+  height: number;
+}>;
+// The adopted picture, under the host's input folder.
+export type ReferenceCardFile = Readonly<{
+  locator: string;
+  image_digest: string;
 }>;
 export type PlanningProposal = Readonly<{
   proposal_id: string;
@@ -28,6 +112,11 @@ export type PlanningProposal = Readonly<{
   blocker_codes: readonly string[];
   start_hold_codes: readonly string[];
   segments: readonly PlanningSegment[];
+  // Present only for a plan that asked for the reference route.
+  execution?: ExecutionDescriptor;
+  // While the card is pending and a run is open; then, once it is ready, its file.
+  still_run?: ReferenceStillRun;
+  card_file?: ReferenceCardFile;
 }>;
 export type PlanningProjection = Readonly<{
   schema: typeof PRODUCTION_PLANNING_PROJECTION_SCHEMA;
@@ -41,6 +130,7 @@ export type PlanningProjection = Readonly<{
   source_duration_seconds: number;
   target_seconds: number;
   policy: SegmentationPolicy;
+  segment_joins: SegmentJoins;
   admission_id: string | null;
   proposal: PlanningProposal | null;
 }>;
@@ -56,20 +146,84 @@ export type AutomaticPlanProjection = Readonly<{
   plan_fingerprint: string;
   segment_ids: readonly string[];
   materialization_receipt_fingerprints: readonly string[];
-  cut_boundary_receipts: readonly Readonly<{
-    schema: string;
-    predecessor_segment_id: string;
-    successor_segment_id: string;
-    boundary_milliseconds: number;
-    join_policy: "cut";
-    predecessor_artifact_required: false;
-  }>[];
+  cut_boundary_receipts: readonly (
+    CutBoundaryReceipt | ContinuationBoundaryReceipt
+  )[];
   manifest_fingerprints: readonly string[];
   reconstruction_order: readonly string[];
   start_hold_codes: readonly string[];
   startable: boolean;
 }>;
 export type PlanningResponse = PlanningProjection | AutomaticPlanProjection;
+
+/** One boundary of a proposal: the start of segment `ordinal`, and the join the plan gave it. */
+export type ProposalBoundary = Readonly<{
+  ordinal: number;
+  milliseconds: number;
+  joinPolicy: SegmentJoinPolicy;
+}>;
+
+/**
+ * The boundaries of a proposal, each at the running sum of the earlier segments' lengths: the
+ * value `propose` takes in `cut_boundaries_milliseconds`. The partition does not depend on the
+ * per-boundary switch, so a switched boundary keeps its position.
+ */
+export function proposalBoundaries(
+  segments: readonly PlanningSegment[],
+): readonly ProposalBoundary[] {
+  const boundaries: ProposalBoundary[] = [];
+  let milliseconds = 0;
+  segments.forEach((segment, index) => {
+    if (index > 0)
+      boundaries.push(
+        Object.freeze({
+          ordinal: segment.ordinal,
+          milliseconds,
+          joinPolicy: segment.join_policy,
+        }),
+      );
+    milliseconds += segment.duration_seconds * 1000;
+  });
+  return Object.freeze(boundaries);
+}
+
+/** The segments an imported plan joins continuously to their predecessor, from its own receipts. */
+export function continuousJoinSuccessors(
+  plan: AutomaticPlanProjection | null,
+): ReadonlySet<string> {
+  return new Set(
+    (plan?.cut_boundary_receipts ?? [])
+      .filter((receipt) => receipt.join_policy === "continuation_v1")
+      .map((receipt) => receipt.successor_segment_id),
+  );
+}
+
+export const PRODUCTION_CUT_BOUNDARY_RECEIPT_SCHEMA =
+  "h3.context.production_cut_boundary_receipt.v1" as const;
+export const PRODUCTION_CONTINUATION_BOUNDARY_RECEIPT_SCHEMA =
+  "h3.context.production_continuation_boundary_receipt.v1" as const;
+const CONTINUATION_ROUTE = "r_g_l";
+
+type CutBoundaryReceipt = Readonly<{
+  schema: typeof PRODUCTION_CUT_BOUNDARY_RECEIPT_SCHEMA;
+  predecessor_segment_id: string;
+  successor_segment_id: string;
+  boundary_milliseconds: number;
+  join_policy: "cut";
+  predecessor_artifact_required: false;
+}>;
+// A continuous join is a sibling of the cut receipt and never a variant of it, so a cut receipt
+// keeps its bytes. It needs the predecessor's retained pair and names the one fixed trim.
+type ContinuationBoundaryReceipt = Readonly<{
+  schema: typeof PRODUCTION_CONTINUATION_BOUNDARY_RECEIPT_SCHEMA;
+  predecessor_segment_id: string;
+  successor_segment_id: string;
+  boundary_milliseconds: number;
+  join_policy: "continuation_v1";
+  predecessor_artifact_required: true;
+  route: typeof CONTINUATION_ROUTE;
+  trim_receipt_fingerprint: string;
+}>;
 
 const identifier = /^[A-Za-z][A-Za-z0-9_.-]{0,127}$/;
 const fingerprint = /^sha256:[0-9a-f]{64}$/;
@@ -90,7 +244,13 @@ const codes = new Set([
   "managed_execution_qualification_pending",
   "managed_execution_unsupported",
   "local_reference_unavailable",
+  "sequence_reference_capacity_exceeded",
+  "continuation_head_not_quiet",
+  "fixed_segment_too_long_to_continue",
+  "continuation_shot_change_too_late",
 ]);
+const joinSettings = new Set<string>(SEGMENT_JOINS);
+const joinPolicies = new Set(["cut", "continuation_v1"]);
 const cas = [
   "workspace_handle",
   "expected_workspace_revision",
@@ -111,7 +271,23 @@ const payloadKeys: Record<PlanningAction, readonly string[]> = {
   propose: [...plan, "admission_id"],
   import_plan: [...plan, "proposal_id"],
   read_plan: plan,
+  begin_reference_still: [...plan, "proposal_id"],
+  complete_reference_still: [
+    ...plan,
+    "proposal_id",
+    "operation_id",
+    "filename",
+    "subfolder",
+  ],
+  cancel_reference_still: [...plan, "proposal_id", "operation_id"],
 };
+// Optional members: absent means the default join, no boundary switched to a cut, and a plan that
+// runs in the task mode it was planned in.
+const optionalPayloadKeys: Partial<Record<PlanningAction, readonly string[]>> =
+  {
+    prepare_context: ["segment_joins"],
+    propose: ["cut_boundaries_milliseconds", "reference_route"],
+  };
 function reject(): never {
   throw new Error("invalid production planning contract");
 }
@@ -164,7 +340,8 @@ function strings(
   return Object.freeze(array(value, max).map((row) => text(row, pattern)));
 }
 function enumCodes(value: unknown): readonly string[] {
-  const rows = strings(value, 6);
+  // Codes are distinct members of the closed set, so the set's size is the bound.
+  const rows = strings(value, codes.size);
   if (rows.some((row) => !codes.has(row)) || new Set(rows).size !== rows.length)
     return reject();
   return rows;
@@ -187,6 +364,90 @@ function freeze<T>(value: T): T {
   return value;
 }
 
+function checkReferenceRoute(value: unknown): void {
+  const origin = (value as Record<string, unknown> | null)?.origin;
+  if (origin === "user_references") {
+    object(value, ["origin"]);
+    return;
+  }
+  if (origin !== "text_only") return reject();
+  const wire = object(value, [
+    "origin",
+    "asset_binding_fingerprint",
+    "steps",
+    "fast_generation",
+  ]);
+  text(wire.asset_binding_fingerprint, fingerprint);
+  integer(wire.steps, 1, MAX_REFERENCE_STILL_STEPS);
+  boolean(wire.fast_generation);
+}
+
+// The backend's `SequenceExecutionDescriptorV1`: a text-only plan has a card, and a plan with the
+// user's references never does. Both ends read the same cases.
+export function decodeExecutionDescriptor(value: unknown): ExecutionDescriptor {
+  const wire = object(value, ["schema", "execution_mode", "origin", "card"]);
+  if (
+    wire.schema !== EXECUTION_DESCRIPTOR_SCHEMA ||
+    wire.execution_mode !== "ref2va"
+  )
+    return reject();
+  if (wire.origin === "user_references") {
+    if (wire.card !== null) return reject();
+  } else if (wire.origin === "text_only") {
+    const card = object(wire.card, [
+      "state",
+      "recipe_key",
+      "receipt_fingerprint",
+    ]);
+    text(card.recipe_key, fingerprint);
+    if (card.state === "ready") text(card.receipt_fingerprint, fingerprint);
+    else if (card.state !== "pending" || card.receipt_fingerprint !== null)
+      return reject();
+  } else return reject();
+  return freeze(structuredClone(wire)) as ExecutionDescriptor;
+}
+
+const STILL_FOLDER = "h3-context/stills";
+
+function checkStillRun(value: unknown): void {
+  const wire = object(value, [
+    "operation_id",
+    "output_prefix",
+    "text",
+    "noise_seed",
+    "steps",
+    "fast_generation",
+    "sampler_name",
+    "scheduler",
+    "denoise",
+    "shift_video",
+    "shift_audio",
+    "width",
+    "height",
+  ]);
+  const operation = text(wire.operation_id);
+  // The graph saves under this prefix and nowhere else.
+  if (wire.output_prefix !== `${STILL_FOLDER}/${operation}/still`)
+    return reject();
+  content(wire.text, 65536);
+  integer(wire.noise_seed, 0, 2 ** 52 - 1);
+  integer(wire.steps, 1, MAX_REFERENCE_STILL_STEPS);
+  boolean(wire.fast_generation);
+  text(wire.sampler_name);
+  text(wire.scheduler);
+  integer(wire.denoise, 1, 1);
+  for (const shift of [wire.shift_video, wire.shift_audio]) content(shift, 16);
+  integer(wire.width, 16, 8192);
+  integer(wire.height, 16, 8192);
+}
+
+function checkCardFile(value: unknown): void {
+  const wire = object(value, ["locator", "image_digest"]);
+  const digest = text(wire.image_digest, fingerprint);
+  if (wire.locator !== `${STILL_FOLDER}/${digest.slice("sha256:".length)}.png`)
+    return reject();
+}
+
 export function encodeProductionPlanningAction(
   requestId: string,
   action: PlanningAction,
@@ -194,7 +455,10 @@ export function encodeProductionPlanningAction(
 ) {
   text(requestId);
   if (!Object.hasOwn(payloadKeys, action)) return reject();
-  const wire = object(payload, payloadKeys[action]);
+  const optional = (optionalPayloadKeys[action] ?? []).filter((key) =>
+    Object.hasOwn(payload, key),
+  );
+  const wire = object(payload, [...payloadKeys[action], ...optional]);
   text(wire.workspace_handle, workspace);
   integer(wire.expected_workspace_revision);
   text(wire.expected_workspace_fingerprint, fingerprint);
@@ -208,9 +472,36 @@ export function encodeProductionPlanningAction(
     text(wire.expected_report_fingerprint, fingerprint);
     integer(wire.target_seconds, 4, 60);
     if (!policies.has(text(wire.policy))) return reject();
+    if (
+      Object.hasOwn(wire, "segment_joins") &&
+      !joinSettings.has(text(wire.segment_joins))
+    )
+      return reject();
   } else text(wire.planning_context_id);
-  if (action === "propose") text(wire.admission_id);
-  if (action === "import_plan") text(wire.proposal_id);
+  if (action === "propose") {
+    text(wire.admission_id);
+    if (Object.hasOwn(wire, "reference_route"))
+      checkReferenceRoute(wire.reference_route);
+    if (Object.hasOwn(wire, "cut_boundaries_milliseconds")) {
+      const switched = array(wire.cut_boundaries_milliseconds, 14).map((row) =>
+        integer(row, 1, 59999),
+      );
+      if (
+        switched.some((row, index) => index > 0 && row <= switched[index - 1]!)
+      )
+        return reject();
+    }
+  }
+  if (Object.hasOwn(wire, "proposal_id")) text(wire.proposal_id);
+  if (Object.hasOwn(wire, "operation_id")) text(wire.operation_id);
+  if (action === "complete_reference_still") {
+    // Bounded text only: the backend decides whether it names this run's file.
+    for (const [value, limit] of [
+      [wire.filename, 128],
+      [wire.subfolder, 256],
+    ] as const)
+      if (typeof value !== "string" || value.length > limit) return reject();
+  }
   if (action === "admit_storyboard") {
     boolean(wire.user_reviewed);
     const rows = array(wire.typed_rows, 64);
@@ -298,6 +589,7 @@ export function decodeProductionPlanningResponse(
       "source_duration_seconds",
       "target_seconds",
       "policy",
+      "segment_joins",
       "admission_id",
       "proposal",
     ]);
@@ -311,8 +603,13 @@ export function decodeProductionPlanningResponse(
     integer(wire.source_duration_seconds, 4, 15);
     integer(wire.target_seconds, 4, 60);
     if (!policies.has(text(wire.policy))) return reject();
+    if (!joinSettings.has(text(wire.segment_joins))) return reject();
     if (wire.admission_id !== null) text(wire.admission_id);
     if (wire.proposal !== null) {
+      const described = Object.hasOwn(Object(wire.proposal), "execution");
+      const still = ["still_run", "card_file"].filter((key) =>
+        Object.hasOwn(Object(wire.proposal), key),
+      );
       const proposal = object(wire.proposal, [
         "proposal_id",
         "revision",
@@ -321,7 +618,28 @@ export function decodeProductionPlanningResponse(
         "blocker_codes",
         "start_hold_codes",
         "segments",
+        ...(described ? ["execution"] : []),
+        ...still,
       ]);
+      // A text-only film is still planned as text; one with the user's references as Ref2VA.
+      const descriptor = described
+        ? decodeExecutionDescriptor(proposal.execution)
+        : null;
+      const describedMode =
+        descriptor === null
+          ? null
+          : descriptor.origin === "text_only"
+            ? "t2va"
+            : "ref2va";
+      // Only a pending card has a run to make it, and only a ready card has a file.
+      if (still.includes("still_run")) {
+        if (descriptor?.card?.state !== "pending") return reject();
+        checkStillRun(proposal.still_run);
+      }
+      if (still.includes("card_file")) {
+        if (descriptor?.card?.state !== "ready") return reject();
+        checkCardFile(proposal.card_file);
+      }
       text(proposal.proposal_id);
       integer(proposal.revision);
       text(proposal.fingerprint, fingerprint);
@@ -343,13 +661,18 @@ export function decodeProductionPlanningResponse(
           "ordinal",
           "task_mode",
           "duration_seconds",
+          "join_policy",
           "local_prompt",
         ]);
         const id = text(segment.segment_id);
         if (
           ids.has(id) ||
           integer(segment.ordinal, 1, 15) !== index + 1 ||
-          !modes.has(text(segment.task_mode))
+          !modes.has(text(segment.task_mode)) ||
+          (describedMode !== null && segment.task_mode !== describedMode) ||
+          !joinPolicies.has(text(segment.join_policy)) ||
+          // The first segment has no predecessor, so it is never joined.
+          (index === 0 && segment.join_policy !== "cut")
         )
           return reject();
         ids.add(id);
@@ -407,6 +730,13 @@ export function decodeProductionPlanningResponse(
     return reject();
   let boundary = 0;
   cuts.forEach((row, index) => {
+    // IMPORTANT: the schema alone picks the closed key set. A receipt of a version this reader does
+    // not know takes the cut key set, fails it and is refused; it is never read as a cut.
+    const joined =
+      typeof row === "object" &&
+      row !== null &&
+      (row as Record<string, unknown>).schema ===
+        PRODUCTION_CONTINUATION_BOUNDARY_RECEIPT_SCHEMA;
     const cut = object(row, [
       "schema",
       "predecessor_segment_id",
@@ -414,17 +744,25 @@ export function decodeProductionPlanningResponse(
       "boundary_milliseconds",
       "join_policy",
       "predecessor_artifact_required",
+      ...(joined ? ["route", "trim_receipt_fingerprint"] : []),
     ]);
     const next = integer(cut.boundary_milliseconds, 1, 59999);
     if (
-      cut.schema !== "h3.context.production_cut_boundary_receipt.v1" ||
+      cut.schema !==
+        (joined
+          ? PRODUCTION_CONTINUATION_BOUNDARY_RECEIPT_SCHEMA
+          : PRODUCTION_CUT_BOUNDARY_RECEIPT_SCHEMA) ||
       cut.predecessor_segment_id !== ids[index] ||
       cut.successor_segment_id !== ids[index + 1] ||
-      cut.join_policy !== "cut" ||
-      cut.predecessor_artifact_required !== false ||
+      cut.join_policy !== (joined ? "continuation_v1" : "cut") ||
+      cut.predecessor_artifact_required !== joined ||
       next <= boundary
     )
       return reject();
+    if (joined) {
+      text(cut.trim_receipt_fingerprint, fingerprint);
+      if (cut.route !== CONTINUATION_ROUTE) return reject();
+    }
     boundary = next;
   });
   const holds = enumCodes(wire.start_hold_codes);

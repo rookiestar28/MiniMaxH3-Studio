@@ -1,0 +1,18 @@
+{
+  "nativeAnchors": 1,
+  "registryNodes": 1,
+  "imageRefs": 0,
+  "videoRefs": 1,
+  "imageEndpointsExact": true,
+  "videoEndpointsExact": true,
+  "imageLoaders": 0,
+  "videoLoaders": 1,
+  "audioLoaders": 0,
+  "cropNodes": 0,
+  "componentNodes": 1,
+  "soundtrackLinks": 0,
+  "audioInputs": 0,
+  "expectedImages": 0,
+  "expectedVideos": 1,
+  "countsMatch": true
+}

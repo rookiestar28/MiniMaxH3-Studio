@@ -230,6 +230,26 @@ describe("M23-21 managed-run journal", () => {
     });
   });
 
+  it("keeps a managed child's fast generation refusal instead of dropping it", () => {
+    // `recordAppModeError` silently drops a code it does not know, so this pins the vocabulary.
+    const storage = memoryStorage();
+    const writer = createManagedJournal({ now: () => 20 });
+    writer.initialize(storage);
+    writer.beginRun(1);
+    writer.recordAppModeError(1, {
+      code: "fast_generation_child_mismatch",
+      source: "request",
+    });
+    expect(writer.snapshot()[0]).toMatchObject({
+      kind: "error",
+      code: "fast_generation_child_mismatch",
+      category: "request",
+    });
+    const reader = createManagedJournal({ now: () => 30 });
+    reader.initialize(storage);
+    expect(reader.snapshot()).toEqual(writer.snapshot());
+  });
+
   it("rejects malformed or unbounded queue seam observations", () => {
     const storage = memoryStorage();
     storage.values.set(

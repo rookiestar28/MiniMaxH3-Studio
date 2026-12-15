@@ -15,7 +15,7 @@ import { decodeProviderIntentResult, PROVIDER_SETTINGS_SCHEMA, PROVIDER_SETTINGS
 import { decodeSidebarWorkspaceProjection } from "../../../../src/contracts/sidebarWorkspaceCodec";
 import { APP_MODE_ARTIFACT_PREFIX_ROOT } from "../../../../src/host/appMode";
 // prettier-ignore
-import { INPUT_GEOMETRY_RECEIPT_SCHEMA, INPUT_GEOMETRY_ROUTE, } from "../../../../src/host/inputGeometry";
+import { INPUT_GEOMETRY_ROUTE, } from "../../../../src/host/inputGeometry";
 // prettier-ignore
 import { MAX_MEDIA_PREVIEW_BYTES, MEDIA_PREVIEW_REQUEST_SCHEMA, MEDIA_PREVIEW_ROUTE, } from "../../../../src/host/productionMediaPreview";
 // prettier-ignore
@@ -412,7 +412,7 @@ test("M23-29 exact restarted host keeps I2VA authoring topology but admits by so
     });
     await source.selectOption({ index: 1 });
     await container
-      .getByRole("textbox", { name: "Intent" })
+      .getByRole("textbox", { name: "Any good ideas?" })
       .fill("Preserve the supplied portrait source geometry exactly.");
     await container
       .getByRole("spinbutton", { name: "Clip duration (seconds)" })
@@ -424,7 +424,23 @@ test("M23-29 exact restarted host keeps I2VA authoring topology but admits by so
     await expect(
       container.locator('[data-h3-focus-key="app-submit"]'),
     ).toBeEnabled();
+    // The intent stage's Start only prepares the canvas (c48e69602), replacing this dirty one on
+    // consent. Queueing is the second press, on the Execute stage, over the `existing` route.
+    const canvasReady = container.locator('[data-shell-reason="canvas_ready"]');
+    await expect(canvasReady).toHaveCount(0);
     await container.locator('[data-h3-focus-key="app-submit"]').click();
+    await expect(canvasReady).toHaveCount(1, { timeout: 60_000 });
+    // the preparation is now the one candidate write of the tabless start, the
+    // explicit-null 0-to-1 bootstrap; it attaches exactly one workflow and nothing precedes it.
+    expect(await hostGraphLoads(page)).toBe(1);
+    expect(await hostWorkflowAuthorityReceipt(page)).toEqual({
+      activeStable: true,
+      openWorkflowDelta: 1,
+      graphLoadWorkflowMatches: [true],
+    });
+    await resetHostGraphLoads(page);
+    await container.locator('[data-h3-focus-key="app-stage-execute"]').click();
+    await container.locator('[data-h3-focus-key="app-stage-action"]').click();
     await expect
       .poll(
         async () =>
@@ -436,20 +452,11 @@ test("M23-29 exact restarted host keeps I2VA authoring topology but admits by so
         { timeout: 60_000 },
       )
       .toBe(1);
-    await expect.poll(() => geometryResponses.length).toBe(1);
-    expect(geometryRequests).toEqual([
-      {
-        method: "POST",
-        sameOrigin: true,
-        routeSuffix: true,
-        exactPath: true,
-        body: {
-          schema: "h3.context.input_geometry.request.v2",
-          locator: m23I2vaInputLocator,
-        },
-      },
-    ]);
     await expect.poll(() => preparations.length).toBe(1);
+    // c48e69602, REPORT-2262: preparation observes no source and the `existing` route observes
+    // none either, so this flow asks for no input geometry. The output size still follows the
+    // picture through graph nodes, which the compile receipt below proves.
+    expect(geometryRequests).toEqual([]);
     hostEvidence = await page.evaluate(() => {
       const runtime = window as unknown as {
         __h3M2318Compile?: Record<string, unknown>;
@@ -478,33 +485,18 @@ test("M23-29 exact restarted host keeps I2VA authoring topology but admits by so
     },
     phases: ["managed_projection_call_through"],
   });
-  expect(geometryResponses).toEqual([
-    {
-      status: 200,
-      keys: ["receipt_handle", "schema", "source_fingerprint"],
-      schema: INPUT_GEOMETRY_RECEIPT_SCHEMA,
-      receiptHandleShape: true,
-      sourceFingerprintShape: true,
-    },
-  ]);
+  expect(geometryResponses).toEqual([]);
   expect(preparations).toEqual([
     {
       schema: "h3.context.prepared_graph_observation.v4",
       expectedFrames: 192,
-      sourceKeys: ["receipt_handle", "schema", "source_fingerprint"],
-      sourceFingerprint: expect.stringMatching(/^sha256:[0-9a-f]{64}$/),
+      sourceKeys: [],
+      sourceFingerprint: undefined,
     },
   ]);
-  //  (reconciled by on the supplied host): from a tabless start
-  // the one candidate write is the explicit-null 0-to-1 bootstrap itself, so
-  // the run performs exactly one host load, which attaches exactly one
-  // workflow; nothing is loaded ahead of it and nothing after the queue.
+  // The queueing press writes the validated canvas once more (the host-serialized workflow carries
+  // a root id), and nothing is loaded after the queue.
   expect(await hostGraphLoads(page)).toBe(1);
-  expect(await hostWorkflowAuthorityReceipt(page)).toEqual({
-    activeStable: true,
-    openWorkflowDelta: 1,
-    graphLoadWorkflowMatches: [true],
-  });
   expect(await supportedHostQueueCounts(page)).toEqual({
     running: 0,
     pending: 0,

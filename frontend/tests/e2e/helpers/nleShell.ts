@@ -504,11 +504,14 @@ export async function openIntegratedShell(
     params.set("capabilityDelayMs", String(options.capabilityDelayMs));
   for (const [key, value] of Object.entries(options.extraParams ?? {}))
     params.set(key, value);
-  await page.goto(`/nleShell.html?${params.toString()}`);
   // IMPORTANT: the diagnostics are attached here, where each failure is caught, and never by a
   // module-level hook in a shared helper (see `attachOpenDiagnostics`). The hermetic CI profile
-  // keeps no trace, so without them a failed open says only "Play was disabled".
+  // keeps no trace, so without them a failed open says only "Play was disabled". The navigation
+  // is inside the same `try` on purpose: a `page.goto` that fails, such as the Hosted Windows
+  // `net::ERR_NO_BUFFER_SPACE`, then attaches the same boot facts instead of failing bare, and the
+  // error that is rethrown is still the navigation's own.
   try {
+    await page.goto(`/nleShell.html?${params.toString()}`);
     await requireHarnessBoot(page);
   } catch (error) {
     await attachHarnessBootDiagnostics(page);

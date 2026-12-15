@@ -444,6 +444,11 @@ def _handler_functions() -> Iterator[tuple[str, ast.AST]]:
         "comfyui_authoring_media_preview.py": {
             "ensure_authoring_media_preview_route_registered.authoring_media_preview"
         },
+        "comfyui_film_download.py": {
+            "_send",
+            "_stream",
+            "ensure_film_download_route_registered.film",
+        },
         "comfyui_media_preview.py": {
             "_emit_empty",
             "ensure_media_preview_route_registered.media_preview",

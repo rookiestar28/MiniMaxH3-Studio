@@ -675,8 +675,11 @@ class FullReferenceSemanticsTests(unittest.TestCase):
                     ),
                 ),
             ),
+            #  A2 (OWNER-353): a plain reference image or video guides the generation without
+            # being a frame anchor or an edited source, so it declares "reference generation". This
+            # case used to pin the fallback sentence for a presence-only picture.
             (
-                "The task relationship is not explicitly declared.",
+                "[reference generation]",
                 (
                     ReferenceAsset(
                         "picture_a", MediaKind.IMAGE, AssetRole.REFERENCE, 1, IMAGE_METADATA
@@ -685,12 +688,58 @@ class FullReferenceSemanticsTests(unittest.TestCase):
                 (),
                 (),
             ),
+            (
+                "[reference generation]",
+                (ReferenceAsset("video_a", MediaKind.VIDEO, AssetRole.REFERENCE, 1),),
+                (),
+                (),
+            ),
+            (
+                "[video editing + reference generation]",
+                (
+                    ReferenceAsset(
+                        "picture_a", MediaKind.IMAGE, AssetRole.REFERENCE, 1, IMAGE_METADATA
+                    ),
+                    ReferenceAsset("video_a", MediaKind.VIDEO, AssetRole.EDITING_SOURCE, 2),
+                ),
+                (),
+                (),
+            ),
+            # Audio keeps its own rules: a plain reference audio declares no task of its own.
+            (
+                "The task relationship is not explicitly declared.",
+                (ReferenceAsset("audio_a", MediaKind.AUDIO, AssetRole.REFERENCE, 1),),
+                (),
+                (),
+            ),
+            # A registry whose only role declares no task (the composition anchor) keeps the
+            # fallback.
+            (
+                "The task relationship is not explicitly declared.",
+                (
+                    ReferenceAsset(
+                        "picture_a", MediaKind.IMAGE, AssetRole.PRIMARY, 1, IMAGE_METADATA
+                    ),
+                ),
+                (),
+                (),
+            ),
         )
         for prefix, assets, audios, retention in cases:
-            with self.subTest(prefix=prefix):
+            with self.subTest(prefix=prefix, assets=len(assets)):
                 plan = ref2va_plan(assets, audios=audios, retention=retention)
                 text = render_full_reference_prompt(plan).text
                 self.assertIn(f"summary: {prefix} ", text)
+
+    def test_a_plain_reference_adds_no_definition_line_of_its_own(self) -> None:
+        #  A2 guard: only the task prefix changes. A standalone definition for an unbound
+        # generic input would manufacture guide authority (the GUARD in rendering.py).
+        image = ReferenceAsset("picture_a", MediaKind.IMAGE, AssetRole.REFERENCE, 1, IMAGE_METADATA)
+        video = ReferenceAsset("video_a", MediaKind.VIDEO, AssetRole.REFERENCE, 2)
+        text = render_full_reference_prompt(ref2va_plan((image, video))).text
+        self.assertIn("summary: [reference generation] ", text)
+        self.assertNotIn("a supplied visual reference", text)
+        self.assertNotIn("a supplied video reference", text)
 
     def test_standalone_definitions_state_the_role_each_reference_plays(self) -> None:
         plan = ref2va_plan(

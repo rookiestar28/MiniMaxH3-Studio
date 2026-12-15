@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import type { Page } from "@playwright/test";
 import { expect, test } from "../../host/fixture";
 import { observeOwnedGraph } from "../../../../src/host/ownedGraphIdentity";
+import { NORMAL_STEPS_DEFAULT } from "../../../../src/host/fastGenerationSettings";
 import { MANAGED_SEQUENCE_REATTACH_STORAGE_KEY } from "../../../../src/host/managedSequenceClient";
 import { diffGraphSurroundings } from "../../../support/surroundingsDiff";
 import { normalizeM2508HostApiPath } from "../../host/m25_08RequestClassification";
@@ -206,6 +207,7 @@ async function qualifyParentChildren(
       app,
       fetchApi: fetch,
       currentOwnedGraphReference: () => state.reference,
+      referenceRoute: "other",
     });
     state.bindings = {
       resolveChild: async (...args: unknown[]) => {
@@ -657,7 +659,7 @@ for (const runChildren of [false, true]) {
         .toEqual({ running: 0, pending: 0 });
       const before = queueCalls;
       const receipt = await page.evaluate(
-        async ({ source, bundleUrl, runChildren }) => {
+        async ({ source, bundleUrl, runChildren, normalSteps }) => {
           const module = await import(/* @vite-ignore */ bundleUrl);
           const planning = module.createProductionPlanningClient({
             fetchApi: fetch,
@@ -776,6 +778,9 @@ for (const runChildren of [false, true]) {
               selection,
               imported,
               proposed.proposal.fingerprint,
+              // this journey measures qualification, not acceleration, so it queues the
+              // standard path, as before the setting existed, with the default step count.
+              { image_to_video: { mode: "standard", steps: normalSteps } },
             );
             if (runChildren) {
               retained = true;
@@ -814,6 +819,7 @@ for (const runChildren of [false, true]) {
         {
           source: source!,
           bundleUrl: candidateBundleResourceUrl(hostUrl),
+          normalSteps: NORMAL_STEPS_DEFAULT,
           runChildren,
         },
       );

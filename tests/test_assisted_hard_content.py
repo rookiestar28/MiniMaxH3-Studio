@@ -139,7 +139,7 @@ def test_assisted_route_never_accepts_a_new_hard_content_violation(
         assert result["proposal"] is None and result["execution"]["draft"] is None
         assert workspaces.get(root["workspace_id"]).prompt_text == _report().prompt_document.text
         assert all(value not in json.dumps(result) for value in ("red kite", "cobalt marble"))
-        assert len([call for call in exchange.calls if call[1] == "/api/chat"]) == 2
+        assert len([call for call in exchange.content_calls if call[1] == "/api/chat"]) == 2
 
 
 @pytest.mark.parametrize("kind", ["required", "forbidden"])

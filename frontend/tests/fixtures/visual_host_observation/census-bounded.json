@@ -1,0 +1,25 @@
+{
+  "beforeStart": {
+    "other:GET": 1
+  },
+  "afterStartTotal": 2,
+  "afterStartRows": 2,
+  "afterStartBytes": 86,
+  "overflow": false,
+  "limits": {
+    "entries": 512,
+    "bytes": 65536
+  },
+  "rows": [
+    {
+      "family": "prompt",
+      "method": "POST",
+      "at": 10
+    },
+    {
+      "family": "history",
+      "method": "GET",
+      "at": 20
+    }
+  ]
+}

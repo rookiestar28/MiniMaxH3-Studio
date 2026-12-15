@@ -360,7 +360,10 @@ export function ImageCropDialog({
                   ))}
                 </div>
               </div>
-              <output aria-live="polite">
+              <output
+                className="h3-readout h3-readout-value"
+                aria-live="polite"
+              >
                 {crop.w} × {crop.h} · {crop.x}, {crop.y}
               </output>
             </>
@@ -370,21 +373,23 @@ export function ImageCropDialog({
           {discarding ? (
             <div role="alert">
               <p>{text.dirty}</p>
-              <button
-                type="button"
-                onClick={() => {
-                  release.current();
-                  callbacks.current.onClose();
-                }}
-              >
-                {text.discard}
-              </button>
-              <button type="button" onClick={() => setDiscarding(false)}>
-                {text.keep}
-              </button>
+              <div className="h3-button-row">
+                <button
+                  type="button"
+                  onClick={() => {
+                    release.current();
+                    callbacks.current.onClose();
+                  }}
+                >
+                  {text.discard}
+                </button>
+                <button type="button" onClick={() => setDiscarding(false)}>
+                  {text.keep}
+                </button>
+              </div>
             </div>
           ) : null}
-          <div className="h3-crop-actions">
+          <div className="h3-crop-actions h3-button-row">
             <button
               type="button"
               disabled={!source || error}

@@ -162,6 +162,76 @@ describe("M25-61 NLE role tokens", () => {
     }
   });
 
+  // The editor's text surfaces ( C2). The dialog's backing is `--h3-surface-1`, and its
+  // panels are that surface at the panel alpha over it, so each pair is measured on the opaque
+  // surface it lands on.
+  it.each(PALETTES)(
+    "keeps the text-surface pairs above 4.5:1 in the editor (%s)",
+    (_palette, block) => {
+      for (const [foreground, surface, what] of [
+        ["--h3-text-dim", "--h3-surface-1", "a hint on the editor panel"],
+        ["--h3-text-body", "--h3-surface-2", "a field label on its plate"],
+        ["--h3-text-dim", "--h3-surface-2", "a box label and an axis letter"],
+        ["--h3-text-primary", "--h3-surface-2", "a value on the clip readout"],
+      ] as const)
+        expect(
+          worstContrast(token(block, foreground), token(block, surface)),
+          `${what}: ${foreground} on ${surface}`,
+        ).toBeGreaterThanOrEqual(4.5);
+      // A slot card must read as a card on the panel: one fill step from it ( review F1).
+      const panel = token(block, "--h3-surface-1").rgb;
+      const fill =
+        /\.h3c \.h3-nle-slots li\.h3-seg-card \{\s*background: var\((--h3-[a-z0-9-]+)\);/.exec(
+          workspace,
+        )![1]!;
+      const card = token(block, fill).rgb;
+      expect(
+        ratio(luminance(card), luminance(panel)),
+        `the slot card's ${fill} against the panel`,
+      ).toBeGreaterThanOrEqual(1.05);
+      // A state chip sits on a card (a slot) or on the panel (the Sequence status, the save status).
+      for (const tone of ["ok", "info", "warn", "danger", "idle"] as const) {
+        // The share the sheet draws; the idle chip is the base rule.
+        const share =
+          Number.parseFloat(
+            new RegExp(
+              `background: color-mix\\(in srgb, var\\(--h3-tone-${tone}\\) ([0-9.]+)%, transparent\\)`,
+            ).exec(workspace)![1]!,
+          ) / 100;
+        const ink = token(block, `--h3-tone-${tone}`);
+        for (const [where, under] of [
+          ["a slot card", card],
+          ["the panel", panel],
+        ] as const) {
+          const plate = ink.rgb.map(
+            (channel, index) => share * channel + (1 - share) * under[index]!,
+          ) as unknown as Rgb;
+          expect(
+            worstContrast(ink, { rgb: plate, alpha: 1 }),
+            `the ${tone} state chip on ${where}`,
+          ).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+    },
+  );
+
+  // tokens.css restates the editor's chip rules under `.h3c`, which outranks the editor sheet, so
+  // the page draws tokens.css's share. A share changed in one sheet only does nothing ( H6:
+  // the danger chip still read 4.46:1 on the page after the editor sheet alone went to 14 %).
+  it("draws every state chip at the same share in both sheets", () => {
+    const share = (sheet: string, selector: string, tone: string) =>
+      new RegExp(
+        `${selector.replace(/[.[\]]/g, "\\$&")}\\s*\\{[^}]*background: color-mix\\(in srgb, var\\(--h3-tone-${tone}\\) ([0-9.]+)%, transparent\\)`,
+      ).exec(sheet)?.[1];
+    for (const tone of ["ok", "info", "warn", "danger", "idle"]) {
+      const chip =
+        tone === "idle" ? ".h3-nle-chip" : `.h3-nle-chip[data-tone="${tone}"]`;
+      const editor = share(workspace, chip, tone);
+      expect(editor, `${tone} in nleWorkspace.css`).toBeDefined();
+      expect(share(tokens, `.h3c ${chip}`, tone), `${tone} chip`).toBe(editor);
+    }
+  });
+
   it.each(PALETTES)(
     "keeps the pairs the editor draws above their WCAG floor (%s)",
     (_palette, block) => {

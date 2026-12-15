@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import hashlib
 import os
+import shutil
+import sys
 import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -21,6 +23,7 @@ from test_m25_45_lease_cross_boundary import lease_request
 import comfyui_h3_context.adapters.comfyui_authoring_media_leases as route_module
 import comfyui_h3_context.adapters.comfyui_media_runtime as runtime_module
 import comfyui_h3_context.adapters.executable_admission as admission
+import comfyui_h3_context.adapters.posix_exec_pin as posix_admission
 from comfyui_h3_context.adapters.executable_admission import (
     ExecutableAdmissionError,
     executable_pin_scope,
@@ -28,14 +31,19 @@ from comfyui_h3_context.adapters.executable_admission import (
 )
 from comfyui_h3_context.adapters.media_runtime_manager import MediaRuntimeBusy
 
-pytestmark = pytest.mark.skipif(os.name != "nt", reason="the exact pin is the Windows admission")
+windows_only = pytest.mark.skipif(os.name != "nt", reason="Windows deny-write/handle policy")
 
 
 def _tool(directory: Path, name: str = "tool.exe") -> tuple[Path, str]:
-    directory.mkdir(exist_ok=True)
+    directory.mkdir(mode=0o700, exist_ok=True)
     path = directory / name
     body = name.encode() + b" qualified bytes"
-    path.write_bytes(body)
+    if os.name == "nt":
+        path.write_bytes(body)
+    else:
+        shutil.copyfile("/usr/bin/true", path)
+        path.chmod(0o700)
+        body = path.read_bytes()
     return path.resolve(), hashlib.sha256(body).hexdigest()
 
 
@@ -44,6 +52,19 @@ def opens(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     """Every open of an executable is one whole-file hash of it."""
 
     seen: list[str] = []
+    if sys.platform == "linux":
+        original_open = os.open
+
+        def counted_native(
+            path: Any, flags: int, mode: int = 0o777, *, dir_fd: int | None = None
+        ) -> int:
+            fd = original_open(path, flags, mode, dir_fd=dir_fd)
+            if not flags & os.O_DIRECTORY:
+                seen.append(Path(path).name)
+            return fd
+
+        monkeypatch.setattr(os, "open", counted_native)
+        return seen
     original = admission.windows_open_read_pin
 
     def counted(path: Path) -> int:
@@ -65,7 +86,17 @@ def _writable(path: Path) -> bool:
 Pins = dict[tuple[str, str], tuple[int, tuple[int, int, int, int]]]
 
 
+def _scope_active() -> bool:
+    if os.name != "nt":
+        return getattr(posix_admission._STATE, "retained", None) is not None
+    return getattr(admission._SCOPE, "pins", None) is not None
+
+
 def _held() -> Pins:
+    if os.name != "nt":
+        retained = getattr(posix_admission._STATE, "retained", None)
+        assert retained is not None
+        return {key: (pin.fd, pin.identity) for key, pin in retained.items()}
     pins = getattr(admission._SCOPE, "pins", None)
     assert pins is not None
     return cast(Pins, pins)
@@ -84,7 +115,8 @@ def test_without_a_scope_every_pin_hashes(tmp_path: Path, opens: list[str]) -> N
     path, digest = _tool(tmp_path / "tools")
     for _ in range(3):
         with pin_exact_executable(path, digest):
-            assert not _writable(path)
+            if os.name == "nt":
+                assert not _writable(path)
         assert _writable(path)
     assert opens == ["tool.exe"] * 3
 
@@ -114,6 +146,7 @@ def test_a_held_pin_is_not_charged_again(tmp_path: Path) -> None:
     assert sum(charged) == path.stat().st_size
 
 
+@windows_only
 def test_a_scope_holds_the_file_against_writers_and_releases_it(tmp_path: Path) -> None:
     path, digest = _tool(tmp_path / "tools")
     with executable_pin_scope():
@@ -158,6 +191,7 @@ def test_a_failed_first_pin_keeps_nothing(tmp_path: Path) -> None:
         assert _writable(path)
 
 
+@windows_only
 def test_a_held_descriptor_that_no_longer_matches_its_path_fails_closed(tmp_path: Path) -> None:
     path, digest = _tool(tmp_path / "tools")
     with executable_pin_scope():
@@ -180,6 +214,7 @@ def test_a_held_descriptor_that_no_longer_matches_its_path_fails_closed(tmp_path
     assert _writable(path)
 
 
+@windows_only
 def test_a_held_slot_that_answers_for_another_file_is_refused_before_the_block(
     tmp_path: Path,
 ) -> None:
@@ -218,6 +253,7 @@ def test_two_files_with_the_same_bytes_are_two_pins(tmp_path: Path, opens: list[
     assert opens == ["tool.exe", "tool.exe"]
 
 
+@windows_only
 def test_a_scope_holds_one_pin_for_a_file_named_in_another_case(
     tmp_path: Path, opens: list[str]
 ) -> None:
@@ -239,6 +275,7 @@ def test_a_scope_holds_one_pin_for_a_file_named_in_another_case(
     assert opens == ["tool.exe"]
 
 
+@windows_only
 def test_a_scope_closes_every_descriptor_although_one_close_fails(tmp_path: Path) -> None:
     first, first_digest = _tool(tmp_path / "tools", "ffmpeg.exe")
     second, second_digest = _tool(tmp_path / "tools", "ffprobe.exe")
@@ -261,6 +298,7 @@ def _ran() -> None:
     raise AssertionError("the caller's block ran for a file that was not admitted")
 
 
+@windows_only
 def test_a_file_refused_before_it_is_opened_is_refused_by_its_code(tmp_path: Path) -> None:
     path, digest = _tool(tmp_path / "tools")
     os.link(path, path.with_name("other.exe"))
@@ -272,6 +310,7 @@ def test_a_file_refused_before_it_is_opened_is_refused_by_its_code(tmp_path: Pat
     assert _writable(path)
 
 
+@windows_only
 def test_a_descriptor_that_is_not_the_named_file_is_refused_before_it_is_hashed(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -290,6 +329,7 @@ def test_a_descriptor_that_is_not_the_named_file_is_refused_before_it_is_hashed(
     assert _writable(twin)
 
 
+@windows_only
 def test_a_file_that_got_a_second_name_before_it_was_opened_is_refused_before_it_is_hashed(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -309,6 +349,7 @@ def test_a_file_that_got_a_second_name_before_it_was_opened_is_refused_before_it
     assert _writable(path)
 
 
+@windows_only
 def test_a_file_of_exactly_the_largest_admitted_size_is_pinned(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -320,6 +361,7 @@ def test_a_file_of_exactly_the_largest_admitted_size_is_pinned(
     assert sum(charged) == path.stat().st_size
 
 
+@windows_only
 def test_a_descriptor_that_yields_more_than_the_largest_admitted_size_is_refused(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -448,6 +490,7 @@ def test_a_file_touched_while_the_callers_block_runs_fails_the_pin(
     assert _writable(path)
 
 
+@windows_only
 @pytest.mark.parametrize("pinned", ["first-in-its-scope", "held-by-its-scope"])
 def test_a_descriptor_closed_while_the_callers_block_runs_fails_the_pin(
     tmp_path: Path, pinned: str
@@ -474,11 +517,15 @@ def test_scopes_nest_and_only_the_outermost_releases(tmp_path: Path, opens: list
         with executable_pin_scope():
             with pin_exact_executable(path, digest):
                 pass
-        assert len(_held()) == 1 and not _writable(path)
+        assert len(_held()) == 1
+        if os.name == "nt":
+            assert not _writable(path)
+        else:
+            os.fstat(next(iter(_held().values()))[0])
         with pin_exact_executable(path, digest):
             pass
     assert opens == ["tool.exe"]
-    assert getattr(admission._SCOPE, "pins", None) is None
+    assert not _scope_active()
     assert _writable(path)
 
 
@@ -489,7 +536,7 @@ def test_an_error_inside_a_scope_still_releases(tmp_path: Path) -> None:
             with pin_exact_executable(path, digest):
                 pass
             raise KeyError("operation failed")
-    assert getattr(admission._SCOPE, "pins", None) is None
+    assert not _scope_active()
     assert _writable(path)
 
 
@@ -498,7 +545,7 @@ def test_a_scope_belongs_to_the_thread_that_entered_it(tmp_path: Path, opens: li
     seen: list[bool] = []
 
     def other() -> None:
-        seen.append(getattr(admission._SCOPE, "pins", None) is None)
+        seen.append(not _scope_active())
         with pin_exact_executable(path, digest):
             pass
 
@@ -530,7 +577,7 @@ class _Manager:
             yield
         finally:
             # The scope has already closed its descriptors when the lease is given back.
-            self.scope_closed_before_release.append(getattr(admission._SCOPE, "pins", None) is None)
+            self.scope_closed_before_release.append(not _scope_active())
             self.leases -= 1
 
 
@@ -547,7 +594,7 @@ def test_the_media_runtime_lease_is_one_pin_scope(
                 pass
     assert opens == ["tool.exe"]
     assert manager.scope_closed_before_release == [True]
-    assert getattr(admission._SCOPE, "pins", None) is None
+    assert not _scope_active()
     assert _writable(path)
 
 
@@ -556,7 +603,7 @@ def test_a_refused_media_runtime_lease_opens_no_scope(monkeypatch: pytest.Monkey
     with pytest.raises(MediaRuntimeBusy):
         with runtime_module.media_runtime_lease():
             raise AssertionError("a busy runtime grants no lease")
-    assert getattr(admission._SCOPE, "pins", None) is None
+    assert not _scope_active()
 
 
 class _RecordingAuthority:
@@ -567,9 +614,7 @@ class _RecordingAuthority:
         self.during_create: list[tuple[int, bool]] = []
 
     def create(self, _request: object, *, cancellation: object) -> tuple[dict[str, object], str]:
-        self.during_create.append(
-            (self._manager.leases, getattr(admission._SCOPE, "pins", None) is not None)
-        )
+        self.during_create.append((self._manager.leases, _scope_active()))
         return {"leaseId": "lease-" + "0" * 32}, "0" * 64
 
     def close(self) -> None:
@@ -591,4 +636,4 @@ def test_the_lease_routes_create_runs_inside_one_runtime_lease_and_its_pin_scope
     # The create that generates a derivative is the media operation: one lease, one scope.
     assert authority.during_create == [(1, True)]
     assert manager.leases == 0 and manager.scope_closed_before_release == [True]
-    assert getattr(admission._SCOPE, "pins", None) is None
+    assert not _scope_active()

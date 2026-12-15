@@ -1,6 +1,6 @@
 {
   "schema": "h3.host_queue_validation_expectations.v1",
-  "registered_class_count": 28,
+  "registered_class_count": 30,
   "scenarios": ["all_links_connected", "required_links_only"],
   "nodes": {
     "H3ContextRequestNode": {"all_links_connected": "refuse", "required_links_only": "refuse", "reason": "An unset zero-duration control requires operator input."},
@@ -17,6 +17,8 @@
     "H3OfficialContextIRNode": {"all_links_connected": "refuse", "required_links_only": "refuse", "reason": "A missing configured provider composition remains unavailable."},
     "H3VisualPerceptionProducerNode": {"all_links_connected": "refuse", "required_links_only": "refuse", "reason": "Default unqualified profile never grants local-process execution."},
     "H3AudioPerceptionProducerNode": {"all_links_connected": "refuse", "required_links_only": "refuse", "reason": "Default unqualified profile never grants local-process execution."},
-    "H3FullReferenceTimelineProducerNode": {"all_links_connected": "admit", "required_links_only": "refuse", "reason": "A correctly connected visual socket must be admitted; absent qualified perception is refused."}
+    "H3FullReferenceTimelineProducerNode": {"all_links_connected": "admit", "required_links_only": "refuse", "reason": "A correctly connected visual socket must be admitted; absent qualified perception is refused."},
+    "H3SequenceContinuationTailNode": {"all_links_connected": "refuse", "required_links_only": "refuse", "reason": "An unset handle is refused at queue time; only a minted single-use capability is admitted."},
+    "H3SequenceContinuationFinishNode": {"all_links_connected": "refuse", "required_links_only": "refuse", "reason": "An unset handle is refused at queue time; only a minted single-use capability is admitted."}
   }
 }

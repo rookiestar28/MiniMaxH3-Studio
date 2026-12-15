@@ -36,7 +36,10 @@ from comfyui_h3_context.adapters.retained_asset_use import RetainedAssetUse, Ret
 from comfyui_h3_context.core.canonical import canonical_fingerprint
 from comfyui_h3_context.core.composition_contract import composition_contract_fingerprint
 from comfyui_h3_context.core.errors import CanonicalizationError
-from comfyui_h3_context.core.production_workbench import ProductionWorkbenchProjection
+from comfyui_h3_context.core.production_workbench import (
+    ProductionWorkbenchProjection,
+    ProductionWorkbenchProjectionError,
+)
 from comfyui_h3_context.core.registry import ReferenceRegistry
 from comfyui_h3_context.core.retained_assets import (
     RetainedAsset,
@@ -88,7 +91,10 @@ def restore(
     )
 
 
-@pytest.mark.parametrize("frame_count", (256, 257, 362, 512))
+# A retained source is always a production output, so it holds a count a run can deliver (a cut
+# delivers 5 + 17k frames, a continuous join 17k - 34): 243 and 260 on either side of the general
+# canonicalizer's 256, and 498, the largest count under MAX_LANDMARKS_PER_ASSET (512).
+@pytest.mark.parametrize("frame_count", (243, 260, 362, 498))
 def test_retained_full_qualified_landmark_budget_round_trips_exact_facts(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, frame_count: int
 ) -> None:
@@ -158,6 +164,17 @@ def test_retained_full_qualified_landmark_budget_round_trips_exact_facts(
     finally:
         source.release()
         store.close()
+
+
+def test_the_producible_count_above_the_landmark_ceiling_never_reaches_retention(
+    tmp_path: Path,
+) -> None:
+    # 515 is the producible neighbour above MAX_LANDMARKS_PER_ASSET (512): the production projection
+    # refuses its delivered geometry, so no retained source can hold it.
+    with pytest.raises(
+        ProductionWorkbenchProjectionError, match="invalid_delivered_video_geometry"
+    ):
+        _registries_with_ready_output(tmp_path, frame_count=515)
 
 
 def test_restore_reprobes_mints_fresh_exact_receipt_and_does_not_preview_implicitly(

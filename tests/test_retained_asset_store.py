@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import importlib
 import importlib.util
+import subprocess
+import sys
 import time
 from pathlib import Path
 from types import ModuleType
@@ -146,6 +148,100 @@ def test_catalog_failure_never_acknowledges_copy_and_verified_orphan_can_be_coll
     finally:
         source.release()
         store.close()
+
+
+@pytest.mark.parametrize(
+    "cut", ("intent_closed", "copy_closed", "verified_closed", "manifest_closed", "committed")
+)
+def test_process_exit_at_admission_boundaries_recovers_exact_catalog(
+    tmp_path: Path, cut: str
+) -> None:
+    module = store_module()
+    private = tmp_path / "private"
+    initial = module.RetainedAssetStore(private, OWNER)
+    try:
+        expected = initial.set_enabled(True, expected_revision=0)
+    finally:
+        initial.close()
+    source_root = tmp_path / "source"
+    source_root.mkdir()
+    sentinel = tmp_path / "foreign-sentinel"
+    sentinel.write_bytes(b"foreign")
+    identity = (sentinel.stat().st_dev, sentinel.stat().st_ino)
+    script = """
+import os
+import sys
+import time
+from pathlib import Path
+
+from pytest import MonkeyPatch
+
+sys.path.insert(0, str(Path.cwd() / 'tests'))
+from test_retained_asset_store import OWNER, VerifiedRetentionSource, live_source, store_module
+
+private, source_root, cut = sys.argv[1:]
+module = store_module()
+store = module.RetainedAssetStore(Path(private), OWNER, clock_ms=lambda: 1000)
+with MonkeyPatch.context() as patches:
+    source = live_source(Path(source_root), patches)
+    write, copy, replace = (
+        module._write_new_file, VerifiedRetentionSource.copy_into, module._replace_manifest
+    )
+
+    def write_then_exit(path, payload):
+        write(path, payload)
+        if ((cut == 'intent_closed' and path.name.startswith('intent-')) or
+            (cut == 'verified_closed' and path.name.startswith('verified-')) or
+            (cut == 'manifest_closed' and path.name == 'manifest.next.json')):
+            os._exit(73)
+
+    def copy_then_exit(self, *args, **kwargs):
+        copy(self, *args, **kwargs)
+        if cut == 'copy_closed':
+            os._exit(73)
+
+    def replace_then_exit(*args, **kwargs):
+        replace(*args, **kwargs)
+        if cut == 'committed':
+            os._exit(73)
+
+    patches.setattr(module, '_write_new_file', write_then_exit)
+    patches.setattr(VerifiedRetentionSource, 'copy_into', copy_then_exit)
+    patches.setattr(module, '_replace_manifest', replace_then_exit)
+    store.admit(source, expected_revision=1, deadline=time.monotonic() + 10.0)
+raise SystemExit('retained asset admission cut was not reached')
+"""
+    child = subprocess.run(
+        [sys.executable, "-B", "-c", script, str(private), str(source_root), cut],
+        cwd=Path(__file__).resolve().parents[1],
+        capture_output=True,
+        text=True,
+        timeout=25,
+        check=False,
+    )
+    assert child.returncode == 73, child.stderr
+
+    restarted = module.RetainedAssetStore(private, OWNER, clock_ms=lambda: 1000)
+    owner = owner_directory(tmp_path)
+    try:
+        current = restarted.read()
+        if cut == "committed":
+            assert current.revision == 2 and len(current.assets) == 1 and current.enabled
+            body = owner / (current.assets[0].asset_id + ".mp4")
+            assert body.read_bytes() == b"bounded-generated-video-1"
+        else:
+            assert current == expected
+
+        assert restarted.collect(expected_revision=current.revision).catalog == current
+        assert not (owner / "manifest.next.json").exists()
+        assert not list(owner.glob("verified-*.json"))
+        # A complete copy without its verified identity remains charged and invisible.
+        assert len(list(owner.glob("intent-*.json"))) == (cut == "copy_closed")
+        assert len(list(owner.glob("asset_*.mp4"))) == (cut in {"copy_closed", "committed"})
+    finally:
+        restarted.close()
+    assert sentinel.read_bytes() == b"foreign"
+    assert (sentinel.stat().st_dev, sentinel.stat().st_ino) == identity
 
 
 def test_unproven_or_changed_orphans_remain_charged_not_age_deleted(

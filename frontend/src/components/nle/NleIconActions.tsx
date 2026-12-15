@@ -22,6 +22,7 @@ export type NleIconName =
   | "layers"
   | "storyboard"
   | "review"
+  | "table"
   | "split"
   | "import"
   | "readiness"
@@ -34,6 +35,11 @@ export type NleIconName =
   | "release"
   | "confirm"
   | "keep"
+  | "clock"
+  | "history"
+  | "folder"
+  | "leave"
+  | "help"
   | "play"
   | "pause"
   | "stepBack"
@@ -86,7 +92,15 @@ export type NleIconName =
   // Storyboard script: a page receiving an arrow, and written lines parted by a cut.
   | "scriptFromContext"
   | "scriptSplit"
-  | "crop";
+  | "crop"
+  // two overlapping sheets, for the workspace's copy prompt.
+  | "copy"
+  // The Audit stage as board 04 draws it.
+  | "checkCircle"
+  | "infoCircle"
+  | "sparkle"
+  | "chevron"
+  | "reader";
 
 const HOVER_DELAY_MS = 250;
 
@@ -107,6 +121,23 @@ const TipContext = createContext<{
   ) => void;
   hide: (key?: string) => void;
 } | null>(null);
+
+// IMPORTANT: a tile may carry a description of its own (the workspace validate action
+// points at the audio expectation). The tooltip adds and removes only its own id; removing the
+// whole attribute cut that link at the first hover or focus.
+function linkTip(
+  target: HTMLElement | null | undefined,
+  tipId: string,
+  on: boolean,
+) {
+  if (!target) return;
+  const ids = (target.getAttribute("aria-describedby") ?? "")
+    .split(/\s+/)
+    .filter((id) => id !== "" && id !== tipId);
+  if (on) ids.push(tipId);
+  if (ids.length === 0) target.removeAttribute("aria-describedby");
+  else target.setAttribute("aria-describedby", ids.join(" "));
+}
 
 export function NleIconGroup({
   label,
@@ -130,6 +161,7 @@ export function NleIconGroup({
   // that spans the group and its description keeps the description (WCAG 1.4.13 hoverable) until
   // the pointer leaves that box or presses outside the group.
   const following = useRef<(() => void) | null>(null);
+  const escapeCleanup = useRef<(() => void) | null>(null);
   const clear = () => {
     if (timer.current !== undefined) clearTimeout(timer.current);
     timer.current = undefined;
@@ -139,9 +171,12 @@ export function NleIconGroup({
   const owner = useRef({
     dismiss: () => {
       clear();
-      active.current?.target?.removeAttribute("aria-describedby");
+      escapeCleanup.current?.();
+      escapeCleanup.current = null;
+      linkTip(active.current?.target, tipId, false);
       active.current = null;
       if (tipRef.current !== null) tipRef.current.hidden = true;
+      if (visibleGroup === owner) visibleGroup = null;
     },
   }).current;
   // IMPORTANT: the pending hover timer is component-owned and dies with the group. A timer that
@@ -149,8 +184,7 @@ export function NleIconGroup({
   // description a live panel is showing for an action the user is on now.
   useEffect(
     () => () => {
-      clear();
-      if (visibleGroup === owner) visibleGroup = null;
+      owner.dismiss();
     },
     [owner],
   );
@@ -194,10 +228,16 @@ export function NleIconGroup({
     tip.dataset.placement =
       groupBox.top - clipTop < tip.offsetHeight + 6 ? "below" : "above";
   };
-  const open = (tip: NonNullable<Tip>, target: HTMLElement | null) => {
+  const open = (
+    tip: NonNullable<Tip>,
+    target: HTMLElement | null,
+    hover: boolean,
+  ) => {
     if (visibleGroup !== null && visibleGroup !== owner) visibleGroup.dismiss();
     visibleGroup = owner;
-    active.current?.target?.removeAttribute("aria-describedby");
+    escapeCleanup.current?.();
+    escapeCleanup.current = null;
+    linkTip(active.current?.target, tipId, false);
     active.current = { ...tip, target };
     const element = tipRef.current;
     if (element !== null) {
@@ -206,8 +246,21 @@ export function NleIconGroup({
       // budget; update only the group-owned tooltip and the active button's description link.
       element.textContent = tip.text;
       element.hidden = false;
-      target?.setAttribute("aria-describedby", tipId);
+      linkTip(target, tipId, true);
       place();
+      if (hover) {
+        // IMPORTANT: hover need not own focus. Capture before React's overlay Escape handler or
+        // the first Escape closes the editor too; remove this exact listener on every dismissal.
+        const onEscape = (event: KeyboardEvent) => {
+          if (event.key !== "Escape" || active.current === null) return;
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          owner.dismiss();
+        };
+        document.addEventListener("keydown", onEscape, true);
+        escapeCleanup.current = () =>
+          document.removeEventListener("keydown", onEscape, true);
+      }
     }
   };
   const show = (
@@ -218,12 +271,12 @@ export function NleIconGroup({
   ) => {
     clear();
     if (immediate || active.current !== null) {
-      open({ key, text }, target);
+      open({ key, text }, target, !immediate);
       return;
     }
     timer.current = setTimeout(() => {
       timer.current = undefined;
-      open({ key, text }, target);
+      open({ key, text }, target, true);
     }, HOVER_DELAY_MS);
   };
   const hide = (key?: string) => {
@@ -232,11 +285,7 @@ export function NleIconGroup({
       timer.current = undefined;
       return;
     }
-    clear();
-    active.current?.target?.removeAttribute("aria-describedby");
-    active.current = null;
-    if (tipRef.current !== null) tipRef.current.hidden = true;
-    if (visibleGroup === owner) visibleGroup = null;
+    owner.dismiss();
   };
   const restingBox = () => {
     const tip = tipRef.current;
@@ -346,6 +395,8 @@ function NleIconButtonView({
   hue,
   control,
   kind = "control",
+  focusKey,
+  describedBy,
   disabled,
   focusableWhenDisabled = false,
   tabIndex,
@@ -365,7 +416,13 @@ function NleIconButtonView({
   // a workspace lifecycle action (the clip editor tab's summary) is named by
   // `data-h3-nle-action`; `data-h3-nle-control` stays reserved for planning and editing controls,
   // which the tab must never render.
-  kind?: "control" | "action";
+  // a sidebar workspace action stamps no editor attribute, so the editor's specs, which
+  // select by `data-h3-nle-control` and `data-h3-nle-action`, never meet it.
+  kind?: "control" | "action" | "sidebar";
+  /** the focus-registry key, where the action is registered for focus restoration. */
+  focusKey?: string;
+  /** a description of the action's own, kept beside the tooltip's. */
+  describedBy?: string;
   disabled: boolean;
   focusableWhenDisabled?: boolean;
   tabIndex?: number;
@@ -388,7 +445,9 @@ function NleIconButtonView({
   const name =
     kind === "action"
       ? { "data-h3-nle-action": control }
-      : { "data-h3-nle-control": control };
+      : kind === "control"
+        ? { "data-h3-nle-control": control }
+        : {};
   return (
     // IMPORTANT: the slot owns hover, never the button: engines differ on whether a disabled control
     // dispatches pointer events, and the unavailable actions are the ones that need describing.
@@ -405,8 +464,10 @@ function NleIconButtonView({
         className="h3-icon-button"
         data-hue={hue}
         {...name}
+        data-h3-focus-key={focusKey}
         data-h3-nle-toolbar-item={toolbarItem ? "true" : undefined}
         aria-label={label}
+        aria-describedby={describedBy}
         aria-disabled={disabled || undefined}
         aria-expanded={expanded}
         aria-haspopup={hasPopup}
@@ -433,20 +494,75 @@ function NleIconButtonView({
 // group's context value is stable for the same reason.
 export const NleIconButton = memo(NleIconButtonView);
 
+/**
+ *  (plan 7.4): a tile that wraps a file input, the workspace import. The label keeps its
+ * text, hidden, so the input is still named by it, and the input stays the focus target. It shares
+ * the group's description like an icon button: pointer hover on the slot, keyboard focus on the
+ * input.
+ */
+export function NleIconFileTile({
+  icon,
+  label,
+  description,
+  hue,
+  control,
+  children,
+}: {
+  icon: NleIconName;
+  label: string;
+  description: string;
+  hue: NleIconHue;
+  control: string;
+  /** The file input; its own `disabled` is the tile's state. */
+  children: ReactNode;
+}) {
+  const tip = useContext(TipContext);
+  if (tip === null) throw new Error("NleIconFileTile requires NleIconGroup");
+  const labelRef = useRef<HTMLLabelElement>(null);
+  return (
+    <span
+      className="h3-icon-slot"
+      onPointerEnter={() =>
+        tip.show(
+          control,
+          description,
+          false,
+          labelRef.current?.querySelector("input") ?? null,
+        )
+      }
+    >
+      <label
+        ref={labelRef}
+        className="h3-icon-button h3-import-button"
+        data-hue={hue}
+        onFocus={(event) =>
+          tip.show(control, description, true, event.target as HTMLElement)
+        }
+        onBlur={() => tip.hide(control)}
+      >
+        <NleActionIcon name={icon} />
+        <span className="h3-icon-text">{label}</span>
+        {children}
+      </label>
+    </span>
+  );
+}
+
 const PATHS: Record<NleIconName, readonly string[]> = {
-  // Stacked layers: gather the planning context.
-  layers: ["M12 3 3 8l9 5 9-5-9-5Z", "m3 13 9 5 9-5", "m3 17.5 9 5 9-5"],
+  // Two stacked layers, as board 05 draws them: gather the planning context.
+  layers: ["M12 3 3 8l9 5 9-5-9-5Z", "m3 13 9 5 9-5"],
   // Film frame with a spark: use the generated storyboard.
   storyboard: [
     "M4 5h11a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z",
     "M3 9h13M3 15h13",
     "M19.5 3.5v4M17.5 5.5h4",
   ],
-  // List with check marks: review storyboard rows.
-  review: [
-    "m3.5 6.5 1.5 1.5 3-3",
-    "m3.5 13.5 1.5 1.5 3-3",
-    "M11 7h10M11 14h10M11 20h10",
+  // List with check marks, as board 05 draws it: review storyboard rows.
+  review: ["M9 6h11M9 12h11M9 18h11", "m4 6 1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"],
+  // Table, as board 05 draws it: use the generated storyboard's rows.
+  table: [
+    "M6 5h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z",
+    "M4 10h16M9 5v14",
   ],
   // Timeline split: propose segments.
   split: ["M3 12h7M14 12h7", "M12 4v16", "m7 8-4 4 4 4M17 8l4 4-4 4"],
@@ -540,6 +656,10 @@ const PATHS: Record<NleIconName, readonly string[]> = {
   ],
   close: ["M6 6l12 12M18 6 6 18"],
   check: ["m5 12.5 4.5 4.5L19 7.5"],
+  copy: [
+    "M8 8V5a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-3",
+    "M5 8h10a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z",
+  ],
   warning: [
     "M12 4 2.8 19.4a.7.7 0 0 0 .6 1.1h17.2a.7.7 0 0 0 .6-1.1L12 4ZM12 10v4.5M12 17.5h.01",
   ],
@@ -557,6 +677,13 @@ const PATHS: Record<NleIconName, readonly string[]> = {
   ],
   trackVideo: ["M4 6h16v12H4zM8 6v12M16 6v12M4 10h4M4 14h4M16 10h4M16 14h4"],
   trackImage: ["M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5M15.5 9.5h.01"],
+  // Clock face: remove what has expired (board 07).
+  clock: ["M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z", "M12 7v5l3 2"],
+  history: ["M4 12a8 8 0 1 0 2.6-5.9M4 4v4h4", "M12 8v4l3 2"],
+  help: [
+    "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z",
+    "M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 16.5v.5",
+  ],
   text: ["M5 6h14M12 6v13M9 19h6"],
   cornerGrip: ["M20 11l-9 9M20 16.5 16.5 20"],
   reset: ["M4 5v5h5", "M5.5 15a7 7 0 1 0 1.3-7.7L4 10"],
@@ -582,6 +709,24 @@ const PATHS: Record<NleIconName, readonly string[]> = {
   // Written lines parted by a dashed cut: split the script into shot rows.
   scriptSplit: ["M5 4h14M5 8h9", "M3 12h3M9 12h3M15 12h3", "M5 16h14M5 20h9"],
   crop: ["M7 3v14h14", "M3 7h14v14"],
+  checkCircle: [
+    "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z",
+    "m8.5 12 2.5 2.5 4.5-5",
+  ],
+  infoCircle: ["M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z", "M12 11v5M12 8v.5"],
+  sparkle: ["M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2L12 3Z"],
+  chevron: ["m6 9 6 6 6-6"],
+  reader: ["M4 6h10M4 12h16M4 18h12"],
+  // Plain folder: open a saved project (the folder with a plus stays "create a project").
+  folder: [
+    "M3 7a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7Z",
+  ],
+  // Arrow out of a bracket: leave the workspace.
+  leave: [
+    "M9 4H6a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h3",
+    "M10 12h10",
+    "m16 8 4 4-4 4",
+  ],
 };
 
 /** Every glyph name, for tests and pickers; the `Record` type keeps it complete. */

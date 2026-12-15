@@ -14,9 +14,11 @@ from ..core.normalization import NormalizedContextRequest
 from ..core.production_duration import ProductionDurationIntentV1
 from ..core.production_semantics import derive_production_semantic_authority
 from ..core.production_storyboard import (
+    DEFAULT_SEGMENT_JOINS,
     ManagedExecutionQualificationV1,
     PlanningAssetV1,
     ProductionPlanningContextV2,
+    SegmentJoinSettingV1,
     fingerprint_prompt_text,
 )
 
@@ -188,6 +190,7 @@ def build_production_planning_context(
     planning_context_id: str,
     revision: int,
     duration_intent: ProductionDurationIntentV1,
+    segment_joins: SegmentJoinSettingV1 = DEFAULT_SEGMENT_JOINS,
 ) -> ProductionPlanningContextV2:
     """Derive V2 planning authority from the retained report, never client fingerprints."""
 
@@ -239,6 +242,7 @@ def build_production_planning_context(
         hard_constraints=(),
         managed_execution_qualification=ManagedExecutionQualificationV1.PENDING,
         semantic_authority=semantic_authority,
+        segment_joins=segment_joins,
     )
 
 

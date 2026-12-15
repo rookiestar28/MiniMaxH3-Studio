@@ -28,6 +28,7 @@ const TONES: Readonly<Record<string, ProductionStateTone>> = {
   succeeded: "ok",
   ready: "ok",
   native_frame_handoff: "ok",
+  continuation_v1: "ok",
   native_handoff: "ok",
   planned: "info",
   projected: "info",
@@ -113,10 +114,12 @@ const LABELS: Readonly<Record<Locale, DimensionLabels>> = {
       cut: "Cut",
       restart: "Restart",
       native_frame_handoff: "Native frame handoff",
+      continuation_v1: "Continuous join",
     },
     boundaryKind: {
       independent: "Independent",
       native_handoff: "Native handoff",
+      continuation_v1: "Continuous join",
       adjacent: "Adjacent",
       cut: "Cut",
       reset: "Reset",
@@ -184,10 +187,12 @@ const LABELS: Readonly<Record<Locale, DimensionLabels>> = {
       cut: "切換",
       restart: "重新開始",
       native_frame_handoff: "原生影格接續",
+      continuation_v1: "連續銜接",
     },
     boundaryKind: {
       independent: "獨立",
       native_handoff: "原生接續",
+      continuation_v1: "連續銜接",
       adjacent: "相鄰",
       cut: "切換",
       reset: "重設",
@@ -254,10 +259,12 @@ const LABELS: Readonly<Record<Locale, DimensionLabels>> = {
       cut: "切换",
       restart: "重新开始",
       native_frame_handoff: "原生帧接续",
+      continuation_v1: "连续衔接",
     },
     boundaryKind: {
       independent: "独立",
       native_handoff: "原生接续",
+      continuation_v1: "连续衔接",
       adjacent: "相邻",
       cut: "切换",
       reset: "重设",
@@ -286,4 +293,19 @@ export function productionStateLabel(
   code: string,
 ): string {
   return LABELS[locale][dimension]?.[code] ?? code;
+}
+
+/**
+ * The label code of a segment's boundary. A native handoff that the workbench reads as a continuous
+ * join (`workbenchContinuousJoins`) is labelled as the join, not as the legacy handoff its relation names;
+ * every other boundary, manual projects included, keeps its relation's label. Display only:
+ * callers keep the relation's own code on `data-state` and `title`.
+ */
+export function boundaryLabelCode(
+  boundaryKind: string,
+  continuousJoin: boolean,
+): string {
+  return boundaryKind === "native_handoff" && continuousJoin
+    ? "continuation_v1"
+    : boundaryKind;
 }

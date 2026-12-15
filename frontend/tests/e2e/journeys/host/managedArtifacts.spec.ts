@@ -506,9 +506,13 @@ test("M25-38 supplied host excludes failed Starts and commits ordinary Start plu
     await expect(
       container.locator('[data-segment-index][data-state="succeeded"]'),
     ).toHaveCount(ordinal);
-    await expect(
-      container.getByText(`Project 1 · ${ordinal} segments`, { exact: true }),
-    ).toBeVisible();
+    // Board 05: one header line; the count is said once, after the revision.
+    await expect(container.locator("[data-h3-production-project]")).toHaveText(
+      "Project 1",
+    );
+    await expect(container.locator(".h3p-sub")).toContainText(
+      `· ${ordinal} segments ·`,
+    );
     await expect(
       container.getByText(`Added segment ${ordinal}`, { exact: true }),
     ).toBeVisible();
@@ -735,9 +739,9 @@ test("M25-38 supplied host excludes failed Starts and commits ordinary Start plu
       1,
       { timeout: 60_000 },
     );
-    await expect(container.locator('[role="alert"] > p')).toHaveText(
-      "The H3 execution failed on the host.",
-    );
+    await expect(
+      container.locator('[role="alert"] > .h3-notice-body > p'),
+    ).toHaveText("The H3 execution failed on the host.");
     expect(
       await page.evaluate(
         (offset) =>
@@ -767,11 +771,13 @@ test("M25-38 supplied host excludes failed Starts and commits ordinary Start plu
       await expect(
         container.locator('[data-segment-index][data-state="succeeded"]'),
       ).toHaveCount(committedSegments);
+      // Board 05: one header line; the count is said once, after the revision.
       await expect(
-        container.getByText(`Project 1 · ${committedSegments} segments`, {
-          exact: true,
-        }),
-      ).toBeVisible();
+        container.locator("[data-h3-production-project]"),
+      ).toHaveText("Project 1");
+      await expect(container.locator(".h3p-sub")).toContainText(
+        `· ${committedSegments} segments ·`,
+      );
     }
     await container.locator('[data-h3-focus-key="page-context"]').click();
     const recoveryControl = container.locator(
@@ -971,7 +977,7 @@ test("M25-38 supplied host excludes failed Starts and commits ordinary Start plu
   }
   await expect(
     container.getByText(
-      "No intent proposal was supplied for the selected segments.",
+      "No idea proposal was supplied for the selected segments.",
       { exact: true },
     ),
   ).toHaveCount(1);
@@ -985,7 +991,7 @@ test("M25-38 supplied host excludes failed Starts and commits ordinary Start plu
   await container.locator('[data-h3-focus-key="page-production"]').click();
   await expect(
     container.getByText(
-      "No intent proposal was supplied for the selected segments.",
+      "No idea proposal was supplied for the selected segments.",
       { exact: true },
     ),
   ).toHaveCount(1);

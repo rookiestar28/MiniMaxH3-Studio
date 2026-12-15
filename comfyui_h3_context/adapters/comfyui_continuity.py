@@ -25,6 +25,7 @@ from ..core.continuity_handoff import (
     CONTINUITY_IMAGE_CHANNELS,
     CONTINUITY_IMAGE_DTYPE,
     MAX_CONTINUITY_FRAME_COUNT,
+    QUALIFIED_HOST_RECORDS,
     QUALIFIED_MINIMAX_H3_NODE_SOURCE_SHA256,
     ContinuityAdmissionError,
     ContinuityBindingError,
@@ -157,6 +158,23 @@ def _public_host_decode(payload: bytes) -> DecodeResult:
         raise ContinuityAdmissionError("native_decode_failed") from None
 
 
+def _qualified_node_source_hashes() -> frozenset[str]:
+    """The MiniMax node source hashes of every qualified host record.
+
+    CRITICAL: this is membership over the records' node sources, NOT a check bound to the record
+    that ``ContinuityCapability.assert_qualified`` matched.  The caller of the check receives no
+    capability, so a host whose node source matched one record and whose video sources matched
+    another would pass both checks.  With two records, both taken from real hosts, that mix has
+    no source.  If a THIRD record is ever added, bind the two checks (pass the matched
+    ``QualifiedHostRecord`` into the node-source check) instead of widening this membership.
+    The module-level name stays in the set because the drift test replaces it.
+    """
+
+    accepted = {QUALIFIED_MINIMAX_H3_NODE_SOURCE_SHA256}
+    accepted.update(record.minimax_h3_node_source_sha256 for record in QUALIFIED_HOST_RECORDS)
+    return frozenset(accepted)
+
+
 def _assert_qualified_host_node_source(module: object) -> None:
     """Fail closed when the public MiniMax node source differs from the qualified host."""
 
@@ -169,7 +187,8 @@ def _assert_qualified_host_node_source(module: object) -> None:
         raise
     except (OSError, RuntimeError, TypeError, ValueError):
         raise ContinuityBindingError("host_successor_source_unavailable") from None
-    if observed != QUALIFIED_MINIMAX_H3_NODE_SOURCE_SHA256:
+    # Membership only, not bound to the matched capability record: see the helper's guard note.
+    if observed not in _qualified_node_source_hashes():
         raise ContinuityBindingError("host_successor_source_drift")
 
 

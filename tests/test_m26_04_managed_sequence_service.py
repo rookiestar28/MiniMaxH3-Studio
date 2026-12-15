@@ -36,6 +36,8 @@ from comfyui_h3_context.adapters.managed_sequence_service import (
 )
 from comfyui_h3_context.core.contracts import TaskMode
 from comfyui_h3_context.core.managed_sequence import (
+    GenerationAccelerationV1,
+    GroupAccelerationV1,
     ManagedModeQualificationV1,
     ManagedSequenceAuthorizationV1,
     ManagedSequenceSegmentAuthorizationV1,
@@ -115,6 +117,9 @@ def _authorization(sequence_id: str, count: int = 2) -> ManagedSequenceAuthoriza
         generation_plan_fingerprint=_fp("generation.plan"),
         compiler_fingerprint=_fp("compiler.current"),
         host_capability_fingerprint=_fp("capability.current"),
+        generation_acceleration=GenerationAccelerationV1(
+            image_to_video=GroupAccelerationV1("lightning", 6)
+        ),
         segments=rows,
     )
 
@@ -168,6 +173,9 @@ def _authorize_request(
         generation_plan_fingerprint=_fp("generation.plan"),
         compiler_fingerprint=_fp("compiler.current"),
         host_capability_fingerprint=_fp("capability.current"),
+        generation_acceleration=GenerationAccelerationV1(
+            image_to_video=GroupAccelerationV1("lightning", 6)
+        ),
         explicit_intent="generate_approved_sequence",
     )
 
@@ -264,6 +272,47 @@ def test_authorize_claims_exact_production_authority_and_is_globally_idempotent(
         service.authorize(replace(request, compiler_fingerprint=_fp("compiler.changed")))
     with pytest.raises(ManagedSequenceServiceError, match="active_sequence_capacity"):
         service.authorize(_authorize_request("authorize.sequence.2"))
+
+
+def test_authorize_replay_conflicts_when_only_the_generation_acceleration_differs() -> None:
+    service, _production = _service()
+    request = _authorize_request()
+    service.authorize(request)
+
+    # The request digest covers the value, so a second request that reuses the id with another
+    # acceleration is a conflict and never a silent replay of the first decision.
+    with pytest.raises(ManagedSequenceServiceError, match="request_id_conflict"):
+        service.authorize(
+            replace(
+                request,
+                generation_acceleration=GenerationAccelerationV1(
+                    image_to_video=GroupAccelerationV1("standard", 20)
+                ),
+            )
+        )
+
+
+def test_authorize_refuses_a_builder_that_authorizes_another_acceleration() -> None:
+    service = ManagedSequenceService(
+        production_registry=_ProductionRegistry(),
+        authorization_builder=lambda _source, **values: replace(
+            _authorization(str(values["sequence_id"])),
+            generation_acceleration=GenerationAccelerationV1(
+                image_to_video=GroupAccelerationV1("standard", 20)
+            ),
+        ),
+        token_factory=lambda: "a" * 40,
+        clock=lambda: 100.0,
+    )
+
+    with pytest.raises(ManagedSequenceServiceError, match="authorization_builder_drift"):
+        service.authorize(_authorize_request())
+
+
+def test_authorize_request_refuses_a_value_that_is_not_the_closed_type() -> None:
+    for bad in (None, {"mode": "standard"}, "standard"):
+        with pytest.raises(ManagedSequenceServiceError, match="generation_acceleration"):
+            replace(_authorize_request(), generation_acceleration=bad)  # type: ignore[arg-type]
 
 
 def test_start_requires_complete_current_qualification_and_replays_without_mutation() -> None:

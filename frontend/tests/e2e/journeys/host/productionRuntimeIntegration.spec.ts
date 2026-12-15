@@ -23,6 +23,7 @@ import {
 } from "../../../../src/host/authoringMediaSourceLease";
 import { setSupportedH3Language } from "../../host/layout";
 import { observeOwnedGraph } from "../../../../src/host/ownedGraphIdentity";
+import { NORMAL_STEPS_DEFAULT } from "../../../../src/host/fastGenerationSettings";
 import { diffGraphSurroundings } from "../../../support/surroundingsDiff";
 import { runProductionRuntimeProducer } from "../../host/productionRuntimeProducer";
 import {
@@ -397,7 +398,7 @@ test("automatic assembly retains original outputs for explicit NLE import and re
       authoredWidgetNodeIds: nodeIds,
     };
     const prepared = await page.evaluate(
-      async ({ source, workspace, bundleUrl, prefix }) => {
+      async ({ source, workspace, bundleUrl, prefix, normalSteps }) => {
         const module = await import(/* @vite-ignore */ bundleUrl);
         const planning = module.createProductionPlanningClient({
           fetchApi: fetch,
@@ -461,6 +462,9 @@ test("automatic assembly retains original outputs for explicit NLE import and re
             selection,
             imported,
             proposed.proposal.fingerprint,
+            // the runtime integration is measured on the standard path, at
+            // the default step count.
+            { image_to_video: { mode: "standard", steps: normalSteps } },
           ),
           readiness: ready.status,
         };
@@ -469,6 +473,7 @@ test("automatic assembly retains original outputs for explicit NLE import and re
         source: source!,
         workspace,
         bundleUrl: candidateBundleResourceUrl(hostUrl),
+        normalSteps: NORMAL_STEPS_DEFAULT,
         prefix: fixture.runPrefix,
       },
     );

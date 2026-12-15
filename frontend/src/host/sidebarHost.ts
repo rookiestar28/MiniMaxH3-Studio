@@ -36,9 +36,11 @@ import {
   type HostAvailabilityTransition,
 } from "./hostAvailability";
 import {
+  currentRootGraph,
   probeApiEventTarget,
   probeGraphEvents,
   probeGraphSerializer,
+  probeGraphSwapSource,
   probeSidebarTabManager,
   type SeamRefusal,
 } from "./hostSeams";
@@ -94,6 +96,7 @@ type EventSource = {
 };
 type HostApp = {
   graph?: { serialize?: () => unknown; events?: EventSource };
+  canvas?: unknown;
   extensionManager?: ExtensionManager;
 };
 type HostApi = Partial<EventSource>;
@@ -562,6 +565,55 @@ export function createSidebarHost(dependencies: {
         )
           throw new Error("sidebar registration was destroyed during setup");
       };
+      const requestGraphRescan = (): void => {
+        performanceRecorder.recordGraphEvent();
+        graphRefresh.request();
+      };
+      const rescan: EventListener = () => requestGraphRescan();
+      // The root graph the refresh listeners are on, and the inverses of exactly those listeners.
+      let boundGraph: object | undefined;
+      let boundRemovals: Array<() => void> = [];
+      const unbindGraphEvents = (): void => {
+        boundGraph = undefined;
+        const owned = boundRemovals;
+        boundRemovals = [];
+        let unbindFailure: unknown;
+        let unbindFailed = false;
+        while (owned.length > 0) {
+          const removal = owned.pop();
+          if (removal === undefined) continue;
+          try {
+            removal();
+          } catch (error) {
+            if (!unbindFailed) {
+              unbindFailed = true;
+              unbindFailure = error;
+            }
+          }
+        }
+        if (unbindFailed) throw unbindFailure;
+      };
+      /**
+       * Put the refresh listeners on the root graph the host shows now. It answers whether it
+       * moved them: an unchanged root graph, an unreadable one, or one with no event source keeps
+       * the current binding, so a transient host state never leaves the sidebar with no listeners.
+       * `graphChanged` stays in the list as it was; the frontends checked (1.57.1, 1.59.11 and
+       * 1.61.7) send it on `api`, not on a graph's own `events`, so it only matters where a host
+       * still does.
+       */
+      const bindGraphEvents = (afterListen: () => void): boolean => {
+        const graph = currentRootGraph(dependencies.app);
+        if (graph === undefined || graph === boundGraph) return false;
+        const events = probeGraphEvents(dependencies.app);
+        if (events.status !== "ready") return false;
+        unbindGraphEvents();
+        boundGraph = graph;
+        for (const eventName of ["change", "graphChanged", "configured"]) {
+          listen(events.value, eventName, rescan, boundRemovals);
+          afterListen();
+        }
+        return true;
+      };
       const executed: EventListener = (event) => {
         const detail = record((event as CustomEvent<unknown>).detail);
         if (detail === undefined) return;
@@ -731,16 +783,33 @@ export function createSidebarHost(dependencies: {
           );
           ensureSetupActive();
         }
-        const graphEvents = probeGraphEvents(dependencies.app);
-        if (graphEvents.status === "ready") {
-          const rescan: EventListener = () => {
-            performanceRecorder.recordGraphEvent();
-            graphRefresh.request();
+        // One removal drains whichever graph binding is current, so a rebind after setup is
+        // still undone by the teardown and by a failed setup's rollback.
+        setup.removals.push(unbindGraphEvents);
+        bindGraphEvents(ensureSetupActive);
+        const swapSource = probeGraphSwapSource(dependencies.app);
+        if (swapSource !== undefined) {
+          // CRITICAL: `litegraph:set-graph` is the only signal that the visible root graph was
+          // swapped. A frontend from 1.61.6 keeps one graph per open workflow, and
+          // `activateRootGraph` replaces the root graph WITHOUT any event on the old graph's own
+          // `events`, so the listeners bound at setup go on watching a workflow nobody sees and
+          // the inspection stays stale until another hook happens to fire. The rebind target is
+          // always the root graph read now, never the graph the event announces: entering a
+          // subgraph fires this same event with the subgraph as its graph, and listening there
+          // would drop the root graph's `change` and `configured` events for as long as the user
+          // stays inside it. `bindGraphEvents` leaves an unchanged root graph alone, so that
+          // case rebinds nothing and refreshes nothing.
+          const onGraphSwap: EventListener = () => {
+            if (registration !== next) return;
+            if (bindGraphEvents(() => undefined)) requestGraphRescan();
           };
-          for (const eventName of ["change", "graphChanged", "configured"]) {
-            listen(graphEvents.value, eventName, rescan, setup.removals);
-            ensureSetupActive();
-          }
+          listen(
+            swapSource,
+            "litegraph:set-graph",
+            onGraphSwap,
+            setup.removals,
+          );
+          ensureSetupActive();
         }
         registration = next;
         refreshGraph(false);

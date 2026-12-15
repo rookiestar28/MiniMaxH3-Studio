@@ -74,7 +74,7 @@ export async function sidebarReferenceOrder(
   const container = await openH3AppModeTab(page, "h3-context-reference-maxima");
   await container.getByLabel("Task mode").selectOption("ref2va");
   await container
-    .getByRole("textbox", { name: "Intent" })
+    .getByRole("textbox", { name: "Any good ideas?" })
     .fill("Keep selected reference order.");
   await container
     .getByRole("spinbutton", { name: "Clip duration (seconds)" })

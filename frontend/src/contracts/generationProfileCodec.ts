@@ -39,6 +39,14 @@ export type GenerationRemediation =
   | "requalify_template"
   | "upgrade_host";
 
+/**
+ * Whether a family's Lightning LoRA resolves on the host: installed under the
+ * name the template carries, installed under another official name or folder, or
+ * not installed. A closed status with no file name or path, for the same reason
+ * the base weights are reported by role.
+ */
+export type GenerationTurboLoraStatus = "present" | "relocated" | "absent";
+
 export type GenerationFamilyProfile = Readonly<{
   family: GenerationModeFamily;
   disposition: GenerationFamilyDisposition;
@@ -47,6 +55,11 @@ export type GenerationFamilyProfile = Readonly<{
   templateName: string;
   unsatisfiedSlots: readonly GenerationAssetSlot[];
   taskModes: readonly string[];
+  /**
+   * Advisory. It never takes part in `disposition`, in admission or in any
+   * refusal: a host without the LoRA still generates, on the standard path.
+   */
+  turboLora: GenerationTurboLoraStatus;
 }>;
 
 export type GenerationProfile = Readonly<{
@@ -65,6 +78,11 @@ const slots: readonly GenerationAssetSlot[] = [
 const families: readonly GenerationModeFamily[] = [
   "image_to_video",
   "reference_to_video",
+];
+const turboLoraStatuses: readonly GenerationTurboLoraStatus[] = [
+  "present",
+  "relocated",
+  "absent",
 ];
 /**
  * The remediation each disposition is allowed to carry.
@@ -155,6 +173,16 @@ function decodeFamily(value: unknown): GenerationFamilyProfile {
   });
   if (new Set(taskModes).size !== taskModes.length) invalid();
 
+  // CRITICAL: the status is read apart from the disposition checks above and is
+  // checked against no other field. Pairing it with the disposition would turn an
+  // advisory fact into a gate, and a host that can generate would be refused.
+  const turboLora = wire.turbo_lora;
+  if (
+    typeof turboLora !== "string" ||
+    !turboLoraStatuses.includes(turboLora as GenerationTurboLoraStatus)
+  )
+    invalid();
+
   return Object.freeze({
     family,
     disposition,
@@ -163,6 +191,7 @@ function decodeFamily(value: unknown): GenerationFamilyProfile {
     templateName: name(wire.template_name),
     unsatisfiedSlots: Object.freeze(unsatisfiedSlots),
     taskModes: Object.freeze(taskModes),
+    turboLora: turboLora as GenerationTurboLoraStatus,
   });
 }
 
@@ -215,4 +244,18 @@ export function familyProfileForTaskMode(
   taskMode: string,
 ): GenerationFamilyProfile | undefined {
   return profile.families.find((entry) => entry.taskModes.includes(taskMode));
+}
+
+/**
+ * Whether the host can supply a family's Lightning LoRA: installed under the
+ * template's own name, or installed under another official name or folder.
+ *
+ * A relocated file counts because the route resolves it from the host inventory
+ * the same way it resolves a relocated base weight, so it does not stand in the
+ * way of fast generation. Only an absent file does.
+ */
+export function turboLoraResolves(
+  entry: Pick<GenerationFamilyProfile, "turboLora">,
+): boolean {
+  return entry.turboLora !== "absent";
 }

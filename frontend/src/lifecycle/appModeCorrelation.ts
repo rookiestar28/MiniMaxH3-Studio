@@ -4,7 +4,7 @@
 
 import {
   AppModeError,
-  graphFingerprint as appModeFingerprint,
+  graphProjectionIdentity,
   type ManagedAppModePreparation,
 } from "../host/appMode";
 import {
@@ -962,8 +962,7 @@ export function createAppModeCorrelation(ctx: ShellRuntime) {
     if (Array.isArray(sink)) sink.push({ stage, ...detail });
   }
 
-  function currentGraphProjectionIdentity():
-    { graphFingerprint: string; executionNodeId?: string } | undefined {
+  function currentGraphProjectionIdentity() {
     const visible = serializeGraph(deps.app);
     if (visible.status !== "ready") return undefined;
     try {
@@ -975,10 +974,10 @@ export function createAppModeCorrelation(ctx: ShellRuntime) {
       } catch {
         // Keep the fingerprint even when a malformed graph has no anchor.
       }
-      return {
-        graphFingerprint: appModeFingerprint(serialized),
-        executionNodeId,
-      };
+      // IMPORTANT: `structureFingerprint` is computed on demand, so the consumers that only
+      // compare `graphFingerprint` with the backend observation pay no second hash; that one
+      // must stay the whole-graph digest, because identities the backend holds use it.
+      return graphProjectionIdentity(serialized, executionNodeId);
     } catch {
       return undefined;
     }

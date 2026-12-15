@@ -1,7 +1,27 @@
 export const MANAGED_READINESS_SCHEMA =
   "h3.context.managed_readiness.v1" as const;
 export const MANAGED_QUALIFICATION_SCHEMA =
-  "h3.context.managed_mode_qualification.v2" as const;
+  "h3.context.managed_mode_qualification.v3" as const;
+export const CONTINUATION_READINESS_SCHEMA =
+  "h3.context.continuation_readiness.v1" as const;
+// The closed reasons a continuous join can be unavailable. Each names a missing capability, never a
+// version, a revision or a digest, and the backend vocabulary is the same list in the same order.
+export const CONTINUATION_UNAVAILABLE_REASONS = [
+  "host_modules",
+  "template_endpoints",
+  "grid_constants",
+  "guide_node",
+  "guide_schema",
+  "layout_behaviour",
+] as const;
+export type ContinuationUnavailableReason =
+  (typeof CONTINUATION_UNAVAILABLE_REASONS)[number];
+
+export type ContinuationReadiness = Readonly<{
+  schema: typeof CONTINUATION_READINESS_SCHEMA;
+  available: boolean;
+  reason: ContinuationUnavailableReason | null;
+}>;
 
 export type ManagedReadinessSelection = Readonly<{
   workspace_handle: string;
@@ -26,6 +46,7 @@ export type ManagedQualification = Readonly<{
   guide_readiness: readonly ("ready" | "incomplete" | "modified")[];
   host_profile_fingerprint: string;
   asset_resolution_fingerprint: string;
+  continuation: ContinuationReadiness;
 }>;
 
 export type ManagedReadiness = Readonly<{
@@ -78,6 +99,23 @@ function deadline(value: unknown): number {
   if (!Number.isFinite(numeric) || numeric < 0 || Object.is(numeric, -0))
     refuse();
   return numeric;
+}
+
+// An available host carries no reason; an unavailable one carries exactly one closed reason. A
+// reason outside the list is refused, so a newer backend cannot be read as an older one.
+function continuationReadiness(value: unknown): void {
+  const readiness = closed(value, ["schema", "available", "reason"]);
+  if (readiness.schema !== CONTINUATION_READINESS_SCHEMA) refuse();
+  if (typeof readiness.available !== "boolean") refuse();
+  if (readiness.available) {
+    if (readiness.reason !== null) refuse();
+  } else if (
+    typeof readiness.reason !== "string" ||
+    !(CONTINUATION_UNAVAILABLE_REASONS as readonly string[]).includes(
+      readiness.reason,
+    )
+  )
+    refuse();
 }
 
 export function encodeManagedReadinessAction(
@@ -153,8 +191,10 @@ export function decodeManagedReadiness(value: unknown): ManagedReadiness {
       "guide_readiness",
       "host_profile_fingerprint",
       "asset_resolution_fingerprint",
+      "continuation",
     ]);
     if (qualification.schema !== MANAGED_QUALIFICATION_SCHEMA) refuse();
+    continuationReadiness(qualification.continuation);
     text(qualification.production_plan_fingerprint, fingerprint);
     text(qualification.host_profile_fingerprint, fingerprint);
     text(qualification.asset_resolution_fingerprint, fingerprint);

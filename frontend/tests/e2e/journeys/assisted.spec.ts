@@ -75,6 +75,25 @@ test("Reader and comparison retain literal text, keyboard focus and zero view ac
         .click();
       const editor = page.getByRole("textbox", { name: text.promptRevision });
       const original = await editor.inputValue();
+      //  (board 04, REPLY-2175 F4): the highlight is what paints the prompt. The textarea's
+      // own text stays transparent, under an overlay of the same face drawn above its well.
+      const layers = await editor.evaluate((node) => {
+        const field = getComputedStyle(node);
+        const overlay = getComputedStyle(node.previousElementSibling!);
+        return {
+          ink: field.color,
+          faces: [field.fontFamily, field.fontSize, field.lineHeight],
+          overlayFaces: [
+            overlay.fontFamily,
+            overlay.fontSize,
+            overlay.lineHeight,
+          ],
+          above: [overlay.position, overlay.zIndex],
+        };
+      });
+      expect(layers.ink).toBe("rgba(0, 0, 0, 0)");
+      expect(layers.faces).toEqual(layers.overlayFaces);
+      expect(layers.above).toEqual(["relative", "1"]);
       await page
         .getByRole("button", { name: text.reader, exact: true })
         .click();

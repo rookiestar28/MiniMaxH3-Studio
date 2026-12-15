@@ -10,7 +10,14 @@
 // the census forbids outside the seam owners.
 
 export type HostApp = {
-  loadApiJson?(prompt: Record<string, unknown>, name?: string): unknown;
+  // The frontend declares `(apiData, fileName, options = {})` from 1.53.6 through 1.61.7; only its
+  // presence is probed, and the `options` it takes (`deferWarnings`) is named here so a call that
+  // passes it still type-checks against the host's own shape.
+  loadApiJson?(
+    prompt: Record<string, unknown>,
+    name?: string,
+    options?: { deferWarnings?: boolean },
+  ): unknown;
   graphToPrompt?(graph?: unknown): Promise<{
     output: Record<string, unknown>;
     workflow: unknown;
@@ -38,6 +45,9 @@ export type HostApp = {
     change?(): unknown;
     setDirtyCanvas?(foreground: boolean, background?: boolean): unknown;
   };
+  // Read only through `probeGraphSwapSource` in `hostSeams.ts`; it is `undefined` before the host
+  // sets its canvas up, and no other product module may touch it.
+  canvas?: unknown;
   loadGraphData?(
     graph: unknown,
     clean?: boolean,

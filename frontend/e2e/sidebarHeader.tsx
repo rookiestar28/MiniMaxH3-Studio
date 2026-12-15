@@ -21,6 +21,16 @@ const panelWidth = Number(query.get("panel") ?? "422");
 const locale = (query.get("locale") ?? "zh-TW") as Locale;
 const provenanceDelayMs = Number(query.get("provenanceDelayMs") ?? "0");
 const mismatch = query.get("mismatch") === "1";
+//  (A2, A3, A5): `scroller=<px>` bounds the panel and lets it scroll, as the host's panel
+// does, so the sticky glass bar has content to float over; `theme=light` selects the light palette
+// through the same root attribute the product reads. Without them every existing caller is
+// unchanged: the panel clips and the dark palette applies.
+const scrollerHeight = query.has("scroller")
+  ? Number(query.get("scroller"))
+  : null;
+if (query.get("theme") === "light") {
+  document.documentElement.dataset.theme = "light";
+}
 
 // The sidebar renders `sha256:…`.slice(7, 19), so only twelve hex characters reach the box and
 // their glyph widths decide it. Arial's `f` is 0.278em against 0.556em for a digit, so a synthetic
@@ -84,7 +94,15 @@ function Harness() {
   return (
     <div
       id="h3-header-panel"
-      style={{ width: `${panelWidth}px`, overflow: "hidden" }}
+      style={
+        scrollerHeight === null
+          ? { width: `${panelWidth}px`, overflow: "hidden" }
+          : {
+              width: `${panelWidth}px`,
+              height: `${scrollerHeight}px`,
+              overflow: "auto",
+            }
+      }
     >
       <H3Sidebar
         key={generation}

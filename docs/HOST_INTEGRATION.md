@@ -1,12 +1,13 @@
 # Host integration
 
-This page is for developers and operators who run a ComfyUI host and want to enable two optional
-canvas features. Ordinary users do not need it: everything else works without host configuration.
+This page covers setup for optional canvas features and troubleshooting for operators who run a
+ComfyUI host.
 
 ## Contents
 
 - [Official Context-IR service](#official-context-ir-service)
 - [Local perception (visual and audio)](#local-perception-visual-and-audio)
+- [Production assembly diagnostics](#production-assembly-diagnostics)
 
 ## Official Context-IR service
 
@@ -93,10 +94,12 @@ A visual-only configuration has this shape; replace the example paths with trust
 - `profiles` must contain one or both qualified profile IDs. To enable audio, include
   `whisper_large_v3_cpu_en_v1`, `weight_path` for the existing qualified weight file and
   `processor_dir` for its existing complete processor directory. Omit optional fields when unused.
-- Paths must be existing native Windows local-drive absolute paths. The interpreter and weight
-  must be regular files; the temporary and processor roots must be directories. Network/device
-  paths, traversal, symlinks and junctions or other reparse components are refused. Prepare a
-  private writable temporary directory before starting the host; the loader creates nothing.
+- Paths must be existing native Windows absolute paths that start with a drive letter. The
+  interpreter and weight must be regular files; the temporary and processor roots must be
+  directories. UNC, device and extended-length paths, traversal, symlinks and junctions or other
+  reparse components are refused. The loader does not check the drive type, so keep these files
+  on a local drive. Prepare a private writable temporary directory before starting the host; the
+  loader creates nothing.
 - The interpreter must already contain the supported dependencies below. The file selects a local
   executable, so allow only the trusted host operator to write it. These values are never workflow
   inputs, browser settings or result fields.
@@ -180,3 +183,10 @@ Connect the qualified visual result to the **H3 Full Reference Timeline Producer
 workflow can be queued when the local visual profile is configured and the user consents to
 perception. Keep the same admitted media and request through the chain; the resulting timeline
 remains partial. Without a qualified result, use the Plan and Compiler nodes to write prompts.
+
+## Production assembly diagnostics
+
+When sequence assembly fails, the Sequence tab shows the failure message. Look in the ComfyUI
+host log for the corresponding `production assembly failed` warning. It records a failure reason
+and the stage where assembly stopped when those details are available. The warning omits file
+paths, prompts and exception text.

@@ -1,4 +1,30 @@
+import type { ManagedSerialReattachResult } from "../host/managedSequenceRunnerContract";
 import type { NleSequenceUiState } from "../state/nleWorkspaceState";
+
+/** The pane state a finished return reconciliation maps to; an unknown disposition is unrecoverable. */
+export function reattachUi(
+  reattach: Pick<ManagedSerialReattachResult, "disposition" | "parentState">,
+): NleSequenceUiState {
+  switch (reattach.disposition) {
+    case "resumable":
+      return "resume_ready";
+    case "waiting_for_current_child":
+      return "current_segment_still_owned";
+    case "artifact_authority_unavailable":
+      return "paused_unknown_ownership";
+    case "terminal_reconciled":
+      return "current_segment_completed";
+    case "current":
+      return reattach.parentState === "succeeded" ||
+        reattach.parentState === "cancelled"
+        ? "finished"
+        : reattach.parentState === "paused_failure"
+          ? "failed"
+          : "current_segment_completed";
+    default:
+      return "recovery_unavailable_or_expired";
+  }
+}
 
 type SequenceUiInputs = Readonly<{
   attached: boolean;

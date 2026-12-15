@@ -81,7 +81,12 @@ export type SidebarTabSeam = Readonly<{
 }>;
 
 type GraphSeam = { serialize?: unknown; events?: unknown };
-type GraphHost = { graph?: unknown };
+type GraphHost = {
+  graph?: unknown;
+  rootGraph?: unknown;
+  rootGraphOrUndefined?: unknown;
+};
+type CanvasHost = { canvas?: unknown };
 
 function isEventSource(value: unknown): value is EventSourceSeam {
   return (
@@ -97,6 +102,21 @@ function isEventSource(value: unknown): value is EventSourceSeam {
 // --- graph family (frontend.app.graph, .serialize, .events) ------------------------------
 
 /**
+ * The root graph the host shows, read by the quietest accessor it has.
+ *
+ * Frontends 1.57.1 through 1.61.7 return the same graph from `graph` (a deprecated alias),
+ * `rootGraphOrUndefined` and `rootGraph`; only `rootGraph` logs a console error when it is read
+ * before the host created its graph, and this extension re-probes that state on purpose. The
+ * quiet accessor is therefore read by member presence, with no version test, and a host that has
+ * neither newer member is read as it always was, through `graph`.
+ */
+function readRootGraph(app: GraphHost): unknown {
+  if ("rootGraphOrUndefined" in app) return app.rootGraphOrUndefined;
+  if ("rootGraph" in app) return app.rootGraph;
+  return app.graph;
+}
+
+/**
  * The host graph object. The host creates its root graph after extension modules are
  * evaluated (frontend 1.51.9 returns `undefined` from `app.graph` until then, and a host
  * getter may throw); both are refusals the caller re-probes later, never exceptions.
@@ -104,13 +124,47 @@ function isEventSource(value: unknown): value is EventSourceSeam {
 export function probeGraph(app: GraphHost): SeamResult<object> {
   let graph: unknown;
   try {
-    graph = app.graph;
+    graph = readRootGraph(app);
   } catch {
     return seamUnavailable("graph_unreadable");
   }
   return graph !== null && typeof graph === "object"
     ? seamReady(graph)
     : seamUnavailable("graph_unavailable");
+}
+
+/**
+ * The root graph the host shows right now, or `undefined` while there is none. Frontends from
+ * 1.61.6 keep one graph per open workflow and swap the root graph when the user changes workflow,
+ * so a caller that must know whether the canvas it started on is still the one shown compares
+ * this value by identity instead of holding on to `app.graph`.
+ */
+export function currentRootGraph(app: GraphHost): object | undefined {
+  const graph = probeGraph(app);
+  return graph.status === "ready" ? graph.value : undefined;
+}
+
+/**
+ * The graph a graph-load hook announces it is configuring, when the host says so.
+ *
+ * Frontends from 1.61.6 call `beforeConfigureGraph(graphData, missingNodeTypes, app, context)` with
+ * `context.graph` the graph being configured, which can be a background workflow's graph rather
+ * than the one shown. Earlier frontends pass no fourth argument. The answer is by shape: a fourth
+ * argument that is an object carrying an object `graph`. Anything else answers `undefined`, and the
+ * caller then behaves as it did before the context existed.
+ */
+export function configuredGraphOf(
+  hookArguments: readonly unknown[],
+): object | undefined {
+  try {
+    const context = hookArguments[3];
+    if (context === null || typeof context !== "object") return undefined;
+    const graph = (context as { graph?: unknown }).graph;
+    return graph !== null && typeof graph === "object" ? graph : undefined;
+  } catch {
+    // The hook runs inside the host's own load; an unreadable context reads as no context.
+    return undefined;
+  }
 }
 
 /** The graph serializer bound to its graph, without calling it. */
@@ -154,6 +208,29 @@ export function probeGraphEvents(app: GraphHost): SeamResult<EventSourceSeam> {
   return isEventSource(events)
     ? seamReady(events)
     : seamUnavailable("graph_events_unavailable");
+}
+
+/**
+ * The element on which the host announces `litegraph:set-graph`, or `undefined` when the host has
+ * no canvas yet or the canvas element cannot take listeners.
+ *
+ * Absence is a capability, not a refusal: the caller keeps the single graph binding it always had
+ * (policy fallback `single_binding_until_next_refresh`), so no `SeamRefusal` names it. The event
+ * is present on the frontends observed (1.57.1, 1.59.11, 1.61.5 and 1.61.7); `app.canvas` reads
+ * as `undefined` before the host's setup and never throws or logs there.
+ */
+export function probeGraphSwapSource(
+  app: CanvasHost,
+): EventSourceSeam | undefined {
+  try {
+    const canvas = app.canvas;
+    if (canvas === null || typeof canvas !== "object") return undefined;
+    const element = (canvas as { canvas?: unknown }).canvas;
+    return isEventSource(element) ? element : undefined;
+  } catch {
+    // A host getter that throws reads as no canvas, like an unreadable graph.
+    return undefined;
+  }
 }
 
 /**

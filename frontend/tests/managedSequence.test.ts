@@ -1,5 +1,8 @@
 import * as failureDiagnostics from "../src/host/managedSequenceDiagnostics";
-import { ManagedSerialSequenceRunnerError } from "../src/host/managedSequenceRunnerContract";
+import {
+  ManagedSerialSequenceRunnerError,
+  type ManagedSerialSequenceStartIntent,
+} from "../src/host/managedSequenceRunnerContract";
 import { createPreparedSequenceGraphGuard } from "../src/host/preparedSequenceGraph";
 import { observePreparedSequenceMedia } from "../src/host/preparedSequenceObservation";
 import {
@@ -30,6 +33,12 @@ import type {
 import type { SequenceCoordinatorResult } from "../src/host/sequenceCoordinator";
 import { SequenceMediaBindingError } from "../src/host/sequenceMediaBindings";
 import { AppModeError } from "../src/host/appModeContract";
+import {
+  AUTOMATIC_MODEL_FILES,
+  assetChoiceFingerprint,
+  withModelFileChoice,
+  type ModelFileChoices,
+} from "../src/host/modelFileSettings";
 import {
   emptySequenceGate,
   sequenceChildOrdinal,
@@ -289,6 +298,9 @@ const startIntent = Object.freeze({
     generation_plan_fingerprint: fingerprint("c"),
     compiler_fingerprint: fingerprint("d"),
     host_capability_fingerprint: fingerprint("e"),
+    generation_acceleration: {
+      image_to_video: { mode: "lightning" as const, steps: 6 },
+    },
     explicit_intent: "generate_approved_sequence" as const,
   },
   qualificationFingerprint: fingerprint("f"),
@@ -296,6 +308,48 @@ const startIntent = Object.freeze({
 });
 
 describe("managed parent client", () => {
+  it("sends every owned link through 40 and refuses over-budget bind ownership before fetch", async () => {
+    const fetchApi = vi.fn(async (_path: string, _init: RequestInit) => ({
+      ok: true,
+      status: 200,
+      headers: new Headers(),
+      json: async () => mutationWire(),
+    }));
+    const client = createManagedSequenceClient({ fetchApi });
+    const observation = preflight(fingerprint("7")).observation;
+    const links = Array.from({ length: 40 }, (_, index) => `link.${index}`);
+    await client.send("bind.2", "bind_prepared_child", {
+      observation: { ...observation, owned_link_ids: links },
+    });
+    const request = fetchApi.mock.calls[0]?.[1].body;
+    expect(
+      JSON.parse(String(request)).payload.observation.owned_link_ids,
+    ).toEqual(links);
+    await expect(
+      client.send("bind.3", "bind_prepared_child", {
+        observation: { ...observation, owned_link_ids: [...links, "link.40"] },
+      }),
+    ).rejects.toMatchObject({
+      code: "invalid_prepared_graph_ownership",
+      status: 400,
+    });
+    await expect(
+      client.send("bind.4", "bind_prepared_child", {
+        observation: {
+          ...observation,
+          owned_node_ids: Array.from(
+            { length: 33 },
+            (_, index) => `node.${index}`,
+          ),
+        },
+      }),
+    ).rejects.toMatchObject({
+      code: "invalid_prepared_graph_ownership",
+      status: 400,
+    });
+    expect(fetchApi).toHaveBeenCalledOnce();
+  });
+
   it("decodes the exact child coordinator authority only on a bound result", () => {
     const wire = {
       ...mutationWire(),
@@ -592,6 +646,9 @@ describe("managed serial sequence runner", () => {
             },
             workflowAuthority: {},
             activeWorkflowFingerprint: fingerprint("9"),
+            generationAcceleration: {
+              image_to_video: { mode: "lightning" as const, steps: 6 },
+            },
             previousOwnedProjectionFingerprint: fingerprint("0"),
           };
         },
@@ -789,6 +846,9 @@ describe("managed serial sequence runner", () => {
           },
           workflowAuthority: {},
           activeWorkflowFingerprint: fingerprint("9"),
+          generationAcceleration: {
+            image_to_video: { mode: "lightning" as const, steps: 6 },
+          },
           previousOwnedProjectionFingerprint: fingerprint("0"),
         }),
       });
@@ -1018,6 +1078,9 @@ describe("managed serial sequence runner", () => {
           options: { useExisting: true },
           workflowAuthority,
           activeWorkflowFingerprint: fingerprint("9"),
+          generationAcceleration: {
+            image_to_video: { mode: "lightning" as const, steps: 6 },
+          },
           previousOwnedProjectionFingerprint:
             index === 0 ? fingerprint("0") : fingerprint("9"),
         }),
@@ -1186,6 +1249,9 @@ describe("managed serial sequence runner", () => {
         },
         workflowAuthority,
         activeWorkflowFingerprint: fingerprint("8"),
+        generationAcceleration: {
+          image_to_video: { mode: "lightning" as const, steps: 6 },
+        },
         previousOwnedProjectionFingerprint: fingerprint("7"),
       }),
     });
@@ -1330,6 +1396,9 @@ describe("managed serial sequence runner", () => {
       },
       workflowAuthority,
       activeWorkflowFingerprint: fingerprint("8"),
+      generationAcceleration: {
+        image_to_video: { mode: "lightning" as const, steps: 6 },
+      },
       previousOwnedProjectionFingerprint: fingerprint("7"),
     }));
     const runner = createManagedSerialSequenceRunner({
@@ -1490,6 +1559,9 @@ describe("managed serial sequence runner", () => {
         },
         workflowAuthority,
         activeWorkflowFingerprint: fingerprint("8"),
+        generationAcceleration: {
+          image_to_video: { mode: "lightning" as const, steps: 6 },
+        },
         previousOwnedProjectionFingerprint: fingerprint("7"),
       }),
     });
@@ -1549,6 +1621,9 @@ describe("managed serial sequence runner", () => {
       },
       workflowAuthority: {},
       activeWorkflowFingerprint: fingerprint("8"),
+      generationAcceleration: {
+        image_to_video: { mode: "lightning" as const, steps: 6 },
+      },
       previousOwnedProjectionFingerprint: fingerprint("7"),
     }));
     const runner = createManagedSerialSequenceRunner({
@@ -1884,6 +1959,11 @@ describe("managed serial sequence runner", () => {
         },
         workflowAuthority,
         activeWorkflowFingerprint: fingerprint("8"),
+        // Three steps, not the setting's default of six, so a reattached runner that fell back to
+        // the default or to the live setting would not pass the assertion below by coincidence.
+        generationAcceleration: {
+          image_to_video: { mode: "lightning" as const, steps: 3 },
+        },
         previousOwnedProjectionFingerprint: fingerprint("8"),
       }),
     });
@@ -1909,6 +1989,18 @@ describe("managed serial sequence runner", () => {
       ownedProjectionFingerprint: fingerprint("8"),
     });
     expect(queueCalls).toBe(1);
+    //  gate A4: a reattached runner holds no Start intent, so the successor child runs on the
+    // backend's closed echo of the original authorization, and nothing else: not the live setting and
+    // not a default.
+    expect(startChild).toHaveBeenCalledOnce();
+    const resumedOptions = (
+      startChild.mock.calls[0] as unknown as [unknown, AppModeStartOptions]
+    )[1];
+    expect(resumedOptions.fastGeneration).toEqual({
+      source: "authorized",
+      mode: "lightning",
+      steps: 3,
+    });
     expect(runner.canvasLabel()).toEqual({
       workflowAuthority,
       activeWorkflowFingerprint: fingerprint("8"),
@@ -2131,6 +2223,9 @@ describe("managed serial sequence runner", () => {
         },
         workflowAuthority,
         activeWorkflowFingerprint: fingerprint("8"),
+        generationAcceleration: {
+          image_to_video: { mode: "lightning" as const, steps: 6 },
+        },
         previousOwnedProjectionFingerprint: fingerprint("9"),
       }),
     });
@@ -2226,6 +2321,9 @@ describe("managed compile failure primacy", () => {
           },
           workflowAuthority: {},
           activeWorkflowFingerprint: fingerprint("8"),
+          generationAcceleration: {
+            image_to_video: { mode: "lightning" as const, steps: 6 },
+          },
           previousOwnedProjectionFingerprint: fingerprint("7"),
         }),
       });
@@ -2324,6 +2422,9 @@ describe("managed ambiguous invocation reporting", () => {
         },
         workflowAuthority,
         activeWorkflowFingerprint: fingerprint("8"),
+        generationAcceleration: {
+          image_to_video: { mode: "lightning" as const, steps: 6 },
+        },
         previousOwnedProjectionFingerprint: fingerprint("7"),
       }),
     });
@@ -2497,6 +2598,9 @@ describe("managed sequence acknowledged diagnostics", () => {
           },
           workflowAuthority,
           activeWorkflowFingerprint: fingerprint("8"),
+          generationAcceleration: {
+            image_to_video: { mode: "lightning" as const, steps: 6 },
+          },
           previousOwnedProjectionFingerprint: fingerprint("0"),
         };
       },
@@ -2653,7 +2757,9 @@ describe("managed sequence acknowledged diagnostics", () => {
           site === "backend"
             ? {
                 bind: () =>
-                  backend.send("synthetic.bind", "bind_prepared_child", {}),
+                  backend.send("synthetic.bind", "bind_prepared_child", {
+                    observation: preflight(fingerprint("0")).observation,
+                  }),
               }
             : site === "graph"
               ? { resolve: invoke }
@@ -2903,4 +3009,605 @@ describe("managed sequence acknowledged diagnostics", () => {
     ])
       expect(sequenceDiagnosticFailure(value)).toBe("managed_sequence_failed");
   });
+});
+
+// . A managed sequence fixes its generation acceleration once, at Start. The runner authorizes
+// with that closed value, and every child is queued on it: a child never reads the live setting, and
+// a prepared context that disagrees with the authorization stops the child before it compiles.
+describe("managed generation acceleration at the runner", () => {
+  const intentFor = (acceleration: unknown) =>
+    ({
+      ...startIntent,
+      segmentIds: ["segment.1"],
+      authorization: {
+        ...startIntent.authorization,
+        generation_acceleration: acceleration,
+      },
+    }) as unknown as ManagedSerialSequenceStartIntent;
+
+  // One prepared child whose Start stops at once, so only what the runner hands to Start is observed.
+  function oneChild(plan: Record<string, unknown>) {
+    const calls: { action: string; payload: Record<string, unknown> }[] = [];
+    const startChild = vi.fn(async () => {
+      throw new Error("the child stops here");
+    });
+    const parentClient = {
+      send: vi.fn(
+        async (
+          _id: string,
+          action: string,
+          payload: Record<string, unknown>,
+        ) => {
+          calls.push({ action, payload });
+          if (action === "authorize_sequence")
+            return mutationResult(0, "authorized");
+          if (action === "start_sequence") return mutationResult(1, "active");
+          if (action === "prepare_sequence_child")
+            return mutationResult(2, "active", execution("segment.1", 2));
+          if (action === "fail_prepared_child")
+            return mutationResult(3, "paused_failure");
+          throw new Error(`unexpected ${action}`);
+        },
+      ),
+      read: vi.fn(),
+    };
+    const runner = createManagedSerialSequenceRunner({
+      parentClient,
+      coordinatorClient: { send: vi.fn() },
+      reattachStore: createManagedSequenceReattachStore(
+        memoryStorage(),
+        () => 1_000,
+      ),
+      startChild,
+      resolveChild: async () =>
+        ({
+          inputs: {
+            task_mode: "t2va",
+            user_intent: "synthetic",
+            duration_milliseconds: 8_000,
+            frame_count: 192,
+          },
+          workflowAuthority: {},
+          activeWorkflowFingerprint: fingerprint("9"),
+          previousOwnedProjectionFingerprint: fingerprint("0"),
+          ...plan,
+        }) as never,
+    });
+    return { runner, calls, startChild };
+  }
+
+  const group = (mode: "lightning" | "standard", steps: number) => ({
+    image_to_video: { mode, steps },
+  });
+  const startedWith = (startChild: ReturnType<typeof oneChild>["startChild"]) =>
+    (startChild.mock.calls[0] as unknown as [unknown, AppModeStartOptions])[1]
+      .fastGeneration;
+
+  it("authorizes with the closed value of the intent and starts the child on exactly it", async () => {
+    const { runner, calls, startChild } = oneChild({
+      generationAcceleration: group("lightning", 5),
+    });
+    await expect(
+      runner.start(intentFor(group("lightning", 5))),
+    ).rejects.toThrow("the child stops here");
+    const authorize = calls.find(
+      (call) => call.action === "authorize_sequence",
+    );
+    expect(authorize?.payload.generation_acceleration).toEqual(
+      group("lightning", 5),
+    );
+    expect(startChild).toHaveBeenCalledOnce();
+    expect(startedWith(startChild)).toEqual({
+      source: "authorized",
+      mode: "lightning",
+      steps: 5,
+    });
+  });
+
+  it("starts the child on the standard path at the authorized normal-mode count", async () => {
+    const { runner, startChild } = oneChild({
+      generationAcceleration: group("standard", 30),
+    });
+    await expect(
+      runner.start(intentFor(group("standard", 30))),
+    ).rejects.toThrow("the child stops here");
+    expect(startedWith(startChild)).toEqual({
+      source: "authorized",
+      mode: "standard",
+      steps: 30,
+    });
+  });
+
+  it.each([
+    ["t2va", { source: "authorized", mode: "lightning", steps: 4 }],
+    ["ref2va", { source: "authorized", mode: "standard", steps: 30 }],
+  ] as const)(
+    "starts a %s child on its own group's entry",
+    async (taskMode, expected) => {
+      const record = {
+        ...group("lightning", 4),
+        reference_to_video: { mode: "standard", steps: 30 },
+      };
+      const { runner, startChild } = oneChild({
+        generationAcceleration: record,
+        inputs: {
+          task_mode: taskMode,
+          user_intent: "synthetic",
+          duration_milliseconds: 8_000,
+          frame_count: 192,
+        },
+      });
+      await expect(runner.start(intentFor(record))).rejects.toThrow(
+        "the child stops here",
+      );
+      expect(startedWith(startChild)).toEqual(expected);
+    },
+  );
+
+  it.each([
+    ["is missing", undefined],
+    ["differs from the authorization", group("standard", 20)],
+    ["has another step count", group("lightning", 6)],
+    ["has a step count out of range", group("lightning", 51)],
+    ["carries an extra key", { ...group("lightning", 5), extra: 1 }],
+    ["is the single value of before", { mode: "lightning", steps: 5 }],
+    ["is not an object", "lightning"],
+  ])(
+    "stops a child whose prepared acceleration %s before it compiles",
+    async (_title, value) => {
+      const { runner, calls, startChild } = oneChild({
+        generationAcceleration: value,
+      });
+      await expect(
+        runner.start(intentFor(group("lightning", 5))),
+      ).rejects.toThrow("child_authority_mismatch");
+      expect(startChild).not.toHaveBeenCalled();
+      expect(calls.map((call) => call.action)).toContain("fail_prepared_child");
+      expect(calls.some((call) => call.action === "bind_prepared_child")).toBe(
+        false,
+      );
+    },
+  );
+
+  it("stops a child whose group the authorized record does not name", async () => {
+    const record = { reference_to_video: { mode: "lightning", steps: 5 } };
+    const { runner, calls, startChild } = oneChild({
+      generationAcceleration: record,
+    });
+    await expect(runner.start(intentFor(record))).rejects.toThrow(
+      "child_authority_mismatch",
+    );
+    expect(startChild).not.toHaveBeenCalled();
+    expect(calls.map((call) => call.action)).toContain("fail_prepared_child");
+  });
+
+  it("refuses a plan that tries to set its own fast generation request", async () => {
+    const { runner, calls, startChild } = oneChild({
+      generationAcceleration: group("lightning", 5),
+      options: {
+        fastGeneration: { source: "setting", enabled: true, steps: 8 },
+      },
+    });
+    await expect(
+      runner.start(intentFor(group("lightning", 5))),
+    ).rejects.toThrow("child_authority_mismatch");
+    expect(startChild).not.toHaveBeenCalled();
+    expect(calls.map((call) => call.action)).toContain("fail_prepared_child");
+  });
+
+  it.each([
+    ["is missing", undefined],
+    ["is null", null],
+    ["is a string", "lightning"],
+    ["is an array", []],
+    ["is empty", {}],
+    ["is the single value of before", { mode: "lightning", steps: 5 }],
+    ["names an unknown group", { text_to_video: group("lightning", 5) }],
+    ["has an empty group", { image_to_video: null }],
+    ["has no step count", { image_to_video: { mode: "standard" } }],
+    ["has a zero step count", group("lightning", 0)],
+    ["has a fifty-first step", group("standard", 51)],
+    ["has a fractional step count", group("lightning", 5.5)],
+    ["has a textual step count", group("lightning", "5" as never)],
+    ["has a Boolean step count", group("lightning", true as never)],
+    ["carries an extra key", { ...group("lightning", 5), extra: 1 }],
+    ["names an unknown mode", group("turbo" as never, 5)],
+  ])(
+    "refuses a Start intent whose acceleration %s, before any authorization is sent",
+    async (_title, value) => {
+      const { runner, calls } = oneChild({});
+      await expect(runner.start(intentFor(value))).rejects.toThrow(
+        "invalid_start_intent",
+      );
+      expect(calls).toEqual([]);
+    },
+  );
+});
+
+describe("managed model file choice at the runner", () => {
+  const OWN = "own/my-private-model.safetensors";
+  const chosen = withModelFileChoice(AUTOMATIC_MODEL_FILES, "reference_unet", {
+    mode: "custom",
+    value: OWN,
+  });
+  const other = withModelFileChoice(AUTOMATIC_MODEL_FILES, "reference_unet", {
+    mode: "custom",
+    value: "another.safetensors",
+  });
+  const digest = assetChoiceFingerprint(chosen)!;
+
+  const intentWith = (
+    segmentIds: readonly string[],
+    modelFiles: ModelFileChoices | undefined,
+    assetChoice: string | undefined,
+  ): ManagedSerialSequenceStartIntent => ({
+    ...startIntent,
+    segmentIds,
+    authorization: {
+      ...startIntent.authorization,
+      ...(assetChoice === undefined
+        ? {}
+        : { asset_choice_fingerprint: assetChoice }),
+    },
+    ...(modelFiles === undefined ? {} : { modelFiles }),
+  });
+
+  const baseMutationResult = mutationResult;
+  const referenceAcceleration = {
+    reference_to_video: { mode: "lightning" as const, steps: 6 },
+  };
+
+  // A parent and a child coordinator that accept every transition of a serial run.
+  function harness(options: {
+    segments: number;
+    echo: string | undefined;
+    // The mode the prepared children run in; a film on its reference card is "ref2va".
+    mode?: "t2va" | "ref2va";
+    readModelFiles?: () => ModelFileChoices | undefined;
+    reattachStore?: ReturnType<typeof createManagedSequenceReattachStore>;
+  }) {
+    let revision = -1;
+    let segment = "segment.1";
+    let children = 0;
+    const sent: unknown[] = [];
+    const started: AppModeStartOptions[] = [];
+    const workflowAuthority = {};
+    const reattachStore =
+      options.reattachStore ??
+      createManagedSequenceReattachStore(memoryStorage(), () => 1_000);
+    const projection = detachedFailureProjection();
+    // A Ref2VA parent answers with the second result schema, which names its mode.
+    const mutationResult = (
+      ...args: Parameters<typeof baseMutationResult>
+    ): ManagedSequenceMutationResult =>
+      options.mode === "ref2va"
+        ? ({
+            ...baseMutationResult(...args),
+            schema: "h3.context.managed_sequence_result.v2",
+            sequenceTaskMode: "ref2va",
+          } as unknown as ManagedSequenceMutationResult)
+        : baseMutationResult(...args);
+    const parentClient = {
+      read: vi.fn(async () => {
+        revision = projection.revision;
+        return {
+          status: 200 as const,
+          etag: projection.etag,
+          projection,
+        };
+      }),
+      send: vi.fn(
+        async (
+          _id: string,
+          action: string,
+          payload: Record<string, unknown>,
+        ) => {
+          sent.push([action, payload]);
+          if (action === "authorize_sequence") {
+            revision = 0;
+            return mutationResult(revision, "authorized");
+          }
+          revision += 1;
+          if (action === "prepare_sequence_child") {
+            segment = payload.segment_id as string;
+            return mutationResult(
+              revision,
+              "active",
+              execution(
+                segment,
+                revision,
+                (payload.predecessor_terminal_fingerprint ?? null) as
+                  string | null,
+              ),
+            );
+          }
+          if (action === "bind_prepared_child") {
+            children += 1;
+            return mutationResult(revision, "active", null, {
+              schema: "h3.context.managed_sequence_child_authority.v1",
+              runHandle: `mc_${String(children).repeat(40)}`,
+              stateFingerprint: fingerprint("a"),
+              jobId: `job.${children}`,
+              transactionId: `transaction.${children}`,
+            });
+          }
+          if (action === "fail_prepared_child")
+            return mutationResult(revision, "paused_failure");
+          if (action === "record_terminal")
+            return mutationResult(
+              revision,
+              segment === `segment.${options.segments}`
+                ? "succeeded"
+                : "active",
+            );
+          return mutationResult(revision, "active");
+        },
+      ),
+    };
+    const authorityOfArtifact = {
+      schema: "h3.context.generation_coordinator.artifact_authority.v1",
+      receiptFingerprint: fingerprint("a"),
+      byteLength: 23,
+    } as const;
+    const coordinatorClient = {
+      send: vi.fn(
+        async (
+          _id: string,
+          action: string,
+          payload: Record<string, unknown>,
+        ) => {
+          sent.push([action, payload]);
+          const run = payload.run_handle as string;
+          if (action === "record_submission")
+            return coordinatorResult(run, fingerprint("b"), "submitted");
+          if (action === "record_artifact")
+            return coordinatorResult(
+              run,
+              fingerprint("c"),
+              "artifact_verified",
+              authorityOfArtifact,
+            );
+          if (action === "record_terminal")
+            return coordinatorResult(
+              run,
+              fingerprint("d"),
+              "succeeded",
+              authorityOfArtifact,
+              fingerprint("b"),
+            );
+          return coordinatorResult(run, fingerprint("d"), "released");
+        },
+      ),
+    };
+    const runner = createManagedSerialSequenceRunner({
+      parentClient,
+      coordinatorClient,
+      reattachStore,
+      readModelFiles: options.readModelFiles,
+      startChild: async (_inputs, childOptions = {}) => {
+        started.push(childOptions);
+        const prepared = preflight(fingerprint("9"));
+        const queue = await childOptions.prepareManaged!(prepared);
+        queue.bindCanvasIdentity?.({
+          workflowAuthority,
+          ownedReference: {
+            nodeIds: ["1"],
+            linkIds: [],
+            anchorNodeId: "1",
+            authoredWidgetNodeIds: [],
+          },
+        });
+        queue.onQueueSubmitted();
+        const promptId = `prompt.${started.length}`;
+        const result: AppModeStartResult = {
+          queueResult: {
+            prompt_id: promptId,
+            number: started.length,
+            nodeErrorClassTypes: Object.freeze([]),
+            nodeErrorTypes: Object.freeze([]),
+          },
+          graphFingerprint: prepared.observation.graph_fingerprint,
+          compiledPromptFingerprint:
+            prepared.observation.compiled_prompt_fingerprint,
+          ownedProjectionFingerprint: fingerprint("9"),
+          ownedNodeIds: ["1"],
+          ownedLinkIds: [],
+          queuePromptId: promptId,
+          route: "existing",
+        };
+        await queue.onQueueAccepted(result);
+        return result;
+      },
+      resolveChild: async () => ({
+        inputs: {
+          task_mode: options.mode ?? "t2va",
+          user_intent: "synthetic",
+          duration_milliseconds: 8_000,
+          frame_count: 192,
+        },
+        workflowAuthority,
+        activeWorkflowFingerprint: fingerprint("8"),
+        generationAcceleration:
+          options.mode === "ref2va"
+            ? referenceAcceleration
+            : startIntent.authorization.generation_acceleration,
+        ...(options.echo === undefined
+          ? {}
+          : { assetChoiceFingerprint: options.echo }),
+        previousOwnedProjectionFingerprint: fingerprint("9"),
+      }),
+    });
+    const finish = async (ordinal: number) => {
+      await runner.recordArtifact({
+        promptId: `prompt.${ordinal}`,
+        outputNodeId: "save.video",
+        locator: { filename: "managed.mp4", subfolder: "", type: "output" },
+      });
+      await runner.recordTerminal({
+        promptId: `prompt.${ordinal}`,
+        kind: "success",
+      });
+    };
+    return { runner, sent, started, finish, reattachStore };
+  }
+
+  const actionsOf = (sent: readonly unknown[]) =>
+    sent.map((entry) => (entry as [string, unknown])[0]);
+
+  it("loads the files chosen at Start in all three children, whatever the setting says later", async () => {
+    const readModelFiles = vi.fn(() => other);
+    const run = harness({ segments: 3, echo: digest, readModelFiles });
+
+    await run.runner.start(
+      intentWith(["segment.1", "segment.2", "segment.3"], chosen, digest),
+    );
+    // Read while the sequence is running: a finished one removes its pointer.
+    const pointer = JSON.stringify(run.reattachStore.read());
+    await run.finish(1);
+    await run.finish(2);
+    await run.finish(3);
+
+    expect(run.started).toHaveLength(3);
+    for (const options of run.started)
+      expect(options.modelFiles).toEqual(chosen);
+    expect(readModelFiles).not.toHaveBeenCalled();
+    expect(run.runner.snapshot()).toMatchObject({ parentState: "succeeded" });
+    // The digest travels; the file name never does.
+    expect(run.sent[0]).toMatchObject([
+      "authorize_sequence",
+      { asset_choice_fingerprint: digest },
+    ]);
+    expect(JSON.stringify(run.sent)).not.toContain("my-private-model");
+    expect(pointer).toContain(parentSequenceId);
+    expect(pointer).not.toContain("my-private-model");
+  });
+
+  it("sends no member and hands no files to a child when every file is automatic", async () => {
+    const run = harness({ segments: 1, echo: undefined });
+
+    await run.runner.start(intentWith(["segment.1"], undefined, undefined));
+
+    const authorize = (run.sent[0] as [string, Record<string, unknown>])[1];
+    expect(Object.hasOwn(authorize, "asset_choice_fingerprint")).toBe(false);
+    expect(run.started).toHaveLength(1);
+    expect(Object.hasOwn(run.started[0]!, "modelFiles")).toBe(false);
+  });
+
+  it.each([
+    ["is of another choice", chosen, assetChoiceFingerprint(other)],
+    ["is missing under a chosen Start", chosen, undefined],
+    ["appears under an automatic Start", undefined, digest],
+  ])(
+    "stops a child whose echoed digest %s before it compiles",
+    async (_title, files, echo) => {
+      const run = harness({ segments: 1, echo });
+
+      await expect(
+        run.runner.start(
+          intentWith(["segment.1"], files, assetChoiceFingerprint(files)),
+        ),
+      ).rejects.toThrow("model_choice_drift");
+
+      expect(run.started).toHaveLength(0);
+      expect(actionsOf(run.sent)).toContain("fail_prepared_child");
+      expect(actionsOf(run.sent)).not.toContain("bind_prepared_child");
+    },
+  );
+
+  it("stops a child of a film on its reference card whose model choice drifted, before it compiles", async () => {
+    // The reference route runs every child as Ref2VA on the same authority, so a model file
+    // changed after Start pauses it exactly as it pauses any other sequence.
+    const run = harness({
+      segments: 2,
+      echo: assetChoiceFingerprint(other),
+      mode: "ref2va",
+    });
+
+    const intent = intentWith(["segment.1", "segment.2"], chosen, digest);
+    await expect(
+      run.runner.start({
+        ...intent,
+        authorization: {
+          ...intent.authorization,
+          generation_acceleration: referenceAcceleration,
+        },
+        sequenceTaskMode: "ref2va",
+      }),
+    ).rejects.toThrow("model_choice_drift");
+
+    expect(run.started).toHaveLength(0);
+    expect(actionsOf(run.sent)).toContain("fail_prepared_child");
+    expect(actionsOf(run.sent)).not.toContain("bind_prepared_child");
+  });
+
+  it.each([
+    ["names another choice", chosen, assetChoiceFingerprint(other)],
+    ["is missing beside chosen files", chosen, undefined],
+    ["is present without files", undefined, digest],
+    ["is not a digest", chosen, OWN],
+  ])(
+    "refuses a Start intent whose digest %s, before anything is sent",
+    async (_title, files, assetChoice) => {
+      const run = harness({ segments: 1, echo: undefined });
+
+      await expect(
+        run.runner.start(intentWith(["segment.1"], files, assetChoice)),
+      ).rejects.toThrow("invalid_start_intent");
+
+      expect(run.sent).toEqual([]);
+    },
+  );
+
+  async function reattachAndRetry(
+    echo: string | undefined,
+    stored: ModelFileChoices | undefined,
+  ) {
+    const reattachStore = createManagedSequenceReattachStore(
+      memoryStorage(),
+      () => 1_000,
+    );
+    reattachStore.replace({
+      parentSequenceId,
+      readAuthorityFingerprint: fingerprint("2"),
+      expiresAtEpochMs: 10_000,
+    });
+    const run = harness({
+      segments: 2,
+      echo,
+      reattachStore,
+      readModelFiles: () => stored,
+    });
+    await run.runner.reattach();
+    const retry = run.runner.retry({
+      segmentId: "segment.1",
+      activeWorkflowFingerprint: fingerprint("8"),
+      ownedProjectionFingerprint: fingerprint("9"),
+    });
+    return { run, retry };
+  }
+
+  it("runs a reattached child on the stored choice when it is the authorized one", async () => {
+    const { run, retry } = await reattachAndRetry(digest, chosen);
+
+    await retry;
+
+    expect(run.started).toHaveLength(1);
+    expect(run.started[0]!.modelFiles).toEqual(chosen);
+  });
+
+  it.each([
+    ["was changed", digest, other],
+    ["was reset to automatic", digest, undefined],
+    ["was set after an automatic Start", undefined, chosen],
+  ])(
+    "refuses a reattached child when the stored choice %s",
+    async (_title, echo, stored) => {
+      const { run, retry } = await reattachAndRetry(echo, stored);
+
+      await expect(retry).rejects.toThrow("model_choice_drift");
+
+      expect(run.started).toHaveLength(0);
+      expect(actionsOf(run.sent)).toContain("fail_prepared_child");
+    },
+  );
 });

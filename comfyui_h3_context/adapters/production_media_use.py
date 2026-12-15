@@ -7,6 +7,7 @@ from contextlib import AbstractContextManager, ExitStack
 from types import MappingProxyType
 
 from ..core.av_reconstruction import AVOutputKind
+from .av_reconstruction_store import AVStoreError
 from .m26_production_assembly import M26ProductionAssemblyExecution, M26ProductionAssemblyRuntime
 from .media_preview_authority import MediaPreviewSourceAuthority
 from .media_subprocess import CancellationProbe
@@ -62,14 +63,21 @@ def prepare_assembly_previews(
         if not ensure_media_preview_route_registered():
             raise route_refusal()
         handle = opaque_handle(aggregate.handle)
-        previews[handle] = source_factory(
-            plan=execution.embedded_plan,
-            receipt=execution.reconstruction_receipt,
-            store=runtime.reconstruction_store,
-            adapter=runtime.low_level_adapter,
-            opaque_output_handle=handle,
-            deadline=clock() + admission_seconds,
-            cancellation=cancellation,
-            clock=clock,
-        )
+        try:
+            previews[handle] = source_factory(
+                plan=execution.embedded_plan,
+                receipt=execution.reconstruction_receipt,
+                store=runtime.reconstruction_store,
+                adapter=runtime.low_level_adapter,
+                opaque_output_handle=handle,
+                deadline=clock() + admission_seconds,
+                cancellation=cancellation,
+                clock=clock,
+            )
+        except AVStoreError as exc:
+            # CRITICAL: a film download holds the store lock for its whole verified copy, and a
+            # slow disk can spend this budget alone. The film is assembled by now, so only the
+            # preview is given up. Widening this catch would publish a film that failed to verify.
+            if exc.code != "preview_deadline":
+                raise
     return MappingProxyType(previews)

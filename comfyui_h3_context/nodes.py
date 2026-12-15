@@ -150,6 +150,22 @@ from .semantic_proposal_node import (
     H3SemanticProposalNodeError,
     H3SemanticProposalProducerNode,
 )
+from .sequence_continuation_nodes import (
+    FINISH_DISPLAY_NAME as SEQUENCE_CONTINUATION_FINISH_DISPLAY_NAME,
+)
+from .sequence_continuation_nodes import (
+    FINISH_NODE_ID as SEQUENCE_CONTINUATION_FINISH_NODE_ID,
+)
+from .sequence_continuation_nodes import (
+    TAIL_DISPLAY_NAME as SEQUENCE_CONTINUATION_TAIL_DISPLAY_NAME,
+)
+from .sequence_continuation_nodes import (
+    TAIL_NODE_ID as SEQUENCE_CONTINUATION_TAIL_NODE_ID,
+)
+from .sequence_continuation_nodes import (
+    H3SequenceContinuationFinishNode,
+    H3SequenceContinuationTailNode,
+)
 from .timeline_producer_nodes import (
     CONSTRAINED_SEMANTIC_DISPLAY_NAME,
     CONSTRAINED_SEMANTIC_NODE_ID,
@@ -209,6 +225,8 @@ NODE_CLASS_MAPPINGS: dict[str, type[object]] = {
     CONSTRAINED_SEMANTIC_NODE_ID: H3ConstrainedSemanticPlanningNode,
     SOURCE_PROFILED_RENDERER_NODE_ID: H3SourceProfiledRendererNode,
     LOCAL_RECONSTRUCTION_NODE_ID: H3LocalReconstructionNode,
+    SEQUENCE_CONTINUATION_TAIL_NODE_ID: H3SequenceContinuationTailNode,
+    SEQUENCE_CONTINUATION_FINISH_NODE_ID: H3SequenceContinuationFinishNode,
 }
 
 NODE_DISPLAY_NAME_MAPPINGS: dict[str, str] = {
@@ -240,6 +258,8 @@ NODE_DISPLAY_NAME_MAPPINGS: dict[str, str] = {
     CONSTRAINED_SEMANTIC_NODE_ID: CONSTRAINED_SEMANTIC_DISPLAY_NAME,
     SOURCE_PROFILED_RENDERER_NODE_ID: SOURCE_PROFILED_RENDERER_DISPLAY_NAME,
     LOCAL_RECONSTRUCTION_NODE_ID: LOCAL_RECONSTRUCTION_DISPLAY_NAME,
+    SEQUENCE_CONTINUATION_TAIL_NODE_ID: SEQUENCE_CONTINUATION_TAIL_DISPLAY_NAME,
+    SEQUENCE_CONTINUATION_FINISH_NODE_ID: SEQUENCE_CONTINUATION_FINISH_DISPLAY_NAME,
 }
 
 __all__ = [
@@ -271,6 +291,8 @@ __all__ = [
     "H3ConstrainedSemanticPlanningNode",
     "H3SourceProfiledRendererNode",
     "H3LocalReconstructionNode",
+    "H3SequenceContinuationFinishNode",
+    "H3SequenceContinuationTailNode",
     "NODE_CLASS_MAPPINGS",
     "NODE_DISPLAY_NAME_MAPPINGS",
     "PipelineNodeError",
@@ -291,6 +313,10 @@ __all__ = [
     "LOCAL_RECONSTRUCTION_NODE_ID",
     "LOCAL_RECONSTRUCTION_DISPLAY_NAME",
     "LOCAL_RECONSTRUCTION_SOCKET_TYPE",
+    "SEQUENCE_CONTINUATION_TAIL_NODE_ID",
+    "SEQUENCE_CONTINUATION_TAIL_DISPLAY_NAME",
+    "SEQUENCE_CONTINUATION_FINISH_NODE_ID",
+    "SEQUENCE_CONTINUATION_FINISH_DISPLAY_NAME",
     "FEASIBLE_AV_TIMELINE_NODE_ID",
     "FEASIBLE_AV_TIMELINE_DISPLAY_NAME",
     "FEASIBLE_AV_TIMELINE_SOCKET_TYPE",

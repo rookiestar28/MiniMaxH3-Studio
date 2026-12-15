@@ -16,8 +16,8 @@ describe("M17-12 frozen industrial presentation", () => {
     // the new values; the contrast of every pair is audited separately in
     // tests/m21_03VisualSystem.test.ts.
     for (const literal of [
-      "#0d0f13",
-      "#eceff4",
+      "#17181b",
+      "#f5f5f7",
       "#e7ebf0",
       "#252a31",
       "#ff6b35",
@@ -61,8 +61,37 @@ describe("M17-12 frozen industrial presentation", () => {
   it("keeps Production proposal rows vertical, bounded and directly operable", () => {
     expect(css).toMatch(/\.h3p-pr\s*\{[^}]*display:\s*grid;[^}]*gap:\s*8px;/s);
     expect(css).toMatch(/\.h3p-pr\s*>\s*li\s*\{[^}]*min-width:\s*0;/s);
-    expect(css).toMatch(/\.h3p-pr button[^}]*min-height:\s*44px;/s);
-    expect(css).toMatch(/\.h3p-a button[^}]*min-height:\s*44px;/s);
+    // Changed assertions (; OWNER-360): the keys take the control height, board 05's.
+    expect(css).toMatch(
+      /\.h3p-pr button[^}]*min-height:\s*var\(--h3-control-height\);/s,
+    );
+    expect(css).toMatch(
+      /\.h3p-a button[^}]*min-height:\s*var\(--h3-control-height\);/s,
+    );
+  });
+
+  it("draws an ordinary no-proposal card with the neutral edge, and no failure or live review with it", () => {
+    // The audit-stage colour on every proposal card read as an error beside a normal state. Only the
+    // two statuses an ordinary reason maps to (`unavailable`, `stale`) take the segment cards' calm
+    // edge; a failure (`failed`, `client_aborted`) and a live review keep the audit edge.
+    const neutral = css.match(
+      /\.h3p-pr\s*>\s*li\[data-proposal-state="unavailable"\],\s*\.h3p-pr\s*>\s*li\[data-proposal-state="stale"\]\s*\{([^}]*)\}/s,
+    );
+    expect(neutral?.[1]?.replace(/\s+/g, " ").trim()).toBe(
+      "border-left-color: var(--h3-line-subtle);",
+    );
+    expect(css).toMatch(
+      /\.h3p-s\s*>\s*li\s*\{[^}]*border-left:\s*3px solid var\(--h3-line-subtle\);/s,
+    );
+    expect(css).toMatch(
+      /\.h3p-pr\s*>\s*li\s*\{[^}]*border-left:\s*3px solid var\(--h3-stage-audit\);/s,
+    );
+    const keyed = [
+      ...declarations.matchAll(/\[data-proposal-state="([a-z_]+)"\]/g),
+    ]
+      .map((match) => match[1])
+      .sort();
+    expect(keyed).toEqual(["stale", "unavailable"]);
   });
 });
 
@@ -246,10 +275,10 @@ describe("M17-22 host theme binding", () => {
   it("keeps danger text above AA on the surfaces it actually sits on", () => {
     // This guard exists because neither of the two other contrast mechanisms
     // could see this token. The browser sweep composites real ancestors, but
-    // every `--dg` consumer is an error or blocked state -- `.h3-context-error`,
-    // `.h3-context-status--error`, `.h3-stage-tab--blocked small`,
-    // `.h3-app-mode-source-blocker` -- that the Production harness never
-    // renders, so the sweep walks past them. And the host-variable guard above
+    // every `--dg` consumer is an error or blocked state -- such as
+    // `.h3-context-status--error` and `.h3-stage-tab--blocked small` -- that
+    // the Production harness never renders, so the sweep walks past them. And
+    // the host-variable guard above
     // is a name list, which caught the derivation only once someone thought to
     // add the name. A value assertion needs neither.
     //
@@ -336,5 +365,34 @@ describe("M17-23 bounded segment presentation", () => {
       /grid-template-columns:\s*minmax\(0,\s*1fr\)\s*auto\s*auto;/,
     );
     expect(card).toContain("container-name: h3-segment-card;");
+  });
+});
+
+describe("M21-17 action group headings", () => {
+  it("shares one heading column across the four rows, wider for Latin than for Han", () => {
+    // The groups are interleaved with other content, so they cannot share a grid track; the one
+    // token is what keeps the four headings on one x. 7.5rem holds "Compose from Context" at 11 px,
+    // and 6rem is the 96 px of board 05 for the Han headings.
+    expect(declarations).toMatch(
+      /\.h3c\s*\{\s*--h3p-heading-col:\s*7\.5rem;\s*\}/,
+    );
+    expect(declarations).toMatch(
+      /\.h3c:lang\(zh\)\s*\{\s*--h3p-heading-col:\s*6rem;\s*\}/,
+    );
+    const row = declarations.match(/\.h3p-gr\s*\{([^}]*)\}/)?.[1];
+    expect(row).toMatch(
+      /grid-template-columns:\s*var\(--h3p-heading-col\)\s+minmax\(0,\s*1fr\);/,
+    );
+    const heading = declarations.match(/\.h3p-gh\s*\{([^}]*)\}/)?.[1];
+    expect(heading).toContain("font: var(--h3-t-meta);");
+    expect(heading).toContain("color: var(--h3-text-muted);");
+    expect(heading).toContain("overflow-wrap: anywhere;");
+  });
+
+  it("no longer flows the groups inline", () => {
+    //  order 5 flowed the three groups in one row; board 05 stacks each under its heading.
+    expect(declarations).not.toMatch(
+      /\.h3p-l\s+\.h3p-a\s*\{[^}]*flex:\s*1 1 auto/,
+    );
   });
 });

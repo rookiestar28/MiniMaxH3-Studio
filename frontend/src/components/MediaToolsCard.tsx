@@ -11,7 +11,9 @@ import type {
   MediaToolsBinding,
 } from "../state/mediaRuntimeState";
 import { plainReason } from "./plainReasons";
+import { Notice } from "./TextSurfaces";
 import mediaToolsStyles from "./mediaToolsCard.css?inline";
+import { NleActionIcon } from "./nle/NleIconActions";
 
 export const mediaToolsCopy = {
   en: {
@@ -252,6 +254,7 @@ export function MediaToolsCard({
     null,
   );
   const primary = useRef<HTMLButtonElement>(null);
+  const statusLine = useRef<HTMLParagraphElement>(null);
   const engaged = useRef(false);
   useEffect(() => {
     if (helpOpen) helpPanel.current?.focus();
@@ -268,8 +271,13 @@ export function MediaToolsCard({
   }, [ensure, report, feature]);
   const initialFocus = useRef(state.focusPrimary);
   useEffect(() => {
-    if (state.focusPrimary !== initialFocus.current && engaged.current)
-      primary.current?.focus();
+    if (state.focusPrimary !== initialFocus.current && engaged.current) {
+      // IMPORTANT: a control inside a closed disclosure cannot take focus; the browser drops the
+      // call without an error. While the manual setup is folded away the status line takes it.
+      // Opening the disclosure instead would unfold it after every successful "Check again".
+      const folded = primary.current?.closest("details:not([open])");
+      (folded ? statusLine.current : primary.current)?.focus();
+    }
   }, [state.focusPrimary]);
   const offers = (
     action: "use_local_directory" | "restore_auto" | "reclaim_parked_runtime",
@@ -293,6 +301,128 @@ export function MediaToolsCard({
             ? text.checking
             : text.unavailable;
   const Heading = settings ? "h3" : "h4";
+  const tone =
+    view.kind === "ready"
+      ? "ok"
+      : view.kind === "checking" || view.kind === "starting"
+        ? undefined
+        : "warn";
+  const stateLine = (
+    <p
+      ref={statusLine}
+      className="h3s-mt-state"
+      role="status"
+      aria-live="polite"
+      data-h3-focus-key={settings ? "settings-media-tools" : undefined}
+      tabIndex={-1}
+    >
+      <span
+        className={settings ? "h3-val h3-nle-chip" : "h3-val"}
+        data-tone={settings ? tone : undefined}
+      >
+        {message}
+      </span>
+      {view.kind === "ready" && wire ? (
+        <span className="h3-meta">
+          {text.source[wire.resolution.sourceKind]}
+        </span>
+      ) : null}
+    </p>
+  );
+  const rescanRow =
+    view.kind !== "render_unavailable" ? (
+      <div className="h3-button-row">
+        <button
+          type="button"
+          disabled={busy}
+          data-h3-media-tools-action="rescan"
+          onClick={binding.rescan}
+        >
+          {text.checkAgain}
+        </button>
+      </div>
+    ) : null;
+  const manualBlock =
+    manualVisible && wire ? (
+      <div data-h3-media-tools-source="manual">
+        <p>{text.manual}</p>
+        <p className="h3-meta">
+          {wire.manual.sourceLabel} ·{" "}
+          {Math.round(wire.manual.approximateBytes / 1048576)} MB ·{" "}
+          {wire.manual.license}
+        </p>
+        <a
+          className="h3s-mt-download"
+          data-variant="primary"
+          data-h3-media-tools-action="download"
+          href={wire.manual.releasePage}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          {text.releasePage}
+        </a>
+        <p style={{ overflowWrap: "anywhere" }}>
+          {text.archive}:{" "}
+          <code className="h3-readout">{wire.manual.archiveName}</code>
+        </p>
+        <p style={{ overflowWrap: "anywhere" }}>
+          {text.checksum}:{" "}
+          <code className="h3-readout" data-h3-media-tools-sha>
+            {wire.manual.archiveSha256}
+          </code>
+        </p>
+        <div className="h3-button-row">
+          <button
+            type="button"
+            data-h3-media-tools-action="copy"
+            onClick={() => {
+              // Clipboard access can be absent on a host served outside a secure browser context.
+              void Promise.resolve()
+                .then(() =>
+                  navigator.clipboard.writeText(wire.manual.archiveSha256),
+                )
+                .then(
+                  () => setCopyState("copied"),
+                  () => setCopyState("copyFailed"),
+                );
+            }}
+          >
+            {text.copy}
+          </button>
+        </div>
+        {copyState ? <p role="status">{text[copyState]}</p> : null}
+        <div className="h3s-r">
+          <label htmlFor={folderId}>{text.folder}</label>
+          <input
+            id={folderId}
+            type="text"
+            value={folder}
+            maxLength={4096}
+            autoComplete="off"
+            spellCheck={false}
+            onChange={(event) => setFolder(event.currentTarget.value)}
+          />
+        </div>
+        <div className="h3-button-row">
+          <button
+            ref={primary}
+            type="button"
+            data-h3-focus-key="media-tools-primary"
+            data-h3-media-tools-action="primary"
+            disabled={
+              busy || folder.trim() === "" || !offers("use_local_directory")
+            }
+            onClick={() => binding.useLocalDirectory(folder.trim())}
+          >
+            {text.useFolder}
+          </button>
+        </div>
+        <p className="h3-meta">{text.path}</p>
+      </div>
+    ) : null;
+  // Board 07 shows working tools as one status row and a closed "Advanced". The manual setup
+  // folds in there only in that state: whenever setup is still needed it stays in view.
+  const manualFolded = settings && view.kind === "ready";
   return (
     <section
       className={
@@ -323,6 +453,7 @@ export function MediaToolsCard({
           ref={helpTrigger}
           type="button"
           className="h3-icon-button h3s-mt-help-toggle"
+          data-hue={settings ? "info" : undefined}
           aria-label={text.help}
           title={text.help}
           aria-expanded={helpOpen}
@@ -331,7 +462,11 @@ export function MediaToolsCard({
           data-h3-media-tools-action="help"
           onClick={() => (helpOpen ? closeHelp() : setHelpOpen(true))}
         >
-          <span aria-hidden="true">?</span>
+          {settings ? (
+            <NleActionIcon name="help" />
+          ) : (
+            <span aria-hidden="true">?</span>
+          )}
         </button>
       </div>
       {helpOpen && wire ? (
@@ -349,15 +484,17 @@ export function MediaToolsCard({
           <dl>
             <dt>{text.version}</dt>
             <dd>
-              <code>{wire.manual.releasePage.split("/").at(-1)}</code>
+              <code className="h3-readout">
+                {wire.manual.releasePage.split("/").at(-1)}
+              </code>
             </dd>
             <dt>{text.archive}</dt>
             <dd>
-              <code>{wire.manual.archiveName}</code>
+              <code className="h3-readout">{wire.manual.archiveName}</code>
             </dd>
             <dt>{text.checksum}</dt>
             <dd>
-              <code>{wire.manual.archiveSha256}</code>
+              <code className="h3-readout">{wire.manual.archiveSha256}</code>
             </dd>
             <dt>{text.license}</dt>
             <dd>{wire.manual.license}</dd>
@@ -366,10 +503,10 @@ export function MediaToolsCard({
             <li>{text.helpDownload}</li>
             <li>
               {text.helpVerify}
-              <code className="h3s-mt-command">
+              <code className="h3-readout h3s-mt-command">
                 Get-FileHash -Algorithm SHA256 &lt;file&gt;
               </code>
-              <code className="h3s-mt-command">
+              <code className="h3-readout h3s-mt-command">
                 certutil -hashfile &lt;file&gt; SHA256
               </code>
             </li>
@@ -378,124 +515,43 @@ export function MediaToolsCard({
           </ol>
           <p>{text.helpPins}</p>
           <p>{text.helpEarlier}</p>
-          <button
-            type="button"
-            data-h3-media-tools-action="close-help"
-            onClick={closeHelp}
-          >
-            {text.closeHelp}
-          </button>
+          <div className="h3-button-row">
+            <button
+              type="button"
+              data-h3-media-tools-action="close-help"
+              onClick={closeHelp}
+            >
+              {text.closeHelp}
+            </button>
+          </div>
         </div>
       ) : null}
       {settings ? <p className="h3ds">{text.description}</p> : null}
-      <p
-        className="h3s-mt-state"
-        role="status"
-        aria-live="polite"
-        data-h3-focus-key={settings ? "settings-media-tools" : undefined}
-        tabIndex={-1}
-      >
-        <span className="h3-val">{message}</span>
-        {view.kind === "ready" && wire ? (
-          <span className="h3-meta">
-            {text.source[wire.resolution.sourceKind]}
-          </span>
-        ) : null}
-      </p>
+      {settings ? (
+        <div className="h3s-mt-status">
+          {stateLine}
+          {rescanRow}
+        </div>
+      ) : (
+        stateLine
+      )}
       {settings &&
       wire?.features.render.reason === "render_qualification_unavailable" ? (
         <p className="h3-meta" data-h3-media-tools-render="unavailable">
           {text.renderUnavailable}
         </p>
       ) : null}
-      {manualVisible && wire ? (
-        <div data-h3-media-tools-source="manual">
-          <p>{text.manual}</p>
-          <p className="h3-meta">
-            {wire.manual.sourceLabel} ·{" "}
-            {Math.round(wire.manual.approximateBytes / 1048576)} MB ·{" "}
-            {wire.manual.license}
-          </p>
-          <a
-            className="h3s-mt-download"
-            data-variant="primary"
-            data-h3-media-tools-action="download"
-            href={wire.manual.releasePage}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            {text.releasePage}
-          </a>
-          <p style={{ overflowWrap: "anywhere" }}>
-            {text.archive}: <code>{wire.manual.archiveName}</code>
-          </p>
-          <p style={{ overflowWrap: "anywhere" }}>
-            {text.checksum}:{" "}
-            <code data-h3-media-tools-sha>{wire.manual.archiveSha256}</code>
-          </p>
-          <button
-            type="button"
-            data-h3-media-tools-action="copy"
-            onClick={() => {
-              // Clipboard access can be absent on a host served outside a secure browser context.
-              void Promise.resolve()
-                .then(() =>
-                  navigator.clipboard.writeText(wire.manual.archiveSha256),
-                )
-                .then(
-                  () => setCopyState("copied"),
-                  () => setCopyState("copyFailed"),
-                );
-            }}
-          >
-            {text.copy}
-          </button>
-          {copyState ? <p role="status">{text[copyState]}</p> : null}
-          <div className="h3s-r">
-            <label htmlFor={folderId}>{text.folder}</label>
-            <input
-              id={folderId}
-              type="text"
-              value={folder}
-              maxLength={4096}
-              autoComplete="off"
-              spellCheck={false}
-              onChange={(event) => setFolder(event.currentTarget.value)}
-            />
-          </div>
-          <button
-            ref={primary}
-            type="button"
-            data-h3-focus-key="media-tools-primary"
-            data-h3-media-tools-action="primary"
-            disabled={
-              busy || folder.trim() === "" || !offers("use_local_directory")
-            }
-            onClick={() => binding.useLocalDirectory(folder.trim())}
-          >
-            {text.useFolder}
-          </button>
-          <p className="h3-meta">{text.path}</p>
-        </div>
-      ) : null}
-      {view.kind !== "render_unavailable" ? (
-        <button
-          type="button"
-          disabled={busy}
-          data-h3-media-tools-action="rescan"
-          onClick={binding.rescan}
-        >
-          {text.checkAgain}
-        </button>
-      ) : null}
+      {manualFolded ? null : manualBlock}
+      {settings ? null : rescanRow}
       {state.refusal !== null ? (
-        <p
+        <Notice
+          tone="danger"
           role="alert"
           className="h3s-mt-rejection"
           data-h3-media-tools-refusal={state.refusal}
         >
           {plainReason(locale, "mediaRuntime", state.refusal)}
-        </p>
+        </Notice>
       ) : null}
       {state.notice !== null ? (
         <p role="status" data-h3-media-tools-notice={state.notice}>
@@ -506,9 +562,11 @@ export function MediaToolsCard({
         <div className="h3s-mt-recovery" data-h3-media-tools-recovery="true">
           <p>{text.recovery}</p>
           {wire.recovery.reclaimable && offers("reclaim_parked_runtime") ? (
-            <button type="button" disabled={busy} onClick={binding.reclaim}>
-              {text.reclaim}
-            </button>
+            <div className="h3-button-row">
+              <button type="button" disabled={busy} onClick={binding.reclaim}>
+                {text.reclaim}
+              </button>
+            </div>
           ) : (
             <p>{text.recoveryKept}</p>
           )}
@@ -517,11 +575,19 @@ export function MediaToolsCard({
       {manualVisible && wire ? (
         <details className="h3s-mt-advanced">
           <summary>{text.advanced}</summary>
+          {manualFolded ? manualBlock : null}
           {offers("restore_auto") ? (
-            <button type="button" disabled={busy} onClick={binding.restoreAuto}>
-              {text.restoreAuto}
-            </button>
-          ) : (
+            <div className="h3-button-row">
+              <button
+                type="button"
+                disabled={busy}
+                data-h3-media-tools-action="restore-auto"
+                onClick={binding.restoreAuto}
+              >
+                {text.restoreAuto}
+              </button>
+            </div>
+          ) : manualFolded ? null : (
             <p className="h3-meta">{text.path}</p>
           )}
         </details>

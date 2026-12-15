@@ -19,7 +19,9 @@ import json
 import os
 import re
 import sys
+from collections.abc import Sequence
 from pathlib import Path
+from typing import Any, cast
 
 from ..core.context_reporting import ContextReport
 from ..core.generation_profile import (
@@ -33,6 +35,7 @@ from ..core.generation_profile import (
     SlotDisposition,
     SlotObservation,
     TemplateCapability,
+    TurboLoraObservation,
     materialization_bases,
     qualify_generation_profile,
 )
@@ -44,6 +47,7 @@ from ..core.native_composition import (
 from ..core.native_guide import GUIDE_NODE_ID, observe_guide_capability
 from ..core.native_h3 import NativeH3Wiring
 from ..core.native_keyframe_structure import classify_native_keyframe_source
+from ..core.native_reference_structure import classify_native_reference_source
 from ..core.native_source_compatibility import NativeSourceObservation
 from ..core.native_t2va_structure import MAX_SOURCE_BYTES, classify_native_t2va_source
 from ..core.perception_producer import PerceptionProducerResult
@@ -166,21 +170,57 @@ def _parse_official_asset_manifest(
     return tuple(rows)
 
 
-def _load_official_asset_manifest() -> tuple[tuple[AssetSlot, str, str, tuple[str, ...]], ...]:
-    """Load and validate the one packaged Python/TypeScript name authority."""
-
+def _read_official_asset_manifest() -> object:
     # CRITICAL: keep this package-relative and stdlib-only; importing the adapter
     # must remain safe when no ComfyUI runtime or optional dependency is present.
     try:
-        payload = json.loads(_OFFICIAL_ASSET_MANIFEST_PATH.read_text(encoding="utf-8"))
+        return json.loads(_OFFICIAL_ASSET_MANIFEST_PATH.read_text(encoding="utf-8"))
     except (OSError, UnicodeError, json.JSONDecodeError) as error:
         raise RuntimeError("invalid official asset manifest") from error
-    return _parse_official_asset_manifest(payload)
+
+
+def _load_official_asset_manifest() -> tuple[tuple[AssetSlot, str, str, tuple[str, ...]], ...]:
+    """Load and validate the one packaged Python/TypeScript name authority."""
+
+    return _parse_official_asset_manifest(_read_official_asset_manifest())
+
+
+#: Which manifest row is each family's Lightning LoRA. The LoRA roles are template
+#: facts and never public `AssetSlot` values, so they are read apart from the slots.
+_TURBO_SLOT_FAMILIES = (
+    ("image_turbo_lora", ModeFamily.IMAGE_TO_VIDEO),
+    ("reference_turbo_lora", ModeFamily.REFERENCE_TO_VIDEO),
+)
+
+
+def _load_official_turbo_assets() -> tuple[tuple[ModeFamily, str, str, tuple[str, ...]], ...]:
+    """The Lightning LoRA rows of the same manifest, one per family, after full validation."""
+
+    payload = _read_official_asset_manifest()
+    # The whole authority is validated first, so every field read below is bounded and
+    # the two turbo rows exist at their pinned positions.
+    _parse_official_asset_manifest(payload)
+    manifest = cast("dict[str, list[dict[str, Any]]]", payload)
+    by_slot = {row["slot"]: row for row in manifest["slots"]}
+    return tuple(
+        (
+            family,
+            by_slot[slot]["folder_category"],
+            by_slot[slot]["template_default"],
+            tuple(by_slot[slot]["accepted_basenames"]),
+        )
+        for slot, family in _TURBO_SLOT_FAMILIES
+    )
 
 
 #: Every official basename, derived from the packaged cross-language authority.
 OFFICIAL_SLOT_ASSETS: tuple[tuple[AssetSlot, str, str, tuple[str, ...]], ...] = (
     _load_official_asset_manifest()
+)
+
+#: The official Lightning LoRA basenames of each family, from the same authority.
+OFFICIAL_TURBO_ASSETS: tuple[tuple[ModeFamily, str, str, tuple[str, ...]], ...] = (
+    _load_official_turbo_assets()
 )
 
 #: The published default per slot, derived so there is one authority for it.
@@ -219,6 +259,18 @@ def observe_host_node_types() -> frozenset[str]:
     return frozenset(name for name in ANCHOR_NODE_TYPES if name in mappings)
 
 
+def observe_host_node_class(name: str) -> Any | None:
+    """One class the active host registered under ``name``, or ``None``.
+
+    Read-only and import-free like the observations around it: a host that has not imported its
+    ``nodes`` module yields ``None``, never an import. The host-seam census names this file as the
+    owner of the node-class mapping, so a new reader of it belongs here and not in a new adapter.
+    """
+
+    mappings = getattr(_host_module("nodes"), "NODE_CLASS_MAPPINGS", None)
+    return mappings.get(name) if isinstance(mappings, dict) else None
+
+
 def observe_host_version() -> str:
     module = _host_module("comfyui_version")
     version = getattr(module, "__version__", None)
@@ -234,31 +286,61 @@ def observe_slots() -> tuple[SlotObservation, ...]:
     which is what keeps a private filename out of every downstream value.
     """
 
+    lookup = _inventory_lookup()
+    return tuple(
+        SlotObservation(slot=slot, disposition=_slot_disposition(lookup, folder, default, accepted))
+        for slot, folder, default, accepted in OFFICIAL_SLOT_ASSETS
+    )
+
+
+def observe_turbo_loras() -> tuple[TurboLoraObservation, ...]:
+    """Ask the host whether each family's Lightning LoRA resolves, as a status and nothing more.
+
+    It is the same observation `observe_slots` makes, over the manifest's two LoRA
+    rows, and it keeps the same privacy line: the inventory is read for a membership
+    test and never leaves this function. A host with no inventory, or one that fails,
+    reads as absent, which is the side on which fast generation falls back.
+    """
+
+    lookup = _inventory_lookup()
+    return tuple(
+        TurboLoraObservation(
+            family=family, disposition=_slot_disposition(lookup, folder, default, accepted)
+        )
+        for family, folder, default, accepted in OFFICIAL_TURBO_ASSETS
+    )
+
+
+def _inventory_lookup() -> object:
     folder_paths = _host_module("folder_paths")
-    lookup = getattr(folder_paths, "get_filename_list", None)
-    observations: list[SlotObservation] = []
-    for slot, folder, default, accepted in OFFICIAL_SLOT_ASSETS:
-        disposition = SlotDisposition.ABSENT
-        if callable(lookup):
-            try:
-                available = lookup(folder)
-            except Exception:  # pragma: no cover - host inventory is untrusted
-                available = None
-            if isinstance(available, (list, tuple)):
-                safe_available = tuple(entry for entry in available if _safe_inventory_entry(entry))
-                # PRESENT is still the original exact-string test, and deliberately
-                # so: it answers "will the value the materialized widget carries
-                # resolve", and the host matches that value as a whole relative
-                # path. A default installed under a subdirectory is RELOCATED,
-                # because the widget would name a file the host cannot find.
-                if default in safe_available:
-                    disposition = SlotDisposition.PRESENT
-                else:
-                    wanted = frozenset(name.casefold() for name in accepted)
-                    if any(_basename(entry) in wanted for entry in safe_available):
-                        disposition = SlotDisposition.RELOCATED
-        observations.append(SlotObservation(slot=slot, disposition=disposition))
-    return tuple(observations)
+    return getattr(folder_paths, "get_filename_list", None)
+
+
+def _slot_disposition(
+    lookup: object, folder: str, default: str, accepted: tuple[str, ...]
+) -> SlotDisposition:
+    """How one official file resolves in one inventory folder: present, relocated or absent."""
+
+    disposition = SlotDisposition.ABSENT
+    if callable(lookup):
+        try:
+            available = lookup(folder)
+        except Exception:  # pragma: no cover - host inventory is untrusted
+            available = None
+        if isinstance(available, (list, tuple)):
+            safe_available = tuple(entry for entry in available if _safe_inventory_entry(entry))
+            # PRESENT is still the original exact-string test, and deliberately
+            # so: it answers "will the value the materialized widget carries
+            # resolve", and the host matches that value as a whole relative
+            # path. A default installed under a subdirectory is RELOCATED,
+            # because the widget would name a file the host cannot find.
+            if default in safe_available:
+                disposition = SlotDisposition.PRESENT
+            else:
+                wanted = frozenset(name.casefold() for name in accepted)
+                if any(_basename(entry) in wanted for entry in safe_available):
+                    disposition = SlotDisposition.RELOCATED
+    return disposition
 
 
 def _safe_inventory_entry(value: object) -> bool:
@@ -510,6 +592,54 @@ def _capabilities_from_asset_resolver(
     return tuple(capabilities), frozenset(located_names)
 
 
+def _served_template_path(template_name: str, templates_root: Path | None) -> Path | None:
+    """Where the host actually serves one named template, by the same rule the capability scan uses.
+
+    SECURITY: a host-served template is untrusted; this only locates it. Once the host resolver
+    names an asset, that exact asset is authoritative and no same-name legacy file replaces it.
+    """
+
+    if templates_root is not None:
+        return templates_root / f"{template_name}.json"
+    module = _host_module("comfyui_workflow_templates")
+    if module is None:
+        return None
+    resolver = getattr(module, "get_asset_path", None)
+    if callable(resolver):
+        try:
+            located = resolver(template_name, f"{template_name}.json")
+        except Exception:  # pragma: no cover - host resolution is untrusted
+            located = None
+        if isinstance(located, str) and located:
+            return Path(located)
+    location = getattr(module, "__file__", None)
+    if not isinstance(location, str):
+        return None
+    return Path(location).resolve().parent / "templates" / f"{template_name}.json"
+
+
+def observe_template_node_types(
+    template_name: str,
+    node_types: Sequence[str],
+    templates_root: Path | None = None,
+) -> frozenset[str] | None:
+    """Which of ``node_types`` one served template contains, or ``None`` if it cannot be read.
+
+    Content-free: node-type presence only, read through the same depth- and item-bounded traversal
+    as the capability scan. It never keeps a widget value, a prompt or a path.
+    """
+
+    candidate = _served_template_path(template_name, templates_root)
+    if candidate is None:
+        return None
+    structure = _template_structure(candidate)
+    if structure is None:
+        return None
+    return frozenset(
+        node_type for node_type in node_types if _anchor_inputs(structure, node_type) is not None
+    )
+
+
 def observe_template_digests(templates_root: Path | None = None) -> tuple[tuple[str, str], ...]:
     """Digest host-served templates as provenance, never as admission gates."""
 
@@ -560,6 +690,7 @@ def observe_host(templates_root: Path | None = None) -> HostObservation:
         slots=observe_slots(),
         host_version=observe_host_version(),
         template_capabilities=observe_template_capabilities(templates_root),
+        turbo_loras=observe_turbo_loras(),
     )
 
 
@@ -645,6 +776,9 @@ def _observe_native_source() -> NativeSourceObservation | None:
         (module, classes, location, status.st_dev, status.st_ino, guide, module_guide),
         keyframes=classify_native_keyframe_source(content),
         guide=observe_guide_capability(content, registered=guide_registered),
+        # IMPORTANT: classified from the same buffer as the blob and the other verdicts, so a
+        # write racing the observation can never mix reference facts from different bytes.
+        reference=classify_native_reference_source(content),
     )
 
 
@@ -706,6 +840,7 @@ __all__ = [
     "ANCHOR_NODE_TYPES",
     "GENERATION_PROFILE_ROUTE",
     "OFFICIAL_SLOT_ASSETS",
+    "OFFICIAL_TURBO_ASSETS",
     "TEMPLATE_DEFAULT_ASSETS",
     "build_generation_profile",
     "build_native_composition_qualification",
@@ -716,4 +851,5 @@ __all__ = [
     "observe_slots",
     "observe_template_digests",
     "observe_template_capabilities",
+    "observe_turbo_loras",
 ]

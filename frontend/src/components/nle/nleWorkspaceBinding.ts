@@ -33,7 +33,10 @@ import type {
   NleWorkspaceState,
   StoryboardShotDraft,
 } from "../../state/nleWorkspaceState";
-import type { SegmentationPolicy } from "../../contracts/productionPlanningCodec";
+import type {
+  SegmentJoins,
+  SegmentationPolicy,
+} from "../../contracts/productionPlanningCodec";
 import type { SidebarRetention } from "../../state/sidebarRetention";
 import type { MediaToolsBinding } from "../../state/mediaRuntimeState";
 import type { SeamResult } from "../../host/hostSeams";
@@ -94,6 +97,10 @@ export type NleWorkspaceBinding = Readonly<{
     setTargetSeconds(value: number): void;
     setPlanningScript?(value: string): void;
     setPolicy(policy: SegmentationPolicy): void;
+    /** The plan-level join setting the next prepare asks for. */
+    setSegmentJoins?(value: SegmentJoins): void;
+    /** Switch one proposal boundary between its continuous join and a cut, then propose again. */
+    switchJoinBoundary?(milliseconds: number): Promise<void>;
     prepareContext(): Promise<void>;
     openStoryboardReview(open: boolean): void;
     setStoryboardRows(rows: readonly StoryboardShotDraft[]): void;

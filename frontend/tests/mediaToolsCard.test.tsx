@@ -218,3 +218,74 @@ describe("manual media tools card", () => {
     ).toBeNull();
   });
 });
+
+describe("M21-22 the Settings card folds manual setup only when the tools work", () => {
+  const manual = (container: HTMLElement) =>
+    container.querySelector('[data-h3-media-tools-source="manual"]');
+
+  it("keeps the setup steps in view while setup is needed", () => {
+    const { container } = render(
+      <MediaToolsCard
+        placement="settings"
+        feature="render"
+        binding={binding()}
+        locale="en"
+      />,
+    );
+    expect(manual(container)).not.toBeNull();
+    expect(manual(container)!.closest("details")).toBeNull();
+  });
+
+  it("shows one status row and a closed disclosure once the tools are ready", () => {
+    const b = binding();
+    b.state = {
+      ...b.state,
+      wire: decodeMediaRuntimeStatus(fixture.samples.status_override),
+    };
+    const { container } = render(
+      <MediaToolsCard
+        placement="settings"
+        feature="render"
+        binding={b}
+        locale="en"
+      />,
+    );
+    expect(deriveMediaToolsView(b.state, "render").kind).toBe("ready");
+    const block = manual(container);
+    expect(block).not.toBeNull();
+    const details = block!.closest("details") as HTMLDetailsElement;
+    expect(details).not.toBeNull();
+    expect(details.open).toBe(false);
+  });
+});
+
+describe("M21-22 focus after an action while the manual setup is folded", () => {
+  it("lands on the status line and leaves Advanced closed", () => {
+    const b = binding();
+    b.state = {
+      ...b.state,
+      wire: decodeMediaRuntimeStatus(fixture.samples.status_override),
+    };
+    const card = () => (
+      <MediaToolsCard
+        placement="settings"
+        feature="render"
+        binding={b}
+        locale="en"
+      />
+    );
+    const { container, rerender } = render(card());
+    fireEvent.click(
+      screen.getByRole("button", { name: mediaToolsCopy.en.checkAgain }),
+    );
+    b.state = { ...b.state, focusPrimary: b.state.focusPrimary + 1 };
+    rerender(card());
+    const advanced = container.querySelector(
+      "details.h3s-mt-advanced",
+    ) as HTMLDetailsElement;
+    expect(advanced.open).toBe(false);
+    expect(document.activeElement).toBe(
+      container.querySelector(".h3s-mt-state"),
+    );
+  });
+});

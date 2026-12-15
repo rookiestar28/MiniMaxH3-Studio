@@ -1,9 +1,17 @@
 // the shared whole-video planning surface used by the compact Production
 // workbench and the expanded NLE. Both callers receive the same session state and actions.
 
-import { useState } from "react";
+import { Fragment, useState } from "react";
 
-import type { SegmentationPolicy } from "../../contracts/productionPlanningCodec";
+import {
+  CONTINUOUS_TASK_MODES,
+  DEFAULT_SEGMENT_JOINS,
+  SEGMENT_JOINS,
+  continuousJoinSuccessors,
+  proposalBoundaries,
+  type SegmentJoins,
+  type SegmentationPolicy,
+} from "../../contracts/productionPlanningCodec";
 import type { Locale } from "../../i18n/catalog";
 import {
   clampTargetSeconds,
@@ -17,7 +25,9 @@ import {
   type StoryboardScriptError,
 } from "../../state/storyboardScript";
 import { plainReason } from "../plainReasons";
+import { JoinMark, Notice, type NoticeTone } from "../TextSurfaces";
 import { NleIconButton, NleIconGroup } from "./NleIconActions";
+import { NleProposalPrompt } from "./NleProposalPrompt";
 import { fill, nleCopy } from "./nleCopy";
 import type { NleWorkspaceBinding } from "./nleWorkspaceBinding";
 
@@ -100,6 +110,22 @@ export function NlePlanningSection({
   const projection = planning.projection;
   const proposal = projection?.proposal ?? null;
   const rows = planning.storyboardRows;
+  const segmentJoins = planning.segmentJoins ?? DEFAULT_SEGMENT_JOINS;
+  const continuationUnavailable = planning.continuationUnavailable ?? null;
+  const switchedBoundaries = planning.cutBoundaries ?? [];
+  const boundaries =
+    proposal === null ? [] : proposalBoundaries(proposal.segments);
+  // A continuous plan joins only when every segment is in one and the same mode that can continue
+  // (the backend's list); otherwise every boundary is a cut, which today means a plan with frames.
+  // Do not test for "not t2va": a plan of the user's own references is all ref2va and does join.
+  const joinsTextOnly =
+    proposal !== null &&
+    projection?.segment_joins === "continuous" &&
+    proposal.segments.some(
+      (segment, _, segments) =>
+        segment.task_mode !== segments[0]!.task_mode ||
+        !CONTINUOUS_TASK_MODES.includes(segment.task_mode),
+    );
   const updateRow = (index: number, patch: Partial<StoryboardShotDraft>) => {
     const next = rows.map((row, position) =>
       position === index ? { ...row, ...patch } : row,
@@ -162,8 +188,8 @@ export function NlePlanningSection({
     >
       <h4>{text.sequence.title}</h4>
       <div className="h3-nle-form">
-        <div className="h3-plan-fields">
-          <label className="h3-plan-field">
+        <div className="h3-plan-fields h3-field-group h3-form-rows">
+          <label className="h3-plan-field h3-field-row">
             <span>{targetLabel ?? text.sequence.target}</span>
             <input
               type="number"
@@ -180,7 +206,7 @@ export function NlePlanningSection({
               }
             />
           </label>
-          <label className="h3-plan-field">
+          <label className="h3-plan-field h3-field-row">
             <span>{text.sequence.policy}</span>
             <select
               value={planning.policy}
@@ -199,7 +225,51 @@ export function NlePlanningSection({
               ))}
             </select>
           </label>
+          <label className="h3-plan-field h3-field-row">
+            <span>{text.sequence.joins}</span>
+            <select
+              value={segmentJoins}
+              data-h3-nle-control="planning.segment_joins"
+              disabled={
+                !enabled || busy || actions.setSegmentJoins === undefined
+              }
+              onChange={(event) =>
+                actions.setSegmentJoins?.(
+                  event.currentTarget.value as SegmentJoins,
+                )
+              }
+            >
+              {SEGMENT_JOINS.map((value) => (
+                <option
+                  key={value}
+                  value={value}
+                  disabled={
+                    value === "continuous" && continuationUnavailable !== null
+                  }
+                >
+                  {text.sequence.joinOptions[value]}
+                </option>
+              ))}
+            </select>
+          </label>
+          {/* The hint sits under the one control it explains, inside the same group. */}
+          <p className="h3-hint" data-h3-nle-status="planning-joins">
+            {text.sequence.joinsHint}
+          </p>
         </div>
+        {continuationUnavailable !== null ? (
+          <Notice
+            tone="warn"
+            role="status"
+            data-h3-nle-status="planning-continuation"
+            data-code={continuationUnavailable}
+          >
+            {fill(text.sequence.continuationUnavailable, {
+              reason:
+                text.sequence.continuationReasons[continuationUnavailable],
+            })}
+          </Notice>
+        ) : null}
         <NleIconGroup label={text.sequence.planningActions}>
           <NleIconButton
             icon="layers"
@@ -211,7 +281,7 @@ export function NlePlanningSection({
             onActivate={() => void actions.prepareContext()}
           />
           <NleIconButton
-            icon="storyboard"
+            icon="table"
             hue="understand"
             control="planning.admit_canonical"
             label={text.sequence.admitCanonical}
@@ -265,41 +335,48 @@ export function NlePlanningSection({
           />
         </NleIconGroup>
         {stale ? (
-          <p
-            className="h3-nle-danger"
+          <Notice
+            tone="danger"
             role="status"
             data-h3-nle-status="planning-stale"
           >
             {text.sequence.stale}
-          </p>
+          </Notice>
         ) : null}
         {projection !== null ? (
-          <p className="h3-nle-note" data-h3-nle-status="planning-context">
-            {fill(text.sequence.prepared, {
-              revision: projection.workspace_revision,
-            })}{" "}
-            {fill(text.sequence.sourceAndTarget, {
-              source: projection.source_duration_seconds,
-              target: projection.target_seconds,
-            })}
-          </p>
+          // A value the product shows back: an inset plate, label above value, never prose.
+          <div className="h3-readout" data-h3-nle-status="planning-context">
+            <small className="h3-readout-label">
+              {fill(text.sequence.prepared, {
+                revision: projection.workspace_revision,
+              })}
+            </small>{" "}
+            <span className="h3-readout-value">
+              {fill(text.sequence.sourceAndTarget, {
+                source: projection.source_duration_seconds,
+                target: projection.target_seconds,
+              })}
+            </span>
+          </div>
         ) : null}
         {planning.storyboardReviewOpen ? (
           <div className="h3-nle-form" data-h3-nle-region="storyboard-review">
-            <label>
-              <span>{text.sequence.scriptLabel}</span>
-              <textarea
-                value={script}
-                maxLength={STORYBOARD_SCRIPT_MAX_CHARACTERS}
-                data-h3-nle-control="planning.script_text"
-                disabled={busy}
-                onChange={(event) => {
-                  setScript(event.currentTarget.value);
-                  setScriptOutcome(null);
-                }}
-              />
-            </label>
-            <p className="h3-nle-note">{text.sequence.scriptHint}</p>
+            <div className="h3-field-group">
+              <label className="h3-field-row" data-h3-row="stack">
+                <span>{text.sequence.scriptLabel}</span>
+                <textarea
+                  value={script}
+                  maxLength={STORYBOARD_SCRIPT_MAX_CHARACTERS}
+                  data-h3-nle-control="planning.script_text"
+                  disabled={busy}
+                  onChange={(event) => {
+                    setScript(event.currentTarget.value);
+                    setScriptOutcome(null);
+                  }}
+                />
+              </label>
+              <p className="h3-hint">{text.sequence.scriptHint}</p>
+            </div>
             <NleIconGroup label={text.sequence.scriptActions}>
               <NleIconButton
                 icon="scriptFromContext"
@@ -321,10 +398,8 @@ export function NlePlanningSection({
               />
             </NleIconGroup>
             {scriptOutcome !== null ? (
-              <p
-                className={
-                  "count" in scriptOutcome ? "h3-nle-note" : "h3-nle-danger"
-                }
+              <Notice
+                tone={"count" in scriptOutcome ? "ok" : "danger"}
                 role="status"
                 data-h3-nle-status="planning-script"
                 data-code={scriptOutcome.code}
@@ -340,12 +415,12 @@ export function NlePlanningSection({
                       },
                     )
                   : text.sequence.scriptErrors[scriptOutcome.code]}
-              </p>
+              </Notice>
             ) : null}
             <ol className="h3-nle-storyboard">
               {rows.map((row, index) => (
-                <li key={row.shotId}>
-                  <label>
+                <li key={row.shotId} className="h3-field-group">
+                  <label className="h3-field-row" data-h3-row="stack">
                     <span>
                       {fill(text.sequence.shotText, { ordinal: row.ordinal })}
                     </span>
@@ -358,7 +433,7 @@ export function NlePlanningSection({
                     />
                   </label>
                   <div className="h3-nle-form-row">
-                    <label>
+                    <label className="h3-field-row">
                       <span>{text.sequence.shotStart}</span>
                       <input
                         type="number"
@@ -375,7 +450,7 @@ export function NlePlanningSection({
                         }
                       />
                     </label>
-                    <label>
+                    <label className="h3-field-row">
                       <span>{text.sequence.shotEnd}</span>
                       <input
                         type="number"
@@ -392,10 +467,11 @@ export function NlePlanningSection({
                         }
                       />
                     </label>
-                    <label>
+                    <label className="h3-field-row">
                       <span>{text.sequence.hardBoundary}</span>
                       <input
                         type="checkbox"
+                        role="switch"
                         checked={row.hardBoundary}
                         onChange={(event) =>
                           updateRow(index, {
@@ -448,31 +524,117 @@ export function NlePlanningSection({
             data-h3-nle-region="proposal"
             data-h3-nle-proposal={proposal.proposal_id}
           >
-            <p className="h3-nle-note">
+            <h5 className="h3-text-heading">
               {fill(text.sequence.proposal, {
                 count: proposal.segments.length,
               })}
-            </p>
-            <ol className="h3-nle-slots">
-              {proposal.segments.map((segment) => (
-                <li
-                  key={segment.segment_id}
-                  data-h3-nle-segment={segment.segment_id}
-                >
-                  <span>
-                    {fill(text.sequence.proposalSegment, {
-                      ordinal: segment.ordinal,
-                      mode: plainReason(locale, "taskMode", segment.task_mode),
-                      seconds: segment.duration_seconds,
-                    })}
-                  </span>
-                  <small>{segment.local_prompt}</small>
-                </li>
-              ))}
+            </h5>
+            <ol className="h3-seg-list">
+              {proposal.segments.map((segment, index) => {
+                const boundary = index > 0 ? boundaries[index - 1] : undefined;
+                const switched =
+                  boundary !== undefined &&
+                  switchedBoundaries.includes(boundary.milliseconds);
+                const previous = segment.ordinal - 1;
+                // The same scene twice is said once: an exact match with the segment above.
+                const before =
+                  index > 0 ? proposal.segments[index - 1] : undefined;
+                const samePrevious =
+                  before !== undefined &&
+                  before.local_prompt === segment.local_prompt
+                    ? before.ordinal
+                    : undefined;
+                return (
+                  <Fragment key={segment.segment_id}>
+                    {/* IMPORTANT: the join belongs to the boundary above this segment, so its
+                        strip is a sibling between the two cards, never a child of either, and
+                        holds the button that switches that boundary. `role="presentation"` keeps
+                        the list counting segments only. */}
+                    {boundary !== undefined ? (
+                      <li
+                        role="presentation"
+                        className="h3-seg-join"
+                        data-h3-nle-join={boundary.joinPolicy}
+                        data-h3-nle-join-switched={String(switched)}
+                      >
+                        <JoinMark
+                          kind={
+                            boundary.joinPolicy === "continuation_v1"
+                              ? "joined"
+                              : "cut"
+                          }
+                        />
+                        <small>
+                          {fill(
+                            boundary.joinPolicy === "continuation_v1"
+                              ? text.sequence.boundaryJoin
+                              : switched
+                                ? text.sequence.boundarySwitched
+                                : text.sequence.boundaryCut,
+                            { previous },
+                          )}
+                        </small>
+                        {/* Only a continuous boundary, or one the user switched, can be switched:
+                            the planner joins inside a shot and never across a shot change. */}
+                        {actions.switchJoinBoundary !== undefined &&
+                        (boundary.joinPolicy === "continuation_v1" ||
+                          switched) ? (
+                          <button
+                            type="button"
+                            data-h3-nle-control="planning.switch_join"
+                            aria-label={fill(
+                              switched
+                                ? text.sequence.restoreJoinLabel
+                                : text.sequence.switchToCutLabel,
+                              { previous, ordinal: segment.ordinal },
+                            )}
+                            disabled={!enabled || busy || stale}
+                            onClick={() =>
+                              void actions.switchJoinBoundary?.(
+                                boundary.milliseconds,
+                              )
+                            }
+                          >
+                            {switched
+                              ? text.sequence.restoreJoin
+                              : text.sequence.switchToCut}
+                          </button>
+                        ) : null}
+                      </li>
+                    ) : null}
+                    <li
+                      className="h3-seg-card"
+                      data-h3-nle-segment={segment.segment_id}
+                    >
+                      <span className="h3-seg-title">
+                        {fill(text.sequence.proposalSegment, {
+                          ordinal: segment.ordinal,
+                          mode: plainReason(
+                            locale,
+                            "taskMode",
+                            segment.task_mode,
+                          ),
+                          seconds: segment.duration_seconds,
+                        })}
+                      </span>
+                      <NleProposalPrompt
+                        locale={locale}
+                        prompt={segment.local_prompt}
+                        samePrevious={samePrevious}
+                      />
+                    </li>
+                  </Fragment>
+                );
+              })}
             </ol>
+            {joinsTextOnly ? (
+              <Notice tone="info" data-h3-nle-status="planning-joins-mode">
+                {text.sequence.joinsTextOnly}
+              </Notice>
+            ) : null}
             {proposal.blocker_codes.length > 0 ? (
               <PlainCodeList
-                className="h3-nle-danger"
+                tone="danger"
                 label={text.sequence.blockers}
                 locale={locale}
                 codes={proposal.blocker_codes}
@@ -480,37 +642,65 @@ export function NlePlanningSection({
               />
             ) : null}
             {proposal.start_hold_codes.length > 0 ? (
-              <PlainCodeList
-                className="h3-nle-note"
-                label={text.sequence.holds}
-                locale={locale}
-                codes={proposal.start_hold_codes}
-                status="proposal-holds"
-              />
+              <div className="h3-text-section">
+                <h5 className="h3-text-heading">{text.sequence.holds}</h5>
+                <PlainCodeList
+                  tone="info"
+                  locale={locale}
+                  codes={proposal.start_hold_codes}
+                  status="proposal-holds"
+                />
+              </div>
             ) : null}
           </div>
         ) : null}
         {planning.plan !== null ? (
-          <p
-            className="h3-nle-note"
+          <Notice
+            tone="ok"
             data-h3-nle-status="plan"
             data-h3-nle-plan={planning.plan.plan_fingerprint}
           >
             {fill(text.sequence.imported, {
               count: planning.plan.segment_ids.length,
             })}
+          </Notice>
+        ) : null}
+        {planning.projection?.proposal?.execution?.card != null ? (
+          <p
+            className="h3-nle-note"
+            role="status"
+            data-h3-nle-status="planning-reference-card"
+            data-code={planning.projection.proposal.execution.card.state}
+          >
+            {planning.projection.proposal.execution.card.state === "ready"
+              ? text.sequence.referenceCard.ready
+              : text.sequence.referenceCard.pending}
+          </p>
+        ) : null}
+        {(planning.referenceRouteNotice ?? null) !== null ? (
+          <p
+            className="h3-nle-note"
+            role="status"
+            data-h3-nle-status="planning-reference-route"
+            data-code={planning.referenceRouteNotice}
+          >
+            {plainReason(
+              locale,
+              "planning",
+              `reference_route_${planning.referenceRouteNotice}`,
+            )}
           </p>
         ) : null}
         {planning.error !== null ? (
           <>
-            <p
-              className="h3-nle-danger"
+            <Notice
+              tone="danger"
               role="status"
               data-h3-nle-status="planning-error"
               data-code={planning.error}
             >
               {plainReason(locale, "planning", planning.error)}
-            </p>
+            </Notice>
             {planning.error === "planning_requires_empty_project" ? (
               <NleIconGroup label={text.sequence.planningActions}>
                 <NleIconButton
@@ -560,6 +750,16 @@ export function NleReadinessSummary({
   const stale =
     planning.boundWorkspaceFingerprint !== null &&
     planning.boundWorkspaceFingerprint !== workspaceFingerprint;
+  // A plan with a continuous join on a host whose readiness found continuation missing: Start
+  // keeps its gate and the server refuses it, so the remedy is said here, before generation.
+  const continuation = readiness.readiness?.qualification?.continuation;
+  const continuationRemedy =
+    continuation !== undefined &&
+    continuation.reason !== null &&
+    readiness.boundPlanFingerprint === planning.plan?.plan_fingerprint &&
+    continuousJoinSuccessors(planning.plan).size > 0
+      ? continuation.reason
+      : null;
   return (
     <>
       <NleIconGroup label={text.sequence.readinessActions}>
@@ -585,12 +785,24 @@ export function NleReadinessSummary({
       </NleIconGroup>
       {readiness.readiness !== null && readiness.status === "held" ? (
         <p
-          className="h3-nle-note"
+          className="h3-text"
           data-h3-nle-status="readiness-reason"
           data-code={readiness.readiness.reason}
         >
           {plainReason(locale, "readiness", readiness.readiness.reason)}
         </p>
+      ) : null}
+      {continuationRemedy !== null ? (
+        <Notice
+          tone="danger"
+          role="status"
+          data-h3-nle-status="readiness-continuation"
+          data-code={continuationRemedy}
+        >
+          {fill(text.sequence.continuationRemedy, {
+            reason: text.sequence.continuationReasons[continuationRemedy],
+          })}
+        </Notice>
       ) : null}
     </>
   );
@@ -598,25 +810,26 @@ export function NleReadinessSummary({
 
 /** Plain sentences for proposal codes; the codes stay on the element for diagnostics. */
 function PlainCodeList({
-  className,
+  tone,
   label,
   locale,
   codes,
   status,
 }: {
-  className: string;
-  label: string;
+  tone: NoticeTone;
+  /** Left out where a section heading above the notice already names the list. */
+  label?: string;
   locale: Locale;
   codes: readonly string[];
   status: string;
 }) {
   return (
-    <div
-      className={className}
+    <Notice
+      tone={tone}
       data-h3-nle-status={status}
       data-codes={codes.join(" ")}
     >
-      <strong>{label}</strong>
+      {label !== undefined ? <strong>{label}</strong> : null}
       <ul>
         {[
           ...new Set(
@@ -626,6 +839,6 @@ function PlainCodeList({
           <li key={sentence}>{sentence}</li>
         ))}
       </ul>
-    </div>
+    </Notice>
   );
 }

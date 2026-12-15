@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { Locale } from "../i18n/catalog";
 import { translate } from "../i18n/catalog";
+import { Notice as NoticePlate } from "./TextSurfaces";
 
 /**
  *  AC-10, AC-11 — the one notice surface.
@@ -132,16 +133,23 @@ export function NoticeSurface({
           data-tier={notice.tier}
           role={notice.assertive === true ? "alert" : "status"}
         >
-          <span>{notice.text}</span>
           {notice.tier === "must_read" ? (
-            <button
-              type="button"
-              data-h3-plain
-              onClick={() => controller.dismiss(notice.id)}
-            >
-              {translate(locale, "notices.dismiss")}
-            </button>
-          ) : null}
+            // IMPORTANT: a notice the person must read is the shared tinted plate with its mark.
+            // Do not draw it as a coloured rule at its side: the boards name that form as one
+            // never to use, and colour would then be its only cue.
+            <NoticePlate tone="warn">
+              <p>{notice.text}</p>
+              <button
+                type="button"
+                data-h3-plain
+                onClick={() => controller.dismiss(notice.id)}
+              >
+                {translate(locale, "notices.dismiss")}
+              </button>
+            </NoticePlate>
+          ) : (
+            <span>{notice.text}</span>
+          )}
         </li>
       ))}
     </ul>

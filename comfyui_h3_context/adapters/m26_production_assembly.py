@@ -41,15 +41,17 @@ from ..core.m26_assembly import (
     build_source_contribution,
 )
 from ..core.production_import import (
+    BoundaryReceipt,
     ProductionAutomaticPlanAuthorityV1,
     ProductionAutomaticPlanAuthorityV2,
-    ProductionCutBoundaryReceiptV1,
 )
+from ..core.production_storyboard import ProposalSegmentV1
 from ..core.segment_artifacts import SegmentArtifactReceipt
 from ..core.selective_rerun import SelectiveRerunDisposition
 from .av_reconstruction_media import QualifiedAVMediaAdapter
 from .av_reconstruction_store import PrivateAVReconstructionStore
 from .av_reconstruction_transport import ArtifactStoreSegmentSource, AVSegmentSource
+from .m26_assembly_failure import classify_assembly_failure
 from .media_subprocess import CancellationProbe
 from .segment_artifact_store import PrivateSegmentArtifactStore
 
@@ -57,9 +59,15 @@ from .segment_artifact_store import PrivateSegmentArtifactStore
 class M26ProductionAssemblyError(RuntimeError):
     """One closed application-service failure; no private exception text crosses this boundary."""
 
-    def __init__(self, code: str) -> None:
+    def __init__(
+        self, code: str, *, inner_code: str | None = None, stage: str | None = None
+    ) -> None:
         super().__init__(code)
         self.code = code
+        # The closed inner code and the stage of an unclassified failure, both from
+        # `m26_assembly_failure`; they never hold exception text.
+        self.inner_code = inner_code
+        self.stage = stage
 
 
 class M26DerivedLease(Protocol):
@@ -184,9 +192,11 @@ def _assert_authorization_current(
     generation_plan_fingerprint: str,
     generation_state_fingerprint: str,
     artifact_receipts: tuple[SegmentArtifactReceipt, ...],
-    cut_boundary_receipts: tuple[ProductionCutBoundaryReceiptV1, ...],
+    cut_boundary_receipts: tuple[BoundaryReceipt, ...],
     capability: ProductionAssemblyCapabilityV1,
     now_ms: int,
+    window_start_ms: int,
+    window_end_ms: int,
 ) -> None:
     if (
         type(authorization) is not M26AssemblyAuthorizationV1
@@ -207,19 +217,21 @@ def _assert_authorization_current(
         or authorization.cut_boundary_receipt_fingerprints
         != tuple(item.fingerprint for item in cut_boundary_receipts)
         or authorization.capability_fingerprint != capability.fingerprint
-        or not authorization.issued_at_ms <= now_ms < authorization.expires_at_ms
+        or not authorization.issued_at_ms <= window_start_ms <= now_ms < window_end_ms
     ):
         raise M26ProductionAssemblyError("assembly_authorization_stale")
 
 
 def _cut_evidence(
     authorization: M26AssemblyAuthorizationV1,
-    cuts: tuple[ProductionCutBoundaryReceiptV1, ...],
+    cuts: tuple[BoundaryReceipt, ...],
 ) -> tuple[AVBoundaryEvidence, ...]:
     result: list[AVBoundaryEvidence] = []
     for cut in cuts:
         # The embedded legacy plan needs its own continuity receipt type.  Its deterministic ID
         # binds the accepted Production cut receipt; the outer plan retains that original receipt.
+        # A continuous join is cut here too: the Finish node already removed the pin from the
+        # retained segment, so the assembly only places two finished files back to back.
         receipt = ContinuityBoundaryReceipt(
             boundary_id=(
                 "m26.cut."
@@ -301,7 +313,7 @@ def execute_m26_production_assembly(
     automatic_plan: ProductionAutomaticPlanAuthorityV1 | ProductionAutomaticPlanAuthorityV2,
     generation_sequence: GenerationSequenceProjection,
     artifact_receipts: tuple[SegmentArtifactReceipt, ...],
-    cut_boundary_receipts: tuple[ProductionCutBoundaryReceiptV1, ...],
+    cut_boundary_receipts: tuple[BoundaryReceipt, ...],
     clock_ms: Callable[[], int],
     cancellation: CancellationProbe | None = None,
     low_level_executor: LowLevelExecutor = _default_low_level_executor,
@@ -327,6 +339,15 @@ def execute_m26_production_assembly(
     plan = sequence.state.plan
     sequence_fingerprint = canonical_fingerprint(sequence.to_wire())
     now = _now_ms(clock_ms)
+    # IMPORTANT ( amendment 2): the authorization's 600 s window starts when the worker
+    # starts this job, not at the mint. The mint at request time binds what was requested (the
+    # workspace revision, plan, sequence, receipts and capability), and every identity clause is
+    # still checked at each point below. One assembly worker serves every production, so measuring
+    # from the mint made a job queued behind a long assembly fail before it began
+    # (assembly_authorization_stale). Never re-mint at start instead: that would assemble a
+    # revision nobody requested.
+    window_start = now
+    window_end = now + (authorization.expires_at_ms - authorization.issued_at_ms)
     _assert_authorization_current(
         authorization,
         automatic_plan=automatic_plan,
@@ -337,6 +358,8 @@ def execute_m26_production_assembly(
         cut_boundary_receipts=cut_boundary_receipts,
         capability=capability,
         now_ms=now,
+        window_start_ms=window_start,
+        window_end_ms=window_end,
     )
     source_builder = (
         _default_source_factory(runtime.artifact_store)
@@ -347,11 +370,20 @@ def execute_m26_production_assembly(
         raise M26ProductionAssemblyError("assembly_source_factory_invalid")
 
     leases: list[M26DerivedLease] = []
+    stage = "inputs"
     derived_receipts: list[DerivedAVInputReceiptV1] = []
     descriptors: list[AVMediaDescriptor] = []
     contributions: list[SegmentSourceContributionV1] = []
     clean_ids = set(plan.clean_segment_ids)
+    derived_rows: list[
+        tuple[ProposalSegmentV1, SegmentArtifactReceipt, M26DerivedLease, DerivedAVInputReceiptV1]
+    ] = []
     try:
+        # IMPORTANT: derive every segment first, then inspect them all in the second
+        # loop. Each inspection's descriptor expires inspection_ttl_ms (60 s) after it is taken,
+        # and the plan refuses an expired one (inspection_stale). Deriving and inspecting in one
+        # loop put every later segment's encode inside the first descriptor's window, so plans
+        # with long or many segments failed. Do not merge the two loops again.
         for proposal_row, artifact_receipt in zip(
             automatic_plan.proposal.segments,
             artifact_receipts,
@@ -402,6 +434,9 @@ def execute_m26_production_assembly(
                 derived_byte_length=lease.byte_length,
                 derived_content_fingerprint=lease.content_fingerprint,
             )
+            derived_rows.append((proposal_row, artifact_receipt, lease, derived_receipt))
+
+        for proposal_row, artifact_receipt, lease, derived_receipt in derived_rows:
             try:
                 descriptor = lease.inspect(
                     segment_id=artifact_receipt.segment_id,
@@ -434,7 +469,10 @@ def execute_m26_production_assembly(
             cut_boundary_receipts=cut_boundary_receipts,
             capability=capability,
             now_ms=_now_ms(clock_ms),
+            window_start_ms=window_start,
+            window_end_ms=window_end,
         )
+        stage = "plan"
         target_profile = _target_profile(authorization.output_profile_id, tuple(descriptors))
         dispositions = tuple(
             SelectiveRerunDisposition.REUSE
@@ -460,8 +498,9 @@ def execute_m26_production_assembly(
             target_profile=target_profile,
             planned_at_ms=_now_ms(clock_ms),
         )
+        stage = "approve"
         approved_at = _now_ms(clock_ms)
-        expires_at = min(authorization.expires_at_ms, embedded_plan.approval_deadline_ms)
+        expires_at = min(window_end, embedded_plan.approval_deadline_ms)
         if expires_at <= approved_at:
             raise M26ProductionAssemblyError("assembly_authorization_stale")
         embedded_approval = approve_av_reconstruction_plan(
@@ -478,6 +517,7 @@ def execute_m26_production_assembly(
             embedded_approval=embedded_approval,
             created_at_ms=approved_at,
         )
+        stage = "reconstruct"
         reconstruction_receipt = low_level_executor(
             store=runtime.reconstruction_store,
             adapter=runtime.low_level_adapter,
@@ -491,6 +531,7 @@ def execute_m26_production_assembly(
             clock_ms=clock_ms,
             cancellation=cancellation,
         )
+        stage = "seam_report"
         segment_frames = tuple(item.target_frames for item in contributions)
         seam_count = len(segment_frames) - 1
         # IMPORTANT: measurement never fails a completed assembly. Any raised error or malformed
@@ -521,7 +562,12 @@ def execute_m26_production_assembly(
             outer_plan=outer_plan,
             reconstruction_receipt=reconstruction_receipt,
             measurements=measurements,
+            # Each seam's label follows its boundary's policy. The outer plan places every boundary
+            # as a cut, so the policy comes from the receipts the authorization binds: a continuous
+            # join's receipt, or a cut's (a degraded join hands in a cut receipt here).
+            boundary_policies=tuple(row.join_policy for row in cut_boundary_receipts),
         )
+        stage = "receipt"
         assembly_receipt = build_production_assembly_receipt_v2(
             transaction_id=transaction_id,
             outer_plan=outer_plan,
@@ -541,7 +587,15 @@ def execute_m26_production_assembly(
     except M26ProductionAssemblyError:
         raise
     except Exception as exc:
-        raise M26ProductionAssemblyError("assembly_execution_failed") from exc
+        # IMPORTANT: the inner code must survive this wrapper, and it must stay a member of the
+        # closed set (`m26_assembly_failure`). Dropping it leaves a support reader one string for
+        # every cause. Building it from `str(exc)` or any exception field would put a path or a
+        # prompt into the projection and the host log. `stage` is the last stage the body entered.
+        raise M26ProductionAssemblyError(
+            "assembly_execution_failed",
+            inner_code=classify_assembly_failure(exc),
+            stage=stage,
+        ) from exc
     finally:
         cleanup_failed = False
         # SECURITY: only job-owned derived leases are released. Original artifact-store members

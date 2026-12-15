@@ -11,6 +11,7 @@ from typing import Any, cast
 import pytest
 from test_m25_29_production_authoring_import import (
     _authoring_action,
+    _composition_wire_with_video_landmarks,
     _import_request,
     _insert_asset_transaction,
     _qualified_test_adapter,
@@ -43,6 +44,20 @@ from comfyui_h3_context.core.composition_contract import (
 
 def _json_bytes(value: object) -> bytes:
     return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
+
+
+def _browser_manifest(snapshot: Any) -> dict[str, object]:
+    """The public asset manifest exactly as the browser canonicalizes it for a lease request."""
+
+    return dict(
+        schema="h3.context.public_media_asset_manifest.v1",
+        profileId=ENGINE_PROFILE_ID,
+        profileFingerprint=RUNTIME_PROFILE_FINGERPRINT,
+        publicFingerprint=snapshot.public_fingerprint,
+        workspaceRevision=snapshot.workspace_revision,
+        timelineRevision=snapshot.timeline_revision,
+        assets=[public_runtime_asset_wire(asset) for asset in snapshot.assets],
+    )
 
 
 def _imported(
@@ -106,15 +121,7 @@ def _imported_with_owner(
     entry = authoring._entries[handle]
     assert entry.timeline_history_v2 is not None
     source = next(iter(entry.imported_outputs.values())).source
-    manifest = dict(
-        schema="h3.context.public_media_asset_manifest.v1",
-        profileId=ENGINE_PROFILE_ID,
-        profileFingerprint=RUNTIME_PROFILE_FINGERPRINT,
-        publicFingerprint=snapshot.public_fingerprint,
-        workspaceRevision=snapshot.workspace_revision,
-        timelineRevision=snapshot.timeline_revision,
-        assets=[public_runtime_asset_wire(asset) for asset in snapshot.assets],
-    )
+    manifest = _browser_manifest(snapshot)
     wire = dict(
         schema=REQUEST_SCHEMA,
         operation="create",
@@ -141,7 +148,7 @@ def test_production_release_after_import_refuses_new_lease_and_render_as_stale(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     production, projection, authoring, adapter, source, _snapshot, wire = _imported_with_owner(
-        tmp_path, monkeypatch, 64
+        tmp_path, monkeypatch, 56
     )
     wire["derivativeKind"] = "frame_timing_index"
     try:
@@ -188,7 +195,11 @@ def test_production_release_after_import_refuses_new_lease_and_render_as_stale(
         )
 
 
-@pytest.mark.parametrize("frames", [64, 256, 257, 362, 512])
+# A production output holds a count a run can deliver: a cut delivers 5 + 17k frames and a
+# continuous join 17k - 34, so 243 and 260 sit on either side of the general array profile (256)
+# and 498 is the largest count under MAX_LANDMARKS_PER_ASSET (512). The exact boundaries come
+# from a direct description in the next test.
+@pytest.mark.parametrize("frames", [56, 243, 260, 362, 498])
 def test_complete_manifest_matches_browser_canonical_material(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, frames: int
 ) -> None:
@@ -203,7 +214,24 @@ def test_complete_manifest_matches_browser_canonical_material(
         )
 
 
-@pytest.mark.parametrize("frames", [3, 64, 65, 256, 257, 362, 512])
+@pytest.mark.parametrize("frames", [256, 257, 512])
+def test_exact_landmark_boundaries_match_browser_canonical_material(frames: int) -> None:
+    # No run delivers exactly 256, 257 or 512 frames, so these boundaries come from a plain
+    # composition description rather than a production output.
+    snapshot = decode_public_snapshot(
+        _composition_wire_with_video_landmarks(asset_count=1, frame_count=frames)
+    )
+    assert len(snapshot.assets[0].landmarks) == frames
+    assert (
+        public_asset_manifest_fingerprint(snapshot)
+        == "sha256:" + hashlib.sha256(_json_bytes(_browser_manifest(snapshot))).hexdigest()
+    )
+
+
+# Producible counts on the same side of each boundary as before: 5 for 3, 56 and 73 around 64, 243
+# and 260 around 256, 498 under 512. The exact source-span boundaries 64, 65, 256, 257 and 512 stay
+# in the lease decoder's own tests, and a path-backed source keeps 512 in the native test below.
+@pytest.mark.parametrize("frames", [5, 56, 73, 243, 260, 362, 498])
 def test_exact_generated_source_enters_derivative_and_remains_revocable(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, frames: int
 ) -> None:
@@ -278,7 +306,9 @@ def test_exact_generated_source_enters_derivative_and_remains_revocable(
             )
 
 
-@pytest.mark.parametrize("frames", [64, 512])
+# 498 is the largest producible count under the landmark ceiling, and its complete timing index
+# still exceeds the index's own 16 KiB limit.
+@pytest.mark.parametrize("frames", [56, 498])
 def test_complete_timing_index_keeps_its_independent_byte_limit(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, frames: int
 ) -> None:
@@ -288,7 +318,7 @@ def test_complete_timing_index_keeps_its_independent_byte_limit(
         request = decode_lease_request(_json_bytes(wire))
         assert isinstance(request, CreateLeaseRequest)
         claim = authoring.admit_media_derivative(request, generator=None, media_adapter=adapter)
-        if frames == 512:
+        if frames == 498:
             with pytest.raises(MediaLeaseError, match="resource_limit"):
                 claim.generate(time.monotonic() + 20, None)
         else:
@@ -308,7 +338,7 @@ def test_complete_timing_index_keeps_its_independent_byte_limit(
 def test_generated_revocation_during_generation_discards_body(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mutation: str
 ) -> None:
-    authoring, adapter, source, _snapshot, wire = _imported(tmp_path, monkeypatch, 65)
+    authoring, adapter, source, _snapshot, wire = _imported(tmp_path, monkeypatch, 73)
     produced: list[GeneratedDerivativeBody] = []
     buffers: list[bytearray] = []
 
@@ -367,8 +397,12 @@ def test_generated_revocation_during_generation_discards_body(
             )
 
 
-@pytest.mark.parametrize("origin", ["generated", "path_backed"])
-@pytest.mark.parametrize("frames", [362, 512])
+# A generated source is a production output and holds a count a run can deliver; a path-backed
+# source is not, so it keeps the exact landmark ceiling.
+@pytest.mark.parametrize(
+    ("origin", "frames"),
+    [("generated", 362), ("generated", 498), ("path_backed", 362), ("path_backed", 512)],
+)
 def test_native_complete_source_derivative_preserves_original_and_timing(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, origin: str, frames: int
 ) -> None:

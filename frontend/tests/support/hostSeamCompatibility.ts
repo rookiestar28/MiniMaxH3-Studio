@@ -22,6 +22,7 @@ import rawProjectPersistenceTransition from "../../../governance/contracts/host_
 import rawPerceptionHostTransition from "../../../governance/contracts/host_seam_census_transition_perception_host_v1.json" with { type: "json" };
 import rawReferenceCropTransition from "../../../governance/contracts/host_seam_census_transition_reference_crop_v1.json" with { type: "json" };
 import rawFrameSourcesTransition from "../../../governance/contracts/host_seam_census_transition_frame_sources_v1.json" with { type: "json" };
+import rawFilmDownloadTransition from "../../../governance/contracts/host_seam_census_transition_film_download_v1.json" with { type: "json" };
 import rawBaseline from "../../../governance/contracts/host_seam_drift_baseline_v1.json" with { type: "json" };
 import { verifyHostSeamBaseline } from "./hostSeamDrift";
 
@@ -52,6 +53,7 @@ export const currentHostSeamTransitions = [
   rawPerceptionHostTransition,
   rawReferenceCropTransition,
   rawFrameSourcesTransition,
+  rawFilmDownloadTransition,
 ] as const;
 
 export function verifyCurrentHostSeamBaseline(

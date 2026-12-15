@@ -1037,6 +1037,29 @@ const FRAME_SOURCES_PATH_CHANGES = Object.freeze([
   },
 ]);
 
+// IMPORTANT: a new host caller is admitted by its own pinned record. Keep these pins independent
+// of mutable census bytes, or the current census would authorize its own drift.
+const FILM_DOWNLOAD_BASE_SOURCE = Object.freeze({
+  commit: ["08201dce", "67dd00b1", "5fe1f0e9", "062dc35f", "a811bcdc"].join(""),
+  tree: ["3fa84320", "932e9b05", "67291e3e", "1b910810", "a3bee2c3"].join(""),
+});
+const FILM_DOWNLOAD_CENSUS_SHA256 = [
+  "cf040fee",
+  "3803c12f",
+  "18529576",
+  "55c8c151",
+  "06637fa2",
+  "89cdd562",
+  "2f9cc099",
+  "c7e16b01",
+].join("");
+const FILM_DOWNLOAD_SOURCE_PATH_ADDITIONS = Object.freeze([
+  {
+    seam_id: "frontend.api.fetch_api",
+    added_source_paths: ["frontend/src/host/productionFilmDownload.ts"],
+  },
+]);
+
 type HostSeamCensusTransitionWire = Readonly<{
   schema:
     | "h3.context.host_seam_census_transition.v1"
@@ -1062,7 +1085,8 @@ type HostSeamCensusTransitionWire = Readonly<{
     | "h3.context.host_seam_census_transition_project_persistence.v1"
     | "h3.context.host_seam_census_transition_perception_host.v1"
     | "h3.context.host_seam_census_transition_reference_crop.v1"
-    | "h3.context.host_seam_census_transition_frame_sources.v1";
+    | "h3.context.host_seam_census_transition_frame_sources.v1"
+    | "h3.context.host_seam_census_transition_film_download.v1";
   item:
     | "M23-15"
     | "M23-18"
@@ -1086,7 +1110,8 @@ type HostSeamCensusTransitionWire = Readonly<{
     | "PROJECT-PERSISTENCE"
     | "PERCEPTION-HOST"
     | "REFERENCE-CROP"
-    | "FRAME-SOURCES";
+    | "FRAME-SOURCES"
+    | "FILM-DOWNLOAD";
   source: Readonly<{ commit: string; tree: string }>;
   artifacts: Readonly<{
     from_census_sha256: string;
@@ -1345,7 +1370,10 @@ function parseHostSeamCensusTransition(
       root.item === "REFERENCE-CROP") ||
     (root.schema ===
       "h3.context.host_seam_census_transition_frame_sources.v1" &&
-      root.item === "FRAME-SOURCES")
+      root.item === "FRAME-SOURCES") ||
+    (root.schema ===
+      "h3.context.host_seam_census_transition_film_download.v1" &&
+      root.item === "FILM-DOWNLOAD")
   ))
     throw new Error("census transition has an unsupported identity");
   const source = closed(
@@ -1807,6 +1835,15 @@ export function verifyHostSeamBaseline(
       fixture_sha256: ACCEPTED_MODAL_KEYBOARD_FIXTURE_SHA256,
       seam_contract_sha256: ACCEPTED_MODAL_KEYBOARD_SEAM_CONTRACT_SHA256,
       changes: FRAME_SOURCES_PATH_CHANGES,
+    },
+    {
+      item: "FILM-DOWNLOAD",
+      source: FILM_DOWNLOAD_BASE_SOURCE,
+      from_census_sha256: FRAME_SOURCES_CENSUS_SHA256,
+      to_census_sha256: FILM_DOWNLOAD_CENSUS_SHA256,
+      fixture_sha256: ACCEPTED_MODAL_KEYBOARD_FIXTURE_SHA256,
+      seam_contract_sha256: ACCEPTED_MODAL_KEYBOARD_SEAM_CONTRACT_SHA256,
+      changes: FILM_DOWNLOAD_SOURCE_PATH_ADDITIONS,
     },
   ] as const;
   const targetIndex = expectedTransitions.findIndex(

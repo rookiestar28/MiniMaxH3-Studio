@@ -20,9 +20,11 @@ Filesystem locators never enter receipts, projections, errors or logs.
 
 from __future__ import annotations
 
+import errno
 import hashlib
 import os
 import re
+import sys
 import threading
 import uuid
 from collections.abc import Callable
@@ -40,11 +42,11 @@ from ..core.joint_av_latent import (
 )
 from ..core.safe_paths import (
     UnsafePathError,
-    ensure_directory,
     validate_directory,
     validate_regular_file,
 )
 from ..core.segment_artifacts import ArtifactLifecycleState
+from .posix_storage_ops import ensure_storage_directory, require_volatile_storage
 from .segment_artifact_store import (
     ArtifactInspection,
     ArtifactInspectionStatus,
@@ -59,11 +61,16 @@ from .segment_artifact_store import (
     _identity,
     _is_link_or_reparse,
     _is_windows_path_race_error,
+    _linux_publish_file,
+    _linux_recover_initial_publication,
+    _linux_recovery_stage_entries,
+    _linux_recovery_unlink,
     _lstat_optional,
     _read_regular_bytes,
     _require_identifier,
     _safe_unlink,
     _safe_unlink_pinned,
+    _store_write_lease,
     _validated_directories,
     _windows_delete_open_file,
     _windows_move_new_file,
@@ -133,21 +140,31 @@ class PrivateJointAVLatentStore:
 
     def _initialize(self, root: Path) -> None:
         try:
+            require_volatile_storage(root)
             metadata = _lstat_optional(root)
             if metadata is None:
-                admitted_root = ensure_directory(root)
+                admitted_root = ensure_storage_directory(root)
                 initial_entries: tuple[Path, ...] = ()
             else:
                 admitted_root = validate_directory(root)
                 initial_entries = self._bounded_entries(
                     admitted_root,
-                    maximum=len(_CHILD_NAMES) + 2,
+                    maximum=len(_CHILD_NAMES) + 2 + int(sys.platform == "linux"),
                 )
         except (UnsafePathError, OSError, ArtifactStoreError) as exc:
             raise ArtifactStoreError("unsafe_store_root") from exc
         self._root = admitted_root
         self._marker = self._root / _MARKER_NAME
         self._state = self._root / _STATE_NAME
+        allowed_root_names = {_MARKER_NAME, _STATE_NAME, *_CHILD_NAMES}
+        if sys.platform == "linux":
+            _linux_recover_initial_publication(
+                self._marker,
+                self._marker_payload(),
+                self._state,
+                self._state_payload(enabled=True),
+                allowed_root_names,
+            )
         marker_metadata = _lstat_optional(self._marker)
         if marker_metadata is None:
             if initial_entries:
@@ -158,12 +175,11 @@ class PrivateJointAVLatentStore:
                 parent=self._root,
             )
         self._validate_marker()
-        allowed_root_names = {_MARKER_NAME, _STATE_NAME, *_CHILD_NAMES}
         try:
             if any(entry.name not in allowed_root_names for entry in self._root.iterdir()):
                 raise ArtifactStoreError("foreign_store_root")
             for name in _CHILD_NAMES:
-                ensure_directory(self._root / name)
+                ensure_storage_directory(self._root / name)
         except (UnsafePathError, OSError) as exc:
             raise ArtifactStoreError("unsafe_store_root") from exc
         self._latents = self._root / "latents"
@@ -234,7 +250,15 @@ class PrivateJointAVLatentStore:
 
     def _persist_enabled(self, enabled: bool) -> None:
         temporary = self._staging / f"state.{uuid.uuid4().hex}.tmp"
-        _write_new_file(temporary, self._state_payload(enabled=enabled))
+        payload = self._state_payload(enabled=enabled)
+        if sys.platform == "linux":
+            try:
+                _linux_publish_file(temporary, self._state, payload, replace_state=True)
+            except OSError as exc:
+                raise ArtifactStoreError("store_state_write_failed") from exc
+            self._coordination.enabled = enabled
+            return
+        _write_new_file(temporary, payload)
         try:
             validate_regular_file(self._state, maximum_bytes=1_024)
             # CRITICAL: replace only this validated store-owned state file; never accept a path.
@@ -259,6 +283,16 @@ class PrivateJointAVLatentStore:
         *,
         parent: Path,
     ) -> None:
+        if sys.platform == "linux":
+            temporary = parent / f"{final.name}.{uuid.uuid4().hex}.tmp"
+            try:
+                _linux_publish_file(temporary, final, payload)
+            except FileExistsError as exc:
+                raise ArtifactStoreError("duplicate_artifact") from exc
+            except OSError as exc:
+                code = "unsafe_store_entry" if exc.errno == errno.ESTALE else "store_publish_failed"
+                raise ArtifactStoreError(code) from exc
+            return
         try:
             admitted_parent = validate_directory(parent)
             admitted_final_parent = validate_directory(final.parent)
@@ -375,6 +409,8 @@ class PrivateJointAVLatentStore:
         return self._staging / f"{_require_identifier(artifact_id, 'artifact_id')}.partial.json"
 
     def _require_enabled(self) -> None:
+        if sys.platform == "linux" and self._coordination.enabled:
+            self._coordination.enabled = self._read_state()
         if not self._coordination.enabled:
             raise ArtifactStoreError("store_disabled")
 
@@ -385,7 +421,7 @@ class PrivateJointAVLatentStore:
             raise ArtifactStoreError("receipt_not_partial")
         if receipt.descriptor.payload_byte_length > self._policy.max_artifact_bytes:
             raise ArtifactStoreError("artifact_too_large")
-        with self._lock:
+        with self._lock, _store_write_lease(self._marker):
             self._require_enabled()
             now = self._now_ms()
             if receipt.created_at_ms > now:
@@ -480,7 +516,7 @@ class PrivateJointAVLatentStore:
         if not self._write_slots.acquire(blocking=False):
             raise ArtifactStoreError("write_concurrency_limit")
         try:
-            with self._lock:
+            with self._lock, _store_write_lease(self._marker):
                 self._require_enabled()
                 partial = self._load_partial(receipt)
                 if partial.expires_at_ms <= self._now_ms():
@@ -520,7 +556,7 @@ class PrivateJointAVLatentStore:
         *,
         failure_code: str,
     ) -> JointAVLatentReceipt:
-        with self._lock:
+        with self._lock, _store_write_lease(self._marker):
             self._require_enabled()
             partial = self._load_partial(receipt)
             failed = fail_joint_av_latent_receipt(partial, failure_code=failure_code)
@@ -654,7 +690,7 @@ class PrivateJointAVLatentStore:
         return length, fingerprint
 
     def recover(self) -> ArtifactRecoveryReport:
-        with self._lock:
+        with self._lock, _store_write_lease(self._marker):
             scanned = expired = orphans = invalid = staging = 0
             now = self._now_ms()
             # IMPORTANT: admit the aggregate inventory before deleting any entry.
@@ -678,6 +714,11 @@ class PrivateJointAVLatentStore:
             for path in latent_entries:
                 if _LATENT_FILE.fullmatch(path.name) is None:
                     raise ArtifactStoreError("unsafe_recovery_entry")
+            staged: dict[Path, os.stat_result] = {}
+            if sys.platform == "linux":
+                staged = _linux_recovery_stage_entries(
+                    staging_entries, (*staging_entries, *receipt_entries, *latent_entries)
+                )
             for path in staging_entries:
                 scanned += 1
                 if (
@@ -685,7 +726,10 @@ class PrivateJointAVLatentStore:
                     and _TEMP_FILE.fullmatch(path.name) is None
                 ):  # pragma: no cover - admitted by the aggregate pre-scan above
                     raise ArtifactStoreError("unsafe_recovery_entry")
-                _safe_unlink(path, missing_ok=False)
+                if sys.platform == "linux":
+                    _linux_recovery_unlink(path, staged[path])
+                else:
+                    _safe_unlink(path, missing_ok=False)
                 staging += 1
 
             known_receipts: set[str] = set()
@@ -753,7 +797,7 @@ class PrivateJointAVLatentStore:
     def disable(self, *, purge: bool) -> ArtifactStoreDispositionReport:
         if type(purge) is not bool:
             raise ArtifactStoreError("store_disposition")
-        with self._lock:
+        with self._lock, _store_write_lease(self._marker):
             self._persist_enabled(False)
             if not purge:
                 return ArtifactStoreDispositionReport(False, True, 0)

@@ -37,6 +37,7 @@ from comfyui_h3_context.core.production_storyboard import (
     build_segmentation_proposal,
     fingerprint_prompt_text,
 )
+from comfyui_h3_context.core.registry import ReferenceAsset, build_reference_registry
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "comfyui_h3_context" / "core" / "production_storyboard.py"
@@ -70,6 +71,13 @@ def _context(
     assets: tuple[PlanningAssetV1, ...] | None = None,
     managed: ManagedExecutionQualificationV1 = ManagedExecutionQualificationV1.PENDING,
 ) -> ProductionPlanningContextV2:
+    planning_assets = _assets(task_mode) if assets is None else assets
+    registry = build_reference_registry(
+        tuple(
+            ReferenceAsset(row.asset_id, MediaKind.IMAGE, row.role, index)
+            for index, row in enumerate(planning_assets, 1)
+        )
+    )
     return ProductionPlanningContextV2(
         planning_context_id="planning_" + "a" * 24,
         revision=7,
@@ -93,6 +101,18 @@ def _context(
         ),
         hard_constraints=("Keep subject_1 identity exact.",),
         managed_execution_qualification=managed,
+        semantic_authority=ProductionSemanticAuthorityV1(
+            reference_definitions=tuple(
+                ReferenceDefinitionV1(
+                    asset_id=row.asset_id,
+                    kind=row.kind,
+                    role=row.role,
+                    connection_order=row.connection_order,
+                    backend_label=registry.label_for(row.asset_id).label,
+                )
+                for row in registry.assets
+            )
+        ),
     )
 
 
@@ -394,6 +414,11 @@ def test_multi_segment_task_and_asset_derivation_is_the_frozen_cut_table(
     assert tuple(row.asset_ids for row in proposal.segments) == expected_assets
     assert all(row.join_policy == "cut" for row in proposal.segments)
     assert all(row.predecessor_artifact_ids == () for row in proposal.segments)
+    if task_mode is TaskMode.REF2VA:
+        assert tuple(code.value for code in proposal.blocker_codes) == (
+            "sequence_reference_capacity_exceeded",
+        )
+        assert not proposal.importable
 
 
 @pytest.mark.parametrize("task_mode", tuple(TaskMode))
@@ -564,6 +589,138 @@ def _architecture_violations(source: str) -> tuple[str, ...]:
         ):
             violations.append(f"forbidden_call:{node.func.id}")
     return tuple(violations)
+
+
+_LINE_ONE = "<d>[English] First exact line.</d>"
+_LINE_TWO = "<d>[English] Second exact line.</d>"
+_DIALOGUE_TEXT = f"subject_1 talks to the camera. {_LINE_ONE} A pause. {_LINE_TWO}"
+
+
+def _sidebar_wire_row(
+    seconds: int,
+    text: str,
+    *,
+    exact_dialogue: list[str] | None = None,
+    hard_boundary: bool = False,
+) -> StoryboardShotV1:
+    """One reviewed row exactly as the sidebar's typedRowsForAdmission puts it on the wire."""
+
+    return StoryboardShotV1.from_wire(
+        {
+            "schema": "h3.context.storyboard_shot.v1",
+            "shot_id": "shot_1",
+            "ordinal": 1,
+            "start_milliseconds": 0,
+            "end_milliseconds": seconds * 1000,
+            "text": text,
+            "subject_ids": [],
+            "asset_ids": [],
+            "exact_dialogue": [] if exact_dialogue is None else exact_dialogue,
+            "visible_text": [],
+            "hard_boundary": hard_boundary,
+            "source_span": [0, 0],
+        }
+    )
+
+
+def test_typed_long_shot_with_dialogue_blocks_is_a_hard_boundary_and_refused() -> None:
+    context = _context(target=60, policy=SegmentationPolicyV1.FIXED_10)
+    admission = _admit_rows(context, (_sidebar_wire_row(60, _DIALOGUE_TEXT),))
+    assert isinstance(admission, ProductionStoryboardAdmissionV2)
+    assert admission.shots[0].exact_dialogue == (_LINE_ONE, _LINE_TWO)
+    assert admission.shots[0].hard_boundary is True
+    proposal = build_segmentation_proposal(context, admission)
+    assert isinstance(proposal, SegmentationProposalRefusalV1)
+    assert proposal.code is SegmentationProposalRefusalCodeV1.DURATION_PLAN_UNAVAILABLE
+
+
+def test_typed_short_shot_with_dialogue_blocks_stays_one_segment_like_a_canonical_shot() -> None:
+    context = _context(target=10, policy=SegmentationPolicyV1.FIXED_10)
+    derived = _admit_rows(context, (_sidebar_wire_row(10, _DIALOGUE_TEXT),))
+    explicit = _admit_rows(
+        context,
+        (
+            _sidebar_wire_row(
+                10,
+                _DIALOGUE_TEXT,
+                exact_dialogue=[_LINE_ONE, _LINE_TWO],
+                hard_boundary=True,
+            ),
+        ),
+    )
+    assert isinstance(derived, ProductionStoryboardAdmissionV2)
+    assert isinstance(explicit, ProductionStoryboardAdmissionV2)
+    assert derived.shots == explicit.shots
+    proposal = build_segmentation_proposal(context, derived)
+    reference = build_segmentation_proposal(context, explicit)
+    assert isinstance(proposal, SegmentationProposalV2)
+    assert isinstance(reference, SegmentationProposalV2)
+    assert len(proposal.segments) == 1
+    # The prompt is the one a shot that arrived with its dialogue gets, and holds each line once.
+    assert proposal.segments[0].local_prompt == reference.segments[0].local_prompt
+    assert proposal.segments[0].local_prompt.count(_LINE_ONE) == 1
+    assert proposal.segments[0].local_prompt.count(_LINE_TWO) == 1
+
+
+def test_typed_and_canonical_shots_derive_the_same_exact_dialogue() -> None:
+    canonical_text = (
+        "integrated_multimodal_description: [Shot 1] "
+        f"{_DIALOGUE_TEXT}\n[Shot 2] At 00:08.000, Closing."
+    )
+    canonical_context = replace(
+        _context(target=15, candidate_text=canonical_text), source_context_duration_seconds=15
+    )
+    canonical = ProductionStoryboardAdmissionService().admit(
+        canonical_context,
+        ProductionStoryboardAdmissionRequestV1(
+            request_id="request_" + "e" * 24,
+            planning_context_id=canonical_context.planning_context_id,
+            planning_context_revision=canonical_context.revision,
+            planning_context_fingerprint=canonical_context.fingerprint,
+            optimized_candidate_id=canonical_context.optimized_candidate_id,
+            optimized_candidate_text_fingerprint=(
+                canonical_context.optimized_candidate_text_fingerprint
+            ),
+            production_duration_intent_fingerprint=canonical_context.duration_intent_fingerprint,
+            source_kind=StoryboardSourceKindV1.CANONICAL_OPTIMIZED_PROMPT,
+            candidate_text=canonical_text,
+        ),
+    )
+    assert isinstance(canonical, ProductionStoryboardAdmissionV2)
+    typed = _admit_rows(_context(target=8), (_sidebar_wire_row(8, canonical.shots[0].text),))
+    assert isinstance(typed, ProductionStoryboardAdmissionV2)
+    assert typed.shots[0].exact_dialogue == canonical.shots[0].exact_dialogue
+    assert typed.shots[0].hard_boundary is canonical.shots[0].hard_boundary is True
+
+
+def test_typed_shot_keeps_a_non_empty_wire_exact_dialogue_as_sent() -> None:
+    context = _context(target=10, policy=SegmentationPolicyV1.FIXED_10)
+    sent = "<d>[English] Sent by the client.</d>"
+    row = _sidebar_wire_row(10, _DIALOGUE_TEXT, exact_dialogue=[sent])
+    admission = _admit_rows(context, (row,))
+    assert isinstance(admission, ProductionStoryboardAdmissionV2)
+    assert admission.shots[0] == replace(row)
+    assert admission.shots[0].exact_dialogue == (sent,)
+
+
+def test_typed_shot_without_dialogue_blocks_is_admitted_unchanged() -> None:
+    context = _context(target=10, policy=SegmentationPolicyV1.FIXED_10)
+    row = _sidebar_wire_row(10, "subject_1 walks. She says <d> but never closes it.")
+    admission = _admit_rows(context, (row,))
+    assert isinstance(admission, ProductionStoryboardAdmissionV2)
+    assert admission.shots[0].exact_dialogue == ()
+    assert admission.shots[0].hard_boundary is False
+    marked = _admit_rows(context, (_sidebar_wire_row(10, "subject_1 walks.", hard_boundary=True),))
+    assert isinstance(marked, ProductionStoryboardAdmissionV2)
+    assert marked.shots[0].exact_dialogue == () and marked.shots[0].hard_boundary is True
+
+
+def test_typed_shot_with_too_many_dialogue_blocks_is_refused_like_a_canonical_shot() -> None:
+    context = _context(target=10, policy=SegmentationPolicyV1.FIXED_10)
+    text = "subject_1 talks. " + " ".join(f"<d>[English] Line {n}.</d>" for n in range(65))
+    refusal = _admit_rows(context, (_sidebar_wire_row(10, text),))
+    assert isinstance(refusal, StoryboardAdmissionRefusalV1)
+    assert refusal.code is StoryboardAdmissionRefusalCodeV1.STORYBOARD_UNAVAILABLE
 
 
 def test_module_is_pure_and_architecture_guard_detects_forbidden_routes() -> None:

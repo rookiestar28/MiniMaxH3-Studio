@@ -26,6 +26,7 @@ from comfyui_h3_context.adapters.managed_sequence_service import (
     build_managed_sequence_authorization,
 )
 from comfyui_h3_context.adapters.segment_artifact_store import PrivateSegmentArtifactStore
+from comfyui_h3_context.core.managed_sequence import GenerationAccelerationV1, GroupAccelerationV1
 from comfyui_h3_context.core.production_duration import SegmentationPolicyV1
 from comfyui_h3_context.core.production_import import (
     ProductionAutomaticPlanAuthorityV1,
@@ -175,6 +176,9 @@ def test_new_managed_parent_refuses_retained_v1_automatic_authority() -> None:
             generation_plan_fingerprint="sha256:" + "1" * 64,
             compiler_fingerprint="sha256:" + "2" * 64,
             host_capability_fingerprint="sha256:" + "3" * 64,
+            generation_acceleration=GenerationAccelerationV1(
+                image_to_video=GroupAccelerationV1("lightning", 6)
+            ),
         )
     assert raised.value.code == "automatic_plan_semantic_authority_stale"
     assert raised.value.status == 409

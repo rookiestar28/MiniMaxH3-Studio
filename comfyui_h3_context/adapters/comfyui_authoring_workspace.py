@@ -1745,6 +1745,10 @@ class AuthoringWorkspaceRegistry:
             return response
         except ContractValidationError as exc:
             code = str(exc).split(":", 1)[0]
+            # IMPORTANT: the import client reads the status alone. A full reference set must not
+            # share 422 with ineligible outputs, or the user is told to fix the wrong thing.
+            if code.startswith("capacity_"):
+                raise AuthoringWorkbenchError(429, "capacity") from None
             raise AuthoringWorkbenchError(422, "capacity" if "capacity" in code else code) from None
         except AuthoringSourceBindingError as exc:
             if exc.code in {"timed_out", "cancelled"}:

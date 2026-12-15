@@ -77,6 +77,7 @@ export function planningProjection(overrides: Record<string, unknown> = {}) {
     source_duration_seconds: 10,
     target_seconds: 20,
     policy: "fixed_10",
+    segment_joins: "continuous",
     admission_id: null,
     proposal: null,
     ...overrides,
@@ -100,6 +101,7 @@ export function proposedProjection() {
         ordinal,
         task_mode: "t2va",
         duration_seconds: 10,
+        join_policy: "cut",
         local_prompt: "A blue sphere turns.",
       })),
     },
@@ -138,7 +140,7 @@ export function readyReadiness(): Record<string, unknown> {
     reason: "qualified",
     qualification_fingerprint: fp("c"),
     qualification: {
-      schema: "h3.context.managed_mode_qualification.v2",
+      schema: "h3.context.managed_mode_qualification.v3",
       baseline: {
         schema: "h3.context.managed_mode_qualification.v1",
         host_capability_fingerprint: fp("d"),
@@ -153,6 +155,11 @@ export function readyReadiness(): Record<string, unknown> {
       guide_readiness: ["incomplete", "modified"],
       host_profile_fingerprint: fp("5"),
       asset_resolution_fingerprint: fp("6"),
+      continuation: {
+        schema: "h3.context.continuation_readiness.v1",
+        available: true,
+        reason: null,
+      },
     },
   };
 }

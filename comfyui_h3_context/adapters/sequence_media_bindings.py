@@ -21,9 +21,15 @@ from ..core.canonical import canonical_fingerprint
 from ..core.contracts import AssetRole, MediaKind
 from ..core.managed_sequence import MAX_SEQUENCE_MEDIA_BINDING_BYTES, MAX_SEQUENCE_MEDIA_BINDINGS
 from ..core.registry import ReferenceRegistry
-from .comfyui_input_geometry import GeometryPreflightError, InputGeometryReceipt, _locator_parts
+from .comfyui_input_geometry import (
+    GeometryPreflightError,
+    InputGeometryReceipt,
+    InputVideoIdentityReceipt,
+    _locator_parts,
+)
 
 SEQUENCE_MEDIA_BINDING_SET_SCHEMA = "h3.context.sequence_media_binding_set.v1"
+SEQUENCE_VISUAL_BINDING_SET_SCHEMA = "h3.context.sequence_media_binding_set.v2"
 SEQUENCE_MEDIA_CROP_NODE_TYPE = "ImageCropV2"
 MAX_CROP_DIMENSION = 16_384
 MAX_SEQUENCE_MEDIA_PARENTS = 16
@@ -280,12 +286,236 @@ class SequenceMediaBindingSetV1:
                 raise SequenceMediaBindingError("sequence_media_binding_invalid")
 
 
+@dataclass(frozen=True, slots=True, repr=False)
+class SequenceVideoComponentsV1:
+    node_id: str
+    source_node_id: str
+    source_slot: int = 0
+    class_type: str = "GetVideoComponents"
+
+    def __post_init__(self) -> None:
+        _identifier(self.node_id)
+        _identifier(self.source_node_id)
+        if (
+            self.class_type != "GetVideoComponents"
+            or type(self.source_slot) is not int
+            or self.source_slot != 0
+            or self.node_id == self.source_node_id
+        ):
+            raise SequenceMediaBindingError("sequence_media_binding_invalid")
+
+    @classmethod
+    def from_wire(cls, value: object) -> SequenceVideoComponentsV1:
+        wire = _closed(value, {"node_id", "class_type", "source_node_id", "source_slot"})
+        return cls(**wire)  # type: ignore[arg-type]
+
+    def to_wire(self) -> dict[str, object]:
+        return {
+            "node_id": self.node_id,
+            "class_type": self.class_type,
+            "source_node_id": self.source_node_id,
+            "source_slot": self.source_slot,
+        }
+
+
+@dataclass(frozen=True, slots=True, repr=False)
+class SequenceMediaBindingV2:
+    asset_id: str
+    role: AssetRole
+    kind: MediaKind
+    loader_class: str
+    loader_node_id: str
+    locator: str
+    source_identity: InputGeometryReceipt | InputVideoIdentityReceipt
+    registry_endpoint: SequenceRegistryEndpointV1
+    transform: SequenceMediaCropV1 | None
+    video_components: SequenceVideoComponentsV1 | None = None
+
+    def __post_init__(self) -> None:
+        if self.kind is MediaKind.IMAGE:
+            if (
+                self.video_components is not None
+                or type(self.source_identity) is not InputGeometryReceipt
+            ):
+                raise SequenceMediaBindingError("sequence_media_binding_invalid")
+            SequenceMediaBindingV1(
+                self.asset_id,
+                self.role,
+                self.kind,
+                self.loader_class,
+                self.loader_node_id,
+                self.locator,
+                self.source_identity,
+                self.registry_endpoint,
+                self.transform,
+            )
+            return
+        _identifier(self.asset_id)
+        _identifier(self.loader_node_id)
+        if (
+            self.kind is not MediaKind.VIDEO
+            or type(self.role) is not AssetRole
+            or self.role in {AssetRole.FIRST_FRAME, AssetRole.LAST_FRAME, AssetRole.AUDIO_SOURCE}
+            or self.loader_class != "LoadVideo"
+            or type(self.source_identity) is not InputVideoIdentityReceipt
+            or type(self.registry_endpoint) is not SequenceRegistryEndpointV1
+            or type(self.video_components) is not SequenceVideoComponentsV1
+            or self.transform is not None
+        ):
+            raise SequenceMediaBindingError("sequence_media_binding_invalid")
+        try:
+            _locator_parts(self.locator)
+        except GeometryPreflightError as exc:
+            raise SequenceMediaBindingError("sequence_media_binding_invalid") from exc
+        # CRITICAL: Registry consumes LoadVideo VIDEO; native references consume components
+        # IMAGE output 0. Both branches must share the loader, never feed IMAGE to Registry.
+        if (
+            self.video_components.source_node_id != self.loader_node_id
+            or self.registry_endpoint.source_node_id != self.loader_node_id
+            or self.registry_endpoint.node_id
+            in {self.loader_node_id, self.video_components.node_id}
+        ):
+            raise SequenceMediaBindingError("sequence_media_binding_invalid")
+        if len(_compact_bytes(self.to_wire())) > MAX_SEQUENCE_MEDIA_BINDING_BYTES:
+            raise SequenceMediaBindingError("sequence_media_binding_size")
+
+    @classmethod
+    def from_wire(cls, value: object) -> SequenceMediaBindingV2:
+        if len(_compact_bytes(value)) > MAX_SEQUENCE_MEDIA_BINDING_BYTES:
+            raise SequenceMediaBindingError("sequence_media_binding_size")
+        if type(value) is dict and value.get("kind") == "image":
+            old = SequenceMediaBindingV1.from_wire(value)
+            return cls(
+                old.asset_id,
+                old.role,
+                old.kind,
+                old.loader_class,
+                old.loader_node_id,
+                old.locator,
+                old.source_identity,
+                old.registry_endpoint,
+                old.transform,
+            )
+        wire = _closed(
+            value,
+            {
+                "asset_id",
+                "role",
+                "kind",
+                "loader_class",
+                "loader_node_id",
+                "locator",
+                "source_identity",
+                "registry_endpoint",
+                "transform",
+                "video_components",
+            },
+        )
+        try:
+            if wire["transform"] is not None:
+                raise SequenceMediaBindingError("sequence_media_binding_invalid")
+            return cls(
+                asset_id=cast(str, wire["asset_id"]),
+                role=AssetRole(wire["role"]),
+                kind=MediaKind(wire["kind"]),
+                loader_class=cast(str, wire["loader_class"]),
+                loader_node_id=cast(str, wire["loader_node_id"]),
+                locator=cast(str, wire["locator"]),
+                source_identity=InputVideoIdentityReceipt.from_wire(wire["source_identity"]),
+                registry_endpoint=SequenceRegistryEndpointV1.from_wire(wire["registry_endpoint"]),
+                transform=None,
+                video_components=SequenceVideoComponentsV1.from_wire(wire["video_components"]),
+            )
+        except SequenceMediaBindingError:
+            raise
+        except (TypeError, ValueError) as exc:
+            raise SequenceMediaBindingError("sequence_media_binding_invalid") from exc
+
+    def to_wire(self) -> dict[str, object]:
+        wire: dict[str, object] = {
+            "asset_id": self.asset_id,
+            "role": self.role.value,
+            "kind": self.kind.value,
+            "loader_class": self.loader_class,
+            "loader_node_id": self.loader_node_id,
+            "locator": self.locator,
+            "source_identity": self.source_identity.to_wire(),
+            "registry_endpoint": self.registry_endpoint.to_wire(),
+            "transform": None if self.transform is None else self.transform.to_wire(),
+        }
+        if self.video_components is not None:
+            wire["video_components"] = self.video_components.to_wire()
+        return wire
+
+    @property
+    def identity_wire(self) -> dict[str, object]:
+        wire = self.to_wire()
+        locator = wire.pop("locator")
+        return {
+            **wire,
+            "locator_fingerprint": "sha256:" + hashlib.sha256(_compact_bytes(locator)).hexdigest(),
+            "source_identity": {"source_fingerprint": self.source_identity.source_fingerprint},
+        }
+
+
+@dataclass(frozen=True, slots=True, repr=False)
+class SequenceMediaBindingSetV2:
+    entries: tuple[SequenceMediaBindingV2, ...] = field(repr=False)
+    schema: str = SEQUENCE_VISUAL_BINDING_SET_SCHEMA
+
+    def __post_init__(self) -> None:
+        if (
+            self.schema != SEQUENCE_VISUAL_BINDING_SET_SCHEMA
+            or type(self.entries) is not tuple
+            or not 1 <= len(self.entries) <= MAX_SEQUENCE_MEDIA_BINDINGS
+            or any(type(row) is not SequenceMediaBindingV2 for row in self.entries)
+            or len({row.asset_id for row in self.entries}) != len(self.entries)
+        ):
+            raise SequenceMediaBindingError("sequence_media_binding_invalid")
+
+    @classmethod
+    def from_wire(cls, value: object) -> SequenceMediaBindingSetV2:
+        wire = _closed(value, {"schema", "entries"})
+        rows = wire["entries"]
+        if type(rows) is not list or not 1 <= len(rows) <= MAX_SEQUENCE_MEDIA_BINDINGS:
+            raise SequenceMediaBindingError("sequence_media_binding_invalid")
+        return cls(
+            tuple(SequenceMediaBindingV2.from_wire(row) for row in rows), cast(str, wire["schema"])
+        )
+
+    def to_wire(self) -> dict[str, object]:
+        return {"schema": self.schema, "entries": [row.to_wire() for row in self.entries]}
+
+    @property
+    def fingerprint(self) -> str:
+        # CRITICAL: visual source order determines native reference labels; sorting the set
+        # would let a reordered Registry borrow the retained sequence's fingerprint.
+        return canonical_fingerprint(
+            {"schema": self.schema, "entries": [row.identity_wire for row in self.entries]}
+        )
+
+    def validate_registry(self, registry: ReferenceRegistry, asset_ids: tuple[str, ...]) -> None:
+        if tuple(row.asset_id for row in self.entries) != asset_ids:
+            raise SequenceMediaBindingError("sequence_media_binding_missing")
+        required = {row.asset_id: row for row in registry.assets if row.asset_id in asset_ids}
+        if len(required) != len(self.entries):
+            raise SequenceMediaBindingError("sequence_media_binding_missing")
+        if any(
+            required[row.asset_id].kind is not row.kind
+            or required[row.asset_id].role is not row.role
+            for row in self.entries
+        ):
+            raise SequenceMediaBindingError("sequence_media_binding_invalid")
+
+
 class RetainedSequenceMediaBindings:
     """One service-owned, separately bounded volatile pool; no projection/ledger writer."""
 
     def __init__(self, *, clock: Callable[[], float] = time.monotonic) -> None:
         self._clock = clock
-        self._entries: dict[str, tuple[SequenceMediaBindingSetV1, float]] = {}
+        self._entries: dict[
+            str, tuple[SequenceMediaBindingSetV1 | SequenceMediaBindingSetV2, float]
+        ] = {}
         self._lock = threading.RLock()
 
     def _prune(self) -> None:
@@ -295,11 +525,15 @@ class RetainedSequenceMediaBindings:
                 del self._entries[parent]
 
     def retain(
-        self, parent: str, bindings: SequenceMediaBindingSetV1, *, expires_at: float
+        self,
+        parent: str,
+        bindings: SequenceMediaBindingSetV1 | SequenceMediaBindingSetV2,
+        *,
+        expires_at: float,
     ) -> None:
         _identifier(parent)
         if (
-            type(bindings) is not SequenceMediaBindingSetV1
+            type(bindings) not in {SequenceMediaBindingSetV1, SequenceMediaBindingSetV2}
             or type(expires_at) not in {int, float}
             or not math.isfinite(expires_at)
             or not self._clock() < expires_at <= self._clock() + 86400
@@ -314,6 +548,14 @@ class RetainedSequenceMediaBindings:
             self._entries[parent] = bindings, expires_at
 
     def get(self, parent: str) -> SequenceMediaBindingSetV1:
+        entry = self.get_visual(parent)
+        # IMPORTANT: legacy callers remain image-V1-only until visual execution dispatch
+        # is adopted explicitly; shared retention must not silently widen their contract.
+        if type(entry) is not SequenceMediaBindingSetV1:
+            raise SequenceMediaBindingError("sequence_media_binding_invalid", 409)
+        return entry
+
+    def get_visual(self, parent: str) -> SequenceMediaBindingSetV1 | SequenceMediaBindingSetV2:
         with self._lock:
             self._prune()
             entry = self._entries.get(parent)

@@ -7,7 +7,7 @@ test.beforeEach(async ({ page }) => {
 test("existing-graph Sidebar authoring remains visible and authoritative", async ({
   page,
 }) => {
-  const intent = page.getByRole("textbox", { name: "Intent" });
+  const intent = page.getByRole("textbox", { name: "Any good ideas?" });
   const duration = page.getByRole("spinbutton", {
     name: "Clip duration (seconds)",
   });
@@ -27,7 +27,9 @@ test("existing-graph Sidebar authoring remains visible and authoritative", async
     .boundingBox();
   expect(intentBox).not.toBeNull();
   expect(sidebarBox).not.toBeNull();
-  expect(intentBox!.height).toBeGreaterThanOrEqual(160);
+  // the intent box follows board 03 (Context.dc.html, the intent textarea at 112 px; OWNER-356,
+  // REPLY-2171). It stays resizable, which is what the earlier 160 px floor protected.
+  expect(intentBox!.height).toBeGreaterThanOrEqual(112);
   expect(
     await intent.evaluate((element) => getComputedStyle(element).resize),
   ).toBe("vertical");

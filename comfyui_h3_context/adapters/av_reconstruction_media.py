@@ -6,6 +6,7 @@ import hashlib
 import io
 import json
 import os
+import shutil
 import stat
 import threading
 import time
@@ -46,7 +47,12 @@ from ..core.av_seam_policy import (
 from ..core.canonical import canonical_fingerprint
 from ..core.errors import MediaProcessError
 from ..core.m26_assembly import SeamMeasurementV1
-from ..core.safe_paths import UnsafePathError, ensure_directory, validate_regular_file
+from ..core.safe_paths import (
+    UnsafePathError,
+    _native_io_path,
+    ensure_directory,
+    validate_regular_file,
+)
 from .av_reconstruction_store import PrivateAVReconstructionStore
 from .av_reconstruction_transport import AVSegmentSource, AVTransportError
 from .executable_admission import (
@@ -125,8 +131,14 @@ _VIDEO_ACCOUNTING_NEUTRAL_SIDE_DATA = frozenset({"H.26[45] User Data Unregistere
 # bypass the qualified process ceiling by constructing another adapter or scratch root.
 _PROCESS_SLOTS = threading.BoundedSemaphore(qualified_av_limits().process_concurrency)
 _PREVIEW_MAX_SOURCE_BYTES = 64 * 1024 * 1024
+# The assembled film's preview has its own, larger source bound: 128 MiB over 60 seconds admits
+# the same average bitrate as 64 MiB did over 30.
+_PREVIEW_MAX_ASSEMBLED_SOURCE_BYTES = 128 * 1024 * 1024
 _PREVIEW_MAX_OUTPUT_BYTES = 8 * 1024 * 1024
-_PREVIEW_MAX_DURATION_MS = 30_000
+_PREVIEW_MAX_DURATION_MS = 60_000
+_PREVIEW_FULL_RATE_MAX_DURATION_MS = 30_000
+# The clip editor's preview and authoring probes keep their own bound.
+_AUTHORING_PREVIEW_MAX_DURATION_MS = 30_000
 # IMPORTANT: host CreateVideo tags native H3 outputs with the sRGB transfer (`iec61966-2-1`)
 # since ComfyUI 0.34.0; stock fixtures carry `bt709`. The M26 crop admits both
 # and converts sRGB pixels to BT.709. Requiring `bt709` alone refuses every real generation
@@ -398,7 +410,10 @@ def _pin_regular_media(
     try:
         with _validated_directories(path.parent):
             admitted = validate_regular_file(path, maximum_bytes=maximum_bytes)
-            before = admitted.lstat()
+            # CRITICAL: raw calls take the syscall operand. A staged output can sit
+            # past 260 characters under a long ComfyUI user directory (REPLY-1757); the
+            # plain spelling fails there with long paths off. Keep `admitted` ordinary.
+            before = _native_io_path(admitted).lstat()
             if before.st_nlink != 1 or _is_link_or_reparse(admitted, before):
                 raise AVMediaAdapterError("media_output_invalid")
             descriptor = _windows_open_read_pin(admitted)
@@ -425,7 +440,7 @@ def _pin_regular_media(
             _preview_io_remaining(deadline, clock)
             _raise_if_cancelled(cancellation)
             yield total, fingerprint
-            final = admitted.lstat()
+            final = _native_io_path(admitted).lstat()
             if (
                 final.st_nlink != 1
                 or _is_link_or_reparse(admitted, final)
@@ -455,7 +470,8 @@ def _read_regular_media_body(
     try:
         with _validated_directories(path.parent):
             admitted = validate_regular_file(path, maximum_bytes=maximum_bytes)
-            before = admitted.lstat()
+            # CRITICAL: same invariant as `_pin_regular_media`; see the note there.
+            before = _native_io_path(admitted).lstat()
             if before.st_nlink != 1 or _is_link_or_reparse(admitted, before):
                 raise AVMediaAdapterError("media_output_invalid")
             size = before.st_size
@@ -463,7 +479,7 @@ def _read_regular_media_body(
                 raise AVMediaAdapterError("resource_limit")
             body = bytearray(size)
             digest = hashlib.sha256()
-            with admitted.open("rb", buffering=0) as source:
+            with _native_io_path(admitted).open("rb", buffering=0) as source:
                 opened = os.fstat(source.fileno())
                 if (
                     not stat.S_ISREG(opened.st_mode)
@@ -487,7 +503,7 @@ def _read_regular_media_body(
                 if source.read(1):
                     raise AVMediaAdapterError("resource_limit")
                 after_handle = os.fstat(source.fileno())
-            after_path = admitted.lstat()
+            after_path = _native_io_path(admitted).lstat()
             if (
                 after_path.st_nlink != 1
                 or _is_link_or_reparse(admitted, after_path)
@@ -1035,8 +1051,8 @@ class _StreamSizeWatchdog:
             if type(inner_cancelled) is not bool or inner_cancelled:
                 return True
         try:
-            size = self._path.lstat().st_size
-        except OSError:
+            size = _native_io_path(self._path).lstat().st_size
+        except (OSError, UnsafePathError):
             return False
         if size > self._maximum_bytes:
             self.tripped = True
@@ -1148,7 +1164,7 @@ def _authoring_preview_frame_count_wire(value: object) -> int:
     ):
         raise AVMediaAdapterError("preview_source_unsupported")
     frames = int(count)
-    if frames > _PREVIEW_MAX_DURATION_MS * qualified_av_limits().max_input_fps // 1000:
+    if frames > _AUTHORING_PREVIEW_MAX_DURATION_MS * qualified_av_limits().max_input_fps // 1000:
         raise AVMediaAdapterError("preview_source_unsupported")
     return frames
 
@@ -1555,7 +1571,10 @@ class QualifiedAVMediaAdapter:
         value: dict[str, object],
         *,
         source: bool,
+        target: AVTargetProfile | None = None,
     ) -> int:
+        if source and type(target) is not AVTargetProfile:
+            raise AVMediaAdapterError("preview_source_unavailable")
         format_value = value.get("format")
         streams = value.get("streams")
         if type(format_value) is not dict or type(streams) is not list or len(streams) != 2:
@@ -1605,31 +1624,32 @@ class QualifiedAVMediaAdapter:
             channels = int(cast(str | int, audio["channels"]))
         except (ValueError, ZeroDivisionError, TypeError) as exc:
             raise AVMediaAdapterError("media_output_invalid") from exc
+        # CRITICAL: the source is the assembled film, so its shape is its plan's target profile,
+        # never a constant. Demanding the legacy 512x512/30/48 kHz here refused every native-size
+        # assembly while the preview button was still offered.
+        if target is not None and source:
+            admitted = (
+                width == target.width
+                and height == target.height
+                and frame_rate == target.frame_rate.fraction
+                and sample_rate == target.sample_rate
+                and channels == target.channels
+                and audio["channel_layout"] == target.channel_layout
+            )
+        else:
+            admitted = (
+                width <= 320
+                and height <= 320
+                and frame_rate == 15
+                and sample_rate == 48_000
+                and channels == 1
+                and audio["channel_layout"] == "mono"
+            )
         if (
             video["codec_name"] != "h264"
             or video["pix_fmt"] != "yuv420p"
             or audio["codec_name"] != "aac"
-            or sample_rate != 48_000
-            or (
-                source
-                and (
-                    width != 512
-                    or height != 512
-                    or frame_rate != 30
-                    or channels != 2
-                    or audio["channel_layout"] != "stereo"
-                )
-            )
-            or (
-                not source
-                and (
-                    width > 320
-                    or height > 320
-                    or frame_rate != 15
-                    or channels != 1
-                    or audio["channel_layout"] != "mono"
-                )
-            )
+            or not admitted
         ):
             raise AVMediaAdapterError("media_output_invalid")
         milliseconds = duration * 1000
@@ -1668,6 +1688,10 @@ class QualifiedAVMediaAdapter:
             "aformat=sample_rates=48000:channel_layouts=mono,aresample=48000,"
             f"atrim=end_sample={source_duration_ms * 48},asetpts=N/SR/TB"
         )
+        # IMPORTANT: the response bound stays 8 MiB. At 1500 kbit/s a 60-second film of dense
+        # content measures about 12 MB and is refused after the whole transcode; 900 kbit/s
+        # fits. Films of 30 seconds or less keep the full rate, so their proxy does not change.
+        video_kbps = 1500 if source_duration_ms <= _PREVIEW_FULL_RATE_MAX_DURATION_MS else 900
         # IMPORTANT: every selected member, including segment exports, must be re-encoded with
         # faststart; stream copy can preserve keyframe drift and produce an invalid clip proxy.
         return MediaProcessInvocation(
@@ -1700,11 +1724,11 @@ class QualifiedAVMediaAdapter:
                 "-pix_fmt",
                 "yuv420p",
                 "-b:v",
-                "1500k",
+                f"{video_kbps}k",
                 "-maxrate",
-                "1500k",
+                f"{video_kbps}k",
                 "-bufsize",
-                "3000k",
+                f"{video_kbps * 2}k",
                 "-c:a",
                 "aac",
                 "-b:a",
@@ -1758,7 +1782,7 @@ class QualifiedAVMediaAdapter:
             duration = Fraction(str(format_value["duration"]))
         except (ValueError, ZeroDivisionError, TypeError) as exc:
             raise AVMediaAdapterError("preview_source_unsupported") from exc
-        if duration <= 0 or duration * 1000 > _PREVIEW_MAX_DURATION_MS:
+        if duration <= 0 or duration * 1000 > _AUTHORING_PREVIEW_MAX_DURATION_MS:
             raise AVMediaAdapterError("preview_source_too_long")
         typed_streams = cast(list[dict[str, object]], streams)
         videos = [item for item in typed_streams if item.get("codec_type") == "video"]
@@ -1785,7 +1809,7 @@ class QualifiedAVMediaAdapter:
         limits = qualified_av_limits()
         if counted_frames is not None and (
             type(counted_frames) is not int
-            or not 1 <= counted_frames <= _PREVIEW_MAX_DURATION_MS * source_fps // 1000
+            or not 1 <= counted_frames <= _AUTHORING_PREVIEW_MAX_DURATION_MS * source_fps // 1000
         ):
             raise AVMediaAdapterError("preview_source_unsupported")
         # CRITICAL: container duration is microsecond-rounded, not exact frame-range authority.
@@ -1949,7 +1973,7 @@ class QualifiedAVMediaAdapter:
             or not 1 <= frames <= 900
             or type(source_fps) is not int
             or not 1 <= source_fps <= qualified_av_limits().max_input_fps
-            or frames * 1000 > _PREVIEW_MAX_DURATION_MS * source_fps
+            or frames * 1000 > _AUTHORING_PREVIEW_MAX_DURATION_MS * source_fps
         ):
             raise AVMediaAdapterError("preview_source_unsupported")
         _preview_io_remaining(deadline, time.monotonic)
@@ -2044,7 +2068,7 @@ class QualifiedAVMediaAdapter:
         if not isinstance(source_path, Path) or not source_path.is_absolute():
             raise AVMediaAdapterError("preview_source_unsupported")
         try:
-            if source_path.lstat().st_size > _PREVIEW_MAX_SOURCE_BYTES:
+            if _native_io_path(source_path).lstat().st_size > _PREVIEW_MAX_SOURCE_BYTES:
                 raise AVMediaAdapterError("resource_limit")
         except AVMediaAdapterError:
             raise
@@ -2340,7 +2364,7 @@ class QualifiedAVMediaAdapter:
             or not 1 <= height <= 320
             or frame_rate != 15
             or duration <= 0
-            or duration * 1000 > _PREVIEW_MAX_DURATION_MS
+            or duration * 1000 > _AUTHORING_PREVIEW_MAX_DURATION_MS
         ):
             raise AVMediaAdapterError("media_output_invalid")
         if audio_disposition == "present_bound":
@@ -2452,12 +2476,27 @@ class QualifiedAVMediaAdapter:
         finally:
             source.release()
 
+    def create_film_lease(self) -> OwnedOutputLease:
+        """Reserve private scratch space for one verified copy of an assembled film."""
+
+        try:
+            return create_output_lease(self._scratch_root, suffix=".mp4")
+        except MediaProcessError as exc:
+            raise AVMediaAdapterError("preview_copy_unavailable") from exc
+
+    def film_scratch_has_room(self, byte_length: int) -> bool:
+        try:
+            return shutil.disk_usage(self._scratch_root).free > byte_length
+        except OSError:
+            return False
+
     def execute_preview(
         self,
         *,
         store: PrivateAVReconstructionStore,
         receipt: object,
         output_handle: str,
+        target_profile: AVTargetProfile,
         deadline: float,
         cancellation: CancellationProbe | None = None,
     ) -> bytearray:
@@ -2468,6 +2507,7 @@ class QualifiedAVMediaAdapter:
         if (
             type(store) is not PrivateAVReconstructionStore
             or type(receipt) is not AVReconstructionReceipt
+            or type(target_profile) is not AVTargetProfile
         ):
             raise AVMediaAdapterError("preview_source_unavailable")
         # CRITICAL: reject before allocating private scratch, and own the first lease before
@@ -2482,17 +2522,19 @@ class QualifiedAVMediaAdapter:
                 receipt,
                 output_handle,
                 source,
-                maximum_bytes=_PREVIEW_MAX_SOURCE_BYTES,
+                maximum_bytes=_PREVIEW_MAX_ASSEMBLED_SOURCE_BYTES,
                 deadline=deadline,
                 cancellation=cancellation,
             )
             source_probe = self._preview_probe(
                 source.path,
-                maximum_bytes=_PREVIEW_MAX_SOURCE_BYTES,
+                maximum_bytes=_PREVIEW_MAX_ASSEMBLED_SOURCE_BYTES,
                 deadline=deadline,
                 cancellation=cancellation,
             )
-            source_duration = self._validate_preview_probe(source_probe, source=True)
+            source_duration = self._validate_preview_probe(
+                source_probe, source=True, target=target_profile
+            )
             invocation = self._preview_transcode_invocation(
                 source.path,
                 output,
@@ -3262,8 +3304,8 @@ class QualifiedAVMediaAdapter:
         # SECURITY: the copy is untrusted until its size and pinned hash match the declared
         # identity; the size check runs first so an overlong copy never reaches the prober.
         try:
-            staged_size = staged.path.lstat().st_size
-        except OSError as exc:
+            staged_size = _native_io_path(staged.path).lstat().st_size
+        except (OSError, UnsafePathError) as exc:
             raise AVMediaAdapterError("inspection_unavailable") from exc
         if staged_size != declared_length:
             raise AVMediaAdapterError("inspection_stale")

@@ -1,4 +1,4 @@
-"""Host-module access for the harness-only sequence continuation canaries.
+"""Host-module access for the sequence continuation nodes, canaries and readiness probe.
 
 The canaries need ``torch``, ``comfy.nested_tensor``, ``node_helpers`` and the H3 model module.
 Each is imported here, lazily, through :func:`importlib.import_module` inside a small accessor, so

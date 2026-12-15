@@ -23,6 +23,19 @@ import {
   acceptedQueueResponse,
   syntheticPromptUuid,
 } from "../tests/support/queuePromptTestDouble";
+import {
+  withLightningStructure,
+  withTurboLoader,
+} from "../tests/support/fastGenerationTemplateFixture";
+import {
+  installedInventory,
+  nodeDefinitions,
+} from "../tests/support/officialAssetInventoryFixture";
+import {
+  compileWorkflowForRead,
+  readQueuedLightning,
+  type QueuedLightning,
+} from "../tests/support/queuedPromptLightning";
 import { preparedSequenceMediaFixture } from "../tests/support/preparedSequenceMediaFixture";
 import { compileSequenceWorkflow } from "../tests/support/sequenceCompileFixture";
 import { nativeCanvasSequenceTemplateFixture } from "../tests/support/nativeCanvasSequenceTemplateFixture";
@@ -35,6 +48,14 @@ if (selected !== "i2va" && selected !== "l2va" && selected !== "fl2va")
   throw new Error("explicit frame mode required");
 const mode = selected;
 const cropped = search.get("crop") === "true";
+//  (gates A4 and A6). `fast=lightning&steps=N` authorizes the sequence as lightning at N steps
+// and gives each child's template the Lightning structure and a direct turbo loader, so the real route
+// can honour it; `template=plain` leaves the structure out and `template=no_turbo` leaves the LoRA out
+// of the host's inventory, so the same authorization cannot be honoured and the child is refused.
+// Without `fast` the page authorizes the standard path, exactly as it did before the setting existed.
+const fast = search.get("fast") === "lightning";
+const fastSteps = Number(search.get("steps") ?? 6);
+const fastTemplate = search.get("template");
 const fp = (digit: string) => `sha256:${digit.repeat(64)}`;
 const profile = { name: "h3_base", version: "1.0" };
 const retained = preparedSequenceMediaFixture(mode, mode, cropped).prepared
@@ -91,6 +112,8 @@ const observedReceiptHandles: string[] = [];
 const childModes: string[] = [];
 const bindCounts: number[] = [];
 const queuedGuideIndices: number[][] = [];
+/** Per queued child, what the compiled canvas shows on the guider path and in the scheduler (fast runs only). */
+const queuedLightning: QueuedLightning[] = [];
 const host = fixtureBackedAppModeHost(
   {
     extensionManager: {
@@ -113,6 +136,10 @@ const host = fixtureBackedAppModeHost(
           .filter((node) => node.type === "MiniMaxH3AddGuide")
           .map((node) => Number((node.widgets_values as unknown[])[0])),
       );
+      if (fast)
+        queuedLightning.push(
+          readQueuedLightning(compileWorkflowForRead(visible)),
+        );
       return acceptedQueueResponse(200 + queues);
     },
   },
@@ -146,30 +173,53 @@ async function loadTemplate(name: string) {
   links.push([24, 27, 0, 3, 0, "CLIP"], [25, 25, 0, 4, 1, "VAE"]);
   template.last_node_id = Math.max(Number(template.last_node_id), 27);
   template.last_link_id = Math.max(Number(template.last_link_id), 25);
-  return template;
+  if (!fast || fastTemplate === "plain") return template;
+  return withLightningStructure(
+    withTurboLoader(template, "image_to_video"),
+    "image_to_video",
+  );
 }
+// The host's ready node definitions: the crop node when a crop is asked for, and the official loaders'
+// inventory when the run is a fast one, so the route's asset resolution can find the turbo LoRA.
+const readyDefinitions = fast
+  ? nodeDefinitions(
+      installedInventory(
+        "image_to_video",
+        fastTemplate === "no_turbo" ? ["image_turbo_lora"] : [],
+      ).inventory,
+    )
+  : {};
 const controller = createAppModeController(host.app, host.api, {
   loadProfile: loadAvailableProfile,
   loadTemplate,
   readNodeDefinitions: () =>
-    cropped
+    cropped || fast
       ? {
-          ImageCropV2: {
-            nodeData: {
-              name: "ImageCropV2",
-              input: {
-                required: { image: ["IMAGE"], crop_region: ["BOUNDING_BOX"] },
-              },
-              output: ["IMAGE"],
-            },
-          },
+          ...readyDefinitions,
+          ...(cropped
+            ? {
+                ImageCropV2: {
+                  nodeData: {
+                    name: "ImageCropV2",
+                    input: {
+                      required: {
+                        image: ["IMAGE"],
+                        crop_region: ["BOUNDING_BOX"],
+                      },
+                    },
+                    output: ["IMAGE"],
+                  },
+                },
+              }
+            : {}),
         }
       : undefined,
-  nodeDefinitionReadinessReached: () => cropped,
+  nodeDefinitionReadinessReached: () => cropped || fast,
 });
 const resolver = createProductionManagedChildResolver({
   app: host.app,
   currentOwnedGraphReference: () => owned,
+  referenceRoute: "other",
   fetchApi: async (_route, options) => {
     reads += 1;
     const request = JSON.parse(String(options?.body)) as {
@@ -227,6 +277,9 @@ const resolver = createProductionManagedChildResolver({
         })),
         reference_registry_fingerprint: fp("5"),
         native_binding_fingerprint: fp("6"),
+        // A backend echoes exactly what the parent was authorized with: the standard path unless this page
+        // asked for a fast run.
+        generation_acceleration: engine.snapshot().authorizedAcceleration,
         sequence_task_mode: mode,
         geometry_donor_asset_id: mode === "i2va" ? "first_frame_1" : null,
         media_bindings: entries.length
@@ -391,6 +444,14 @@ Object.assign(engine.parentClient, {
 });
 const intent: ManagedSerialSequenceStartIntent = {
   ...engine.startIntent,
+  authorization: fast
+    ? {
+        ...engine.startIntent.authorization,
+        generation_acceleration: {
+          image_to_video: { mode: "lightning" as const, steps: fastSteps },
+        },
+      }
+    : engine.startIntent.authorization,
   sequenceTaskMode: mode,
   mediaBindings: retained,
 };
@@ -431,6 +492,8 @@ export function snapshot() {
     bindCounts: [...bindCounts],
     uniqueReceiptCount: new Set(observedReceiptHandles).size,
     queuedGuideIndices: structuredClone(queuedGuideIndices),
+    queuedLightning: structuredClone(queuedLightning),
+    authorizedAcceleration: engine.snapshot().authorizedAcceleration,
     actions: engine.snapshot().actions,
     runner: engine.runner().snapshot(),
   };

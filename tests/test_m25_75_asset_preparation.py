@@ -79,7 +79,7 @@ from comfyui_h3_context.core.nle_authoring_contract import (
     create_nle_authoring_state,
 )
 
-FRAMES = 12
+FRAMES = 22
 # What this file expects, stated here and not read from the product: a request without a clip
 # may name a decoration or, in the authoring-bound form, a playback kind; never the other three.
 PLAYBACK_KINDS = ("video_proxy", "audio_preview")

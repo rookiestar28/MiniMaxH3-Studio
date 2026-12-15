@@ -1,0 +1,12 @@
+{
+  "beforeStart": {},
+  "afterStartTotal": 0,
+  "afterStartRows": 0,
+  "afterStartBytes": 0,
+  "overflow": false,
+  "limits": {
+    "entries": 512,
+    "bytes": 65536
+  },
+  "rows": []
+}

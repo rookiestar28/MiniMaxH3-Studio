@@ -19,6 +19,7 @@ import {
   productionGenerationKey,
 } from "./productionGeneration";
 import { ProductionMediaPreviewError } from "./productionMediaPreview";
+import { ProductionFilmDownloadError } from "./productionFilmDownload";
 import {
   type ShellRuntime,
   type ProductionEnsureAdmission,
@@ -750,6 +751,55 @@ export function createProductionSession(ctx: ShellRuntime) {
     }
   }
 
+  // One check at a time. The download itself is the browser's; nothing here can follow it.
+  async function downloadProductionFilm(outputHandle: string): Promise<void> {
+    const projection = currentProductionProjection();
+    const output = projection?.outputs.find(
+      (candidate) =>
+        candidate.outputHandle === outputHandle &&
+        candidate.segmentId === null &&
+        candidate.state === "ready",
+    );
+    if (
+      projection === undefined ||
+      output === undefined ||
+      !projection.allowedActions.includes("download_film") ||
+      session.productionFilmDownload.status === "checking"
+    )
+      return;
+    session.productionFilmDownload = { status: "checking", outputHandle };
+    actions.renderCurrent();
+    try {
+      await deps.productionFilmDownloadClient.check(projection, output);
+      const current = currentProductionProjection();
+      if (
+        current?.workspaceHandle !== projection.workspaceHandle ||
+        current.workspaceRevision !== projection.workspaceRevision ||
+        current.workspaceFingerprint !== projection.workspaceFingerprint ||
+        !current.allowedActions.includes("download_film")
+      ) {
+        session.productionFilmDownload = { status: "idle" };
+        return;
+      }
+      deps.productionFilmDownloadClient.save(projection, output);
+      session.productionFilmDownload = { status: "started", outputHandle };
+    } catch (error) {
+      const reason =
+        error instanceof ProductionFilmDownloadError
+          ? error.disposition
+          : "failed";
+      session.productionFilmDownload = {
+        status: "error",
+        outputHandle,
+        reason,
+      };
+      if (reason === "stale")
+        void runProductionIntent({ action: "read_projection" });
+    } finally {
+      actions.renderCurrent();
+    }
+  }
+
   function closeSemanticProposalReview(): void {
     deps.productionProposalDispatcher.closeContext();
   }
@@ -778,6 +828,7 @@ export function createProductionSession(ctx: ShellRuntime) {
     currentProductionEnsureIs,
     currentProductionGenerationControls,
     currentProductionProjection,
+    downloadProductionFilm,
     ensureProductionWorkspace,
     exactProductionGeneration,
     nextProductionRequestId,

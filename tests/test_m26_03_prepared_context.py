@@ -6,6 +6,7 @@ import json
 import secrets
 import time
 from collections.abc import Callable
+from contextlib import nullcontext
 from dataclasses import replace
 from typing import NoReturn
 
@@ -54,10 +55,19 @@ from comfyui_h3_context.adapters.production_context_materializer import (
 from comfyui_h3_context.adapters.production_planning_source import (
     ProductionPlanningSourceSnapshot,
 )
+from comfyui_h3_context.adapters.sequence_continuation_registry import (
+    SequenceContinuationRegistry,
+)
 from comfyui_h3_context.core.contracts import TaskMode
+from comfyui_h3_context.core.guide_conformance import GuideReadiness
 from comfyui_h3_context.core.managed_sequence import (
+    GenerationAccelerationV1,
+    GroupAccelerationV1,
     ManagedModeQualificationV1,
+    ManagedModeQualificationV2,
+    ManagedModeQualificationV3,
     ManagedSequenceAuthorizationV1,
+    ManagedSequenceSegmentAuthorizationV1,
     ManagedSequenceV1,
 )
 from comfyui_h3_context.core.production_import import (
@@ -69,12 +79,19 @@ from comfyui_h3_context.core.production_storyboard import (
     SegmentationProposalV2,
 )
 from comfyui_h3_context.core.production_workbench import ProductionWorkbenchProjection
+from comfyui_h3_context.core.sequence_continuation import (
+    JOIN_CONTINUATION_V1,
+    PIN_FRAMES,
+    ContinuationReadiness,
+)
 
 
 def _prepared_service(
     sidebar: SidebarWorkspaceRegistry,
     *,
     mode: TaskMode = TaskMode.T2VA,
+    continuation: SequenceContinuationRegistry | None = None,
+    joined_successor: bool = False,
 ) -> tuple[
     ManagedSequenceService,
     ReadManagedPreparedContextRequestV1,
@@ -97,7 +114,9 @@ def _prepared_service(
         _source_authority: object,
         **values: object,
     ) -> ManagedSequenceAuthorizationV1:
-        authority = _authorization(str(values["sequence_id"]), count=1)
+        # ``joined_successor`` adds a second, never-prepared segment that continues the first one,
+        # so the prepared first segment is the head of a continuous join (it records its tail).
+        authority = _authorization(str(values["sequence_id"]), count=2 if joined_successor else 1)
         row = replace(
             authority.segments[0],
             segment_id=receipt.segment_id,
@@ -110,10 +129,44 @@ def _prepared_service(
             profile_fingerprint=receipt.profile_fingerprint,
             capability_fingerprint=receipt.capability_fingerprint,
         )
+        rows: tuple[ManagedSequenceSegmentAuthorizationV1, ...] = (row,)
+        if joined_successor:
+            rows += (
+                replace(
+                    authority.segments[1],
+                    capability_fingerprint=receipt.capability_fingerprint,
+                    predecessor_segment_id=receipt.segment_id,
+                    duration_milliseconds=5_000,
+                    frame_count=124,
+                    join_policy=JOIN_CONTINUATION_V1,
+                    pin_frames=PIN_FRAMES,
+                    head_trim_frames=PIN_FRAMES,
+                ),
+            )
         return replace(
             authority,
             host_capability_fingerprint=receipt.capability_fingerprint,
-            segments=(row,),
+            segments=rows,
+        )
+
+    def join_qualification(
+        authority: ManagedSequenceAuthorizationV1,
+    ) -> ManagedModeQualificationV1 | ManagedModeQualificationV3:
+        baseline = _qualification(authority)
+        if not joined_successor:
+            return baseline
+        # A continuous join starts only under a qualification that observed continuation. The v2
+        # layer allows at most a 60 second window, so the shared baseline is narrowed to it.
+        return ManagedModeQualificationV3(
+            ManagedModeQualificationV2(
+                replace(baseline, expires_at=baseline.observed_at + 60.0),
+                authority.production_plan_fingerprint,
+                tuple(_fp(f"composition.{index}") for index in range(len(authority.segments))),
+                tuple(GuideReadiness.READY for _ in authority.segments),
+                _fp("host.profile"),
+                _fp("asset.resolution"),
+            ),
+            ContinuationReadiness(True),
         )
 
     def materialize_segment(
@@ -151,6 +204,8 @@ def _prepared_service(
         token_factory=lambda: next(tokens),
         clock=lambda: 100.0,
         epoch_clock_ms=lambda: 1_000_000,
+        qualification_guard=(lambda _qualification: nullcontext()) if joined_successor else None,
+        continuation=continuation,
     )
     authorized = service.authorize(
         replace(
@@ -166,7 +221,7 @@ def _prepared_service(
             expected_revision=authorized.revision,
             authorization_fingerprint=authorized.authorization_fingerprint,
         ),
-        qualification=_qualification(authority),
+        qualification=join_qualification(authority),
     )
     prepared = service.prepare_child(
         PrepareManagedSequenceChildRequestV1(
@@ -378,19 +433,19 @@ def test_prepared_read_joins_every_held_identity_and_legacy_claims_cannot_read()
 
 
 def test_prepared_read_preserves_actual_full_reference_profile_and_ordered_rows() -> None:
-    sidebar = SidebarWorkspaceRegistry(max_entries=4, ttl_seconds=60)
-    service, request, _source_snapshot, _context, _proposal_value = _prepared_service(
-        sidebar,
-        mode=TaskMode.REF2VA,
-    )
+    # A Ref2VA parent exists only for a closed visual recipe (plan A3), so the read is pinned on
+    # the public one-image set: its full ordered row, the full-reference profile and the recipe
+    # that names the same row. A set outside the recipes is refused earlier and has no read.
+    from test_visual_reference_prepared_context import visual_prepared
 
-    wire = service.read_prepared_child_context(request).to_wire()
+    _service, value, _bindings = visual_prepared(1, 0)
+    wire = value.to_wire()
 
     assert wire["task_mode"] == "ref2va"
     assert wire["profile"] == {"name": "h3_full_reference", "version": "1.0"}
     assert wire["ordered_references"] == [
         {
-            "asset_id": "asset_ref",
+            "asset_id": "image_1",
             "kind": "image",
             "role": "reference",
             "connection_order": 1,
@@ -398,7 +453,11 @@ def test_prepared_read_preserves_actual_full_reference_profile_and_ordered_rows(
             "paired_video_id": None,
         }
     ]
-    assert wire["canonical_lowering"] is None
+    lowering = wire["canonical_lowering"]
+    assert isinstance(lowering, dict)
+    assert lowering["binding_assets"] == [
+        {"asset_id": "image_1", "role": "reference", "kind": "image"}
+    ]
 
 
 def test_ephemeral_sidebar_is_immutable_but_remains_a_nonrefreshing_production_seed() -> None:
@@ -588,6 +647,9 @@ def test_real_production_consumer_creates_one_segment_then_releases_both_authori
             generation_plan_fingerprint=generation_fingerprint,
             compiler_fingerprint=compiler_fingerprint,
             host_capability_fingerprint=receipt.capability_fingerprint,
+            generation_acceleration=GenerationAccelerationV1(
+                image_to_video=GroupAccelerationV1("lightning", 6)
+            ),
             explicit_intent="generate_approved_sequence",
         )
     )
@@ -634,6 +696,14 @@ def test_real_production_consumer_creates_one_segment_then_releases_both_authori
         )
     )
     assert prepared_projection.canonical_prompt == proposal.segments[0].local_prompt
+    # The child is told the parent's authorized acceleration, so it never has to read the live
+    # setting; the wire carries the same closed object the authorization fixed.
+    assert prepared_projection.generation_acceleration == GenerationAccelerationV1(
+        image_to_video=GroupAccelerationV1("lightning", 6)
+    )
+    assert prepared_projection.to_wire()["generation_acceleration"] == {
+        "image_to_video": {"mode": "lightning", "steps": 6}
+    }
     service.cancel(
         ManagedSequenceMutationAuthorityV1(
             request_id="cancel.actual.prepared",

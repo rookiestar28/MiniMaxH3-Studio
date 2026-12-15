@@ -84,7 +84,8 @@ def test_all_exports_are_exact_leaf_objects_and_pickle_roundtrip_is_stable() -> 
     from comfyui_h3_context import core
     from scripts.core_public_surface import current_core_bindings
 
-    assert len(core.__all__) == len(set(core.__all__)) == 987
+    # 990 = the previous 987 plus the three names of the qualified host records.
+    assert len(core.__all__) == len(set(core.__all__)) == 990
     assert set(core.__all__) <= set(dir(core))
     bindings = current_core_bindings()
     assert set(core._EXPORTS) == set(core.__all__)
@@ -191,4 +192,4 @@ def test_typing_bindings_are_explicit_and_only_type_checking_imports() -> None:
         and node.test.id == "TYPE_CHECKING"
     ]
     assert len(guards) == 1
-    assert len(current_core_bindings()) == 987
+    assert len(current_core_bindings()) == 990  # 987 plus the three qualified host record names

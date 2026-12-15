@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from typing import NoReturn, SupportsIndex
 
 from ..core.authoring_render_jobs import RenderJobLimits
-from ..core.composition_contract import PublicCompositionSnapshot
+from ..core.composition_contract import PublicCompositionSnapshot, TimingLandmark
 from ..core.registry import ReferenceRegistry
 from ..core.render_planner import RenderPlannerError, SourceCurrentnessConfirmation
 from .authoring_fonts import AuthoringFontError, PackagedFontManifest, load_packaged_font_manifest
@@ -65,6 +65,14 @@ class _JobSource:
     pixels: bytes | None
     video: _PathBackedAuthoringVideoSource | None
     generated: GeneratedAuthoringVideoBorrower | None
+    timing: RenderSourceTiming | None = None
+
+
+@dataclass(frozen=True, slots=True, repr=False)
+class RenderSourceTiming:
+    frame_count: int | None
+    sample_count: int | None
+    landmarks: tuple[TimingLandmark, ...]
 
 
 class AuthoringRenderJobSources:
@@ -171,6 +179,13 @@ class AuthoringRenderJobSources:
             self._guard()
             return result
 
+    def source_timing(self, asset_id: str) -> RenderSourceTiming | None:
+        with self._lock:
+            self._guard()
+            if type(asset_id) is not str or asset_id not in self._sources:
+                raise RenderSourceLeaseError("source_not_found")
+            return self._sources[asset_id].timing
+
     def _read_video(self, source: _JobSource) -> bytes:
         from .av_reconstruction_media import AVMediaAdapterError, _read_regular_media_body
 
@@ -247,6 +262,11 @@ def _transfer_source(claim: AuthoringRenderSourceClaim, limits: RenderJobLimits)
         ):
             raise RenderSourceLeaseError("source_replaced")
         return _JobSource(claim.source_fingerprint, len(pixels), pixels, None, None)
+    # CRITICAL: replay uses only the claim checked against the issued snapshot.
+    # A count inferred from the selected run can shift every frame after the first replay.
+    timing = RenderSourceTiming(
+        claim.asset.source_frame_count, claim.asset.source_sample_count, claim.asset.landmarks
+    )
     if (
         type(source) is _PathBackedAuthoringVideoSource
         and claim.origin is SourceOrigin.CONTEXT_VIDEO
@@ -261,12 +281,12 @@ def _transfer_source(claim: AuthoringRenderSourceClaim, limits: RenderJobLimits)
             identity=source._identity,
             maximum_bytes=min(source._maximum_bytes, limits.max_source_bytes),
         )
-        return _JobSource(claim.source_fingerprint, claim.byte_count, None, owned, None)
+        return _JobSource(claim.source_fingerprint, claim.byte_count, None, owned, None, timing)
     if type(source) is GeneratedAuthoringVideoSource and claim.origin is SourceOrigin.GENERATED:
         # IMPORTANT: transfer a borrower, not the workspace owner.  A running render may outlive
         # Authoring release, while Production revocation still invalidates every subsequent read.
         borrower = source.borrow_for_render()
-        return _JobSource(claim.source_fingerprint, claim.byte_count, None, None, borrower)
+        return _JobSource(claim.source_fingerprint, claim.byte_count, None, None, borrower, timing)
     raise RenderSourceLeaseError("source_unavailable")
 
 

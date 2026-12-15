@@ -58,7 +58,7 @@ class _AdmissionTransportClosed(Exception):
     pass
 
 
-class _MediaPreviewAction(TypedDict):
+class OutputIdentityAction(TypedDict):
     schema: str
     workspace_handle: str
     expected_workspace_revision: int
@@ -334,8 +334,14 @@ def _shape(value: object, *, depth: int = 0) -> int:
     raise ValueError("preview request contains an unsupported value")
 
 
-def decode_media_preview_request_json(data: bytes) -> _MediaPreviewAction:
+def decode_media_preview_request_json(data: bytes) -> OutputIdentityAction:
     """Decode one strict, content-free preview identity request."""
+
+    return decode_output_identity_json(data, MEDIA_PREVIEW_REQUEST_SCHEMA)
+
+
+def decode_output_identity_json(data: bytes, schema: str) -> OutputIdentityAction:
+    """Decode one closed identity request naming a workspace revision and one of its outputs."""
 
     if type(data) is not bytes or len(data) > MAX_MEDIA_PREVIEW_REQUEST_BYTES:
         raise ValueError("preview request body is invalid")
@@ -349,9 +355,15 @@ def decode_media_preview_request_json(data: bytes) -> _MediaPreviewAction:
         raise ValueError("preview request JSON is invalid") from exc
     if _shape(value) > MAX_MEDIA_PREVIEW_REQUEST_NODES:
         raise ValueError("preview request exceeds the node bound")
+    return checked_output_identity(value, schema)
+
+
+def checked_output_identity(value: object, schema: str) -> OutputIdentityAction:
+    """Admit exactly the closed identity members, whether a body or a query named them."""
+
     if type(value) is not dict or set(value) != _REQUEST_KEYS:
         raise ValueError("preview request must be one closed object")
-    if value["schema"] != MEDIA_PREVIEW_REQUEST_SCHEMA:
+    if value["schema"] != schema:
         raise ValueError("preview request schema is unsupported")
     if (
         type(value["workspace_handle"]) is not str
@@ -371,7 +383,7 @@ def decode_media_preview_request_json(data: bytes) -> _MediaPreviewAction:
         or _OUTPUT_HANDLE.fullmatch(value["output_handle"]) is None
     ):
         raise ValueError("output_handle is invalid")
-    return cast(_MediaPreviewAction, value)
+    return cast(OutputIdentityAction, value)
 
 
 def ensure_media_preview_route_registered() -> bool:
@@ -577,7 +589,10 @@ __all__ = [
     "MAX_MEDIA_PREVIEW_REQUEST_NODES",
     "MEDIA_PREVIEW_REQUEST_SCHEMA",
     "MEDIA_PREVIEW_ROUTE",
+    "OutputIdentityAction",
     "OwnedPreviewBody",
+    "checked_output_identity",
     "decode_media_preview_request_json",
+    "decode_output_identity_json",
     "ensure_media_preview_route_registered",
 ]

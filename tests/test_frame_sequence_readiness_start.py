@@ -21,7 +21,11 @@ from comfyui_h3_context.adapters.comfyui_production_workspace import ProductionW
 from comfyui_h3_context.adapters.comfyui_sequence_coordinator import SequenceCoordinatorRegistry
 from comfyui_h3_context.adapters.comfyui_sidebar_workspace import SidebarWorkspaceRegistry
 from comfyui_h3_context.core import build_native_h3_wiring
-from comfyui_h3_context.core.managed_sequence import ManagedModeQualificationV1
+from comfyui_h3_context.core.managed_sequence import (
+    GenerationAccelerationV1,
+    GroupAccelerationV1,
+    ManagedModeQualificationV1,
+)
 from comfyui_h3_context.core.native_guide import GUIDE_REQUIRED_INPUTS, NativeGuideCapability
 from comfyui_h3_context.core.native_keyframe_structure import (
     PRODUCTION_MANIFEST,
@@ -189,6 +193,9 @@ def _environment(
             generation_plan_fingerprint=authority.proposal.fingerprint,
             compiler_fingerprint=qualification.baseline.compiler_fingerprint,
             host_capability_fingerprint=qualification.baseline.host_capability_fingerprint,
+            generation_acceleration=GenerationAccelerationV1(
+                image_to_video=GroupAccelerationV1("lightning", 6)
+            ),
             explicit_intent="generate_approved_sequence",
         )
     )

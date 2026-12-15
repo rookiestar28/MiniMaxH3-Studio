@@ -1,4 +1,5 @@
 import {
+  DEFAULT_SEGMENT_JOINS,
   decodeProductionPlanningResponse,
   encodeProductionPlanningAction,
   PRODUCTION_AUTOMATIC_PLAN_SCHEMA,
@@ -71,7 +72,11 @@ export function createProductionPlanningClient({
               (action === "read_plan" ? 0 : 1) ||
           (action === "prepare_context" &&
             (result.target_seconds !== payload.target_seconds ||
-              result.policy !== payload.policy)) ||
+              result.policy !== payload.policy ||
+              result.segment_joins !==
+                (Object.hasOwn(payload, "segment_joins")
+                  ? payload.segment_joins
+                  : DEFAULT_SEGMENT_JOINS))) ||
           (action !== "prepare_context" &&
             result.planning_context_id !== payload.planning_context_id)
         )

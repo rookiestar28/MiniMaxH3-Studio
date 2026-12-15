@@ -4,7 +4,10 @@
 import { sha256Text } from "../contracts/canonicalFingerprint";
 import { IMAGE_CROP_NODE_TYPE } from "./imageCropCapability";
 import { isLoaderBoundImageCrop } from "./imageCropBindings";
-import type { SequenceMediaSourceObservation } from "./preparedSequenceObservation";
+import type {
+  SequenceMediaSourceObservation,
+  VisualSequenceMediaSourceObservation,
+} from "./preparedSequenceObservation";
 import {
   INPUT_GEOMETRY_RECEIPT_SCHEMA,
   INPUT_GEOMETRY_REQUEST_SCHEMA,
@@ -12,6 +15,7 @@ import {
   type InputGeometryRequest,
 } from "./inputGeometry";
 import type { OwnedGraphObservation } from "./ownedGraphIdentity";
+import type { PreparedContinuationFields } from "./managedPreparedContextContract";
 import { cloneCompiledPromptData } from "./compiledPromptData";
 import { cloneQueueEnvelope } from "./queueSeam";
 import { existingCompiledProjection } from "./appModeCensus";
@@ -39,6 +43,7 @@ import {
   planNodeType,
   PREPARED_GRAPH_OBSERVATION_SCHEMA,
   SEQUENCE_PREPARED_GRAPH_OBSERVATION_SCHEMA,
+  SEQUENCE_VISUAL_PREPARED_GRAPH_OBSERVATION_SCHEMA,
   type PreparedGraphObservation,
   productShellNodeType,
   record,
@@ -52,6 +57,20 @@ import {
   floatPrimitiveNodeType,
   serializedWidgetValues,
 } from "./appModeTemplateSources";
+
+/** Record one stage's execution identity for the browser acceptance trace, when it is armed. */
+export function recordManagedExecutionIdentity(
+  stage: "final_projection" | "preflight_projection" | "queue_envelope",
+  compiledPromptFingerprint: string,
+): void {
+  const trace = (
+    globalThis as typeof globalThis & {
+      __h3M2508ExecutionIdentityTrace?: Array<Record<string, unknown>>;
+    }
+  ).__h3M2508ExecutionIdentityTrace;
+  if (!Array.isArray(trace)) return;
+  trace.push(Object.freeze({ stage, fingerprint: compiledPromptFingerprint }));
+}
 
 export function projectManagedExecutionPrompt(
   source: AppModeCompiledPrompt,
@@ -259,8 +278,78 @@ function validatedSourceIdentity(
  * valid, content-free workflow envelope as history metadata; compatible prompt
  * handlers therefore never receive the native canvas.
  */
+/**
+ * The V6 sources of a visual Ref2VA child. Rows are flat and kind-bearing, a role may repeat (an
+ * image and a video are both `reference`), and an empty set is not a visual child at all.
+ */
+function validatedVisualSequenceSources(
+  value: unknown,
+): VisualSequenceMediaSourceObservation {
+  const invalid = (): never => {
+    throw new AppModeError(
+      "invalid_request",
+      "invalid sequence source observation",
+    );
+  };
+  const wire = record(value);
+  if (
+    wire === undefined ||
+    !exactRecordKeys(wire, [
+      "source_identities",
+      "media_binding_fingerprint",
+    ]) ||
+    !Array.isArray(wire.source_identities) ||
+    wire.source_identities.length < 1 ||
+    wire.source_identities.length > 3 ||
+    typeof wire.media_binding_fingerprint !== "string" ||
+    !/^sha256:[0-9a-f]{64}$/.test(wire.media_binding_fingerprint)
+  )
+    return invalid();
+  const rows = wire.source_identities.map((value) => {
+    const row = record(value);
+    // IMPORTANT: as in V5, regex coerces undefined and numbers into valid-looking IDs, so
+    // require exact own keys and string types before testing the closed V6 row.
+    if (
+      row === undefined ||
+      !exactRecordKeys(row, [
+        "asset_id",
+        "role",
+        "kind",
+        "receipt_handle",
+        "source_fingerprint",
+      ]) ||
+      typeof row.asset_id !== "string" ||
+      !/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(row.asset_id) ||
+      row.role !== "reference" ||
+      (row.kind !== "image" && row.kind !== "video") ||
+      typeof row.receipt_handle !== "string" ||
+      typeof row.source_fingerprint !== "string"
+    )
+      return invalid();
+    // Both kinds carry the same opaque handle and fingerprint grammar on this wire.
+    const receipt = validatedSourceIdentity({
+      schema: INPUT_GEOMETRY_RECEIPT_SCHEMA,
+      receipt_handle: row.receipt_handle,
+      source_fingerprint: row.source_fingerprint,
+    });
+    return Object.freeze({
+      asset_id: row.asset_id,
+      role: row.role,
+      kind: row.kind,
+      receipt_handle: receipt.receipt_handle,
+      source_fingerprint: receipt.source_fingerprint,
+    });
+  });
+  if (new Set(rows.map((row) => row.asset_id)).size !== rows.length)
+    return invalid();
+  return Object.freeze({
+    source_identities: Object.freeze(rows),
+    media_binding_fingerprint: wire.media_binding_fingerprint as string,
+  });
+}
+
 function validatedSequenceSources(
-  value: SequenceMediaSourceObservation,
+  value: unknown,
 ): SequenceMediaSourceObservation {
   const invalid = (): never => {
     throw new AppModeError(
@@ -321,7 +410,7 @@ function validatedSequenceSources(
     return invalid();
   return Object.freeze({
     source_identities: Object.freeze(rows),
-    media_binding_fingerprint: value.media_binding_fingerprint,
+    media_binding_fingerprint: wire.media_binding_fingerprint as string | null,
   });
 }
 
@@ -334,7 +423,9 @@ export function buildManagedAppModePreparation(
   sourceIdentityReceipt?: InputGeometryReceipt,
   existingSubject?: ExistingCompiledAdmission,
   projectManagedExecution?: ManagedAppModeExecutionProjector,
-  sequenceSources?: SequenceMediaSourceObservation,
+  sequenceSources?:
+    SequenceMediaSourceObservation | VisualSequenceMediaSourceObservation,
+  continuation?: PreparedContinuationFields,
 ): ManagedAppModePreflight {
   if (
     sequenceSources !== undefined &&
@@ -344,10 +435,15 @@ export function buildManagedAppModePreparation(
       "invalid_request",
       "sequence sources require private prepared materialization",
     );
+  // A visual Ref2VA child carries V6 rows; every frame child keeps V5. The mode alone picks the
+  // reader, so a row of the other shape fails its closed key set instead of being coerced.
+  const visualSequence = inputs.task_mode === "ref2va";
   const sequenceMedia =
     sequenceSources === undefined
       ? undefined
-      : validatedSequenceSources(sequenceSources);
+      : visualSequence
+        ? validatedVisualSequenceSources(sequenceSources)
+        : validatedSequenceSources(sequenceSources);
   const bootstrapTypes = new Set(managedBootstrapNodeTypes);
   if (sequenceMedia !== undefined) bootstrapTypes.add(IMAGE_CROP_NODE_TYPE);
   const admitsCanvasCrops = sequenceMedia === undefined && route === "existing";
@@ -485,7 +581,9 @@ export function buildManagedAppModePreparation(
     schema:
       sequenceMedia === undefined
         ? PREPARED_GRAPH_OBSERVATION_SCHEMA
-        : SEQUENCE_PREPARED_GRAPH_OBSERVATION_SCHEMA,
+        : visualSequence
+          ? SEQUENCE_VISUAL_PREPARED_GRAPH_OBSERVATION_SCHEMA
+          : SEQUENCE_PREPARED_GRAPH_OBSERVATION_SCHEMA,
     route,
     graph_fingerprint: graphFingerprintValue,
     compiled_prompt_fingerprint: compiledPromptFingerprint,
@@ -513,7 +611,9 @@ export function buildManagedAppModePreparation(
           }),
     }),
     fingerprint_domain: "output_producing_graph",
-    expected_frames: inputs.frame_count,
+    // CRITICAL: a pinned slot publishes G minus the pin, never its shown cut count. The backend
+    // reads the join from the plan and refuses any other count (`observation_duration_mismatch`).
+    expected_frames: continuation?.expected_frames ?? inputs.frame_count,
     ...(sequenceMedia === undefined
       ? { source_identity: sourceIdentity }
       : sequenceMedia),

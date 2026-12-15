@@ -3,6 +3,7 @@ import {
   hasSameCompiledMetadata,
 } from "./support/compiledMetadataFixture";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ManagedSequenceClientError } from "../src/host/managedSequenceClient";
 import * as canvasOwnedWrite from "../src/host/canvasOwnedWrite";
 import * as compilationRoutes from "../src/host/appModeRoutes";
 import * as compiledContract from "../src/host/appModeContract";
@@ -1437,6 +1438,33 @@ describe("H3 App Mode host seam", () => {
       );
       expect(host.workflowStore.activeWorkflow).toBe(host.activeWorkflow);
       expect(host.workflowStore.openWorkflows).toEqual([host.activeWorkflow]);
+      expect(host.api.queuePrompt).not.toHaveBeenCalled();
+    });
+
+    it("keeps a full film store's refusal when managed preparation meets it", async () => {
+      const inputs = {
+        task_mode: "t2va" as const,
+        user_intent: "A full film store must say so.",
+        duration_milliseconds: 8000,
+        frame_count: 192,
+      };
+      const host = definitionsExistingHost(inputs);
+
+      await expect(
+        createAppModeController(host.app, host.api, {
+          loadTemplate,
+          loadProfile,
+          createDetachedGraph: host.createDetachedGraph,
+        }).start(inputs, {
+          useExisting: true,
+          prepareManaged: vi
+            .fn()
+            .mockRejectedValue(
+              new ManagedSequenceClientError("film_storage_full", 503),
+            ),
+        }),
+      ).rejects.toMatchObject({ code: "film_storage_full" });
+
       expect(host.api.queuePrompt).not.toHaveBeenCalled();
     });
 
@@ -6335,6 +6363,7 @@ describe("closed compile admission selection", () => {
             undefined,
             false,
             undefined,
+            false,
           );
           expect(route.mock.calls[0]?.[0]).toBe(compiled);
           expect(route.mock.calls[0]?.[1]).toBe(inputs);

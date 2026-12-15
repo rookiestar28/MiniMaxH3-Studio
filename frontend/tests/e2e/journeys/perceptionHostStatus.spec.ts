@@ -65,6 +65,34 @@ test("current Settings has explicit synchronized refresh and conserved graph/que
   );
 });
 
+test("Settings shows the normal-mode step count and one count for each Lightning LoRA", async ({
+  page,
+}, testInfo) => {
+  await page.route(statusRoute, (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(visual),
+    }),
+  );
+  await page.goto("/perceptionHost.html");
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  const normal = page.getByRole("combobox", { name: "Normal-mode steps" });
+  await expect(normal).toBeVisible();
+  await expect(normal).toHaveValue("20");
+  const perLora = page
+    .getByRole("group", { name: "Models", exact: true })
+    .getByRole("combobox", { name: "Steps for this LoRA" });
+  await expect(perLora).toHaveCount(2);
+  for (const row of await perLora.all()) {
+    await expect(row).toBeVisible();
+    await expect(row).toHaveValue("8");
+  }
+  await page
+    .locator("section.h3s-p")
+    .screenshot({ path: testInfo.outputPath("settings-step-counts-en.png") });
+});
+
 for (const [locale, title, refresh] of [
   ["en", "Local perception", "Refresh status"],
   ["zh-TW", "本機感知", "重新整理狀態"],
@@ -92,7 +120,10 @@ for (const [locale, title, refresh] of [
     );
     await page.goto(`/perceptionHost.html?locale=${locale}`);
     await page.locator('nav.h3n button[data-page-id="settings"]').click();
-    const block = page.getByRole("heading", { name: title }).locator("..");
+    //  board 07: the heading shares a title row with the status chip.
+    const block = page
+      .getByRole("heading", { name: title })
+      .locator("xpath=ancestor::section[1]");
     await expect(block).toBeVisible();
     await expect(block).toHaveAttribute("data-perception-state", "refused");
     expect(await block.locator("input, select, textarea").count()).toBe(0);

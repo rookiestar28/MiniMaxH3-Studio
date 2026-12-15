@@ -84,6 +84,8 @@ def test_delivered_geometry_requires_complete_artifact_and_stays_content_free() 
         frame_count=124,
         width=768,
         height=512,
+        generated_frames=124,
+        head_trim_frames=0,
     )
     segment = ProductionSegmentProjection(
         segment_id="segment.delivered",
@@ -105,6 +107,8 @@ def test_delivered_geometry_requires_complete_artifact_and_stays_content_free() 
         "frame_count": 124,
         "width": 768,
         "height": 512,
+        "generated_frames": 124,
+        "head_trim_frames": 0,
     }
     with pytest.raises(ProductionWorkbenchProjectionError, match="premature"):
         replace(segment, artifact_state="partial")

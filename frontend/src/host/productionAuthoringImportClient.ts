@@ -23,7 +23,8 @@ export const PRODUCTION_AUTHORING_IMPORT_ROUTE =
 /**
  * Status-only refusal classes. Status alone cannot distinguish every backend cause, so the
  * class names stay coarse: 409 is unresolved conflict/currentness/replay, 422 is ineligible/
- * unsupported/capacity, 408 does not reveal timeout versus cancellation.
+ * unsupported, 429 is an editor project with no room left, 408 does not reveal timeout versus
+ * cancellation.
  */
 export const PRODUCTION_AUTHORING_IMPORT_REFUSALS = Object.freeze({
   400: "invalid_request",
@@ -34,6 +35,7 @@ export const PRODUCTION_AUTHORING_IMPORT_REFUSALS = Object.freeze({
   410: "workspace_gone",
   413: "request_too_large",
   422: "ineligible_or_unsupported",
+  429: "editor_capacity",
   503: "service_unavailable",
 } as const);
 

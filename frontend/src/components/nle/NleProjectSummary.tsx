@@ -3,7 +3,7 @@
 // actions, so they live here: start from the current Context, refresh, and a labelled two-step
 // release. Nothing here edits the timeline; editing happens in the full editor only.
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import type {
   AuthoringIntent,
@@ -27,6 +27,7 @@ export function NleProjectSummary({
   onStart,
   onIntent,
   projectFile,
+  launcher,
 }: {
   locale: Locale;
   authoring: AuthoringViewState;
@@ -35,6 +36,8 @@ export function NleProjectSummary({
   onStart(): void;
   onIntent(intent: AuthoringIntent): void;
   projectFile?: ProjectFileBinding;
+  /** The full editor's entry; given, it gets its own card above the project (board 06). */
+  launcher?: ReactNode;
 }) {
   const text = nleCopy(locale).summary;
   const [confirming, setConfirming] = useState(false);
@@ -86,7 +89,43 @@ export function NleProjectSummary({
   const fps = nominalFps(snapshot?.output.frameRate);
   const hasActions = noWorkspace || projection !== undefined;
 
-  return (
+  const hasRevision = currentTimelineRevision !== undefined;
+  // IMPORTANT: one live region. The workspace's state is announced in the editor card until a revision is accepted,
+  // and then the revision is announced beside its counts in the project card.
+  const status = (
+    <p role="status" aria-live="polite">
+      {sentence}
+    </p>
+  );
+  const statusAbove = launcher !== undefined && !hasRevision;
+  const counts =
+    snapshot !== undefined || authoringV2 !== undefined ? (
+      <p className="h3-hint" data-h3-nle-summary-counts="">
+        {fill(text.counts, {
+          tracks: authoringV2?.tracks.length ?? snapshot?.tracks.length ?? 0,
+          clips: authoringV2?.clips.length ?? snapshot?.clips.length ?? 0,
+        })}
+        {authoringV2 !== undefined
+          ? ` · ${fill(text.contentExtent, {
+              timecode: formatTimelineTimecode(
+                authoringV2.contentEndExclusive,
+                fps,
+              ),
+            })} · ${fill(text.editCapacity, {
+              timecode: formatTimelineTimecode(
+                authoringV2.editCapacityFrames,
+                fps,
+              ),
+            })}`
+          : Number.isSafeInteger(durationFrames) && durationFrames >= 0
+            ? ` · ${fill(text.duration, {
+                timecode: formatTimelineTimecode(durationFrames, fps),
+              })}`
+            : ""}
+      </p>
+    ) : null;
+
+  const project = (
     <section
       className="h3-nle-summary"
       aria-label={text.title}
@@ -94,35 +133,15 @@ export function NleProjectSummary({
     >
       <h3>{text.title}</h3>
       <ProjectFileControls binding={projectFile} locale={locale} />
-      <p role="status" aria-live="polite">
-        {sentence}
-      </p>
-      {snapshot !== undefined || authoringV2 !== undefined ? (
-        <p data-h3-nle-summary-counts="">
-          {fill(text.counts, {
-            tracks: authoringV2?.tracks.length ?? snapshot?.tracks.length ?? 0,
-            clips: authoringV2?.clips.length ?? snapshot?.clips.length ?? 0,
-          })}
-          {authoringV2 !== undefined
-            ? ` · ${fill(text.contentExtent, {
-                timecode: formatTimelineTimecode(
-                  authoringV2.contentEndExclusive,
-                  fps,
-                ),
-              })} · ${fill(text.editCapacity, {
-                timecode: formatTimelineTimecode(
-                  authoringV2.editCapacityFrames,
-                  fps,
-                ),
-              })}`
-            : Number.isSafeInteger(durationFrames) && durationFrames >= 0
-              ? ` · ${fill(text.duration, {
-                  timecode: formatTimelineTimecode(durationFrames, fps),
-                })}`
-              : ""}
-        </p>
+      {statusAbove && counts === null ? null : (
+        <div className="h3-nle-revision">
+          {statusAbove ? null : status}
+          {counts}
+        </div>
+      )}
+      {authoring.status === "pending" ? (
+        <p className="h3-hint">{text.pending}</p>
       ) : null}
-      {authoring.status === "pending" ? <p>{text.pending}</p> : null}
       {/* The sidebar action-row rule: icon tiles on the shared column
           grid, the full label as the accessible name and the description, or the reason an action
           is unavailable, on hover and focus. They are lifecycle actions, never editing controls. */}
@@ -165,7 +184,7 @@ export function NleProjectSummary({
           ) : null}
           {projection !== undefined && !confirming ? (
             <NleIconButton
-              icon="release"
+              icon="leave"
               hue="audit"
               control="release-authoring"
               kind="action"
@@ -210,7 +229,23 @@ export function NleProjectSummary({
           ) : null}
         </NleIconGroup>
       ) : null}
-      {!noWorkspace || contextAvailable ? null : <p>{text.startUnavailable}</p>}
+      {!noWorkspace || contextAvailable ? null : (
+        <p className="h3-hint">{text.startUnavailable}</p>
+      )}
     </section>
+  );
+
+  if (launcher === undefined) return project;
+  return (
+    <>
+      <section className="h3-nle-open" aria-label={text.editorTitle}>
+        <div className="h3-nle-open-text">
+          <h3>{text.editorTitle}</h3>
+          {statusAbove ? status : <p className="h3-meta">{text.notLoaded}</p>}
+        </div>
+        {launcher}
+      </section>
+      {project}
+    </>
   );
 }

@@ -11,7 +11,10 @@ import { createBuildProvenanceClient } from "./host/buildProvenanceClient";
 import { createComfyPromptHistoryClient } from "./host/comfyPromptHistory";
 import { createDurationResolutionClient } from "./host/durationResolutionClient";
 import { createGenerationSequenceDriver } from "./host/generationSequence";
-import { createInputGeometryClient } from "./host/inputGeometry";
+import {
+  createInputGeometryClient,
+  createInputVideoIdentityClient,
+} from "./host/inputGeometry";
 import { createMediaRuntimeClient } from "./host/mediaRuntimeClient";
 import { createWorkspaceStateClient } from "./host/workspaceStateClient";
 import { createWorkspaceStateLifecycle } from "./lifecycle/workspaceStateSession";
@@ -31,6 +34,7 @@ import { createBrowserProductionDestinationStore } from "./host/productionDestin
 import { createProductionAuthoringImportClient } from "./host/productionAuthoringImportClient";
 import { createProductionGenerationController } from "./host/productionGeneration";
 import { createProductionMediaPreviewClient } from "./host/productionMediaPreview";
+import { createProductionFilmDownloadClient } from "./host/productionFilmDownload";
 import { createProductionProposalDispatcher } from "./host/productionProposalDispatcher";
 import { createProviderSettingsClient } from "./host/providerSettingsActions";
 import { createSequenceCoordinatorClient } from "./host/sequenceCoordinator";
@@ -194,12 +198,22 @@ const productionMediaPreviewClient = createProductionMediaPreviewClient({
     init: RequestInit,
   ) => Promise<Response>,
 });
+const productionFilmDownloadClient = createProductionFilmDownloadClient({
+  fetchApi: fetchApi as unknown as (
+    route: string,
+    init: RequestInit,
+  ) => Promise<Response>,
+});
 
 const durationResolutionClient = createDurationResolutionClient({
   fetchApi,
 });
 
 const inputGeometryClient = createInputGeometryClient({
+  fetchApi,
+});
+
+const inputVideoIdentityClient = createInputVideoIdentityClient({
   fetchApi,
 });
 
@@ -308,8 +322,10 @@ const deps: ShellDeps = Object.freeze({
   authoringMediaPreviewClient,
   providerSettingsActions,
   productionMediaPreviewClient,
+  productionFilmDownloadClient,
   durationResolutionClient,
   inputGeometryClient,
+  inputVideoIdentityClient,
   buildProvenanceClient,
   durationResolutionController,
   productionProposalDispatcher,

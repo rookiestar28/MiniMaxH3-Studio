@@ -44,6 +44,9 @@ const FIXTURE_AUTHORIZED =
   process.env.H3_CONTEXT_M25_08_AUTHORIZED_VIDEO_V1 === "1";
 const VIDEO_LOCATOR = process.env.H3_CONTEXT_M25_08_VIDEO_LOCATOR?.trim() ?? "";
 const SUMMARY = { name: "Clip editor project", exact: true } as const;
+// With the full-editor launcher present and no accepted timeline revision, the workspace sentence is
+// announced in the editor card, not in the project card (whose status lines are file and recovery state).
+const EDITOR_CARD = { name: "Clip editor", exact: true } as const;
 const LEGACY_EDITOR = { name: "Reference & timeline authoring" } as const;
 
 function m2508CanonicalJson(value: unknown): string {
@@ -183,6 +186,7 @@ test("M25-08 exact candidate runs the authorized selected-VIDEO host journey", a
     coordinator: 0,
   };
   const preconditionCoordinatorActions: string[] = [];
+  let preconditionCloseKind: unknown;
   let preconditionPromptCensus:
     Array<{ id: string; classType: string }> | undefined;
   let preconditionPromptSha256: string | undefined;
@@ -244,9 +248,13 @@ test("M25-08 exact candidate runs the authorized selected-VIDEO host journey", a
     if (routeClass === "coordinator") {
       if (requestPhase === "precondition") {
         preconditionCounts.coordinator += 1;
-        preconditionCoordinatorActions.push(
-          classifyM2508CoordinatorAction(request.postDataJSON() as unknown),
-        );
+        const body = request.postDataJSON() as unknown;
+        const action = classifyM2508CoordinatorAction(body);
+        preconditionCoordinatorActions.push(action);
+        // An enum only: the close's payload is never retained.
+        if (action === "close_managed_run")
+          preconditionCloseKind = (body as { payload?: { kind?: unknown } })
+            .payload?.kind;
       } else routeCounts.coordinator += 1;
       return;
     }
@@ -358,7 +366,7 @@ test("M25-08 exact candidate runs the authorized selected-VIDEO host journey", a
     .getByRole("combobox", { name: "Reference videos" })
     .selectOption("2");
   await container
-    .getByRole("textbox", { name: "Intent" })
+    .getByRole("textbox", { name: "Any good ideas?" })
     .fill(
       "Preserve the supplied synthetic reference video while the camera remains steady.",
     );
@@ -466,16 +474,25 @@ test("M25-08 exact candidate runs the authorized selected-VIDEO host journey", a
     },
     bootstrap.nativeAnchorNodeId,
   );
-  expect(preconditionCounts).toEqual({
-    queue: 1,
-    provider: 0,
-    generation: 0,
-    coordinator: 2,
-  });
+  // The close follows the prompt's success, which nothing above waits for. Without this wait the
+  // list and the count can be read before the close is sent.
+  await expect
+    .poll(() => preconditionCoordinatorActions, { timeout: 15_000 })
+    .toContain("close_managed_run");
   expect(preconditionCoordinatorActions).toEqual([
     "prepare_managed_run",
     "submit_managed_run",
+    // The model-free precondition prompt succeeds at once with no video, so the
+    // product closes it and keeps waiting for the artifact (b4f95f030).
+    "close_managed_run",
   ]);
+  expect(preconditionCounts, preconditionCoordinatorActions.join()).toEqual({
+    queue: 1,
+    provider: 0,
+    generation: 0,
+    coordinator: 3,
+  });
+  expect(preconditionCloseKind).toBe("success");
   await expect
     .poll(() => preconditionPromptAckId, { timeout: 5_000 })
     .toMatch(/^[0-9a-f-]{8,64}$/i);
@@ -617,7 +634,9 @@ test("M25-08 exact candidate runs the authorized selected-VIDEO host journey", a
       actionCalls: routeCounts.authoringAction,
     })}`,
   );
-  await expect(editor.getByRole("status")).toHaveText(
+  await expect(
+    container.getByRole("region", EDITOR_CARD).getByRole("status"),
+  ).toHaveText(
     "Authoring workspace ready. Open the full editor to load its timeline.",
   );
   // No preview, audio or pairing surface stands in for the editor in the sidebar.
@@ -637,14 +656,23 @@ test("M25-08 exact candidate runs the authorized selected-VIDEO host journey", a
   await expect(
     container.getByRole("tab", { name: "Clip editor" }),
   ).toHaveAttribute("aria-selected", "true");
+  // Back on a visible editor, the owner renewal reads it once on its own (`nleOwnerRenewal.ts`).
+  await expect.poll(() => routeCounts.authoringAction).toBe(3);
+  expect(actionBodies[2]?.action).toBe("read_projection");
   const remounted = container.getByRole("region", SUMMARY);
   await remounted.getByRole("button", { name: "Release workspace" }).click();
   await remounted.getByRole("button", { name: "Confirm release" }).click();
-  await expect(remounted.getByRole("status")).toHaveText(
-    "The authoring workspace was released.",
-  );
+  await expect(
+    container.getByRole("region", EDITOR_CARD).getByRole("status"),
+  ).toHaveText("The authoring workspace was released.");
 
-  expect(routeCounts.authoringAction).toBe(3);
+  // The names, not a count, so that an action too many is named where it happened.
+  expect(actionBodies.map((body) => body.action)).toEqual([
+    "create_authoring_workspace",
+    "read_projection",
+    "read_projection",
+    "release_workspace",
+  ]);
   expect(routeCounts.authoringPreview).toBe(0);
   expect(routeCounts.queue).toBe(0);
   expect(routeCounts.provider).toBe(0);

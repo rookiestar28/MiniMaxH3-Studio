@@ -163,7 +163,7 @@ def test_current_retention_restore_and_explicit_preview_are_separate(
         )
         body, audio = service.preview(handle, deadline=time.monotonic() + 10.0)
         assert body == b"bounded-explicit-preview" and audio == "absent"
-        assert previews == [(0, 3, 30)]
+        assert previews == [(0, 5, 30)]
         dispatch(service, {"intent": "release", "use_handle": handle})
         with pytest.raises(RetainedAssetError, match="lease_invalid"):
             service.preview(handle, deadline=time.monotonic() + 10.0)
@@ -380,9 +380,21 @@ def test_nonuniform_frame_timing_is_restorable_but_never_guessed_for_preview(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     import test_m25_29_production_authoring_import as fixtures
-    from test_m25_authoring_video_facts import _probe_wire
 
-    monkeypatch.setattr(fixtures, "_video_probe_wire", lambda **_kwargs: _probe_wire(audio=False))
+    uniform = fixtures._video_probe_wire
+
+    def nonuniform(**kwargs: int) -> bytes:
+        # The fixture's own probe, so the frame count still matches the production receipt; only
+        # the timing changes: the second frame lasts two frame periods.
+        wire = json.loads(uniform(**kwargs))
+        pts = 0
+        for index, frame in enumerate(wire["frames"]):
+            duration = 6_000 if index == 1 else 3_000
+            frame.update(pts=pts, pkt_dts=pts, duration=duration)
+            pts += duration
+        return json.dumps(wire, separators=(",", ":")).encode()
+
+    monkeypatch.setattr(fixtures, "_video_probe_wire", nonuniform)
     service, command, _, _, _ = service_fixture(tmp_path, monkeypatch)
     try:
         _, identifier = enable_and_retain(service, command)

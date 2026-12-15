@@ -35,6 +35,9 @@ from typing import NoReturn, Protocol
 from .assisted_refinement import RequestedAllowance
 from .context_reporting import ContextPlan, PromptDocument, PromptRenderStatus
 from .contracts import ValidationSeverity
+from .draft_structure import STRUCTURE_FINDING_CODES
+from .draft_structure import missing_headings as _missing_headings
+from .draft_structure import structure_findings as _structure_findings
 from .hard_content import FORBIDDEN_CONTENT_PRESENT, REQUIRED_CONTENT_LOST, hard_content_violations
 from .prompt_fidelity import (
     PromptFidelityAuditResult,
@@ -59,6 +62,9 @@ MAX_REFERENCE_LABELS = 32
 # Reference labels are rendered by `core/registry.py` in exactly this shape, so the inventory is
 # read from the text by an exact pattern rather than by anything the model could paraphrase.
 _REFERENCE_LABEL = re.compile(r"<(?:Picture|Video|Audio) [1-9][0-9]{0,2}>")
+
+# A profile heading name, as the profile registry spells it: lower snake case.
+_HEADING_NAME = re.compile(r"[a-z][a-z0-9_]{0,63}")
 
 # Instruction-like text a model sometimes echoes back. These are refusal triggers, not filters: the
 # candidate is rejected whole, because a stripped candidate is one nobody can account for.
@@ -234,6 +240,8 @@ def build_repair_instruction(
     *,
     inventory_drift: bool = False,
     content_violations: tuple[str, ...] = (),
+    structure_findings: tuple[str, ...] = (),
+    missing_headings: tuple[str, ...] = (),
 ) -> str:
     """Name the violations and enumerate the exact labels, so a repair cannot renumber one."""
 
@@ -252,6 +260,14 @@ def build_repair_instruction(
     ):
         _fail("repair_content_violations")
     violations.extend(dict.fromkeys(content_violations))
+    if (
+        not isinstance(structure_findings, tuple)
+        or any(code not in STRUCTURE_FINDING_CODES for code in structure_findings)
+        or not isinstance(missing_headings, tuple)
+        or any(not _HEADING_NAME.fullmatch(name) for name in missing_headings)
+    ):
+        _fail("repair_structure")
+    violations.extend(dict.fromkeys(structure_findings))
     for item in diagnostics:
         if not isinstance(item, PromptFidelityDiagnostic):
             _fail("repair_diagnostics")
@@ -263,6 +279,10 @@ def build_repair_instruction(
         "required_references: " + ", ".join(guarantee.required_labels),
         "preserve_exactly: " + " | ".join(guarantee.preserved_spans),
     ]
+    if structure_findings:
+        # Canonical profile heading names only. They come from the profile's render order,
+        # never from the candidate, so no word of the draft is handed back to a model.
+        lines.append("missing_headings: " + (", ".join(missing_headings) or "none"))
     return "\n".join(lines)
 
 
@@ -317,6 +337,7 @@ def evaluate_repair_adoption(
     original_text: object,
     repaired: object,
     reaudit: object,
+    structure_findings: object = (),
 ) -> RepairAdoption:
     """Apply the conditions in a fixed order. Nothing here reads an instruction."""
 
@@ -328,16 +349,20 @@ def evaluate_repair_adoption(
         _fail("adoption_repaired")
     if not isinstance(reaudit, PromptFidelityAuditResult):
         _fail("adoption_reaudit")
+    if not isinstance(structure_findings, tuple) or any(
+        code not in STRUCTURE_FINDING_CODES for code in structure_findings
+    ):
+        _fail("adoption_structure")
 
     if repaired.truncated or len(repaired.text) > guarantee.output_character_limit:
         return _refused(
             AdoptionCondition.OUTPUT_WITHIN_LIMIT,
             (("characters", len(repaired.text)), ("limit", guarantee.output_character_limit)),
         )
-    if reaudit.prose_blocking:
+    if reaudit.prose_blocking or structure_findings:
         return _refused(
             AdoptionCondition.REAUDIT_PASSED,
-            (("remaining_findings", len(reaudit.prose_blocking)),),
+            (("remaining_findings", len(reaudit.prose_blocking) + len(structure_findings)),),
         )
 
     original_inventory = reference_inventory(original_text)
@@ -629,7 +654,12 @@ def run_assisted_draft(
     content = hard_content_violations(
         guarantee.required_content, guarantee.forbidden_content, candidate.text
     )
-    if not audit.prose_blocking and not inventory_drift and not content:
+    # CRITICAL: the profile's headings are checked on the first candidate AND, below, on the
+    # repaired text, and the count reaches both `remaining_findings` sites. A path that skips it
+    # offers a draft without a required heading as valid, while every test of the other path
+    # stays green.
+    structure = _structure_findings(plan, candidate.text)
+    if not audit.prose_blocking and not inventory_drift and not content and not structure:
         return AssistedDraftResult(
             candidate_text=candidate.text,
             audit=audit,
@@ -657,6 +687,8 @@ def run_assisted_draft(
                 shape,
                 inventory_drift=inventory_drift,
                 content_violations=tuple(code for code, _index in content),
+                structure_findings=structure,
+                missing_headings=_missing_headings(plan, candidate.text) if structure else (),
             ),
             shape=shape,
         )
@@ -665,7 +697,9 @@ def run_assisted_draft(
     except Exception:
         return _unexpected_execution_failure(audit, 2, previous_anchor)
     if not isinstance(repaired, DraftCandidate) or contains_instruction_injection(repaired.text):
-        return _keep_original(candidate, audit, shape, evidence_fingerprint, previous_anchor)
+        return _keep_original(
+            candidate, audit, shape, evidence_fingerprint, previous_anchor, len(structure)
+        )
 
     reaudit = audit_with(plan, _document_for(template, repaired.text))
     adoption = evaluate_repair_adoption(
@@ -673,6 +707,7 @@ def run_assisted_draft(
         original_text=candidate.text,
         repaired=repaired,
         reaudit=reaudit,
+        structure_findings=_structure_findings(plan, repaired.text),
     )
     if not adoption.adopted:
         return AssistedDraftResult(
@@ -711,9 +746,11 @@ def _keep_original(
     shape: RepairShape,
     evidence_fingerprint: str,
     previous_anchor: AssistedDraftAnchor | None,
+    structure_count: int = 0,
 ) -> AssistedDraftResult:
     adoption = _refused(
-        AdoptionCondition.REAUDIT_PASSED, (("remaining_findings", len(audit.prose_blocking)),)
+        AdoptionCondition.REAUDIT_PASSED,
+        (("remaining_findings", len(audit.prose_blocking) + structure_count),),
     )
     return AssistedDraftResult(
         candidate_text=candidate.text,

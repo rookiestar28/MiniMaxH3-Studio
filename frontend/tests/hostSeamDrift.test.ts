@@ -3,6 +3,7 @@ import {
   verifyCurrentHostSeamBaseline,
 } from "./support/hostSeamCompatibility";
 import rawFrameSourcesTransition from "../../governance/contracts/host_seam_census_transition_frame_sources_v1.json" with { type: "json" };
+import rawFilmDownloadTransition from "../../governance/contracts/host_seam_census_transition_film_download_v1.json" with { type: "json" };
 import rawReferenceCropTransition from "../../governance/contracts/host_seam_census_transition_reference_crop_v1.json" with { type: "json" };
 import rawPerceptionHostTransition from "../../governance/contracts/host_seam_census_transition_perception_host_v1.json" with { type: "json" };
 import rawModalKeyboardTransition from "../../governance/contracts/host_seam_census_transition_modal_keyboard_v1.json" with { type: "json" };
@@ -102,6 +103,7 @@ const currentTransitionChain = [
   rawPerceptionHostTransition,
   rawReferenceCropTransition,
   rawFrameSourcesTransition,
+  rawFilmDownloadTransition,
 ] as const;
 
 function replacingCurrentTransition(reference: unknown, value: unknown) {
@@ -256,6 +258,7 @@ describe("complete current compatibility chain", () => {
       verifyHostSeamBaseline(rawBaseline, censusBytes, fixtureBytes, [
         ...currentTransitionChain,
         rawFrameSourcesTransition,
+        rawFilmDownloadTransition,
       ]),
     ).toEqual({
       result: "DRIFTED",
@@ -463,6 +466,7 @@ describe("HC-10 host seam drift classification", () => {
         rawPerceptionHostTransition,
         rawReferenceCropTransition,
         rawFrameSourcesTransition,
+        rawFilmDownloadTransition,
       ]),
     ).toThrow("closed shape");
     const wrongSource = {
@@ -719,6 +723,7 @@ describe("HC-10 host seam drift classification", () => {
         rawPerceptionHostTransition,
         rawReferenceCropTransition,
         rawFrameSourcesTransition,
+        rawFilmDownloadTransition,
       ]),
     ).toThrow("closed shape");
   });
@@ -796,6 +801,7 @@ describe("HC-10 host seam drift classification", () => {
         rawPerceptionHostTransition,
         rawReferenceCropTransition,
         rawFrameSourcesTransition,
+        rawFilmDownloadTransition,
       ]),
     ).toThrow("closed shape");
     expect(() =>
@@ -814,6 +820,7 @@ describe("HC-10 host seam drift classification", () => {
         rawPerceptionHostTransition,
         rawReferenceCropTransition,
         rawFrameSourcesTransition,
+        rawFilmDownloadTransition,
       ]),
     ).toThrow("unsupported identity");
   });
@@ -893,6 +900,7 @@ describe("HC-10 host seam drift classification", () => {
         rawPerceptionHostTransition,
         rawReferenceCropTransition,
         rawFrameSourcesTransition,
+        rawFilmDownloadTransition,
       ]),
     ).toThrow("closed shape");
     expect(() =>
@@ -910,6 +918,7 @@ describe("HC-10 host seam drift classification", () => {
         rawPerceptionHostTransition,
         rawReferenceCropTransition,
         rawFrameSourcesTransition,
+        rawFilmDownloadTransition,
       ]),
     ).toThrow("unsupported identity");
   });
@@ -990,6 +999,7 @@ describe("HC-10 host seam drift classification", () => {
         rawPerceptionHostTransition,
         rawReferenceCropTransition,
         rawFrameSourcesTransition,
+        rawFilmDownloadTransition,
       ]),
     ).toThrow("closed shape");
     expect(() =>
@@ -1006,6 +1016,7 @@ describe("HC-10 host seam drift classification", () => {
         rawPerceptionHostTransition,
         rawReferenceCropTransition,
         rawFrameSourcesTransition,
+        rawFilmDownloadTransition,
       ]),
     ).toThrow("unsupported identity");
   });
@@ -1083,6 +1094,7 @@ describe("HC-10 host seam drift classification", () => {
         rawPerceptionHostTransition,
         rawReferenceCropTransition,
         rawFrameSourcesTransition,
+        rawFilmDownloadTransition,
       ]),
     ).toThrow("closed shape");
     expect(() =>
@@ -1098,6 +1110,7 @@ describe("HC-10 host seam drift classification", () => {
         rawPerceptionHostTransition,
         rawReferenceCropTransition,
         rawFrameSourcesTransition,
+        rawFilmDownloadTransition,
       ]),
     ).toThrow("unsupported identity");
   });
@@ -1154,6 +1167,7 @@ describe("HC-10 host seam drift classification", () => {
         rawPerceptionHostTransition,
         rawReferenceCropTransition,
         rawFrameSourcesTransition,
+        rawFilmDownloadTransition,
       ]),
     ).toThrow("closed shape");
     expect(() =>
@@ -1168,6 +1182,7 @@ describe("HC-10 host seam drift classification", () => {
         rawPerceptionHostTransition,
         rawReferenceCropTransition,
         rawFrameSourcesTransition,
+        rawFilmDownloadTransition,
       ]),
     ).toThrow("unsupported identity");
   });
@@ -1247,6 +1262,7 @@ describe("HC-10 host seam drift classification", () => {
         rawPerceptionHostTransition,
         rawReferenceCropTransition,
         rawFrameSourcesTransition,
+        rawFilmDownloadTransition,
       ]),
     ).toThrow("closed shape");
     expect(() =>
@@ -1260,6 +1276,7 @@ describe("HC-10 host seam drift classification", () => {
         rawPerceptionHostTransition,
         rawReferenceCropTransition,
         rawFrameSourcesTransition,
+        rawFilmDownloadTransition,
       ]),
     ).toThrow("unsupported identity");
   });

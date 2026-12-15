@@ -275,6 +275,8 @@ test("withdrawing consent takes readiness back and is visible immediately", asyn
 }) => {
   await openSettings(page);
   await configureRemote(page);
+  //  board 07: the consent controls sit in their disclosure row.
+  await page.locator(".h3s-pv-consent summary").click();
 
   await page
     .getByRole("button", { name: /^(?:Withdraw consent|撤回同意)$/ })
@@ -515,7 +517,13 @@ test("the section is reachable and operable by keyboard alone", async ({
 async function expandEverything(page: import("@playwright/test").Page) {
   await openSettings(page);
   await configureRemote(page);
-  for (const detail of [".h3s-pv-identity", ".h3s-pv-scan"])
+  //  board 07: consent is a disclosure row too. The disclosure and the credential rows are
+  // already open, because their step was pending when the profile was selected.
+  for (const detail of [
+    ".h3s-pv-identity",
+    ".h3s-pv-consent > details",
+    ".h3s-pv-scan",
+  ])
     await page.locator(`${detail} > summary`).click();
 }
 
@@ -645,33 +653,36 @@ test("the accessible tree of the consented section is a contract", async ({
         - term: Port
         - definition: "443"
       - region "What leaves this computer":
-        - heading "What leaves this computer" [level=4]
-        - paragraph: Prompt text, revision instructions and derived representations are sent to a third party over HTTPS.
-        - term: Destination
-        - definition: internet
-        - term: Transfer boundary
-        - definition: remote_upload
-        - term: Accepted input
-        - definition: text
-        - paragraph: Original media bytes are never transmitted.
-        - paragraph: A credential is required for every request.
-        - paragraph: A preflight check runs before every request.
-        - paragraph: Your consent and your credential last for this ComfyUI session only. Restarting ComfyUI discards both.
-        - paragraph: The remote provider may process or retain prompt text under the current provider, account and API-endpoint policy. This page does not promise zero retention.
+        - group:
+          - heading "What leaves this computer" [level=4]
+          - paragraph: Prompt text, revision instructions and derived representations are sent to a third party over HTTPS.
+          - term: Destination
+          - definition: internet
+          - term: Transfer boundary
+          - definition: remote_upload
+          - term: Accepted input
+          - definition: text
+          - paragraph: Original media bytes are never transmitted.
+          - paragraph: A credential is required for every request.
+          - paragraph: A preflight check runs before every request.
+          - paragraph: Your consent and your credential last for this ComfyUI session only. Restarting ComfyUI discards both.
+          - paragraph: The remote provider may process or retain prompt text under the current provider, account and API-endpoint policy. This page does not promise zero retention.
       - region "Credential":
-        - heading "Credential" [level=4]
-        - text: API key
-        - textbox "API key"
-        - button "Reload available models"
-        - paragraph: Held for this browser session.
-        - button "Discard"
-        - paragraph: The key is held in memory for this session and is never written to disk, to a workflow, or to a log.
+        - group:
+          - heading "Credential" [level=4]
+          - text: API key
+          - textbox "API key"
+          - button "Reload available models"
+          - paragraph: Held for this browser session.
+          - button "Discard"
+          - paragraph: The key is held in memory for this session and is never written to disk, to a workflow, or to a log.
       - region "Consent":
-        - heading "Consent" [level=4]
-        - paragraph: This provider needs your explicit permission before any request is made.
-        - paragraph: Allowed
-        - button "Withdraw consent"
-        - paragraph: Your consent and your credential last for this ComfyUI session only. Restarting ComfyUI discards both.
+        - group:
+          - heading "Consent" [level=4]
+          - paragraph: This provider needs your explicit permission before any request is made.
+          - paragraph: Allowed
+          - button "Withdraw consent"
+          - paragraph: Your consent and your credential last for this ComfyUI session only. Restarting ComfyUI discards both.
       - group:
         - text: Scan detail
         - list:

@@ -8,6 +8,26 @@ export const MANAGED_SEQUENCE_RESULT_SCHEMA =
 export const MANAGED_SEQUENCE_RESULT_V2_SCHEMA =
   "h3.context.managed_sequence_result.v2" as const;
 export type FrameSequenceMode = "i2va" | "l2va" | "fl2va";
+// The typed v2 result names the parent's mode. A visual Ref2VA parent answers it from its
+// first read, so the result shape never changes between authorization and Start.
+export type ResultSequenceMode = FrameSequenceMode | "ref2va";
+/**
+ * GUARD: the modes whose parent answers with the typed v2 result and may be failed with a media
+ * reason. The v2 result decoder and the prepared-child media failure validator must both read this
+ * ONE list, and the backend result v2 must hold the same modes. A mode missing from the validator
+ * is not refused loudly: the runner's `failPrepared` call at the compile phase swallows the throw,
+ * so the parent silently stays `active` instead of `paused_failure` and only a browser journey sees
+ * it. Never copy this list into a literal at either site.
+ */
+export const RESULT_SEQUENCE_MODES = [
+  "i2va",
+  "l2va",
+  "fl2va",
+  "ref2va",
+] as const satisfies readonly ResultSequenceMode[];
+function isResultSequenceMode(value: unknown): value is ResultSequenceMode {
+  return (RESULT_SEQUENCE_MODES as readonly unknown[]).includes(value);
+}
 export type SequenceMediaFailureCode =
   "sequence_media_changed" | "sequence_media_unavailable";
 export const MANAGED_SEQUENCE_PROJECTION_SCHEMA =
@@ -18,6 +38,8 @@ export const MANAGED_SEQUENCE_CHILD_AUTHORITY_SCHEMA =
   "h3.context.managed_sequence_child_authority.v1" as const;
 export const MANAGED_SEQUENCE_ROUTE =
   "/h3-context/v1/managed-sequences" as const;
+export const MAX_MANAGED_OWNED_NODE_IDS = 32;
+export const MAX_MANAGED_OWNED_LINK_IDS = 40;
 export const MANAGED_SEQUENCE_REATTACH_STORAGE_KEY =
   "h3-context.managed-sequence-reattach.v1" as const;
 
@@ -96,6 +118,9 @@ export type ManagedSequenceSlot = Readonly<{
   queuePromptId: string | null;
   artifactReceiptFingerprint: string | null;
   terminalFingerprint: string | null;
+  // Present only on a slot whose continuous join ran as a cut (F18). Every other slot decodes to
+  // exactly the shape it always had, with no member at all.
+  degradedJoinReason?: DegradedJoinReason;
 }>;
 
 export type ManagedSequenceProjection = Readonly<{
@@ -127,6 +152,40 @@ export type EligibleSegmentExecution = Readonly<{
   requestId: string;
   jobCount: 1;
   fingerprint: string;
+  // Present only for a continuous join (execution v2). A cut slot decodes to exactly the shape it
+  // always had, with no member at all, so cut-v1 documents and their consumers never change.
+  continuation?: ContinuationExecution;
+}>;
+
+export const ELIGIBLE_SEGMENT_EXECUTION_SCHEMA =
+  "h3.context.eligible_segment_execution.v1" as const;
+export const ELIGIBLE_SEGMENT_EXECUTION_CONTINUATION_SCHEMA =
+  "h3.context.eligible_segment_execution.v2" as const;
+// The one route and the one pin this contract speaks: 39 frames, in-graph (route R-G/L).
+export const CONTINUATION_ROUTE = "r_g_l" as const;
+export const CONTINUATION_PIN_FRAMES = 39 as const;
+
+// F18: the two reasons a continuous join runs as a cut. They are the handle store's own refusals
+// for the predecessor's held ending, and only the server names them: a prepare request has no
+// such member, so the browser reads a reason and never claims one.
+export const DEGRADED_JOIN_REASONS = ["tail_expired", "tail_missing"] as const;
+export type DegradedJoinReason = (typeof DEGRADED_JOIN_REASONS)[number];
+
+function isDegradedJoinReason(value: unknown): value is DegradedJoinReason {
+  return (
+    typeof value === "string" &&
+    (DEGRADED_JOIN_REASONS as readonly string[]).includes(value)
+  );
+}
+
+export type ContinuationExecution = Readonly<{
+  joinPolicy: "continuation_v1";
+  route: typeof CONTINUATION_ROUTE;
+  pinFrames: typeof CONTINUATION_PIN_FRAMES;
+  headTrimFrames: typeof CONTINUATION_PIN_FRAMES;
+  // Present only when the join ran as a cut. The execution still names the authorized join, pin
+  // and trim; the prepared Context the host runs is the cut.
+  degradedJoinReason?: DegradedJoinReason;
 }>;
 
 export type ManagedSequenceMutationResult = Readonly<{
@@ -143,7 +202,7 @@ export type ManagedSequenceMutationResult = Readonly<{
   contextWorkspaceHandle: string | null;
   parentExpiresAtEpochMs: number | null;
   replayed: boolean;
-  sequenceTaskMode?: FrameSequenceMode;
+  sequenceTaskMode?: ResultSequenceMode;
   failureCode?: SequenceMediaFailureCode | null;
 }>;
 
@@ -227,6 +286,10 @@ function decodeState(value: unknown): ManagedSequenceState {
 
 function decodeSlot(value: unknown): ManagedSequenceSlot {
   const wire = object(value);
+  // IMPORTANT: the member is optional on the wire, present only on a degraded slot. A present
+  // member must name a known reason; a null or unknown one is refused, never read as "not
+  // degraded", so a slot that ran as a cut is never shown as joined.
+  const degraded = Object.hasOwn(wire, "degraded_join_reason");
   closed(wire, [
     "schema",
     "segment_id",
@@ -242,8 +305,10 @@ function decodeSlot(value: unknown): ManagedSequenceSlot {
     "queue_prompt_id",
     "artifact_receipt_fingerprint",
     "terminal_fingerprint",
+    ...(degraded ? ["degraded_join_reason"] : []),
   ]);
   if (
+    (degraded && !isDegradedJoinReason(wire.degraded_join_reason)) ||
     wire.schema !== "h3.context.managed_sequence_slot.v1" ||
     !Number.isSafeInteger(wire.ordinal) ||
     (wire.ordinal as number) < 1 ||
@@ -279,6 +344,9 @@ function decodeSlot(value: unknown): ManagedSequenceSlot {
       wire.artifact_receipt_fingerprint,
     ),
     terminalFingerprint: nullableFingerprint(wire.terminal_fingerprint),
+    ...(degraded
+      ? { degradedJoinReason: wire.degraded_join_reason as DegradedJoinReason }
+      : {}),
   });
 }
 
@@ -292,6 +360,12 @@ function decodeExecution(
     return null;
   }
   const wire = object(value);
+  // The schema alone picks the key set. A version this reader does not know falls to the cut key
+  // set below and is refused there, so an unknown continuation document is never read as a cut.
+  const joined = wire.schema === ELIGIBLE_SEGMENT_EXECUTION_CONTINUATION_SCHEMA;
+  // Only a continuous join can degrade, so the member is in the key set of the continuation
+  // schema alone: a cut execution that carries it is refused by the closed set below.
+  const degraded = joined && Object.hasOwn(wire, "degraded_join_reason");
   closed(wire, [
     "schema",
     "parent_sequence_id",
@@ -303,11 +377,26 @@ function decodeExecution(
     "predecessor_terminal_fingerprint",
     "request_id",
     "job_count",
+    ...(joined
+      ? ["join_policy", "route", "pin_frames", "head_trim_frames"]
+      : []),
+    ...(degraded ? ["degraded_join_reason"] : []),
   ]);
   if (
-    wire.schema !== "h3.context.eligible_segment_execution.v1" ||
+    (wire.schema !== ELIGIBLE_SEGMENT_EXECUTION_SCHEMA && !joined) ||
     (wire.attempt_epoch !== 1 && wire.attempt_epoch !== 2) ||
     wire.job_count !== 1
+  )
+    throw new ManagedSequenceClientError("invalid_response", 500);
+  if (
+    joined &&
+    (wire.join_policy !== "continuation_v1" ||
+      wire.route !== CONTINUATION_ROUTE ||
+      wire.pin_frames !== CONTINUATION_PIN_FRAMES ||
+      wire.head_trim_frames !== CONTINUATION_PIN_FRAMES ||
+      // A continuous successor is pinned to a predecessor, so the pair it waits for must exist.
+      wire.predecessor_terminal_fingerprint === null ||
+      (degraded && !isDegradedJoinReason(wire.degraded_join_reason)))
   )
     throw new ManagedSequenceClientError("invalid_response", 500);
   const normalized = {
@@ -330,6 +419,22 @@ function decodeExecution(
   return Object.freeze({
     ...normalized,
     fingerprint: requiredFingerprint(executionFingerprint),
+    ...(joined
+      ? {
+          continuation: Object.freeze({
+            joinPolicy: "continuation_v1" as const,
+            route: CONTINUATION_ROUTE,
+            pinFrames: CONTINUATION_PIN_FRAMES,
+            headTrimFrames: CONTINUATION_PIN_FRAMES,
+            ...(degraded
+              ? {
+                  degradedJoinReason:
+                    wire.degraded_join_reason as DegradedJoinReason,
+                }
+              : {}),
+          }),
+        }
+      : {}),
   });
 }
 
@@ -362,7 +467,7 @@ function decodeChildAuthority(
 
 export function decodeManagedSequenceMutationResult(
   value: unknown,
-  expectedSequenceMode?: "t2va" | FrameSequenceMode,
+  expectedSequenceMode?: "t2va" | ResultSequenceMode,
   attribution?: unknown,
 ): ManagedSequenceMutationResult {
   const wire = object(value);
@@ -395,7 +500,7 @@ export function decodeManagedSequenceMutationResult(
     throw new ManagedSequenceClientError("invalid_response", 500);
   if (
     isV2 &&
-    (!["i2va", "l2va", "fl2va"].includes(String(wire.sequence_task_mode)) ||
+    (!isResultSequenceMode(String(wire.sequence_task_mode)) ||
       (wire.failure_code !== null &&
         (!["sequence_media_changed", "sequence_media_unavailable"].includes(
           String(wire.failure_code),
@@ -433,7 +538,7 @@ export function decodeManagedSequenceMutationResult(
         replayed: wire.replayed,
         ...(isV2
           ? {
-              sequenceTaskMode: wire.sequence_task_mode as FrameSequenceMode,
+              sequenceTaskMode: wire.sequence_task_mode as ResultSequenceMode,
               failureCode: wire.failure_code as SequenceMediaFailureCode | null,
             }
           : {}),
@@ -517,6 +622,57 @@ export function decodeManagedSequenceProjection(
   });
 }
 
+/**
+ * CRITICAL: the only refusal codes that may cross into product state, each only from the actions
+ * that can return it. Every other refusal stays `managed_sequence_rejected`. Never reflect arbitrary
+ * backend error text or any other response member, and never widen a code to another action.
+ * - `sequence_media_changed` and `sequence_media_unavailable`: a Start with media bindings whose
+ *   declared source changed or went missing; the copy names the source to restore.
+ * - `qualification_continuation_unavailable`: a Start of a plan with a continuous join on a host
+ *   whose readiness found continuation unavailable; the copy names the remedy, a plan with cuts.
+ * - `continuation_unavailable`: authorize or prepare of a plan with a continuous join on a server
+ *   that holds no continuation support; the same remedy.
+ * - `film_storage_full`: a Start when this server's film store cannot take another film; only a
+ *   restart of ComfyUI frees it, so no other store failure may carry this code.
+ */
+function passedRefusalCodes(
+  action: ManagedSequenceAction,
+  payload: Record<string, unknown>,
+): readonly string[] {
+  if (action === "start_sequence")
+    return Object.hasOwn(payload, "media_bindings")
+      ? [
+          "sequence_media_changed",
+          "sequence_media_unavailable",
+          "qualification_continuation_unavailable",
+          "film_storage_full",
+        ]
+      : ["qualification_continuation_unavailable", "film_storage_full"];
+  if (action === "authorize_sequence" || action === "prepare_sequence_child")
+    return ["continuation_unavailable"];
+  return [];
+}
+
+function validatePreparedOwnership(observation: unknown): void {
+  const graph = observation as {
+    owned_node_ids?: unknown;
+    owned_link_ids?: unknown;
+  } | null;
+  const nodes = graph?.owned_node_ids;
+  const links = graph?.owned_link_ids;
+  if (
+    !Array.isArray(nodes) ||
+    nodes.length < 1 ||
+    nodes.length > MAX_MANAGED_OWNED_NODE_IDS ||
+    !Array.isArray(links) ||
+    links.length > MAX_MANAGED_OWNED_LINK_IDS
+  )
+    throw new ManagedSequenceClientError(
+      "invalid_prepared_graph_ownership",
+      400,
+    );
+}
+
 export function createManagedSequenceClient({
   fetchApi,
 }: {
@@ -535,6 +691,8 @@ export function createManagedSequenceClient({
         throw new ManagedSequenceClientError("invalid_request_id", 400);
       if (action === "fail_prepared_child")
         validatePreparedMediaFailurePayload(payload);
+      if (action === "bind_prepared_child")
+        validatePreparedOwnership(payload.observation);
       const body = JSON.stringify({
         schema: MANAGED_SEQUENCE_ACTION_SCHEMA,
         request_id: requestId,
@@ -577,18 +735,14 @@ export function createManagedSequenceClient({
       };
       if (!response.ok) {
         let code = "managed_sequence_rejected";
-        if (
-          action === "start_sequence" &&
-          Object.hasOwn(payload, "media_bindings")
-        ) {
+        const passed = passedRefusalCodes(action, payload);
+        if (passed.length > 0) {
           try {
             const refusal = object(await response.json());
-            // CRITICAL: only these closed Start reasons may cross into product state.
-            // Never reflect arbitrary backend error text or additional response members.
             if (
               Object.keys(refusal).length === 1 &&
-              (refusal.error === "sequence_media_changed" ||
-                refusal.error === "sequence_media_unavailable")
+              typeof refusal.error === "string" &&
+              passed.includes(refusal.error)
             )
               code = refusal.error;
           } catch {
@@ -694,8 +848,8 @@ export function validatePreparedMediaFailurePayload(
     hasCode &&
     ((payload.failure_code !== "sequence_media_changed" &&
       payload.failure_code !== "sequence_media_unavailable") ||
-      (sequenceMode !== undefined &&
-        !["i2va", "l2va", "fl2va"].includes(sequenceMode)))
+      // A reason belongs to a typed-result mode only; T2VA and an unknown mode stay refused.
+      (sequenceMode !== undefined && !isResultSequenceMode(sequenceMode)))
   )
     throw new ManagedSequenceClientError("invalid_prepared_failure_code", 400);
 }

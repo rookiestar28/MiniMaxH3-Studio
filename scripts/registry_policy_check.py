@@ -50,7 +50,16 @@ SUBPROCESS_CALL_PINS = {
     "adapters/media_subprocess.py": {  # admitted spawn and bounded process-tree termination
         "dba75ea2973f80cb095154e0f1cf407ffa9382062e4fb8fc9008235ee6a3c4f9",
         "c7a722d3953267817018d913d36991c5e8abeb8f7c3b975e38b5f91ef8e13bf7",
-        "fb5272f38db378271c33689146c61304f10ba44c215c5dd1c42ebea9c654da7d",
+        "6adb0ac31dda4cbd6b5921d74d8358b0329b2af8c3715cca7c4e0459d9ba4153",
+        "6cc970939f2b880ebc672a85be2dfc5737b49e355cb0a58e37c37296ac8d7387",
+    },
+    # CRITICAL: admit each descriptor/supervisor/helper call exactly. A module exemption would
+    # also admit an installer added beside these owned, bounded execution paths.
+    "adapters/posix_containment.py": {
+        "813673ffaacda8ce452e5d529557823729a7d82101e739840ca9087dc37d87ef",
+        "aed577a80cebcaf6819d1df34a49973822ba2ffac92e7f0cea95ef92601f57f4",
+        "3bd1a3f423d8ab1e28a668c260d954d6f51f154ffb8ac1ef04d9e5ffa567cca5",
+        "1b4e4101aa2d704c21f0ea266744c2366a26cc165c8523fb7c0143195a37b283",
     },
     "adapters/perception_host.py": {
         "6ddd71485e539063b1ba2c571a02c5ce250d52d9a98edc517d7f0f56ac76c2d5"

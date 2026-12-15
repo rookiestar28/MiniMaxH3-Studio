@@ -5,9 +5,18 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { H3Sidebar, initialAppModeDraft } from "../src/components/H3Sidebar";
+import {
+  H3Sidebar,
+  initialAppModeDraft,
+  type AppModeFastGenerationView,
+} from "../src/components/H3Sidebar";
+import { plainReason } from "../src/components/plainReasons";
 import { canonicalDurationResolutions } from "../src/contracts/generatedDurationResolution";
-import { SUPPORTED_LOCALES, sidebarCopy } from "../src/i18n/catalog";
+import {
+  SUPPORTED_LOCALES,
+  sidebarCopy,
+  type Locale,
+} from "../src/i18n/catalog";
 import {
   initialShellState,
   reduceShellState,
@@ -533,6 +542,34 @@ describe("H3Sidebar", () => {
     ).toBeTruthy();
   });
 
+  // Host journeys read this error by its class and role, take each message as a `p` and press the
+  // recovery button inside it.
+  it("keeps the error notice readable by the host readers", () => {
+    render(
+      <H3Sidebar
+        state={{
+          status: "error",
+          code: "execution_failed",
+          severity: "error",
+          source: "managed_app_mode",
+          message: "execution_failed",
+          recovery: "retry",
+          existingGraph: true,
+        }}
+        appMode={appMode}
+      />,
+    );
+
+    const notice = document.querySelector('.h3-context-error[role="alert"]')!;
+    expect(notice.getAttribute("data-tone")).toBe("danger");
+    expect(
+      [...document.querySelectorAll(".h3-context-error p")].map(
+        (message) => message.textContent,
+      ),
+    ).toContain("The H3 execution failed on the host.");
+    expect(notice.querySelector("button:not([disabled])")).not.toBeNull();
+  });
+
   it("renders managed App Mode failures through the safe localized error catalog", () => {
     render(
       <H3Sidebar
@@ -1006,7 +1043,9 @@ describe("H3Sidebar", () => {
     expect(
       screen.getByRole("heading", { name: "MiniMax H3 Studio" }),
     ).toBeTruthy();
-    expect(screen.getByRole("textbox", { name: /intent/i })).toBeTruthy();
+    expect(
+      screen.getByRole("textbox", { name: /any good ideas\?/i }),
+    ).toBeTruthy();
     expect(
       screen.getByRole("button", { name: /start h3 app mode/i }),
     ).toBeTruthy();
@@ -1027,7 +1066,9 @@ describe("H3Sidebar", () => {
       />,
     );
     expect(screen.getByRole("combobox", { name: "Language" })).toBeTruthy();
-    expect(screen.queryByRole("textbox", { name: /intent/i })).toBeNull();
+    expect(
+      screen.queryByRole("textbox", { name: /any good ideas\?/i }),
+    ).toBeNull();
     rerender(
       <H3Sidebar
         state={initialShellState}
@@ -1046,7 +1087,9 @@ describe("H3Sidebar", () => {
       screen.queryByRole("button", { name: "Create from current Context" }),
     ).toBeNull();
     expect(screen.queryByRole("combobox", { name: "Language" })).toBeNull();
-    expect(screen.queryByRole("textbox", { name: /intent/i })).toBeNull();
+    expect(
+      screen.queryByRole("textbox", { name: /any good ideas\?/i }),
+    ).toBeNull();
   });
 
   it("keeps retained-handle read recovery available without Context authority", () => {
@@ -1196,7 +1239,7 @@ describe("H3Sidebar", () => {
       fireEvent.change(screen.getByRole("combobox", { name: /task mode/i }), {
         target: { value: mode },
       });
-      const intent = screen.getByRole("textbox", { name: /intent/i });
+      const intent = screen.getByRole("textbox", { name: /any good ideas\?/i });
       const duration = screen.getByRole("spinbutton", {
         name: /duration \(seconds\)/i,
       });
@@ -1220,11 +1263,15 @@ describe("H3Sidebar", () => {
 
       complete();
       expect((submit as HTMLButtonElement).disabled).toBe(true);
-      expect(
-        screen
-          .getByText("Enter an integer duration from 4 through 15 seconds.")
-          .getAttribute("role"),
-      ).toBe("status");
+      // The blocker is a notice: the role is on its plate, and the words are inside it.
+      const lengthBlocker = document.getElementById(
+        "h3-app-mode-length-blocker",
+      )!;
+      expect(lengthBlocker.getAttribute("role")).toBe("status");
+      expect(lengthBlocker.getAttribute("data-tone")).toBe("warn");
+      expect(lengthBlocker.textContent).toBe(
+        "Enter an integer duration from 4 through 15 seconds.",
+      );
       fireEvent.change(duration, { target: { value: "5" } });
       const confirmed = screen.getByRole("button", {
         name: /start h3 app mode/i,
@@ -1244,7 +1291,7 @@ describe("H3Sidebar", () => {
     );
     for (const control of [
       screen.getByRole("combobox", { name: /task mode/i }),
-      screen.getByRole("textbox", { name: /intent/i }),
+      screen.getByRole("textbox", { name: /any good ideas\?/i }),
       screen.getByRole("spinbutton", { name: /duration \(seconds\)/i }),
       screen.getByRole("button", { name: /working/i }),
     ])
@@ -1265,7 +1312,7 @@ describe("H3Sidebar", () => {
     );
     for (const control of [
       screen.getByRole("combobox", { name: /task mode/i }),
-      screen.getByRole("textbox", { name: /intent/i }),
+      screen.getByRole("textbox", { name: /any good ideas\?/i }),
       screen.getByRole("spinbutton", { name: /duration \(seconds\)/i }),
       screen.getByRole("button", { name: /start h3 app mode/i }),
     ])
@@ -1285,8 +1332,9 @@ describe("H3Sidebar", () => {
         ?.querySelector(".h3-context-state-dot")
         ?.getAttribute("aria-label"),
     ).toMatch(/interactive/i);
+    //  (boards 01-07, REPLY-2175 F9): the title bar shows the bare version number.
     expect(header?.querySelector(".h3-context-version")?.textContent).toMatch(
-      /^v\d+\.\d+\.\d+/,
+      /^\d+\.\d+\.\d+$/,
     );
     const github = screen.getByRole("link", { name: "View on GitHub" });
     expect(github.getAttribute("target")).toBe("_blank");
@@ -1331,7 +1379,7 @@ describe("H3Sidebar", () => {
     };
     render(<ExistingGraphHarness />);
 
-    const intent = screen.getByRole("textbox", { name: /intent/i });
+    const intent = screen.getByRole("textbox", { name: /any good ideas\?/i });
     const duration = screen.getByRole("spinbutton", {
       name: /duration \(seconds\)/i,
     });
@@ -1517,8 +1565,11 @@ describe("H3Sidebar", () => {
       />,
     );
     expect(
-      (screen.getByRole("textbox", { name: "Intent" }) as HTMLTextAreaElement)
-        .value,
+      (
+        screen.getByRole("textbox", {
+          name: "Any good ideas?",
+        }) as HTMLTextAreaElement
+      ).value,
     ).toBe("Preserve this setup draft");
     expect(
       screen.getByRole("button", { name: "Continue with native nodes" }),
@@ -2079,7 +2130,7 @@ describe("M17-20 D13 connect-to-canvas surface", () => {
       appModePatch: {},
       draft: { ...initialAppModeDraft, userIntent: "" },
       connect: { tier: "connect" as const, anchors: [anchor(20)] },
-      message: /non-empty intent.*connecting and queueing/i,
+      message: /describe your idea.*connecting and queueing/i,
     },
     {
       name: "duration",
@@ -2232,4 +2283,159 @@ describe("M17-20 D13 connect-to-canvas surface", () => {
       );
     },
   );
+});
+
+describe("H3Sidebar fast-generation status line (M26-23)", () => {
+  /** A snake_case machine token such as `fast_generation_lora_missing`. */
+  const MACHINE_TOKEN = /\b[a-z][a-z0-9]*_[a-z0-9_]+\b/u;
+
+  function renderStage(
+    locale: Locale,
+    stage: "execute" | "intent",
+    fastGeneration?: AppModeFastGenerationView,
+  ) {
+    const onStart = vi.fn();
+    render(
+      <H3Sidebar
+        locale={locale}
+        state={initialShellState}
+        appMode={{
+          ...appMode,
+          onStart,
+          ...(fastGeneration === undefined ? {} : { fastGeneration }),
+        }}
+        appModeDraft={{ ...initialAppModeDraft, activeStage: stage }}
+      />,
+    );
+    return onStart;
+  }
+  const line = () =>
+    document.querySelector<HTMLElement>("[data-h3-fast-generation]");
+  const notice = () =>
+    document.querySelector<HTMLElement>("[data-h3-fast-generation-notice]");
+
+  describe.each(SUPPORTED_LOCALES)("in %s", (locale) => {
+    const copy = sidebarCopy(locale).fastGeneration;
+
+    it.each(["execute", "intent"] as const)(
+      "shows the step count in the %s stage and no notice",
+      (stage) => {
+        renderStage(locale, stage, {
+          enabled: true,
+          steps: 6,
+          turboLora: "present",
+        });
+        expect(line()?.textContent).toBe(copy.on.replace("{steps}", "6"));
+        expect(line()?.getAttribute("data-h3-fast-generation")).toBe("on");
+        expect(notice()).toBeNull();
+      },
+    );
+
+    it("shows the stored step count, not a fixed one", () => {
+      renderStage(locale, "execute", { enabled: true, steps: 3 });
+      expect(line()?.textContent).toBe(copy.on.replace("{steps}", "3"));
+    });
+
+    it("shows the off line and no notice when the setting is off, even if the host has no LoRA", () => {
+      renderStage(locale, "execute", {
+        enabled: false,
+        steps: 6,
+        turboLora: "absent",
+      });
+      expect(line()?.textContent).toBe(copy.off.replace("{steps}", "20"));
+      expect(line()?.getAttribute("data-h3-fast-generation")).toBe("off");
+      expect(notice()).toBeNull();
+    });
+
+    it.each(["execute", "intent"] as const)(
+      "names the missing LoRA before the run in the %s stage and still lets the run start",
+      (stage) => {
+        const onStart = renderStage(locale, stage, {
+          enabled: true,
+          steps: 6,
+          turboLora: "absent",
+        });
+        expect(line()?.textContent).toBe(
+          copy.unavailable.replace("{steps}", "20"),
+        );
+        expect(line()?.getAttribute("data-h3-fast-generation")).toBe(
+          "unavailable",
+        );
+        expect(notice()?.textContent).toBe(
+          plainReason(
+            locale,
+            "fastGenerationNotice",
+            "fast_generation_lora_missing",
+          ),
+        );
+        expect(notice()?.getAttribute("data-h3-fast-generation-notice")).toBe(
+          "fast_generation_lora_missing",
+        );
+        const action = (
+          stage === "execute"
+            ? screen.getByRole("button", {
+                name: sidebarCopy(locale).stageActionExecute,
+              })
+            : document.querySelector('[data-h3-focus-key="app-submit"]')
+        ) as HTMLButtonElement;
+        expect(action.disabled).toBe(false);
+        fireEvent.click(action);
+        expect(onStart).toHaveBeenCalledTimes(1);
+      },
+    );
+
+    it("shows the notice a run reported, including the one only a run can know, and keeps the line", () => {
+      renderStage(locale, "execute", {
+        enabled: true,
+        steps: 6,
+        turboLora: "present",
+        run: { mode: "standard", notice: "fast_generation_unavailable" },
+      });
+      expect(notice()?.textContent).toBe(
+        plainReason(
+          locale,
+          "fastGenerationNotice",
+          "fast_generation_unavailable",
+        ),
+      );
+      expect(line()?.textContent).toBe(copy.on.replace("{steps}", "6"));
+    });
+
+    it("shows no notice after a run that got fast generation", () => {
+      renderStage(locale, "execute", {
+        enabled: true,
+        steps: 6,
+        turboLora: "absent",
+        run: { mode: "lightning", steps: 6 },
+      });
+      expect(notice()).toBeNull();
+    });
+
+    it("shows nothing for a caller that supplies no status", () => {
+      renderStage(locale, "execute");
+      expect(line()).toBeNull();
+      expect(notice()).toBeNull();
+    });
+
+    it("never puts a machine token, a path or a file name in the visible copy", () => {
+      for (const view of [
+        { enabled: true, steps: 6, turboLora: "present" },
+        { enabled: false, steps: 6 },
+        { enabled: true, steps: 6, turboLora: "absent" },
+        {
+          enabled: true,
+          steps: 6,
+          run: { mode: "standard", notice: "fast_generation_unavailable" },
+        },
+      ] as const) {
+        cleanup();
+        renderStage(locale, "execute", view);
+        for (const text of [line()?.textContent, notice()?.textContent]) {
+          if (text === undefined) continue;
+          expect(text).not.toMatch(MACHINE_TOKEN);
+          expect(text).not.toMatch(/[\\/]|\.safetensors|\.json/iu);
+        }
+      }
+    });
+  });
 });

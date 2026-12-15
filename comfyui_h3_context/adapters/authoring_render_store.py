@@ -6,6 +6,7 @@ authorization are intentionally absent; a store receipt alone does not qualify a
 
 from __future__ import annotations
 
+import errno
 import hashlib
 import math
 import os
@@ -28,8 +29,10 @@ from ..core.safe_paths import (
     validate_directory,
     validate_regular_file,
 )
+from .posix_storage_ops import PosixStorageOps, require_volatile_storage
 from .segment_artifact_store import (
     ArtifactStoreError,
+    _linux_storage_leases,
     _read_regular_bytes,
     _validated_directories,
     _write_new_file,
@@ -134,6 +137,29 @@ def _remove_directory(path: Path, identity: tuple[int, int]) -> None:
     # Unknown files or redirected directories are retained for explicit recovery, not followed.
     if _DIRECTORY.fullmatch(path.name) is None or _directory_identity(path) != identity:
         raise RenderStoreError("unsafe_store")
+    if sys.platform == "linux":
+        try:
+            with _linux_storage_leases(path.parent, path) as operations:
+                parent, directory = operations[path.parent], operations[path]
+                parent.check_directory(path.name, identity)
+                names = directory.names(_MAX_STAGE_FILES + 2)
+                if any(
+                    name not in {"output.mp4", "receipt.json"} and _INPUT.fullmatch(name) is None
+                    for name in names
+                ):
+                    raise RenderStoreError("unsafe_store")
+                entries = [(name, directory.regular_entry(name)) for name in names]
+                for name, expected in entries:
+                    directory.unlink(name, expected)
+                parent.rmdir(path.name, identity)
+        except ArtifactStoreError as exc:
+            raise RenderStoreError("unsafe_store") from exc
+        except OSError as exc:
+            if exc.errno in {errno.E2BIG, errno.ESTALE}:
+                code = "resource_limit" if exc.errno == errno.E2BIG else "unsafe_store"
+                raise RenderStoreError(code) from exc
+            raise
+        return
     with _validated_directories(path):
         names = _file_names(path, _MAX_STAGE_FILES + 2)
         if any(
@@ -177,8 +203,23 @@ def _lock_marker(path: Path) -> int:
         raise
 
 
+def _remove_linux_session(session: Path, identity: tuple[int, int], marker: int) -> None:
+    with _linux_storage_leases(session.parent, session) as operations:
+        parent, owned = operations[session.parent], operations[session]
+        parent.check_directory(session.name, identity)
+        if owned.names(1) != ("owner.json",):
+            raise RenderStoreError("unsafe_store")
+        owned.unlink("owner.json", os.fstat(marker))
+        parent.rmdir(session.name, identity)
+
+
 def _recover_orphans(root: Path) -> None:
-    for name in _file_names(root, _MAX_SESSIONS):
+    if sys.platform == "linux":
+        with PosixStorageOps.leased(root) as root_ops:
+            names = root_ops.names(_MAX_SESSIONS)
+    else:
+        names = _file_names(root, _MAX_SESSIONS)
+    for name in names:
         if _SESSION.fullmatch(name) is None:
             continue
         session = validate_directory(root / name)
@@ -205,8 +246,13 @@ def _recover_orphans(root: Path) -> None:
                     if child != "owner.json":
                         directory = session / child
                         _remove_directory(directory, _directory_identity(directory))
+            if sys.platform == "linux":
+                # Keep the interprocess marker lease through its own exact unlink and rmdir.
+                _remove_linux_session(session, identity, descriptor)
         finally:
             os.close(descriptor)
+        if sys.platform == "linux":
+            continue
         if _directory_identity(session) != identity:
             raise RenderStoreError("unsafe_store")
         _native_io_path(validate_regular_file(marker, maximum_bytes=1024)).unlink()
@@ -324,17 +370,29 @@ class RenderOutputStore:
         self._marker_descriptor: int | None = None
         try:
             self._root = validate_directory(root)
+            require_volatile_storage(self._root)
+            if sys.platform == "linux":
+                # A filesystem can qualify for regular files while refusing a no-replace
+                # directory move. Prove it on this root before admitting any render session.
+                with PosixStorageOps.leased(self._root) as root_ops:
+                    root_ops.verify_directory_publication()
             with _validated_directories(self._root):
                 _recover_orphans(self._root)
                 self._session = self._root / ("h3-render-" + uuid.uuid4().hex)
-                _native_io_path(self._session).mkdir(mode=0o700)
-                self._session_identity = _directory_identity(self._session)
                 marker = self._session / "owner.json"
-                _write_new_file(
-                    marker,
-                    canonical_bytes({"schema": _MARKER_SCHEMA, "session": self._session.name}),
-                )
-                self._marker_descriptor = _lock_marker(marker)
+                payload = canonical_bytes({"schema": _MARKER_SCHEMA, "session": self._session.name})
+                if sys.platform == "linux":
+                    with PosixStorageOps.leased(self._root) as root_ops:
+                        self._session_identity = root_ops.mkdir_new(self._session.name)
+                        with root_ops.ensure_child(self._session.name) as session_ops:
+                            root_ops.check_directory(self._session.name, self._session_identity)
+                            session_ops.write_new("owner.json", payload)
+                            self._marker_descriptor = _lock_marker(marker)
+                else:
+                    _native_io_path(self._session).mkdir(mode=0o700)
+                    self._session_identity = _directory_identity(self._session)
+                    _write_new_file(marker, payload)
+                    self._marker_descriptor = _lock_marker(marker)
         except (OSError, ValueError, ArtifactStoreError):
             raise RenderStoreError("store_unavailable") from None
 
@@ -394,7 +452,13 @@ class RenderOutputStore:
                 raise RenderStoreError("resource_limit")
             with _validated_directories(self._root, self._session):
                 directory = self._session / ("stage-" + uuid.uuid4().hex)
-                _native_io_path(directory).mkdir(mode=0o700)
+                if sys.platform == "linux":
+                    with PosixStorageOps.leased(
+                        self._session, expected_parent=self._session_identity
+                    ) as session:
+                        session.mkdir_new(directory.name)
+                else:
+                    _native_io_path(directory).mkdir(mode=0o700)
                 stage = RenderStage(self, job_id, request_fingerprint, directory)
                 self._stages[job_id] = stage
                 return stage
@@ -469,21 +533,42 @@ class RenderOutputStore:
                 with _validated_directories(self._root, self._session, stage._directory):
                     # Encoder return is not publication: flush/close the complete output and
                     # receipt, discard inputs, then rename only the verified pair atomically.
-                    with _native_io_path(stage.output_path).open("r+b") as stream:
-                        os.fsync(stream.fileno())
-                    _write_new_file(stage._directory / "receipt.json", payload)
-                    for name in tuple(stage._files - {"output.mp4"}):
-                        _native_io_path(validate_regular_file(stage._directory / name)).unlink()
+                    input_names = tuple(stage._files - {"output.mp4"})
+                    if sys.platform == "linux":
+                        with PosixStorageOps.leased(
+                            stage._directory, expected_parent=stage._identity
+                        ) as staged:
+                            staged.flush_regular("output.mp4")
+                            staged.write_new("receipt.json", payload)
+                            for name in input_names:
+                                staged.unlink(name, staged.regular_entry(name))
+                    else:
+                        with _native_io_path(stage.output_path).open("r+b") as stream:
+                            os.fsync(stream.fileno())
+                        _write_new_file(stage._directory / "receipt.json", payload)
+                        for name in input_names:
+                            _native_io_path(validate_regular_file(stage._directory / name)).unlink()
                     stage._files = {"output.mp4", "receipt.json"}
                 self._stage(stage)
                 destination = self._session / ("artifact-" + uuid.uuid4().hex)
                 with _validated_directories(self._root, self._session):
-                    if (
+                    if sys.platform == "linux":
+                        with PosixStorageOps.leased(
+                            self._session, expected_parent=self._session_identity
+                        ) as session:
+                            try:
+                                session.publish_directory(
+                                    stage._directory.name, destination.name, stage._identity
+                                )
+                            except FileExistsError:
+                                raise RenderStoreError("job_conflict") from None
+                    elif (
                         _native_io_path(destination).exists()
                         or _native_io_path(destination).is_symlink()
                     ):
                         raise RenderStoreError("job_conflict")
-                    os.replace(_native_io_path(stage._directory), _native_io_path(destination))
+                    else:
+                        os.replace(_native_io_path(stage._directory), _native_io_path(destination))
                     if _directory_identity(destination) != stage._identity:
                         raise RenderStoreError("unsafe_store")
                     self._verify_body(destination / "output.mp4", receipt)
@@ -577,12 +662,23 @@ class RenderOutputStore:
                 for artifact in tuple(self._artifacts.values()):
                     _remove_directory(artifact._path.parent, artifact._identity)
                 self._artifacts.clear()
-                if self._marker_descriptor is not None:
-                    os.close(self._marker_descriptor)
-                    self._marker_descriptor = None
-                _native_io_path(
-                    validate_regular_file(self._session / "owner.json", maximum_bytes=1024)
-                ).unlink()
+                if sys.platform != "linux":
+                    if self._marker_descriptor is not None:
+                        os.close(self._marker_descriptor)
+                        self._marker_descriptor = None
+                    _native_io_path(
+                        validate_regular_file(self._session / "owner.json", maximum_bytes=1024)
+                    ).unlink()
+            if sys.platform == "linux":
+                if self._marker_descriptor is None:
+                    raise RenderStoreError("unsafe_store")
+                _remove_linux_session(
+                    self._session, self._session_identity, self._marker_descriptor
+                )
+                os.close(self._marker_descriptor)
+                self._marker_descriptor = None
+                self._closed = True
+                return
             if _directory_identity(self._session) != self._session_identity:
                 raise RenderStoreError("unsafe_store")
             _native_io_path(self._session).rmdir()

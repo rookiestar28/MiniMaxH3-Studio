@@ -1,3 +1,4 @@
+import { plainReason } from "../src/components/plainReasons";
 import { useReducer, useState } from "react";
 import {
   cleanup,
@@ -134,7 +135,11 @@ describe("retained assets settings and single-output control", () => {
       screen.getByRole("button", { name: "Confirm clear" }),
     );
     await screen.findByText("Removed: 1 / Protected: 0");
-    expect(screen.getByText("Retained asset: 0 / 16")).toBeTruthy();
+    //  (board 07, REPLY-2180 G6): the figure is a label with its value beside it, so the
+    // same line is read from the row rather than from one text node.
+    expect(screen.getByText("0 / 16").closest("p")?.textContent).toBe(
+      "Retained asset: 0 / 16",
+    );
     expect(commands).toEqual([
       { intent: "status" },
       { intent: "restore", asset_id: assetId, expected_revision: 2 },
@@ -165,8 +170,12 @@ describe("retained assets settings and single-output control", () => {
       );
       expect(value.ensure).toHaveBeenCalledTimes(1);
       expect(screen.getByRole("heading", { name: heading })).toBeTruthy();
-      await userEvent.click(screen.getByRole("checkbox", { name: toggle }));
+      await userEvent.click(screen.getByRole("switch", { name: toggle }));
       expect(value.setEnabled).toHaveBeenCalledWith(false);
+      // Space toggles the switch from the keyboard, with the same one call.
+      screen.getByRole("switch", { name: toggle }).focus();
+      await userEvent.keyboard(" ");
+      expect(value.setEnabled).toHaveBeenCalledTimes(2);
       const opener = screen.getByRole("button", { name: clear });
       await userEvent.click(opener);
       expect(document.activeElement).toBe(
@@ -231,7 +240,10 @@ describe("retained assets settings and single-output control", () => {
         }}
       />,
     );
-    expect(within(container).getByText(/Unverified remnants: 2/)).toBeTruthy();
+    expect(
+      within(container).getByText("Unverified remnants").closest("p")
+        ?.textContent,
+    ).toBe("Unverified remnants: 2");
     expect(within(container).getByText(/Protected: 1/)).toBeTruthy();
     expect(container.textContent).not.toContain("source_id");
   });
@@ -322,3 +334,29 @@ describe("retained assets settings and single-output control", () => {
     ).toBe(null);
   });
 });
+
+it.each(["en", "zh-TW", "zh-CN"] as const)(
+  "%s renders the retained-assets storage refusals without enabling writes",
+  (locale) => {
+    const value = binding();
+    const state = { ...value.state, projection: null, confirmed: false };
+    const view = render(
+      <RetainedAssetsSection locale={locale} binding={value} />,
+    );
+    for (const error of ["filesystem_unqualified", "storage_unsafe"] as const) {
+      view.rerender(
+        <RetainedAssetsSection
+          locale={locale}
+          binding={{ ...value, state: { ...state, error } }}
+        />,
+      );
+      expect(screen.getByRole("status").textContent).toBe(
+        plainReason(locale, "recoveryStorage", error),
+      );
+      expect((screen.getByRole("switch") as HTMLInputElement).disabled).toBe(
+        true,
+      );
+      expect(value.setEnabled).not.toHaveBeenCalled();
+    }
+  },
+);

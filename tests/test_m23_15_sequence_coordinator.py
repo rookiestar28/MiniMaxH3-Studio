@@ -57,7 +57,10 @@ from comfyui_h3_context.adapters.segment_artifact_store import (
 from comfyui_h3_context.core import ExecutionCorrelation, TaskMode, build_native_h3_wiring
 from comfyui_h3_context.core.generation_sequence import GenerationSequenceProjection
 from comfyui_h3_context.core.managed_sequence import (
+    ARTIFACT_STORE_TOTAL_BYTES,
     EligibleSegmentExecutionV1,
+    GenerationAccelerationV1,
+    GroupAccelerationV1,
     ManagedModeQualificationV1,
     ManagedSequenceAuthorizationV1,
     ManagedSequenceSegmentAuthorizationV1,
@@ -184,7 +187,7 @@ def _required_response(
 
 
 def _managed_start_resource_request(count: int = 15) -> ManagedSequenceStartResourceRequestV1:
-    per_artifact = min(128 * 1024 * 1024, (1024 * 1024 * 1024) // count)
+    per_artifact = min(128 * 1024 * 1024, ARTIFACT_STORE_TOTAL_BYTES // count)
     rows = 2 + (7 * count) + 8
     return ManagedSequenceStartResourceRequestV1(
         parent_sequence_id="managed." + "p" * 40,
@@ -269,7 +272,8 @@ def test_managed_start_reserves_shared_ledger_child_slot_and_artifact_capacity(
         claim.consume("start.sequence.1", 2)
 
     prepared = _prepare(coordinator, production)
-    for index in range(12):
+    # The preparation took one ledger row; fill every row the reservation left but that one.
+    for index in range(MAX_COORDINATOR_LEDGER - request.coordinator_reserved_rows - 1):
         coordinator.dispatch(
             _action(
                 f"coordinator.capacity.read.{index}",
@@ -294,12 +298,20 @@ def test_managed_start_reserves_shared_ledger_child_slot_and_artifact_capacity(
         coordinator._managed.create("mc_" + "9" * 40)
 
     store = coordinator._store()
+    # A second longest film leaves 256 MiB, so three more segments do not fit beside the claim.
+    store.reserve_capacity(
+        reservation_id="foreign.capacity.filler",
+        parent_sequence_id="foreign.filler",
+        parent_authorization_fingerprint=_fp("foreign.filler.authorization"),
+        segment_count=15,
+        expires_at_ms=150_000,
+    )
     with pytest.raises(ArtifactStoreError, match="capacity_bytes_unavailable"):
         store.reserve_capacity(
             reservation_id="foreign.capacity.blocked",
             parent_sequence_id="foreign.parent",
             parent_authorization_fingerprint=_fp("foreign.parent.authorization"),
-            segment_count=1,
+            segment_count=3,
             expires_at_ms=150_000,
         )
 
@@ -317,10 +329,10 @@ def test_managed_start_reserves_shared_ledger_child_slot_and_artifact_capacity(
         reservation_id="foreign.capacity.admitted",
         parent_sequence_id="foreign.parent",
         parent_authorization_fingerprint=_fp("foreign.parent.authorization"),
-        segment_count=1,
+        segment_count=3,
         expires_at_ms=150_000,
     )
-    assert foreign.reserved_entries == 1
+    assert foreign.reserved_entries == 3
 
 
 def test_managed_and_legacy_paths_share_the_exact_coordinator_run_bound(tmp_path: Path) -> None:
@@ -451,6 +463,9 @@ def test_parent_first_expiry_classifies_the_exact_bound_child_transaction(
         generation_plan_fingerprint=_fp("generation.plan.expiry"),
         compiler_fingerprint=_fp("compiler.expiry"),
         host_capability_fingerprint=_fp("capability.expiry"),
+        generation_acceleration=GenerationAccelerationV1(
+            image_to_video=GroupAccelerationV1("lightning", 6)
+        ),
         segments=(segment,),
     )
     resource = replace(

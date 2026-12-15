@@ -153,6 +153,7 @@
         "frontend/src/host/perceptionHostClient.ts",
         "frontend/src/host/productionActions.ts",
         "frontend/src/host/productionAuthoringImportClient.ts",
+        "frontend/src/host/productionFilmDownload.ts",
         "frontend/src/host/productionManagedChildResolver.ts",
         "frontend/src/host/productionMediaPreview.ts",
         "frontend/src/host/productionPlanningActions.ts",

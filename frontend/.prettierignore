@@ -13,3 +13,12 @@ tests/fixtures/m25_20_semantic_media/
 
 # JSON.stringify owns this byte-pinned baseline serialization.
 tests/fixtures/managedT2vaGraph.json
+
+# JSON.stringify owns these snapshot fixtures: tests/visualReferenceSequenceHost.test.ts writes each
+# family with toMatchFileSnapshot, so a prettier rewrite (it folds a one-element array onto one line)
+# would fail that test. Hand-written inputs in this directory would stay under prettier.
+tests/fixtures/visual_host_observation/acceleration-*.json
+tests/fixtures/visual_host_observation/census-*.json
+tests/fixtures/visual_host_observation/outcome-*.json
+tests/fixtures/visual_host_observation/reference-fields-*.json
+tests/fixtures/visual_host_observation/template-variant-*.json

@@ -27,7 +27,7 @@ SCHEMA_ID = "h3-context-architecture-fitness/1"
 MAX_SOURCE_BYTES = 4 * 1024 * 1024
 # IMPORTANT: runaway-scan protection grows in 64-module blocks; schema maxItems must match.
 # Overflow still refuses; exact membership is pinned by the generated contract and owner-count test.
-MAX_MODULES = 704
+MAX_MODULES = 768
 
 ROUTE_RESPONSIBILITIES = ("application", "decode", "domain", "response", "store")
 

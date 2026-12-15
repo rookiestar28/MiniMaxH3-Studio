@@ -48,13 +48,17 @@ describe("M25-08 supported-host POST classification", () => {
     expect(normalizeM2508HostApiPath("/api/api/prompt")).toBe("/api/prompt");
   });
 
-  it("retains only the two expected privacy-safe coordinator action buckets", () => {
+  it("retains only the three expected privacy-safe coordinator action buckets", () => {
     expect(
       classifyM2508CoordinatorAction({ action: "prepare_managed_run" }),
     ).toBe("prepare_managed_run");
     expect(
       classifyM2508CoordinatorAction({ action: "submit_managed_run" }),
     ).toBe("submit_managed_run");
+    // A success with no artifact is closed and kept for verification (b4f95f030).
+    expect(
+      classifyM2508CoordinatorAction({ action: "close_managed_run" }),
+    ).toBe("close_managed_run");
     expect(classifyM2508CoordinatorAction({ action: "record_artifact" })).toBe(
       "unexpected",
     );

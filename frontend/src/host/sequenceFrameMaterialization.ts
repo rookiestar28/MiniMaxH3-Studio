@@ -94,7 +94,7 @@ export function applySequenceClosingGuide(
     // Guide insertion must never change that instance's native keyframe semantics.
     const privateDefinition = structuredClone(shared);
     privateDefinition.id = privateId;
-    // CRITICAL: frontend 1.57.1 normalizes node AND link IDs across definitions.
+    // CRITICAL: frontends 1.57.1 through 1.61.7 normalize node AND link IDs across definitions.
     // Fresh clone IDs and references prevent host renumbering from changing the fingerprint.
     namespace.remapDefinition(privateDefinition, instance);
     definitions.push(privateDefinition);

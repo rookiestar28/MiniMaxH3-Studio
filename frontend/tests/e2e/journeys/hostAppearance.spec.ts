@@ -3,8 +3,8 @@ import { writeFile } from "node:fs/promises";
 import { openIntegratedShell } from "../helpers/nleShell";
 import { sidebarCopy } from "../../../src/i18n/catalog";
 
-const dark = "#0d0f13";
-const light = "#eceff4";
+const dark = "#17181b";
+const light = "#f5f5f7";
 async function palette(page: Page): Promise<string> {
   return page
     .locator(".h3c")

@@ -5,34 +5,34 @@
   },
   "bundle": {
     "path": "comfyui_h3_context/web/h3-context-sidebar.js",
-    "sha256": "sha256:3ceff7b6ed79f4300945eae369f4f4d70026bb2682e550566e714f0de81e91c3",
-    "size": 3933669
+    "sha256": "sha256:2eb9d4c232a9b5232309057aa281dbdde6c5704c4d26c7160addc063aacb4e7b",
+    "size": 4136047
   },
   "embedded_identity": {
     "builder_id": "scripts/frontend_build_report.py",
-    "resolved_dependencies_sha256": "sha256:9e0a1e1bdf3d99b7b633ea4ced569a3a6311751163e267ff10d217d7bbdddb24",
+    "resolved_dependencies_sha256": "sha256:50499fcc648e8b9034607371d7c0ec7b7c4ad5b82fabea2891169a003e6564cb",
     "schema": "h3-context-build-identity/1",
-    "source_commit": "144d97eb138f3d3dc4c31313540616c455ee5690",
-    "source_inputs_sha256": "sha256:6efc5b1374102b76156c81997b3a75a4de3e0137e3580666195ea9b4a75b24d1",
-    "source_tree": "16623b1544bbe4186d85a067573d33e569389883"
+    "source_commit": "d2fccf6ac06564a43741e36d59912dbc1897201e",
+    "source_inputs_sha256": "sha256:954f43596efc0a01b6b0cf7a84f6a4133eaa500e7bea50745ec579a1f82f51f7",
+    "source_tree": "619fff8cbeedcde21e727710b9676b4cdfab3da1"
   },
   "external_parameters": {
-    "source_commit": "144d97eb138f3d3dc4c31313540616c455ee5690",
-    "source_inputs_sha256": "sha256:6efc5b1374102b76156c81997b3a75a4de3e0137e3580666195ea9b4a75b24d1",
-    "source_tree": "16623b1544bbe4186d85a067573d33e569389883"
+    "source_commit": "d2fccf6ac06564a43741e36d59912dbc1897201e",
+    "source_inputs_sha256": "sha256:954f43596efc0a01b6b0cf7a84f6a4133eaa500e7bea50745ec579a1f82f51f7",
+    "source_tree": "619fff8cbeedcde21e727710b9676b4cdfab3da1"
   },
   "invocation": {
-    "finished_on": "2026-11-24T21:39:14Z",
-    "id": "sha256:e5deeb4cec56490f5a5fd49450057ffe2951a32c9d317bba7ad6bb927a35c33b",
-    "started_on": "2026-11-24T21:39:14Z"
+    "finished_on": "2026-12-15T04:48:53Z",
+    "id": "sha256:8e62b3be4b3c8570195736921f65788aa685fb4ee66e460366eeb956a7892ae1",
+    "started_on": "2026-12-15T04:48:53Z"
   },
   "resolved_dependencies": [
     {
-      "digest": "sha256:5fe7528ba4fafe64153bafd4f145ff39a8d2663e0e953dfb2fe19dd122904d1b",
+      "digest": "sha256:43efb8c5d94b9aa71a3de46fd748cde13f3c571ac1fd3cd8c944c4dc491f7429",
       "uri": "contract:h3-context-contract-inventory/1"
     },
     {
-      "digest": "sha256:e2ef0f79f3eff5dc071420f17c32d42eb7d9b599f6b27068faed7c910f1fe6cf",
+      "digest": "sha256:608f1d5f7fdd275ef3282a856dbdf39b162d958c6f69a4cc40b17cb99aea24bc",
       "uri": "contract:h3-context-public-surface/1"
     },
     {

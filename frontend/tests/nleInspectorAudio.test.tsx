@@ -397,9 +397,10 @@ describe("inspector Audio tab", () => {
       "Overlay video plays without sound. These settings take effect while the clip is on the Main track.",
     );
     // A note in the group, not a control: the values stay editable for when the clip is heard.
-    // It is styled as the inspector's other notes are (the retention notice uses the same class).
+    // It is styled as the inspector's other notes are (the retention notice uses the same classes):
+    // the editor's note, on the hint step.
     expect(note.closest('[data-h3-nle-group="audio.clip"]')).not.toBeNull();
-    expect(note.className).toBe("h3-nle-note");
+    expect(note.className).toBe("h3-nle-note h3-hint");
     expect(note.getAttribute("role")).toBeNull();
     expect(field("Volume (dB)").disabled).toBe(false);
     cleanup();

@@ -88,6 +88,7 @@ export const copy = {
       exportPanel: "Export final video",
     },
     summary: {
+      editorTitle: "Clip editor",
       title: "Clip editor project",
       counts: "{tracks} tracks, {clips} clips",
       duration: "Duration {timecode}",
@@ -538,8 +539,6 @@ export const copy = {
       cropBottom: "Crop bottom",
       //  (R10): a unit field's accessible name; the visible label carries no unit token.
       unitName: "{label} ({unit})",
-      //  (row #29): the clip header's range line.
-      clipRange: "{start} – {end} · {duration}",
       seconds: "{seconds} s",
       textContent: "Text",
       fontAsset: "Font asset",
@@ -610,6 +609,57 @@ export const copy = {
         fixed_12: "Fixed 12 s",
         fixed_15: "Fixed 15 s",
       },
+      joins: "Joins between segments",
+      joinOptions: {
+        continuous: "Continuous inside a shot",
+        cuts: "Cuts only",
+      },
+      joinsHint:
+        "Inside one shot, the plan joins segments continuously, so the picture carries across; at every shot change it cuts. In a Text to Video plan made without a reference picture, a cut starts a fresh generation, so people and objects may change across it. Continuous joins apply to Text to Video plans and to plans made from your own references.",
+      referenceCard: {
+        pending:
+          "The film stays consistent: a reference picture is made from your text first, when you import this plan. Each segment then takes longer, because it carries the picture.",
+        ready:
+          "The reference picture is made. Every segment of this film carries it.",
+      },
+      continuationUnavailable:
+        "Continuous joins are not available on this ComfyUI host. {reason} Joins are set to cuts.",
+      continuationReasons: {
+        host_modules:
+          "The MiniMax H3 model code a continuous join uses cannot be loaded.",
+        template_endpoints:
+          "The native MiniMax H3 workflow templates lack the nodes a continuous join attaches to.",
+        grid_constants:
+          "The MiniMax H3 nodes use a frame timing that continuous joins do not support.",
+        guide_node:
+          "The MiniMax H3 guide node a continuous join needs is not available.",
+        guide_schema:
+          "The MiniMax H3 guide node lacks inputs a continuous join needs.",
+        layout_behaviour:
+          "The MiniMax H3 guide node places frames differently from what a continuous join needs.",
+      },
+      continuationRemedy:
+        "This plan joins segments continuously, which this ComfyUI host cannot generate. {reason} Choose Cuts only, then prepare, propose and import the plan again.",
+      joinsTextOnly: "This plan uses frames, so every boundary is a cut.",
+      boundaryJoin: "Continues segment {previous} in the same shot",
+      boundaryCut: "Cut after segment {previous}",
+      promptFields: {
+        subject_definitions: "Subjects",
+        summary: "Summary",
+        retention_analysis: "What is kept",
+        integrated_multimodal_description: "Scene",
+        detailed_description: "Detailed description",
+        overall_soundscape: "Sound",
+        non_diegetic_music: "Music",
+      },
+      promptSilent: "Silent",
+      boundarySwitched: "Cut after segment {previous}, as you chose",
+      switchToCut: "Cut here",
+      switchToCutLabel:
+        "Cut between segments {previous} and {ordinal} instead of continuing the shot",
+      restoreJoin: "Restore join",
+      restoreJoinLabel:
+        "Restore the continuous join between segments {previous} and {ordinal}",
       prepare: "Prepare planning context",
       prepared: "Planning context prepared (revision {revision}).",
       sourceAndTarget:
@@ -629,6 +679,9 @@ export const copy = {
       propose: "Propose segments",
       proposal: "Proposed plan: {count} segments",
       proposalSegment: "{ordinal}. {mode} {seconds} s",
+      showFullScene: "Show full scene",
+      showLessScene: "Show less",
+      sameScene: "Same scene as segment {previous}",
       blockers: "Cannot import yet",
       holds: "Before generating",
       approveImport: "Approve and import to Production",
@@ -675,7 +728,7 @@ export const copy = {
         approveImport:
           "Creates the proposed segments in the Production project. Nothing is queued for generation.",
         readiness:
-          "Checks plan and host support. Frame sources are checked when you start generation.",
+          "Checks plan and host support. Frame sources and reference media are checked when you start generation.",
         addRow: "Adds a five-second shot after the last row.",
         admitReviewed: "Uses your edited shot rows as this plan's storyboard.",
         createPlannedProject:
@@ -689,7 +742,8 @@ export const copy = {
         idle: "Readiness not checked",
         requesting: "Checking readiness…",
         held: "Not ready to generate",
-        ready: "Plan ready; frame sources are checked at generation",
+        ready:
+          "Plan ready; frame sources and reference media are checked at generation",
         error: "Readiness check unavailable",
       },
       start: "Generate approved sequence",
@@ -723,6 +777,12 @@ export const copy = {
         failed: "Sequence paused on failure",
       },
       slot: "{ordinal}. {state}",
+      degradedJoin: {
+        tail_expired:
+          "Ran as a cut after segment {previous}: the pause lasted longer than its ending is kept.",
+        tail_missing:
+          "Ran as a cut after segment {previous}: its ending was not kept.",
+      },
       recoveryPointer: "A previous sequence can be reconnected.",
       assembly: "Assembly",
       assemble: "Assemble sequence",
@@ -831,6 +891,7 @@ export const copy = {
       exportPanel: "匯出最終影片",
     },
     summary: {
+      editorTitle: "剪輯器",
       title: "剪輯器專案",
       counts: "{tracks} 條軌道、{clips} 個片段",
       duration: "長度 {timecode}",
@@ -1247,7 +1308,6 @@ export const copy = {
       cropRight: "裁切右",
       cropBottom: "裁切下",
       unitName: "{label}（{unit}）",
-      clipRange: "{start} – {end} · {duration}",
       seconds: "{seconds} 秒",
       textContent: "文字",
       fontAsset: "字型素材",
@@ -1315,6 +1375,51 @@ export const copy = {
         fixed_12: "固定 12 秒",
         fixed_15: "固定 15 秒",
       },
+      joins: "片段之間的銜接",
+      joinOptions: {
+        continuous: "同一鏡頭內連續銜接",
+        cuts: "一律切換",
+      },
+      joinsHint:
+        "在同一個鏡頭內，計畫會以連續銜接串起片段，讓畫面延續下去；每次換鏡時則切換。在未使用參考圖的 Text to Video 計畫中，切換處會重新生成，切換前後的人物與物件可能改變。連續銜接適用於 Text to Video 計畫，以及用你自己的參考素材建立的計畫。",
+      referenceCard: {
+        pending:
+          "影片會保持一致：匯入此計畫時，會先依你的文字產生一張參考圖。每個片段會因為帶著這張圖而花較長時間。",
+        ready: "參考圖已產生。這部影片的每個片段都會帶著它。",
+      },
+      continuationUnavailable:
+        "此 ComfyUI 主機無法使用連續銜接。{reason}銜接已設為切換。",
+      continuationReasons: {
+        host_modules: "無法載入連續銜接所需的 MiniMax H3 模型程式。",
+        template_endpoints:
+          "原生 MiniMax H3 工作流程範本缺少連續銜接所需的節點。",
+        grid_constants: "MiniMax H3 節點採用的影格時序不支援連續銜接。",
+        guide_node: "缺少連續銜接所需的 MiniMax H3 引導節點。",
+        guide_schema: "MiniMax H3 引導節點缺少連續銜接所需的輸入。",
+        layout_behaviour:
+          "MiniMax H3 引導節點放置影格的方式不符合連續銜接的需求。",
+      },
+      continuationRemedy:
+        "此計畫以連續銜接串起片段，但此 ComfyUI 主機無法生成。{reason}請選擇「一律切換」，再重新準備、提議並匯入計畫。",
+      joinsTextOnly: "此計畫使用影格，因此每個邊界都是切換。",
+      boundaryJoin: "延續片段 {previous} 的同一個鏡頭",
+      boundaryCut: "在片段 {previous} 之後切換",
+      promptFields: {
+        subject_definitions: "主體",
+        summary: "摘要",
+        retention_analysis: "保留內容",
+        integrated_multimodal_description: "畫面",
+        detailed_description: "詳細描述",
+        overall_soundscape: "聲音",
+        non_diegetic_music: "配樂",
+      },
+      promptSilent: "靜音",
+      boundarySwitched: "依你的選擇，在片段 {previous} 之後切換",
+      switchToCut: "改為切換",
+      switchToCutLabel:
+        "在片段 {previous} 與 {ordinal} 之間改為切換，不延續鏡頭",
+      restoreJoin: "恢復銜接",
+      restoreJoinLabel: "恢復片段 {previous} 與 {ordinal} 之間的連續銜接",
       prepare: "準備規劃情境",
       prepared: "規劃情境已準備（修訂 {revision}）。",
       sourceAndTarget: "來源情境：{source} 秒。製作目標：{target} 秒。",
@@ -1333,6 +1438,9 @@ export const copy = {
       propose: "提議分段",
       proposal: "提議的計畫：{count} 個片段",
       proposalSegment: "{ordinal}. {mode} {seconds} 秒",
+      showFullScene: "顯示完整場景",
+      showLessScene: "收合",
+      sameScene: "與第 {previous} 段場景相同",
       blockers: "尚無法匯入",
       holds: "生成前",
       approveImport: "核准並匯入製作",
@@ -1374,7 +1482,7 @@ export const copy = {
           "顯示分鏡列，讓你在採用前編輯每個鏡頭的文字、時間與硬邊界。",
         propose: "將分鏡拆成製作片段，並列出各片段的時長與模式供你檢視。",
         approveImport: "在製作專案中建立提議的片段。不會排入任何生成工作。",
-        readiness: "檢查計畫與主機支援。開始生成時才會檢查影格來源。",
+        readiness: "檢查計畫與主機支援。開始生成時才會檢查影格來源與參考媒體。",
         addRow: "在最後一列之後新增一個 5 秒的鏡頭。",
         admitReviewed: "使用你編輯過的分鏡列作為此計畫的分鏡。",
         createPlannedProject:
@@ -1387,7 +1495,7 @@ export const copy = {
         idle: "尚未檢查就緒狀態",
         requesting: "正在檢查就緒狀態…",
         held: "尚未就緒，無法生成",
-        ready: "計畫已就緒；生成時才會檢查影格來源",
+        ready: "計畫已就緒；生成時才會檢查影格來源與參考媒體",
         error: "無法檢查就緒狀態",
       },
       start: "生成已核准的序列",
@@ -1417,6 +1525,12 @@ export const copy = {
         failed: "序列因失敗而暫停",
       },
       slot: "{ordinal}. {state}",
+      degradedJoin: {
+        tail_expired:
+          "接在片段 {previous} 之後以切換執行：暫停時間超過該片段結尾的保留時間。",
+        tail_missing:
+          "接在片段 {previous} 之後以切換執行：未保留該片段的結尾。",
+      },
       recoveryPointer: "可以重新連接先前的序列。",
       assembly: "組裝",
       assemble: "組裝序列",
@@ -1525,6 +1639,7 @@ export const copy = {
       exportPanel: "导出最终视频",
     },
     summary: {
+      editorTitle: "剪辑器",
       title: "剪辑器项目",
       counts: "{tracks} 条轨道，{clips} 个片段",
       duration: "时长 {timecode}",
@@ -1941,7 +2056,6 @@ export const copy = {
       cropRight: "裁剪右",
       cropBottom: "裁剪下",
       unitName: "{label}（{unit}）",
-      clipRange: "{start} – {end} · {duration}",
       seconds: "{seconds} 秒",
       textContent: "文字",
       fontAsset: "字体素材",
@@ -2009,6 +2123,51 @@ export const copy = {
         fixed_12: "固定 12 秒",
         fixed_15: "固定 15 秒",
       },
+      joins: "片段之间的衔接",
+      joinOptions: {
+        continuous: "同一镜头内连续衔接",
+        cuts: "一律切换",
+      },
+      joinsHint:
+        "在同一个镜头内，计划会以连续衔接串起片段，让画面延续下去；每次换镜时则切换。在未使用参考图的 Text to Video 计划中，切换处会重新生成，切换前后的人物与物体可能改变。连续衔接适用于 Text to Video 计划，以及用你自己的参考素材创建的计划。",
+      referenceCard: {
+        pending:
+          "视频会保持一致：导入此计划时，会先依你的文字生成一张参考图。每个片段会因为带着这张图而花较长时间。",
+        ready: "参考图已生成。这部视频的每个片段都会带着它。",
+      },
+      continuationUnavailable:
+        "此 ComfyUI 主机无法使用连续衔接。{reason}衔接已设为切换。",
+      continuationReasons: {
+        host_modules: "无法加载连续衔接所需的 MiniMax H3 模型代码。",
+        template_endpoints:
+          "原生 MiniMax H3 工作流模板缺少连续衔接所需的节点。",
+        grid_constants: "MiniMax H3 节点采用的帧时序不支持连续衔接。",
+        guide_node: "缺少连续衔接所需的 MiniMax H3 引导节点。",
+        guide_schema: "MiniMax H3 引导节点缺少连续衔接所需的输入。",
+        layout_behaviour:
+          "MiniMax H3 引导节点放置帧的方式不符合连续衔接的需求。",
+      },
+      continuationRemedy:
+        "此计划以连续衔接串起片段，但此 ComfyUI 主机无法生成。{reason}请选择“一律切换”，再重新准备、提议并导入计划。",
+      joinsTextOnly: "此计划使用帧，因此每个边界都是切换。",
+      boundaryJoin: "延续片段 {previous} 的同一个镜头",
+      boundaryCut: "在片段 {previous} 之后切换",
+      promptFields: {
+        subject_definitions: "主体",
+        summary: "摘要",
+        retention_analysis: "保留内容",
+        integrated_multimodal_description: "画面",
+        detailed_description: "详细描述",
+        overall_soundscape: "声音",
+        non_diegetic_music: "配乐",
+      },
+      promptSilent: "静音",
+      boundarySwitched: "按你的选择，在片段 {previous} 之后切换",
+      switchToCut: "改为切换",
+      switchToCutLabel:
+        "在片段 {previous} 与 {ordinal} 之间改为切换，不延续镜头",
+      restoreJoin: "恢复衔接",
+      restoreJoinLabel: "恢复片段 {previous} 与 {ordinal} 之间的连续衔接",
       prepare: "准备规划上下文",
       prepared: "规划上下文已准备（修订 {revision}）。",
       sourceAndTarget: "来源上下文：{source} 秒。制作目标：{target} 秒。",
@@ -2027,6 +2186,9 @@ export const copy = {
       propose: "提议分段",
       proposal: "提议的计划：{count} 个片段",
       proposalSegment: "{ordinal}. {mode} {seconds} 秒",
+      showFullScene: "显示完整场景",
+      showLessScene: "收起",
+      sameScene: "与第 {previous} 段场景相同",
       blockers: "暂无法导入",
       holds: "生成前",
       approveImport: "批准并导入制作",
@@ -2069,7 +2231,7 @@ export const copy = {
           "显示分镜行，让你在采用前编辑每个镜头的文字、时间与硬边界。",
         propose: "将分镜拆成制作片段，并列出各片段的时长与模式供你查看。",
         approveImport: "在制作项目中创建提议的片段。不会排入任何生成任务。",
-        readiness: "检查计划与主机支持。开始生成时才会检查帧来源。",
+        readiness: "检查计划与主机支持。开始生成时才会检查帧来源与参考媒体。",
         addRow: "在最后一行之后新增一个 5 秒的镜头。",
         admitReviewed: "使用你编辑过的分镜行作为此计划的分镜。",
         createPlannedProject:
@@ -2082,7 +2244,7 @@ export const copy = {
         idle: "尚未检查就绪状态",
         requesting: "正在检查就绪状态…",
         held: "尚未就绪，无法生成",
-        ready: "计划已就绪；生成时才会检查帧来源",
+        ready: "计划已就绪；生成时才会检查帧来源与参考媒体",
         error: "无法检查就绪状态",
       },
       start: "生成已批准的序列",
@@ -2112,6 +2274,12 @@ export const copy = {
         failed: "序列因失败而暂停",
       },
       slot: "{ordinal}. {state}",
+      degradedJoin: {
+        tail_expired:
+          "接在片段 {previous} 之后以切换执行：暂停时间超过该片段结尾的保留时间。",
+        tail_missing:
+          "接在片段 {previous} 之后以切换执行：未保留该片段的结尾。",
+      },
       recoveryPointer: "可以重新连接先前的序列。",
       assembly: "组装",
       assemble: "组装序列",

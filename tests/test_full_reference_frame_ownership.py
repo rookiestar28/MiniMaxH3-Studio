@@ -9,6 +9,7 @@ from decimal import Decimal
 from hashlib import sha256
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 from test_m26_08_reference_bearing_planning import (
@@ -23,6 +24,7 @@ from test_m26_08_reference_bearing_planning import (
 
 from comfyui_h3_context.adapters.comfyui_production_workspace import (
     PRODUCTION_ACTION_SCHEMA,
+    ProductionWorkbenchError,
     ProductionWorkspaceRegistry,
 )
 from comfyui_h3_context.adapters.production_context_materializer import (
@@ -181,6 +183,7 @@ def test_single_segment_identity_is_unchanged(mode: TaskMode, version: str) -> N
     assert actual == _IDENTITIES[f"{version}.{mode.value}"]
 
 
+@pytest.mark.parametrize("common_kind", ("image", "video"))
 @pytest.mark.parametrize(
     ("frame_names", "expected"),
     [
@@ -193,14 +196,28 @@ def test_single_segment_identity_is_unchanged(mode: TaskMode, version: str) -> N
     ],
 )
 def test_ref2va_frames_are_owned_only_by_outer_segments(
-    frame_names: tuple[str, ...], expected: tuple[tuple[str, ...], ...]
+    frame_names: tuple[str, ...], expected: tuple[tuple[str, ...], ...], common_kind: str
 ) -> None:
     registry = {name: object() for name in frame_names}
-    registry["images"] = [object()]
+    registry[common_kind + "s"] = [object()]
     origin = source(TaskMode.REF2VA, SINGLE, 10, **registry)
     context = _context(origin, 20)
     proposal = _proposal(context, rows_at((10,), 20))
+    expected = tuple(
+        tuple(
+            value.replace("image_1", "video_1") if common_kind == "video" else value
+            for value in row
+        )
+        for row in expected
+    )
     assert tuple(segment.asset_ids for segment in proposal.segments) == expected
+    if common_kind == "image":
+        assert tuple(code.value for code in proposal.blocker_codes) == (
+            "sequence_reference_capacity_exceeded",
+        )
+        assert not proposal.importable
+        assert _service_import(origin, 20, rows_at((10,), 20), blocked=True) == 0
+        return
     assert proposal.importable
     reports = materialized(origin, context, proposal)
     for ordinal, report in enumerate(reports, 1):
@@ -281,6 +298,8 @@ def _service_import(
     *,
     canonical: bool = False,
     policy: SegmentationPolicyV1 = SegmentationPolicyV1.FIXED_10,
+    blocked: bool = False,
+    verify_kind_authority: bool = False,
 ) -> int:
     production = ProductionWorkspaceRegistry(seed_claim=origin.sidebar.claim_production_seed)
     created = production.dispatch(
@@ -312,6 +331,19 @@ def _service_import(
             "ownership.prepare",
         )
     ).to_wire()
+    if verify_kind_authority:
+        retained = service._entries[created.workspace_handle].context
+        expected_kinds = tuple(
+            (row.asset_id, row.kind, row.role)
+            for row in origin.report.request.reference_registry.assets
+        )
+        assert (
+            tuple(
+                (row.asset_id, row.kind, row.role)
+                for row in retained.semantic_authority.reference_definitions
+            )
+            == expected_kinds
+        )
     admitted: dict[str, Any] = service.dispatch(
         _action(
             "admit_storyboard",
@@ -333,6 +365,40 @@ def _service_import(
             "ownership.propose",
         )
     ).to_wire()
+    if verify_kind_authority:
+        retained_before = service._entries[created.workspace_handle].context
+        service.dispatch(_action("read_plan", _selectors(proposed), "ownership.read"))
+        assert service._entries[created.workspace_handle].context is retained_before
+        assert (
+            tuple(
+                (row.asset_id, row.kind, row.role)
+                for row in retained_before.semantic_authority.reference_definitions
+            )
+            == expected_kinds
+        )
+    if blocked:
+        assert proposed["proposal"]["importable"] is False
+        assert "sequence_reference_capacity_exceeded" in proposed["proposal"]["blocker_codes"]
+        before = set(origin.sidebar._entries)
+        with patch.object(
+            CanonicalProductionMaterializer,
+            "__call__",
+            side_effect=AssertionError("unexpected materialization"),
+        ) as materializer:
+            with pytest.raises(ProductionWorkbenchError, match="^automatic_plan_not_importable$"):
+                service.dispatch(
+                    _action(
+                        "import_plan",
+                        {
+                            **_selectors(proposed),
+                            "proposal_id": proposed["proposal"]["proposal_id"],
+                        },
+                        "ownership.import",
+                    )
+                )
+            assert materializer.call_count == 0
+        assert set(origin.sidebar._entries) == before
+        return 0
     assert proposed["proposal"]["importable"] is True
     imported: dict[str, Any] = service.dispatch(
         _action(
@@ -345,13 +411,20 @@ def _service_import(
 
 
 @pytest.mark.parametrize("canonical", (False, True))
-def test_authored_frame_summary_is_carried_with_one_pass_local_labels(canonical: bool) -> None:
+@pytest.mark.parametrize("common_kind", ("image", "video"))
+def test_authored_frame_summary_is_carried_with_one_pass_local_labels(
+    canonical: bool, common_kind: str
+) -> None:
+    ordinary_label = "<Picture 2>" if common_kind == "image" else "<Video 1>"
+    ordinary_id = common_kind + "_1"
     origin = source(
         TaskMode.REF2VA,
-        "A plain sphere follows the composition of <Picture 1> and the style of <Picture 2>.",
+        "A plain sphere follows the composition of <Picture 1> and the style of "
+        + ordinary_label
+        + ".",
         10,
         first_frame=object(),
-        images=[object()],
+        **{common_kind + "s": [object()]},
     )
     context = _context(origin, 20)
     rows = rows_at((10,), 20)
@@ -361,26 +434,37 @@ def test_authored_frame_summary_is_carried_with_one_pass_local_labels(canonical:
     if canonical:
         # REPLY-550 section 3 / REPLY-556: b7-stage-observation-01 confirms the canonical
         # shot binds the frame in both cuts. Global carry cannot project shot-local content.
-        assert admitted.shots[0].asset_ids == ("first_frame_1", "image_1")
-        assert proposal.blocker_codes == (ProposalBlockerCodeV1.LOCAL_REFERENCE_UNAVAILABLE,)
+        assert admitted.shots[0].asset_ids == ("first_frame_1", ordinary_id)
+        expected = (
+            ("sequence_reference_capacity_exceeded", "local_reference_unavailable")
+            if common_kind == "image"
+            else ("local_reference_unavailable",)
+        )
+        assert tuple(code.value for code in proposal.blocker_codes) == expected
         assert not proposal.importable
         return
-    assert proposal.importable
+    assert proposal.importable is (common_kind == "video")
     summaries = tuple(
         next(field for field in item.global_fields if field.heading == "summary")
         for item in proposal.semantic_slices
     )
     assert tuple(field.asset_ids for field in summaries) == (
-        ("first_frame_1", "image_1"),
-        ("image_1",),
+        ("first_frame_1", ordinary_id),
+        (ordinary_id,),
     )
     assert summaries[0].text == summaries[1].text
     rendered = proposal.segments[1].local_prompt
     assert "composition of the opening frame of the full video" in rendered
-    assert "style of <Picture 1>" in rendered
+    assert ("style of <Picture 1>" if common_kind == "image" else "style of <Video 1>") in rendered
     assert rendered.count("the first frame of the target video") == 0
-    materialized(origin, context, proposal)
-    assert _service_import(origin, 20, rows) == 2
+    if common_kind == "image":
+        assert tuple(code.value for code in proposal.blocker_codes) == (
+            "sequence_reference_capacity_exceeded",
+        )
+        assert _service_import(origin, 20, rows, blocked=True) == 0
+    else:
+        materialized(origin, context, proposal)
+        assert _service_import(origin, 20, rows) == 2
 
 
 def _authored_field_source(origin: Source, heading: str, field: str) -> Source:
@@ -434,23 +518,36 @@ def _authored_base_source(mode: TaskMode) -> Source:
     return _authored_field_source(origin, "overall_soundscape", field)
 
 
-def test_canonical_plan_level_only_frame_summary_imports() -> None:
-    origin = source(TaskMode.REF2VA, SINGLE, 10, first_frame=object(), images=[object()])
+@pytest.mark.parametrize("common_kind", ("image", "video"))
+def test_canonical_plan_level_only_frame_summary_imports(common_kind: str) -> None:
+    origin = source(
+        TaskMode.REF2VA, SINGLE, 10, first_frame=object(), **{common_kind + "s": [object()]}
+    )
     origin = _authored_field_source(
         origin,
         "summary",
-        "A sphere follows the composition of <Picture 1> and the style of <Picture 2>.",
+        "A sphere follows the composition of <Picture 1> and the style of "
+        + ("<Picture 2>" if common_kind == "image" else "<Video 1>")
+        + ".",
     )
     context = _context(origin, 20)
     admitted = _canonical_admission(origin, context)
     assert all(shot.asset_ids == () for shot in admitted.shots)
     proposal = build_segmentation_proposal(context, admitted)
     assert isinstance(proposal, SegmentationProposalV2), "canonical_global_only_proposal"
-    assert proposal.importable
+    assert proposal.importable is (common_kind == "video")
     assert "composition of the opening frame of the full video" in proposal.segments[1].local_prompt
-    assert "style of <Picture 1>" in proposal.segments[1].local_prompt
-    materialized(origin, context, proposal)
-    assert _service_import(origin, 20, (), canonical=True) == 2
+    assert (
+        "style of <Picture 1>" if common_kind == "image" else "style of <Video 1>"
+    ) in proposal.segments[1].local_prompt
+    if common_kind == "image":
+        assert tuple(code.value for code in proposal.blocker_codes) == (
+            "sequence_reference_capacity_exceeded",
+        )
+        assert _service_import(origin, 20, (), canonical=True, blocked=True) == 0
+    else:
+        materialized(origin, context, proposal)
+        assert _service_import(origin, 20, (), canonical=True) == 2
 
 
 @pytest.mark.parametrize("mode", (TaskMode.I2VA, TaskMode.FL2VA))
@@ -485,13 +582,23 @@ def test_independent_exact_tuple_cannot_use_an_absent_frame(form: str, ordinal: 
     changes: dict[str, Any] = {form: ("Exact <Picture 1>.",)}
     rows[ordinal - 1] = replace(rows[ordinal - 1], **changes)
     proposal = _proposal(context, tuple(rows))
-    expected = () if ordinal == 1 else (ProposalBlockerCodeV1.LOCAL_REFERENCE_UNAVAILABLE,)
-    assert proposal.blocker_codes == expected
+    expected = (
+        ("sequence_reference_capacity_exceeded",)
+        if ordinal == 1
+        else ("sequence_reference_capacity_exceeded", "local_reference_unavailable")
+    )
+    assert tuple(code.value for code in proposal.blocker_codes) == expected
 
 
 @pytest.mark.parametrize("form", ("exact_dialogue", "visible_text"))
-def test_ordinary_image_in_exact_tuple_renumbers_without_losing_other_bytes(form: str) -> None:
-    origin = source(TaskMode.REF2VA, SINGLE, 10, first_frame=object(), images=[object()])
+@pytest.mark.parametrize("at_capacity", (False, True))
+def test_ordinary_image_in_exact_tuple_renumbers_without_losing_other_bytes(
+    form: str, at_capacity: bool
+) -> None:
+    registry = (
+        {"last_frame": object(), "videos": [object()]} if at_capacity else {"images": [object()]}
+    )
+    origin = source(TaskMode.REF2VA, SINGLE, 10, first_frame=object(), **registry)
     context = _context(origin, 20)
     rows = rows_at((10,), 20)
     exact = "Keep  two spaces: <Picture 2>."
@@ -501,7 +608,9 @@ def test_ordinary_image_in_exact_tuple_renumbers_without_losing_other_bytes(form
     assert admitted.shots == rows
     proposal = build_segmentation_proposal(context, admitted)
     assert isinstance(proposal, SegmentationProposalV2), "renumbered_exact_proposal"
-    assert proposal.blocker_codes == ()
+    assert tuple(code.value for code in proposal.blocker_codes) == (
+        () if at_capacity else ("sequence_reference_capacity_exceeded",)
+    )
     assert "Keep  two spaces: <Picture 1>." in proposal.segments[1].local_prompt
     if form == "visible_text":
         assert (
@@ -533,7 +642,10 @@ def test_visible_subject_token_preserves_its_frame_source_obligation() -> None:
     rows = rows_at((10,), 20)
     rows = (rows[0], replace(rows[1], visible_text=("<Subject 1> remains recognizable.",)))
     proposal = _proposal(context, rows)
-    assert proposal.blocker_codes == (ProposalBlockerCodeV1.LOCAL_REFERENCE_UNAVAILABLE,)
+    assert tuple(code.value for code in proposal.blocker_codes) == (
+        "sequence_reference_capacity_exceeded",
+        "local_reference_unavailable",
+    )
 
 
 @pytest.mark.parametrize("source_asset", (None, "image_1", "first_frame_1"))
@@ -565,7 +677,10 @@ def test_global_subject_identity_is_never_dropped_for_frame_projection(
         assert proposal.code is SegmentationProposalRefusalCodeV1.STORYBOARD_COVERAGE_INVALID
     else:
         assert isinstance(proposal, SegmentationProposalV2)
-        assert proposal.importable
+        assert tuple(code.value for code in proposal.blocker_codes) == (
+            "sequence_reference_capacity_exceeded",
+        )
+        assert not proposal.importable
         assert all(
             any(field.subject_ids == ("subject_sphere",) for field in item.global_fields)
             for item in proposal.semantic_slices
@@ -579,9 +694,13 @@ def test_reviewed_three_segment_frame_only_plan_and_explicit_mode_remedies(mode:
     origin = source(mode, SINGLE, 10, **registry)
     policy = SegmentationPolicyV1.AUTO_STORYBOARD
     context = _context(origin, 30, policy=policy)
-    rows = rows_at((8, 20), 30)
+    rows = rows_at((10, 20), 30)
     proposal = _proposal(context, rows)
-    assert tuple(segment.duration.requested_seconds for segment in proposal.segments) == (8, 12, 10)
+    assert tuple(segment.duration.requested_seconds for segment in proposal.segments) == (
+        10,
+        10,
+        10,
+    )
     if mode is TaskMode.REF2VA:
         assert proposal.blocker_codes == (ProposalBlockerCodeV1.REQUIRED_ASSET_MISSING,)
         assert tuple(segment.asset_ids for segment in proposal.segments) == (
@@ -628,7 +747,7 @@ def test_maximum_mixed_registry_preserves_order_and_local_kind_labels() -> None:
     policy = SegmentationPolicyV1.AUTO_STORYBOARD
     context = _context(origin, 30, policy=policy)
     assert len(context.assets) == 12
-    proposal = _proposal(context, rows_at((8, 20), 30))
+    proposal = _proposal(context, rows_at((10, 20), 30))
     ordinary = tuple(f"image_{i}" for i in range(1, 7)) + (
         "video_1",
         "video_2",
@@ -637,14 +756,16 @@ def test_maximum_mixed_registry_preserves_order_and_local_kind_labels() -> None:
     )
     expected = (("first_frame_1", *ordinary), ordinary, ("last_frame_1", *ordinary))
     assert tuple(segment.asset_ids for segment in proposal.segments) == expected
-    assert proposal.importable
-    reports = materialized(origin, context, proposal)
-    for index, report in enumerate(reports):
-        assert (
-            tuple(asset.asset_id for asset in report.request.reference_registry.assets)
-            == expected[index]
-        )
-        tokens = set(re.findall(r"<(?:Picture|Video|Audio) [0-9]+>", report.prompt_document.text))
+    assert tuple(code.value for code in proposal.blocker_codes) == (
+        "sequence_reference_capacity_exceeded",
+    )
+    assert not proposal.importable
+    assert _service_import(origin, 30, rows_at((10, 20), 30), policy=policy, blocked=True) == 0
+    for index, (segment, sliced) in enumerate(
+        zip(proposal.segments, proposal.semantic_slices, strict=True)
+    ):
+        assert tuple(asset.asset_id for asset in sliced.reference_definitions) == expected[index]
+        tokens = set(re.findall(r"<(?:Picture|Video|Audio) [0-9]+>", segment.local_prompt))
         picture_count = 6 if index == 1 else 7
         assert tokens == (
             {f"<Picture {i}>" for i in range(1, picture_count + 1)}

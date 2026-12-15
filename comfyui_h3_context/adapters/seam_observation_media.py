@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Final
 
 from ..core.av_reconstruction import qualified_ffmpeg_capability
+from ..core.safe_paths import UnsafePathError, _native_io_path
 from .authoring_derivative_generator import qualified_authoring_derivative_binary_capability
 from .executable_admission import ExecutableAdmissionError, pin_exact_executable
 from .media_subprocess import (
@@ -187,7 +188,17 @@ class SeamObservationDecoder:
         )
 
     def _input(self, source: Path) -> tuple[str, ...]:
-        _require(isinstance(source, Path) and source.is_absolute() and source.is_file(), "source")
+        admitted = False
+        if isinstance(source, Path) and source.is_absolute():
+            try:
+                # CRITICAL: the staged input sits at the store's depth; the plain
+                # spelling reports a 260-character file as missing when long paths are off
+                # (REPLY-1757's failure family). The argv below keeps the ordinary spelling: the
+                # managed FFmpeg reads it.
+                admitted = _native_io_path(source).is_file()
+            except (OSError, UnsafePathError):
+                admitted = False
+        _require(admitted, "source")
         return (
             str(self._ffmpeg),
             "-hide_banner",

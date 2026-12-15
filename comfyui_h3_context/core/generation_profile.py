@@ -261,6 +261,27 @@ class SlotObservation:
 
 
 @dataclass(frozen=True, slots=True)
+class TurboLoraObservation:
+    """How one family's Lightning LoRA resolves on the host.
+
+    The LoRA is not an `AssetSlot`: the public slot set is pinned to the roles a
+    base generation cannot run without, and the LoRA is optional by design. A
+    host without it still generates, on the standard path. It is observed with the
+    same three states as a slot, and for the same reason: "an official file is
+    installed" and "the file the template names resolves" are different facts.
+    """
+
+    family: ModeFamily
+    disposition: SlotDisposition
+
+    def __post_init__(self) -> None:
+        if type(self.family) is not ModeFamily:
+            raise GenerationProfileError("invalid_turbo_lora_family")
+        if type(self.disposition) is not SlotDisposition:
+            raise GenerationProfileError("invalid_turbo_lora_disposition")
+
+
+@dataclass(frozen=True, slots=True)
 class TemplateCapability:
     """Content-free structure observed in one host-served workflow template.
 
@@ -307,6 +328,10 @@ class HostObservation:
     slots: tuple[SlotObservation, ...]
     host_version: str
     template_capabilities: tuple[TemplateCapability, ...] = ()
+    #: The Lightning LoRA status of each family. A family that is not listed reads as
+    #: absent, which is the side on which fast generation falls back to the standard
+    #: path rather than promising a LoRA the host cannot resolve.
+    turbo_loras: tuple[TurboLoraObservation, ...] = ()
 
     def __post_init__(self) -> None:
         if type(self.anchor_node_types) is not frozenset:
@@ -346,6 +371,15 @@ class HostObservation:
                     f"duplicate_template_capability:{capability.template_name}"
                 )
             observed_templates.add(capability.template_name)
+        if type(self.turbo_loras) is not tuple or len(self.turbo_loras) > len(ModeFamily):
+            raise GenerationProfileError("invalid_turbo_loras")
+        observed_families: set[ModeFamily] = set()
+        for turbo in self.turbo_loras:
+            if type(turbo) is not TurboLoraObservation:
+                raise GenerationProfileError("invalid_turbo_lora_observation")
+            if turbo.family in observed_families:
+                raise GenerationProfileError(f"duplicate_turbo_lora:{turbo.family.value}")
+            observed_families.add(turbo.family)
         # An empty version is a valid observation, not a malformed one: it is what
         # "no ComfyUI is present" looks like, and it must reach qualification so
         # the answer becomes an unqualified host rather than an exception the
@@ -362,6 +396,9 @@ class HostObservation:
     def capability_map(self) -> dict[str, TemplateCapability]:
         return {item.template_name: item for item in self.template_capabilities}
 
+    def turbo_map(self) -> dict[ModeFamily, SlotDisposition]:
+        return {item.family: item.disposition for item in self.turbo_loras}
+
 
 @dataclass(frozen=True, slots=True)
 class FamilyProfile:
@@ -374,6 +411,12 @@ class FamilyProfile:
     template_name: str
     unsatisfied_slots: tuple[AssetSlot, ...]
     task_modes: tuple[str, ...]
+    #: Whether this family's Lightning LoRA resolves. CRITICAL: advisory only. It
+    #: is never an input of `disposition`, `remediation`, `unsatisfied_slots` or
+    #: `available`: a missing LoRA makes fast generation fall back to the standard
+    #: path and must never make a generation-ready basis unavailable. The default
+    #: is the fallback side, so a producer that forgets it cannot promise a LoRA.
+    turbo_lora: SlotDisposition = SlotDisposition.ABSENT
 
     def to_wire(self) -> dict[str, object]:
         return {
@@ -384,6 +427,7 @@ class FamilyProfile:
             "template_name": self.template_name,
             "unsatisfied_slots": [slot.value for slot in self.unsatisfied_slots],
             "task_modes": list(self.task_modes),
+            "turbo_lora": self.turbo_lora.value,
         }
 
     @property
@@ -413,6 +457,8 @@ class GenerationProfile:
         for profile in self.families:
             if type(profile) is not FamilyProfile:
                 raise GenerationProfileError("invalid_family_profile")
+            if type(profile.turbo_lora) is not SlotDisposition:
+                raise GenerationProfileError("invalid_turbo_lora")
             if profile.template_name in seen:
                 raise GenerationProfileError(f"duplicate_basis:{profile.template_name}")
             seen.add(profile.template_name)
@@ -471,6 +517,7 @@ def qualify_generation_profile(
 
     capabilities = observation.capability_map()
     slots = observation.slot_map()
+    turbo_loras = observation.turbo_map()
     profiles: list[FamilyProfile] = []
     for template_name, family, task_modes in materialization_bases():
         anchor = FAMILY_ANCHOR[family]
@@ -534,6 +581,9 @@ def qualify_generation_profile(
                 template_name=template_name,
                 unsatisfied_slots=unsatisfied,
                 task_modes=task_modes,
+                # Read after, and apart from, every check above: the LoRA decides
+                # nothing about whether this basis can generate.
+                turbo_lora=turbo_loras.get(family, SlotDisposition.ABSENT),
             )
         )
     return GenerationProfile(families=tuple(profiles), template_revision=PINNED_TEMPLATE_REVISION)
@@ -557,6 +607,7 @@ __all__ = [
     "SlotDisposition",
     "SlotObservation",
     "TemplateCapability",
+    "TurboLoraObservation",
     "TASK_MODE_FAMILY",
     "materialization_bases",
     "qualify_generation_profile",

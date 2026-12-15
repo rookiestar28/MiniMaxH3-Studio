@@ -19,6 +19,7 @@ import type {
 } from "../contracts/providerSettingsCodec";
 import { UNSCOPED, type SidebarRetention } from "../state/sidebarRetention";
 import { useRetainedSlot } from "./useRetainedSlot";
+import { Notice } from "./TextSurfaces";
 
 /**
  * provider selection, disclosure and consent, inside the existing
@@ -61,6 +62,12 @@ export type ProviderSettingsSectionProps = {
   /** only the two disclosure states are retained; never the credential. */
   retention?: SidebarRetention;
 };
+
+type Row = "disclosure" | "credential" | "consent";
+type OpenRows = Readonly<{
+  profile: string;
+  open: Partial<Record<Row, boolean>>;
+}>;
 
 export function ProviderSettingsSection({
   locale,
@@ -113,6 +120,41 @@ export function ProviderSettingsSection({
   const selectionRevision = projection?.revision ?? -1;
   const selectionProfile = projection?.selected_profile_id ?? "";
   const selectionModel = projection?.selected_model_id ?? "";
+  // Board 07: each sub-section is a disclosure row. A row whose step is pending opens by itself,
+  // so the facts and the action are in view where consent is decided.
+  const consentGranted = projection?.consent?.status === "granted";
+  const consentPending =
+    projection?.consent_required === true && !consentGranted;
+  const credentialPending =
+    projection?.credential_required === true &&
+    !(projection.credential_present && consentGranted);
+  const [rows, setRows] = useState<OpenRows>({ profile: "", open: {} });
+  const openRows = rows.profile === selectionProfile ? rows.open : {};
+  // IMPORTANT: an opened row is remembered, not derived. Derived from the pending step alone it
+  // would fold shut under the user's hands the moment consent is granted, taking the key field
+  // with it. A layout effect records it before the browser reports the toggle.
+  useLayoutEffect(() => {
+    setRows((current) => {
+      const open = {
+        ...(current.profile === selectionProfile ? current.open : {}),
+      };
+      if (consentPending) open.disclosure ??= true;
+      if (credentialPending) open.credential ??= true;
+      return { profile: selectionProfile, open };
+    });
+  }, [selectionProfile, consentPending, credentialPending]);
+  const row = (key: Row, pending: boolean) => ({
+    open: openRows[key] ?? pending,
+    onToggle: (event: { currentTarget: HTMLDetailsElement }) => {
+      const value = event.currentTarget.open;
+      setRows((current) => {
+        const open = current.profile === selectionProfile ? current.open : {};
+        return current.profile === selectionProfile && open[key] === value
+          ? current
+          : { profile: selectionProfile, open: { ...open, [key]: value } };
+      });
+    },
+  });
   useEffect(() => {
     // CRITICAL: an unsent key belongs only to the exact projection context in which it was typed.
     // Any accepted/rejected intent, selection/session rotation or unavailable projection clears it
@@ -160,17 +202,24 @@ export function ProviderSettingsSection({
         </h3>
         <p className="h3ds">{text.description}</p>
         <p className="h3-meta">{text.sessionBoundary}</p>
-        <p role="alert" className="h3s-pv-rejection" data-rejection={rejection}>
-          {labelFor(text.rejection, rejection)}
-        </p>
-        <button
-          type="button"
-          data-h3-focus-key="settings-provider-retry"
-          onClick={() => send("recheck_readiness")}
-          disabled={busy}
+        <Notice
+          tone="danger"
+          role="alert"
+          className="h3s-pv-rejection"
+          data-rejection={rejection}
         >
-          {text.recheck}
-        </button>
+          {labelFor(text.rejection, rejection)}
+        </Notice>
+        <div className="h3-button-row">
+          <button
+            type="button"
+            data-h3-focus-key="settings-provider-retry"
+            onClick={() => send("recheck_readiness")}
+            disabled={busy}
+          >
+            {text.recheck}
+          </button>
+        </div>
       </section>
     );
   }
@@ -203,6 +252,16 @@ export function ProviderSettingsSection({
     : readiness === "unreachable" && !observed
       ? "unverified"
       : readiness;
+  const tone =
+    state === "ready"
+      ? "ok"
+      : state === "checking"
+        ? "info"
+        : state === "not_configured"
+          ? undefined
+          : state === "unreachable"
+            ? "danger"
+            : "warn";
   const selected = profiles.find((item) => item.profile_id === selectedId);
   const admittedModels =
     selected === undefined
@@ -263,14 +322,26 @@ export function ProviderSettingsSection({
 
   return (
     <section className="h3s-pv" aria-labelledby="h3-provider-title">
-      <h3 id="h3-provider-title" className="h3-sec">
-        {text.title}
-      </h3>
+      <div className="h3s-head">
+        <h3 id="h3-provider-title" className="h3-sec">
+          {text.title}
+        </h3>
+        {catalogEmpty ? null : (
+          // The chip repeats the readiness words for the eye only: they stay in the state line
+          // below, where assistive technology reads them once.
+          <span
+            className="h3-nle-chip h3s-pv-chip"
+            aria-hidden="true"
+            data-tone={tone}
+            data-label={text.readiness[state]}
+          />
+        )}
+      </div>
       <p className="h3ds">{text.description}</p>
       <p className="h3-meta">{text.sessionBoundary}</p>
 
       {catalogEmpty ? (
-        <p className="h3s-pv-empty" role="status">
+        <p className="h3-hint h3s-pv-empty" role="status">
           {text.catalogEmpty}
         </p>
       ) : (
@@ -366,7 +437,7 @@ export function ProviderSettingsSection({
             aria-live="polite"
             aria-busy={checking ? "true" : "false"}
           >
-            <span className="h3-val">{text.readiness[state]}</span>
+            <span className="h3-val h3s-sr">{text.readiness[state]}</span>
             <span className="h3-meta">{text.next[state]}</span>
             {state === "ready" &&
             selected?.qualification_state !== "qualified" ? (
@@ -374,258 +445,304 @@ export function ProviderSettingsSection({
             ) : null}
           </p>
           {selectedId !== "" && !credentialRequired ? (
-            <button
-              type="button"
-              data-h3-focus-key="settings-provider-reload"
-              onClick={() => send("connect_and_refresh")}
-              disabled={busy}
-            >
-              {checking ? text.checking : text.reloadModels}
-            </button>
+            <div className="h3-button-row">
+              <button
+                type="button"
+                data-h3-focus-key="settings-provider-reload"
+                onClick={() => send("connect_and_refresh")}
+                disabled={busy}
+              >
+                {checking ? text.checking : text.reloadModels}
+              </button>
+            </div>
           ) : null}
         </>
       )}
 
-      {selected !== undefined ? (
-        <details
-          className="h3s-pv-identity"
-          open={expanded.identityExpanded}
-          onToggle={toggle("identityExpanded")}
-        >
-          <summary>{text.identityHeading}</summary>
-          <dl className="h3p-kv">
-            {(
-              [
-                [text.providerLabel, selected.provider_label],
-                [text.model, selectedModelId],
-                [text.displayName, modelFacts?.display_name ?? ""],
+      <div className="h3s-rows h3s-pv-rows">
+        {selected !== undefined ? (
+          <details
+            className="h3s-pv-identity"
+            open={expanded.identityExpanded}
+            onToggle={toggle("identityExpanded")}
+          >
+            <summary>{text.identityHeading}</summary>
+            <dl className="h3p-kv">
+              {(
                 [
-                  text.created,
-                  modelFacts?.created == null
-                    ? ""
-                    : new Date(modelFacts.created * 1000).toISOString(),
-                ],
-                [
-                  text.inputTokens,
-                  modelFacts?.max_input_tokens == null
-                    ? ""
-                    : String(modelFacts.max_input_tokens),
-                ],
-                [
-                  text.outputTokens,
-                  modelFacts?.max_output_tokens == null
-                    ? ""
-                    : String(modelFacts.max_output_tokens),
-                ],
-                [
-                  text.contextTokens,
-                  modelFacts?.context_length == null
-                    ? ""
-                    : String(modelFacts.context_length),
-                ],
-                [text.modelFamily, modelFacts?.family ?? ""],
-                [text.parameterSize, modelFacts?.parameter_size ?? ""],
-                [text.quantization, modelFacts?.quantization ?? ""],
-                [text.licenseDigest, modelFacts?.license_sha256 ?? ""],
-                [text.dialect, selected.wire_dialect],
-                [
-                  text.digest,
-                  projection.selected_model?.metadata?.model_digest ?? "",
-                ],
-                [text.adapter, selected.adapter_version],
-                [text.parser, selected.parser_version],
-                [text.cost, selected.cost_class],
-                [text.retention, selected.retention_policy],
-                [text.limitations, selected.limitations.join(", ")],
-                [text.host, selected.host],
-                [text.port, selected.port === 0 ? "" : String(selected.port)],
-              ] as const
-            )
-              .filter(([, value]) => value !== "")
-              .map(([label, value]) => (
-                <div key={label}>
-                  <dt className="h3p-k">{label}</dt>
-                  {/* Identity renders verbatim: never translated, never abbreviated. */}
-                  <dd data-h3-verbatim="true">{value}</dd>
-                </div>
-              ))}
-          </dl>
-        </details>
-      ) : null}
+                  [text.providerLabel, selected.provider_label],
+                  [text.model, selectedModelId],
+                  [text.displayName, modelFacts?.display_name ?? ""],
+                  [
+                    text.created,
+                    modelFacts?.created == null
+                      ? ""
+                      : new Date(modelFacts.created * 1000).toISOString(),
+                  ],
+                  [
+                    text.inputTokens,
+                    modelFacts?.max_input_tokens == null
+                      ? ""
+                      : String(modelFacts.max_input_tokens),
+                  ],
+                  [
+                    text.outputTokens,
+                    modelFacts?.max_output_tokens == null
+                      ? ""
+                      : String(modelFacts.max_output_tokens),
+                  ],
+                  [
+                    text.contextTokens,
+                    modelFacts?.context_length == null
+                      ? ""
+                      : String(modelFacts.context_length),
+                  ],
+                  [text.modelFamily, modelFacts?.family ?? ""],
+                  [text.parameterSize, modelFacts?.parameter_size ?? ""],
+                  [text.quantization, modelFacts?.quantization ?? ""],
+                  [text.licenseDigest, modelFacts?.license_sha256 ?? ""],
+                  [text.dialect, selected.wire_dialect],
+                  [
+                    text.digest,
+                    projection.selected_model?.metadata?.model_digest ?? "",
+                  ],
+                  [text.adapter, selected.adapter_version],
+                  [text.parser, selected.parser_version],
+                  [text.cost, selected.cost_class],
+                  [text.retention, selected.retention_policy],
+                  [text.limitations, selected.limitations.join(", ")],
+                  [text.host, selected.host],
+                  [text.port, selected.port === 0 ? "" : String(selected.port)],
+                ] as const
+              )
+                .filter(([, value]) => value !== "")
+                .map(([label, value]) => (
+                  <div key={label}>
+                    <dt className="h3p-k">{label}</dt>
+                    {/* Identity renders verbatim: never translated, never abbreviated. */}
+                    <dd data-h3-verbatim="true">{value}</dd>
+                  </div>
+                ))}
+            </dl>
+          </details>
+        ) : null}
 
-      {disclosure !== null ? (
-        <section
-          className="h3s-pv-disclosure"
-          aria-label={text.disclosure.heading}
-        >
-          <h4 className="h3-sec">{text.disclosure.heading}</h4>
-          <p className="h3-val" data-boundary={disclosure.transfer_boundary}>
-            {disclosure.local_only
-              ? text.disclosure.localOnly
-              : text.disclosure.remote}
-          </p>
-          <dl className="h3p-kv">
-            <div>
-              <dt className="h3p-k">{text.disclosure.destination}</dt>
-              <dd data-h3-verbatim="true">{disclosure.destination}</dd>
-            </div>
-            <div>
-              <dt className="h3p-k">{text.disclosure.transfer}</dt>
-              <dd data-h3-verbatim="true">{disclosure.transfer_boundary}</dd>
-            </div>
-            <div>
-              <dt className="h3p-k">{text.disclosure.mediaAccepted}</dt>
-              <dd data-h3-verbatim="true">
-                {disclosure.accepted_media.join(", ")}
-              </dd>
-            </div>
-            {disclosure.provider_id !== "" ? (
-              <div>
-                <dt className="h3p-k">{text.disclosure.provider}</dt>
-                <dd data-h3-verbatim="true">{disclosure.provider_id}</dd>
+        {disclosure !== null ? (
+          <section
+            className="h3s-pv-disclosure"
+            aria-label={text.disclosure.heading}
+          >
+            <details {...row("disclosure", consentPending)}>
+              <summary>
+                <h4 className="h3-sec">{text.disclosure.heading}</h4>
+              </summary>
+              <div className="h3s-pv-body">
+                <p
+                  className="h3-val"
+                  data-boundary={disclosure.transfer_boundary}
+                >
+                  {disclosure.local_only
+                    ? text.disclosure.localOnly
+                    : text.disclosure.remote}
+                </p>
+                <dl className="h3p-kv">
+                  <div>
+                    <dt className="h3p-k">{text.disclosure.destination}</dt>
+                    <dd data-h3-verbatim="true">{disclosure.destination}</dd>
+                  </div>
+                  <div>
+                    <dt className="h3p-k">{text.disclosure.transfer}</dt>
+                    <dd data-h3-verbatim="true">
+                      {disclosure.transfer_boundary}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="h3p-k">{text.disclosure.mediaAccepted}</dt>
+                    <dd data-h3-verbatim="true">
+                      {disclosure.accepted_media.join(", ")}
+                    </dd>
+                  </div>
+                  {disclosure.provider_id !== "" ? (
+                    <div>
+                      <dt className="h3p-k">{text.disclosure.provider}</dt>
+                      <dd data-h3-verbatim="true">{disclosure.provider_id}</dd>
+                    </div>
+                  ) : null}
+                </dl>
+                <p className="h3-meta">{text.disclosure.mediaNone}</p>
+                <p className="h3-meta">
+                  {disclosure.requires_credential
+                    ? text.disclosure.credentialRequired
+                    : text.disclosure.credentialNotRequired}
+                </p>
+                {disclosure.preflight_required ? (
+                  <p className="h3-meta">{text.disclosure.preflight}</p>
+                ) : null}
+                <p
+                  className="h3-meta"
+                  data-consent-scope={disclosure.consent_scope}
+                >
+                  {text.disclosure.scope}
+                </p>
+                <p className="h3-meta">
+                  {disclosure.local_only
+                    ? text.disclosure.localRetention
+                    : text.disclosure.remoteRetention}
+                </p>
               </div>
+            </details>
+          </section>
+        ) : null}
+
+        {credentialRequired ? (
+          <section
+            className="h3s-pv-credential"
+            aria-label={text.credential.heading}
+          >
+            <details {...row("credential", credentialPending)}>
+              <summary>
+                <h4 className="h3-sec">{text.credential.heading}</h4>
+              </summary>
+              <div className="h3s-pv-body">
+                <div className="h3s-r">
+                  <label htmlFor={credentialId}>{text.credential.label}</label>
+                  <input
+                    id={credentialId}
+                    data-h3-focus-key="settings-provider-credential"
+                    ref={credentialRef}
+                    type="password"
+                    autoComplete="off"
+                    spellCheck={false}
+                    value={credential}
+                    disabled={busy}
+                    onChange={(event) =>
+                      setCredential(event.currentTarget.value)
+                    }
+                  />
+                </div>
+                <div className="h3-button-row">
+                  <button
+                    type="button"
+                    data-h3-focus-key="settings-provider-connect"
+                    ref={grantRef}
+                    onClick={submitCredential}
+                    disabled={busy || (credential === "" && !credentialPresent)}
+                  >
+                    {checking
+                      ? text.checking
+                      : consent?.status === "granted" && credential === ""
+                        ? text.reloadModels
+                        : text.allowAndReload}
+                  </button>
+                </div>
+                {credentialPresent ? (
+                  <>
+                    <p className="h3-meta">{text.credential.held}</p>
+                    <div className="h3-button-row">
+                      <button
+                        type="button"
+                        data-h3-focus-key="settings-provider-discard"
+                        onClick={() => send("discard_credential")}
+                        disabled={busy}
+                      >
+                        {text.credential.discard}
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <p className="h3-meta">{text.credential.absent}</p>
+                )}
+                <p className="h3-meta">{text.credential.neverStored}</p>
+              </div>
+            </details>
+          </section>
+        ) : null}
+
+        {consentRequired ? (
+          <section className="h3s-pv-consent" aria-label={text.consent.heading}>
+            <details {...row("consent", false)}>
+              <summary>
+                <h4 className="h3-sec">{text.consent.heading}</h4>
+              </summary>
+              <div className="h3s-pv-body">
+                <p className="h3-meta">{text.consent.required}</p>
+                {disclosure !== null && disclosure.provider_id !== "" ? (
+                  <p className="h3-meta">
+                    {text.consent.billingResponsibility}
+                  </p>
+                ) : null}
+                <p
+                  className="h3-val"
+                  data-consent-status={consent?.status ?? "pending"}
+                >
+                  {consent === null || consent === undefined
+                    ? text.consent.pending
+                    : consent.status === "granted"
+                      ? text.consent.granted
+                      : text.consent.denied}
+                </p>
+                <div className="h3-button-row">
+                  <button
+                    type="button"
+                    data-h3-focus-key="settings-provider-revoke"
+                    onClick={() => send("revoke_consent")}
+                    disabled={
+                      busy || consent === null || consent?.status !== "granted"
+                    }
+                  >
+                    {text.consent.revoke}
+                  </button>
+                </div>
+                {/* AC-12: the scope of the decision is stated wherever it is made. */}
+                <p className="h3-meta">{text.disclosure.scope}</p>
+              </div>
+            </details>
+          </section>
+        ) : selected !== undefined ? (
+          <p className="h3-meta">{text.consent.notRequired}</p>
+        ) : null}
+
+        {candidates.length > 0 ? (
+          <details
+            className="h3s-pv-scan"
+            open={expanded.scanExpanded}
+            onToggle={toggle("scanExpanded")}
+          >
+            <summary>{text.scan.heading}</summary>
+            <ul className="h3s-pv-candidates">
+              {boundedListWindow(candidates, 0).items.map(
+                (candidate, index) => (
+                  <li key={`${candidate.identifier}:${index}`}>
+                    {/* Naming a candidate is not offering it: there is no control here. */}
+                    <span data-h3-verbatim="true">
+                      {candidate.identifier === ""
+                        ? text.scan.empty
+                        : candidate.identifier}
+                    </span>
+                    <span className="h3-meta">
+                      {text.scan.reason[candidate.reason]}
+                    </span>
+                  </li>
+                ),
+              )}
+            </ul>
+            {truncated ||
+            candidates.length >
+              boundedListWindow(candidates, 0).items.length ? (
+              <p className="h3-meta">{text.scan.truncated}</p>
             ) : null}
-          </dl>
-          <p className="h3-meta">{text.disclosure.mediaNone}</p>
-          <p className="h3-meta">
-            {disclosure.requires_credential
-              ? text.disclosure.credentialRequired
-              : text.disclosure.credentialNotRequired}
-          </p>
-          {disclosure.preflight_required ? (
-            <p className="h3-meta">{text.disclosure.preflight}</p>
-          ) : null}
-          <p className="h3-meta" data-consent-scope={disclosure.consent_scope}>
-            {text.disclosure.scope}
-          </p>
-          <p className="h3-meta">
-            {disclosure.local_only
-              ? text.disclosure.localRetention
-              : text.disclosure.remoteRetention}
-          </p>
-        </section>
-      ) : null}
-
-      {credentialRequired ? (
-        <section
-          className="h3s-pv-credential"
-          aria-label={text.credential.heading}
-        >
-          <h4 className="h3-sec">{text.credential.heading}</h4>
-          <div className="h3s-r">
-            <label htmlFor={credentialId}>{text.credential.label}</label>
-            <input
-              id={credentialId}
-              data-h3-focus-key="settings-provider-credential"
-              ref={credentialRef}
-              type="password"
-              autoComplete="off"
-              spellCheck={false}
-              value={credential}
-              disabled={busy}
-              onChange={(event) => setCredential(event.currentTarget.value)}
-            />
-          </div>
-          <button
-            type="button"
-            data-h3-focus-key="settings-provider-connect"
-            ref={grantRef}
-            onClick={submitCredential}
-            disabled={busy || (credential === "" && !credentialPresent)}
-          >
-            {checking
-              ? text.checking
-              : consent?.status === "granted" && credential === ""
-                ? text.reloadModels
-                : text.allowAndReload}
-          </button>
-          {credentialPresent ? (
-            <>
-              <p className="h3-meta">{text.credential.held}</p>
-              <button
-                type="button"
-                data-h3-focus-key="settings-provider-discard"
-                onClick={() => send("discard_credential")}
-                disabled={busy}
-              >
-                {text.credential.discard}
-              </button>
-            </>
-          ) : (
-            <p className="h3-meta">{text.credential.absent}</p>
-          )}
-          <p className="h3-meta">{text.credential.neverStored}</p>
-        </section>
-      ) : null}
-
-      {consentRequired ? (
-        <section className="h3s-pv-consent" aria-label={text.consent.heading}>
-          <h4 className="h3-sec">{text.consent.heading}</h4>
-          <p className="h3-meta">{text.consent.required}</p>
-          {disclosure !== null && disclosure.provider_id !== "" ? (
-            <p className="h3-meta">{text.consent.billingResponsibility}</p>
-          ) : null}
-          <p
-            className="h3-val"
-            data-consent-status={consent?.status ?? "pending"}
-          >
-            {consent === null || consent === undefined
-              ? text.consent.pending
-              : consent.status === "granted"
-                ? text.consent.granted
-                : text.consent.denied}
-          </p>
-          <button
-            type="button"
-            data-h3-focus-key="settings-provider-revoke"
-            onClick={() => send("revoke_consent")}
-            disabled={busy || consent === null || consent?.status !== "granted"}
-          >
-            {text.consent.revoke}
-          </button>
-          {/* AC-12: the scope of the decision is stated wherever it is made. */}
-          <p className="h3-meta">{text.disclosure.scope}</p>
-        </section>
-      ) : selected !== undefined ? (
-        <p className="h3-meta">{text.consent.notRequired}</p>
-      ) : null}
-
-      {candidates.length > 0 ? (
-        <details
-          className="h3s-pv-scan"
-          open={expanded.scanExpanded}
-          onToggle={toggle("scanExpanded")}
-        >
-          <summary>{text.scan.heading}</summary>
-          <ul className="h3s-pv-candidates">
-            {boundedListWindow(candidates, 0).items.map((candidate, index) => (
-              <li key={`${candidate.identifier}:${index}`}>
-                {/* Naming a candidate is not offering it: there is no control here. */}
-                <span data-h3-verbatim="true">
-                  {candidate.identifier === ""
-                    ? text.scan.empty
-                    : candidate.identifier}
-                </span>
-                <span className="h3-meta">
-                  {text.scan.reason[candidate.reason]}
-                </span>
-              </li>
-            ))}
-          </ul>
-          {truncated ||
-          candidates.length > boundedListWindow(candidates, 0).items.length ? (
-            <p className="h3-meta">{text.scan.truncated}</p>
-          ) : null}
-        </details>
-      ) : null}
+          </details>
+        ) : null}
+      </div>
 
       {diagnostic !== null ? (
-        <p
+        <Notice
+          tone="danger"
           role="alert"
           className="h3s-pv-diagnostic"
           data-outcome={diagnostic.outcome_id}
         >
-          <span>{outcomeText(text, diagnostic.outcome_id)}</span>
+          <span>{outcomeText(text, diagnostic.outcome_id)}</span>{" "}
           {diagnostic.remediation === "none" ? null : reachableFrom(
               diagnostic.remediation,
             ) ? (
@@ -655,11 +772,16 @@ export function ProviderSettingsSection({
               {labelFor(text.remediation, diagnostic.remediation)}
             </span>
           )}
-        </p>
+        </Notice>
       ) : null}
 
       {rejection !== undefined ? (
-        <p role="alert" className="h3s-pv-rejection" data-rejection={rejection}>
+        <Notice
+          tone="danger"
+          role="alert"
+          className="h3s-pv-rejection"
+          data-rejection={rejection}
+        >
           <span>{labelFor(text.rejection, rejection)}</span>
           {rejection === "projection_unavailable" ? (
             <button
@@ -671,7 +793,7 @@ export function ProviderSettingsSection({
               {text.recheck}
             </button>
           ) : null}
-        </p>
+        </Notice>
       ) : null}
     </section>
   );
@@ -749,9 +871,12 @@ function performRemediation(
     return;
   }
   // A composed connect action needs a key before it can be enabled; focus that input first.
-  if (target === "grant" && handles.focus.grant?.disabled) {
-    handles.focus.credential?.focus();
-  } else {
-    handles.focus[target]?.focus();
-  }
+  const control =
+    target === "grant" && handles.focus.grant?.disabled
+      ? handles.focus.credential
+      : handles.focus[target];
+  // IMPORTANT: a control inside a closed disclosure row cannot take focus; the browser drops the
+  // call without an error, and the remediation button would do nothing. Open the row first.
+  control?.closest("details")?.setAttribute("open", "");
+  control?.focus();
 }

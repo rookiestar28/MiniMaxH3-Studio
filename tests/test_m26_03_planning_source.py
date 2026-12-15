@@ -159,6 +159,13 @@ def test_builder_derives_v2_context_from_exact_retained_report() -> None:
         asset.role for asset in report.request.reference_registry.assets
     )
     assert context.reference_ids == tuple(asset.asset_id for asset in context.assets)
+    assert tuple(
+        (asset.asset_id, asset.kind, asset.role)
+        for asset in context.semantic_authority.reference_definitions
+    ) == tuple(
+        (asset.asset_id, asset.kind, asset.role)
+        for asset in report.request.reference_registry.assets
+    )
     assert context.subject_ids == tuple(
         subject.subject_id for subject in report.plan.intent_graph.subjects
     )

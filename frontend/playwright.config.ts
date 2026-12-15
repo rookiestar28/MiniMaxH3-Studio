@@ -52,6 +52,8 @@ export default defineConfig({
     "journeys/nleCommandMatrix.spec.ts",
     "journeys/nleIntermediateStates.spec.ts",
     "journeys/nleShellBudget.spec.ts",
+    //  part C: the Hosted rule for millisecond budgets, pinned without the five-minute playback.
+    "journeys/hostedTimingBudget.spec.ts",
     "journeys/nleShellRecovery.spec.ts",
     "journeys/nleSemanticConformance.spec.ts",
     "journeys/nleSemanticShellInvariants.spec.ts",
@@ -103,6 +105,8 @@ export default defineConfig({
     // run only in `playwright.hardening.config.ts`.
     //  B3-D61: the hermetic reproduction of the supplied-host constrained-floor header cell.
     "journeys/sidebarHeaderContainment.spec.ts",
+    //  (plan 8.5, A2 to A5): the floating glass title bar in a bounded scroller.
+    "journeys/sidebarGlass.spec.ts",
     "journeys/nleHardeningCommands.spec.ts",
     "journeys/nleHardeningPresentationClock.spec.ts",
     "journeys/nleHardeningShell.spec.ts",
@@ -131,6 +135,12 @@ export default defineConfig({
     "journeys/managedLifecycle.spec.ts",
     "journeys/managedSequence.spec.ts",
     "journeys/frameSequence.spec.ts",
+    "journeys/visualReferenceSequence.spec.ts",
+    // fast generation in the Sidebar, in the NLE sequence workspace and on managed sequences.
+    "journeys/fastGenerationSidebar.spec.ts",
+    "journeys/appModeFocusRing.spec.ts",
+    "journeys/nleFastGeneration.spec.ts",
+    "journeys/fastGenerationSequence.spec.ts",
     "journeys/managedQualification.spec.ts",
     "journeys/hostAvailability.spec.ts",
     "journeys/managedDiagnostics.spec.ts",
@@ -141,6 +151,12 @@ export default defineConfig({
     "journeys/planningIconToolbar.spec.ts",
     // the sidebar floor is a minimum; content follows a widened host panel.
     "journeys/sidebarResize.spec.ts",
+    // Every sidebar row of buttons reaches both edges of its content box or is centred, never left-aligned.
+    "journeys/sidebarRowAlignment.spec.ts",
+    //  L1: the four Production action group headings align and fit at 704 px in three locales.
+    "journeys/productionGroupHeadings.spec.ts",
+    //  S2/S4: the editor's text-style switches are drawn as 34 x 18 switches in three locales.
+    "journeys/switchBoxes.spec.ts",
   ],
   outputDir: process.env.H3_CONTEXT_PLAYWRIGHT_OUTPUT ?? "test-results",
   fullyParallel: false,

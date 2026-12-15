@@ -1,7 +1,9 @@
 import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import { NleSequencePanel } from "../src/components/nle/NleSequencePanel";
+import { plainReason } from "../src/components/plainReasons";
+import { SUPPORTED_LOCALES, sidebarCopy } from "../src/i18n/catalog";
 import { initialNleSequenceState } from "../src/state/nleWorkspaceState";
 import { bindingFixture, expandedState } from "./support/nleWorkspaceBinding";
 import { emptySequenceDiagnostics } from "../src/host/managedSequenceDiagnostics";
@@ -91,3 +93,181 @@ it("announces the fixed recovery deadline after detach without extending it on r
   expect(binding.actions.detachSequence).not.toHaveBeenCalled();
   expect(binding.actions.reattachSequence).not.toHaveBeenCalled();
 });
+
+// . The sequence pane shows what Start decided for the whole sequence, in the same words as
+// the sidebar's status line, and nothing before a decision exists. The line is information only.
+describe.each(SUPPORTED_LOCALES)(
+  "the generation acceleration line in %s",
+  (locale) => {
+    const copy = sidebarCopy(locale).fastGeneration;
+    const lineFor = (
+      fastGeneration: NonNullable<
+        (typeof initialNleSequenceState)["fastGeneration"]
+      > | null,
+    ) => {
+      const binding = bindingFixture({
+        locale,
+        state: expandedState({
+          sequence: { ...initialNleSequenceState, fastGeneration },
+        }),
+      });
+      const rendered = render(<NleSequencePanel binding={binding} />);
+      const line = rendered.container.querySelector(
+        '[data-h3-nle-status="fast-generation"]',
+      );
+      const notice = rendered.container.querySelector(
+        '[data-h3-nle-status="fast-generation-notice"]',
+      );
+      const startButton = rendered.container.querySelector(
+        '[data-h3-nle-control="sequence.start"]',
+      ) as HTMLButtonElement;
+      return { rendered, line, notice, startButton, binding };
+    };
+
+    it("shows nothing before Start has decided", () => {
+      const { line, notice } = lineFor(null);
+      expect(line).toBeNull();
+      expect(notice).toBeNull();
+    });
+
+    const lightning = { mode: "lightning", steps: 5 } as const;
+    const normal = { mode: "standard", steps: 20 } as const;
+    const all = (rendered: ReturnType<typeof lineFor>["rendered"]) => [
+      ...rendered.container.querySelectorAll(
+        '[data-h3-nle-status="fast-generation"]',
+      ),
+    ];
+
+    it("shows the decided step count for a lightning sequence", () => {
+      const { line, notice } = lineFor({
+        acceleration: { image_to_video: lightning },
+        notices: {},
+      });
+      expect(line!.textContent).toBe(copy.on.replace("{steps}", "5"));
+      expect(line!.getAttribute("data-h3-fast-generation")).toBe("on");
+      expect(line!.getAttribute("data-h3-steps")).toBe("5");
+      expect(line!.hasAttribute("data-h3-group")).toBe(false);
+      expect(notice).toBeNull();
+    });
+
+    it("shows off, with no notice, when the setting was off", () => {
+      const { line, notice } = lineFor({
+        acceleration: { image_to_video: normal },
+        notices: {},
+      });
+      expect(line!.textContent).toBe(copy.off.replace("{steps}", "20"));
+      expect(line!.getAttribute("data-h3-fast-generation")).toBe("off");
+      expect(line!.getAttribute("data-h3-steps")).toBe("20");
+      expect(notice).toBeNull();
+    });
+
+    it("shows unavailable, its count and the notice for a missing LoRA", () => {
+      const { line, notice } = lineFor({
+        acceleration: { image_to_video: normal },
+        notices: { image_to_video: "fast_generation_lora_missing" },
+      });
+      expect(line!.textContent).toBe(copy.unavailable.replace("{steps}", "20"));
+      expect(line!.getAttribute("data-h3-fast-generation")).toBe("unavailable");
+      expect(line!.getAttribute("data-h3-steps")).toBe("20");
+      expect(notice!.textContent).toBe(
+        plainReason(
+          locale,
+          "fastGenerationNotice",
+          "fast_generation_lora_missing",
+        ),
+      );
+      expect(notice!.getAttribute("data-code")).toBe(
+        "fast_generation_lora_missing",
+      );
+    });
+
+    // Such a group runs the template's own count, which the sidebar does not know.
+    it("states no count for a template without the switch, and no second notice", () => {
+      const { line, notice } = lineFor({
+        acceleration: { image_to_video: normal },
+        notices: { image_to_video: "fast_generation_unavailable" },
+      });
+      expect(line!.textContent).toBe(copy.unavailableTemplate);
+      expect(line!.textContent).not.toMatch(/\d/);
+      expect(line!.getAttribute("data-h3-fast-generation")).toBe("unavailable");
+      expect(line!.hasAttribute("data-h3-steps")).toBe(false);
+      expect(notice).toBeNull();
+    });
+
+    it("shows one unnamed line when both groups read the same", () => {
+      const { rendered } = lineFor({
+        acceleration: {
+          image_to_video: lightning,
+          reference_to_video: lightning,
+        },
+        notices: {},
+      });
+      const lines = all(rendered);
+      expect(lines).toHaveLength(1);
+      expect(lines[0]!.textContent).toBe(copy.on.replace("{steps}", "5"));
+      expect(lines[0]!.hasAttribute("data-h3-group")).toBe(false);
+    });
+
+    it("names each group when their counts differ", () => {
+      const { rendered } = lineFor({
+        acceleration: {
+          image_to_video: lightning,
+          reference_to_video: { mode: "lightning", steps: 12 },
+        },
+        notices: {},
+      });
+      expect(
+        all(rendered).map((row) => [
+          row.getAttribute("data-h3-group"),
+          row.getAttribute("data-h3-steps"),
+          row.textContent,
+        ]),
+      ).toEqual([
+        [
+          "image_to_video",
+          "5",
+          `${copy.groupName.image_to_video} · ${copy.on.replace("{steps}", "5")}`,
+        ],
+        [
+          "reference_to_video",
+          "12",
+          `${copy.groupName.reference_to_video} · ${copy.on.replace("{steps}", "12")}`,
+        ],
+      ]);
+    });
+
+    it("separates a missing LoRA from a missing switch at the same count", () => {
+      const { rendered } = lineFor({
+        acceleration: {
+          image_to_video: normal,
+          reference_to_video: normal,
+        },
+        notices: {
+          image_to_video: "fast_generation_lora_missing",
+          reference_to_video: "fast_generation_unavailable",
+        },
+      });
+      expect(
+        all(rendered).map((row) => row.getAttribute("data-h3-steps")),
+      ).toEqual(["20", null]);
+      expect(
+        [
+          ...rendered.container.querySelectorAll(
+            '[data-h3-nle-status="fast-generation-notice"]',
+          ),
+        ].map((row) => row.getAttribute("data-code")),
+      ).toEqual(["fast_generation_lora_missing"]);
+    });
+
+    it("never gates Start: the same decision leaves the button state unchanged", () => {
+      const without = lineFor(null);
+      const withoutDisabled = without.startButton.disabled;
+      cleanup();
+      const fallback = lineFor({
+        acceleration: { image_to_video: normal },
+        notices: { image_to_video: "fast_generation_lora_missing" },
+      });
+      expect(fallback.startButton.disabled).toBe(withoutDisabled);
+    });
+  },
+);

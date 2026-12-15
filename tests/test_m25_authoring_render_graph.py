@@ -2,7 +2,12 @@
 
 from __future__ import annotations
 
+import copy
 import importlib
+import re
+from collections import Counter
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -229,3 +234,506 @@ def test_image_graph_is_closed_and_carries_only_private_generated_basenames(
     finally:
         sources.release()
         store.close()
+
+
+@pytest.mark.parametrize(
+    ("dissolve", "overlay"),
+    [(False, True), (False, False), (True, True)],
+    ids=["gap-vfr-stack-audio", "gap-vfr-audio-only-decode", "dissolve"],
+)
+def test_reused_video_preserves_resolved_joins_and_audio_ownership(
+    tmp_path: Path, dissolve: bool, overlay: bool
+) -> None:
+    from test_m25_render_job_leases import acquire, video_bound
+
+    from comfyui_h3_context.adapters.authoring_render_executor import prepare_render_assets
+
+    seen_pts = [0, 256, 384, 1536, 2048]
+    second_start = 4 if dissolve else 6
+
+    def edit(wire: dict[str, Any]) -> None:
+        asset = wire["assets"][0]
+        for index, point in enumerate(seen_pts[:-1]):
+            asset["landmarks"][index].update(
+                pts=point, dts=point, duration_ticks=seen_pts[index + 1] - point
+            )
+        wire["output"]["duration_frames"] = second_start + 4
+        left = dict(wire["clips"][0], clip_id="clip-z-first", duration_frames=4)
+        right = dict(left, clip_id="clip-a-second", start_frame=second_start)
+        wire["tracks"].append(
+            dict(wire["tracks"][0], track_id="track-upper", kind="video_overlay", order=1)
+        )
+        if dissolve:
+            left["duration_frames"] = 6
+            right.update(
+                track_id="track-upper",
+                transition={"kind": "cross_dissolve_v1", "duration_frames": 2},
+            )
+        else:
+            right.update(
+                opacity_bp=4700,
+                transform=dict(right["transform"], position_x_bp=-1500),
+            )
+        wire["clips"] = [left, right]
+        if not dissolve and overlay:
+            wire["clips"].append(
+                dict(
+                    left,
+                    clip_id="clip-0-upper",
+                    track_id="track-upper",
+                    start_frame=2,
+                    duration_frames=6,
+                    transform=dict(left["transform"], position_x_bp=1500),
+                    opacity_bp=4700,
+                )
+            )
+
+    source_root = tmp_path / "source"
+    source_root.mkdir()
+    _, receipt, bound = video_bound(source_root, edit_snapshot=edit)
+    sources = acquire(bound)
+    store = stores().RenderOutputStore(tmp_path)
+    try:
+        stage = store.begin("render-" + "c" * 32, bound.plan.idempotency_fingerprint)
+        prepared = prepare_render_assets(
+            plan=bound.plan, sources=sources, stage=stage, control=process_control()
+        )
+        schedule = graphs().compile_render_schedule(bound.plan)
+        program = graphs().build_render_graph(plan=bound.plan, prepared=prepared)
+        first, second = (
+            next(row for row in schedule.layers if row.layer.clip_id == key)
+            for key in ("clip-z-first", "clip-a-second")
+        )
+        assert (first.start, first.end, second.start, second.end) == (
+            0,
+            6 if dissolve else 4,
+            second_start,
+            second_start + 4,
+        )
+        assert first.source_frames[:4] == second.source_frames == (0, 2, 2, 3)
+        assert first.source_pts[:4] == second.source_pts == (0, 384, 384, 1536)
+        assert schedule.emits_audio_stream
+        if dissolve:
+            assert schedule.layers.index(first) < schedule.layers.index(second)
+            assert second.dissolve_frames == 2
+            assert "fade=t=in:start_frame=0:nb_frames=2:alpha=1" in program.filter_graph
+            expected_audio = [(0, 12000, "clip-z-first", 0), (12000, 16000, None, 0)]
+        else:
+            expected_audio = [
+                (0, 8000, "clip-z-first", 0),
+                (8000, 12000, None, 0),
+                (12000, 20000, "clip-a-second", 0),
+            ]
+            graph = program.filter_graph
+            assert "[1:v:0]settb=1/48,setpts=2*N,fps=fps=48:start_time=0,select=outputs=2" in graph
+            if overlay:
+                upper = next(row for row in schedule.layers if row.layer.track_id == "track-upper")
+                assert schedule.layers.index(upper) > max(
+                    schedule.layers.index(first), schedule.layers.index(second)
+                )
+                assert upper.layer.opacity_bp == 4700
+                assert upper.layer.transform.position_x_bp == 1500
+                assert "[0:v:0]split=1" in graph
+                assert f"[base1][l{schedule.layers.index(upper)}timeline]overlay=" in graph
+                assert "-vn" not in program.arguments
+            else:
+                assert "[0:v:0]" not in graph
+                assert "-vn" in program.arguments[: program.arguments.index("-i")]
+            assert "[replay1clip0][replay1gap1][replay1clip1]concat=n=3:v=1:a=0" in graph
+            assert "trim=end_frame=2,settb=1/24,setpts=N[replay1gap1]" in graph
+            assert "[base0][replay1track]overlay=" in graph
+            assert "overlay=x=112-w/2:y=90-h/2:format=rgb:alpha=straight" in graph
+            replay_input = program.arguments.index("-stream_loop")
+            assert program.arguments[replay_input - 1 : replay_input + 4] == (
+                "-an",
+                "-stream_loop",
+                "1",
+                "-i",
+                prepared.media[0].path.name,
+            )
+            stock = graphs().build_render_graph(
+                plan=bound.plan,
+                prepared=replace(prepared, media=(replace(prepared.media[0], timing=None),)),
+            )
+            assert "[0:a:0]aresample=" in graph
+            assert (
+                graph[graph.index("[0:a:0]") : graph.index("[final_a]")]
+                == (
+                    stock.filter_graph[
+                        stock.filter_graph.index("[0:a:0]") : stock.filter_graph.index("[final_a]")
+                    ]
+                )
+            )
+        assert [
+            (row.start, row.end, row.clip_id, row.source_start) for row in schedule.audio
+        ] == expected_audio
+    finally:
+        sources.release()
+        receipt.release()
+        store.close()
+
+
+# ---- : composition state follows the concurrent work, not the placement count ----------
+
+_LEADING_PADS = re.compile(r"^(?:\[[^\[\]]+\])+")
+_TRAILING_PADS = re.compile(r"(?:\[[^\[\]]+\])+$")
+_STREAM_PAD = re.compile(r"\d+:[va]:\d+")
+
+
+def _chain_parts(chain: str) -> tuple[list[str], str, list[str]]:
+    lead = _LEADING_PADS.match(chain)
+    trail = _TRAILING_PADS.search(chain)
+    start = len(lead[0]) if lead else 0
+    end = trail.start() if trail else len(chain)
+    return (
+        re.findall(r"\[([^\[\]]+)\]", lead[0]) if lead else [],
+        chain[start:end],
+        re.findall(r"\[([^\[\]]+)\]", trail[0]) if trail else [],
+    )
+
+
+def _filter_names(body: str) -> list[str]:
+    parts: list[str] = []
+    current = ""
+    quoted = False
+    for char in body:
+        if char == "'":
+            quoted = not quoted
+        if char == "," and not quoted:
+            parts.append(current)
+            current = ""
+        else:
+            current += char
+    parts.append(current)
+    return [part.split("=", 1)[0] for part in parts]
+
+
+def _instances(graph: str) -> Counter[str]:
+    names: Counter[str] = Counter()
+    for chain in graph.split(";\n"):
+        names.update(_filter_names(_chain_parts(chain)[1]))
+    return names
+
+
+def _assert_pads_closed(graph: str) -> None:
+    made: Counter[str] = Counter()
+    used: Counter[str] = Counter()
+    for chain in graph.split(";\n"):
+        ins, _, outs = _chain_parts(chain)
+        used.update(pad for pad in ins if _STREAM_PAD.fullmatch(pad) is None)
+        made.update(outs)
+    assert all(count == 1 for count in made.values()), [p for p, c in made.items() if c != 1]
+    assert all(count == 1 for count in used.values()), [p for p, c in used.items() if c != 1]
+    assert set(used) == set(made) - {"final_v", "final_a"}
+
+
+def _sequential(
+    count: int, *, gap: int = 0, tweak: Callable[[int, dict[str, Any]], None] | None = None
+) -> Callable[[dict[str, Any]], None]:
+    """`count` sequential placements of one source, 48 frames each, `gap` frames apart."""
+
+    def edit(wire: dict[str, Any]) -> None:
+        template = wire["clips"][0]
+        wire["output"]["duration_frames"] = count * (48 + gap)
+        wire["clips"] = []
+        for number in range(count):
+            clip = copy.deepcopy(template)
+            clip.update(
+                clip_id=f"seq-{number:02}",
+                start_frame=number * (48 + gap),
+                duration_frames=48,
+                source_start_frame=0,
+            )
+            if tweak is not None:
+                tweak(number, clip)
+            wire["clips"].append(clip)
+
+    return edit
+
+
+@contextmanager
+def _built_graph(
+    tmp_path: Path, name: str, edit: Callable[[dict[str, Any]], None]
+) -> Iterator[str]:
+    from test_m25_render_job_leases import acquire, video_bound
+
+    from comfyui_h3_context.adapters.authoring_render_executor import prepare_render_assets
+
+    root = tmp_path / name
+    (root / "source").mkdir(parents=True)
+    _, receipt, bound = video_bound(root / "source", edit_snapshot=edit)
+    sources = acquire(bound)
+    store = stores().RenderOutputStore(root)
+    try:
+        stage = store.begin("render-" + "d" * 32, bound.plan.idempotency_fingerprint)
+        prepared = prepare_render_assets(
+            plan=bound.plan, sources=sources, stage=stage, control=process_control()
+        )
+        graph = graphs().build_render_graph(plan=bound.plan, prepared=prepared).filter_graph
+        _assert_pads_closed(graph)
+        yield graph
+    finally:
+        sources.release()
+        receipt.release()
+        store.close()
+
+
+PLACEMENT_PROGRAM = [
+    "select",
+    "settb",
+    "setpts",
+    "tpad",
+    "setpts",
+    "fps",
+    "trim",
+    "settb",
+    "setpts",
+]
+
+
+@pytest.mark.parametrize("count", [2, 5, 12, 30])
+def test_sequential_placements_share_one_pixel_stage_whatever_their_count(
+    tmp_path: Path, count: int
+) -> None:
+    """Composition state follows the concurrent work, never the count of sequential placements.
+
+    The per-placement copies of the pixel stage were what S2b ran out of memory on (native
+    exit -12, 30 placements, 1 GiB child limit). The stage is one set of filters, in front of
+    the router, and a placement keeps only its frame program.
+    """
+
+    with _built_graph(tmp_path, "g", _sequential(count)) as graph:
+        names = _instances(graph)
+        assert (names["crop"], names["colorchannelmixer"], names["scale"]) == (1, 1, 3)
+        assert names["select"] == count + 1 and names["tpad"] == count
+        assert sum(names.values()) == 35 + 12 * count
+        chains = graph.split(";\n")
+        router = next(chain for chain in chains if chain.startswith("[1:v:0]"))
+        assert router.startswith(
+            "[1:v:0]scale=in_color_matrix=bt709:in_range=tv:out_range=full,format=rgba,crop="
+        )
+        assert router.endswith(
+            ",colorchannelmixer=aa=1,format=rgba,settb=1/48,setpts=2*N,fps=fps=48:start_time=0,"
+            f"select=outputs={count}:e='"
+            + router.split("select=outputs=", 1)[1].split(":e='", 1)[1]
+        )
+        placements = [chain for chain in chains if chain.startswith("[replay1source")]
+        assert len(placements) == count
+        for chain in placements:
+            assert _filter_names(_chain_parts(chain)[1]) == PLACEMENT_PROGRAM
+        # Every placement lands on the full canvas: the chain itself is the clip.
+        assert all(f"[replay1clip{number}]" in graph for number in range(count))
+
+
+def test_thirty_placements_have_395_filter_instances_and_one_audio_read(tmp_path: Path) -> None:
+    with _built_graph(tmp_path, "g", _sequential(30)) as graph:
+        assert sum(_instances(graph).values()) == 395
+        assert graph.count("[0:a:0]") == 1 and graph.count("aloop=") == 1
+
+
+@pytest.mark.parametrize("difference", ["opacity", "crop", "scale", "rotation", "effect"])
+def test_unit_whose_placements_differ_keeps_a_pixel_stage_per_placement(
+    tmp_path: Path, difference: str
+) -> None:
+    def tweak(number: int, clip: dict[str, Any]) -> None:
+        if number != 1:
+            return
+        if difference == "opacity":
+            clip["opacity_bp"] = 4700
+        elif difference == "crop":
+            clip["crop"] = dict(clip["crop"], left_bp=1000)
+        elif difference == "scale":
+            clip["transform"] = dict(clip["transform"], scale_x_bp=9000)
+        elif difference == "rotation":
+            clip["transform"] = dict(clip["transform"], rotation_mdeg=15000)
+        else:
+            clip["effect"] = dict(clip["effect"], kind="color_adjust_v1", brightness_permille=100)
+
+    with _built_graph(tmp_path, "g", _sequential(3, tweak=tweak)) as graph:
+        names = _instances(graph)
+        assert (names["crop"], names["colorchannelmixer"]) == (3, 3)
+        assert "[1:v:0]settb=1/48,setpts=2*N,fps=fps=48:start_time=0,select=outputs=3:e='" in graph
+        for number in range(3):
+            assert f"[replay1source{number}]select=" in graph
+            assert re.search(rf"\[l{number}(?:r|fx)\]colorchannelmixer=aa=", graph)
+
+
+def test_unit_that_differs_only_in_position_still_shares_one_pixel_stage(tmp_path: Path) -> None:
+    def tweak(number: int, clip: dict[str, Any]) -> None:
+        if number % 2:
+            clip["transform"] = dict(clip["transform"], position_x_bp=-1500)
+
+    with _built_graph(tmp_path, "g", _sequential(4, tweak=tweak)) as graph:
+        names = _instances(graph)
+        assert (names["crop"], names["colorchannelmixer"], names["scale"]) == (1, 1, 3)
+        chains = graph.split(";\n")
+        for number in range(4):
+            source = next(c for c in chains if c.startswith(f"[replay1source{number}]"))
+            assert _filter_names(_chain_parts(source)[1]) == PLACEMENT_PROGRAM
+            if number % 2:
+                assert source.endswith(f"[l{number}o]")
+                assert f"[l{number}blank][l{number}o]overlay=" in graph
+                assert f"[replay1clip{number}]" in graph
+            else:
+                assert source.endswith(f"[replay1clip{number}]")
+                assert f"[l{number}o]" not in graph
+
+
+def test_single_placement_and_gapped_audio_keep_the_chains_they_always_had(
+    tmp_path: Path,
+) -> None:
+    chain = (
+        "[0:a:0]aresample=48000,aformat=channel_layouts=mono,"
+        "atrim=start_sample=0:end_sample=96000,asetpts=N/SR/TB[audio0]"
+    )
+    with _built_graph(tmp_path, "single", _sequential(1)) as graph:
+        assert chain in graph and "aloop" not in graph and "replay" not in graph
+        assert "[l0r]colorchannelmixer=aa=1[l0o]" in graph
+    # Sequential placements one frame apart: the pixel stage is shared, but the audio runs are
+    # separated by silence, so each keeps its own chain (the recorded residual).
+    with _built_graph(tmp_path, "gap", _sequential(4, gap=1)) as graph:
+        assert graph.count("[0:a:0]") == 4 and "aloop" not in graph
+        assert graph.count("anullsrc=") == 4
+        assert _instances(graph)["crop"] == 1
+
+
+def test_abutting_equal_audio_windows_are_one_chain_with_one_aloop(tmp_path: Path) -> None:
+    with _built_graph(tmp_path, "g", _sequential(5)) as graph:
+        assert graph.count("[0:a:0]") == 1
+        assert (
+            "[0:a:0]aresample=48000,aformat=channel_layouts=mono,"
+            "atrim=start_sample=0:end_sample=96000,asetpts=N/SR/TB,"
+            "aloop=loop=4:size=96000,asetpts=N/SR/TB[audio0]"
+        ) in graph
+        assert "[audio0]concat=n=1:v=0:a=1," in graph
+
+
+def test_abutting_audio_windows_of_different_source_ranges_are_not_fused(
+    tmp_path: Path,
+) -> None:
+    def edit(wire: dict[str, Any]) -> None:
+        template = wire["clips"][0]
+        wire["output"]["duration_frames"] = 48
+        wire["clips"] = [
+            dict(
+                copy.deepcopy(template),
+                clip_id=f"half-{number}",
+                start_frame=number * 24,
+                duration_frames=24,
+                source_start_frame=number * 24,
+            )
+            for number in range(2)
+        ]
+
+    with _built_graph(tmp_path, "g", edit) as graph:
+        assert graph.count("[0:a:0]") == 2 and "aloop" not in graph
+        assert "[audio0][audio1]concat=n=2:v=0:a=1," in graph
+
+
+def test_audio_groups_fuse_only_identical_abutting_runs_of_unadjusted_clips() -> None:
+    module = graphs()
+    run = module.RenderAudioRun
+
+    def groups(runs: Any, adjusted: Any = ()) -> list[int]:
+        return [len(g) for g in module._audio_groups(tuple(runs), dict.fromkeys(adjusted))]
+
+    same = [run(i * 96000, (i + 1) * 96000, "a", f"c{i}", 0) for i in range(3)]
+    assert groups(same) == [3]
+    assert groups(same, adjusted=["c1"]) == [1, 1, 1]
+    assert groups(same, adjusted=["c2"]) == [2, 1]
+    gap = [same[0], run(96000, 100000, None, None, 0), run(100000, 196000, "a", "c3", 0)]
+    assert groups(gap) == [1, 1, 1]
+    assert groups([same[0], run(96000, 192000, "a", "c1", 96000)]) == [1, 1]
+    assert groups([same[0], run(96000, 192000, "b", "c1", 0)]) == [1, 1]
+    assert groups([same[0], run(100000, 196000, "a", "c1", 0)]) == [1, 1]
+    # A window too long to buffer is not fused, whatever its neighbours are.
+    long = module._AUDIO_LOOP_MAX_SAMPLES + 1
+    assert groups([run(0, long, "a", "c0", 0), run(long, 2 * long, "a", "c1", 0)]) == [1, 1]
+
+
+# The ten tokens every ffmpeg input carries before its own options (container and protocol
+# hardening).
+INPUT_HARDENING = [
+    "-protocol_whitelist",
+    "file",
+    "-format_whitelist",
+    "mov",
+    "-enable_drefs",
+    "0",
+    "-use_absolute_path",
+    "0",
+    "-err_detect",
+    "explode",
+]
+
+
+@pytest.mark.parametrize("count", [2, 30])
+def test_every_input_keeps_the_stock_hardening_and_no_guard_argument_moves(
+    tmp_path: Path, count: int
+) -> None:
+    """The repair opens one more input of the same staged file; nothing else in the command moves.
+
+    The shared pixel stage and the replay input must not become a way around a guard: the replay
+    input carries the same container and protocol hardening as the stock input, names the one staged
+    file the stock command already names, and every argument outside the input list (the allocation
+    limit, the thread caps, the output options) equals the stock command for the same plan.
+    """
+
+    from test_m25_render_job_leases import acquire, video_bound
+
+    from comfyui_h3_context.adapters.authoring_render_executor import prepare_render_assets
+
+    root = tmp_path / "args"
+    (root / "source").mkdir(parents=True)
+    _, receipt, bound = video_bound(root / "source", edit_snapshot=_sequential(count))
+    sources = acquire(bound)
+    store = stores().RenderOutputStore(root)
+    try:
+        stage = store.begin("render-" + "e" * 32, bound.plan.idempotency_fingerprint)
+        prepared = prepare_render_assets(
+            plan=bound.plan, sources=sources, stage=stage, control=process_control()
+        )
+        program = graphs().build_render_graph(plan=bound.plan, prepared=prepared)
+        stock = graphs().build_render_graph(
+            plan=bound.plan,
+            prepared=replace(
+                prepared, media=tuple(replace(row, timing=None) for row in prepared.media)
+            ),
+        )
+    finally:
+        sources.release()
+        receipt.release()
+        store.close()
+    arguments, stock_arguments = list(program.arguments), list(stock.arguments)
+    name = prepared.media[0].path.name
+
+    def inputs(row: list[str]) -> list[list[str]]:
+        # One group per "-i": the tokens after the previous input's name, through this "-i name".
+        groups, start = [], row.index("-protocol_whitelist")
+        for index, item in enumerate(row):
+            if item == "-i":
+                groups.append(row[start : index + 2])
+                start = index + 2
+        return groups
+
+    groups = inputs(arguments)
+    assert len(groups) == 2 and len(inputs(stock_arguments)) == 1
+    for group in groups:
+        assert group[:10] == INPUT_HARDENING
+        assert group[-2:] == ["-i", name]
+        rest = group[10:-2]
+        if "-stream_loop" in rest:
+            loop = rest.index("-stream_loop")
+            assert rest[loop + 1] == str(count - 1)
+            del rest[loop : loop + 2]
+        assert [token for token in rest if token not in {"-vn", "-an"}] == ["-threads", "1"]
+    # Only the replay input loops, and it reads no stream the stock input reads for pixels.
+    assert "-stream_loop" in groups[1] and "-an" in groups[1] and "-stream_loop" not in groups[0]
+    assert "-vn" in groups[0]
+    # Everything before the first input and after the last one is the stock command, exactly.
+    assert (
+        arguments[: arguments.index("-protocol_whitelist")]
+        == stock_arguments[: stock_arguments.index("-protocol_whitelist")]
+    )
+    assert arguments[arguments.index("-map") :] == stock_arguments[stock_arguments.index("-map") :]
+    assert arguments[arguments.index("-max_alloc") + 1] == "67108864"

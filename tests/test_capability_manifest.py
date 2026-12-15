@@ -35,14 +35,14 @@ class CapabilityManifestTests(unittest.TestCase):
         self.assertEqual(schema["properties"]["schema"]["const"], CAPABILITY_MANIFEST_SCHEMA)
         self.assertIn("Binding", schema["$defs"])
 
-    def test_all_twenty_eight_public_registrations_reconcile_in_one_manifest(self) -> None:
+    def test_all_thirty_public_registrations_reconcile_in_one_manifest(self) -> None:
         manifest = build_default_binding_manifest(
             registration_ids=tuple(NODE_CLASS_MAPPINGS),
             display_names=NODE_DISPLAY_NAME_MAPPINGS,
         )
         self.assertEqual(manifest.schema, CAPABILITY_MANIFEST_SCHEMA)
         self.assertEqual(set(manifest.node_ids), set(NODE_CLASS_MAPPINGS))
-        self.assertEqual(len(manifest.node_ids), 28)
+        self.assertEqual(len(manifest.node_ids), 30)
         self.assertGreaterEqual(len(manifest.bindings), 40)
         self.assertTrue(all(item.field_id for item in manifest.bindings))
         self.assertEqual(

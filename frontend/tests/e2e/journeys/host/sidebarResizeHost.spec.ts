@@ -24,6 +24,10 @@ import {
   waitForH3Registration,
   waitForHostGraphSettled,
 } from "../../host/environment";
+import {
+  findSplitterGutter,
+  type SplitterGutterLookup,
+} from "./splitterGutter";
 
 /**
  *  supplied-host observation in the host's own sidebar, not a helper panel. The H3 tab opens
@@ -31,7 +35,8 @@ import {
  * edge; the pointer shows `not-allowed` over an unavailable action and a hand over an available
  * one; dragging the real splitter gutter wider makes the content wrapper, the H3 root and the
  * planning rows follow the panel, and dragging it narrower stops at the floor. The only execution
- * is the model-free Context bootstrap; no generation is queued.
+ * is the model-free Context bootstrap; no generation is queued. The gutter is the PrimeVue gutter
+ * or the Reka resize handle, whichever the host ships; the observation names the one it found.
  */
 
 const PRODUCTION_ROUTE = "/h3-context/v1/production/action";
@@ -66,11 +71,13 @@ type Layout = {
   root: number;
   section: number;
   gutter: { x: number; y: number; side: "right" | "left" } | null;
+  gutterLookup: SplitterGutterLookup;
   groups: {
     label: string | null;
     row: { left: number; right: number };
     rowOverflow: number;
     chip: { left: number; right: number } | null;
+    chipNatural: number;
     buttons: {
       control: string;
       x: number;
@@ -169,8 +176,13 @@ test("M25-43 real sidebar follows its gutter and tiles its planning actions", as
   const observation: Record<string, unknown> = {
     schema: "M2543HostSidebarResizeObservationV1",
   };
+  // The lookup is one function with unit rows of its own; its source goes into the page here.
+  const gutterLookupSource = findSplitterGutter.toString();
   const measure = () =>
-    page.evaluate(() => {
+    page.evaluate((lookupSource) => {
+      const findGutter = new Function(
+        `return (${lookupSource});`,
+      )() as typeof findSplitterGutter;
       const section = document.querySelector<HTMLElement>(
         "[data-h3-nle-planning-status]",
       )!;
@@ -179,14 +191,8 @@ test("M25-43 real sidebar follows its gutter and tiles its planning actions", as
       const panel = root.closest<HTMLElement>(
         ".side-bar-panel, .p-splitterpanel",
       )!;
-      const next = panel.nextElementSibling;
-      const previous = panel.previousElementSibling;
-      const gutterElement = next?.classList.contains("p-splitter-gutter")
-        ? next
-        : previous?.classList.contains("p-splitter-gutter")
-          ? previous
-          : null;
-      const gutterBox = gutterElement?.getBoundingClientRect();
+      const found = findGutter(panel);
+      const gutterBox = found.element?.getBoundingClientRect();
       const box = (node: Element) => {
         const value = node.getBoundingClientRect();
         return { left: value.left, right: value.right };
@@ -199,21 +205,34 @@ test("M25-43 real sidebar follows its gutter and tiles its planning actions", as
         contentInlineWidth: content.style.width,
         root: root.getBoundingClientRect().width,
         section: section.getBoundingClientRect().width,
-        gutter: gutterBox
-          ? {
-              x: gutterBox.x + gutterBox.width / 2,
-              y: gutterBox.y + gutterBox.height / 2,
-              side: gutterElement === next ? "right" : "left",
-            }
-          : null,
+        gutter:
+          gutterBox && found.side !== null
+            ? {
+                x: gutterBox.x + gutterBox.width / 2,
+                y: gutterBox.y + gutterBox.height / 2,
+                side: found.side,
+              }
+            : null,
+        gutterLookup: found.lookup,
         groups: [...section.querySelectorAll(".h3-icon-group")].map((group) => {
           const row = group.querySelector(".h3-icon-row")!;
           const chip = group.querySelector(".h3-nle-chip");
+          // The chip's width when nothing stretches or squeezes it.
+          let chipNatural = 0;
+          if (chip !== null) {
+            const probe = chip.cloneNode(true) as HTMLElement;
+            probe.style.position = "absolute";
+            probe.style.whiteSpace = "nowrap";
+            chip.parentElement!.append(probe);
+            chipNatural = probe.getBoundingClientRect().width;
+            probe.remove();
+          }
           return {
             label: group.getAttribute("aria-label"),
             row: box(row),
             rowOverflow: row.scrollWidth - row.clientWidth,
             chip: chip ? box(chip) : null,
+            chipNatural,
             buttons: [...group.querySelectorAll("button.h3-icon-button")].map(
               (button) => {
                 const value = button.getBoundingClientRect();
@@ -229,7 +248,7 @@ test("M25-43 real sidebar follows its gutter and tiles its planning actions", as
           };
         }),
       };
-    }) as Promise<Layout>;
+    }, gutterLookupSource) as Promise<Layout>;
 
   const expectTiles = (layout: Layout, where: string) => {
     const main = layout.groups.find((group) =>
@@ -285,9 +304,19 @@ test("M25-43 real sidebar follows its gutter and tiles its planning actions", as
           Math.abs(group.chip.left - columns[ordered.length]!.x),
           `${where} chip start`,
         ).toBeLessThanOrEqual(1);
+        // Changed assertion (, board 05; planner ruling on READY-I1008, 2026-12-14):
+        // the chip is a pill at its own width, never past the content edge.
         expect(
-          Math.abs(group.chip.right - main.row.right),
-          `${where} chip end`,
+          Math.abs(
+            group.chip.right -
+              group.chip.left -
+              Math.min(group.chipNatural, main.row.right - group.chip.left),
+          ),
+          `${where} chip keeps its own width`,
+        ).toBeLessThanOrEqual(1);
+        expect(
+          group.chip.right - main.row.right,
+          `${where} chip stays inside the content box`,
         ).toBeLessThanOrEqual(1);
       }
     }
@@ -408,9 +437,11 @@ test("M25-43 real sidebar follows its gutter and tiles its planning actions", as
       (width) => Math.abs(width - FLOOR) <= 1,
     );
     observation.atFloor = atFloor;
+    // A closed word: which splitter shape the host ships, so a run names what it dragged.
+    observation.gutter_lookup = atFloor.gutterLookup;
     expect(
       atFloor.gutter,
-      "the host splitter gutter beside the H3 panel",
+      `the host splitter gutter beside the H3 panel (lookup ${atFloor.gutterLookup})`,
     ).not.toBeNull();
     expectFollowing(atFloor, "floor");
     expectTiles(atFloor, "floor");

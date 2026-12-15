@@ -33,7 +33,9 @@ describe("M15-13 always-usable Base shell", () => {
       />,
     );
 
-    expect(screen.getByRole("textbox", { name: /intent/i })).toBeTruthy();
+    expect(
+      screen.getByRole("textbox", { name: /any good ideas\?/i }),
+    ).toBeTruthy();
     expect(
       screen.getByRole("spinbutton", { name: /duration \(seconds\)/i }),
     ).toBeTruthy();
@@ -66,7 +68,9 @@ describe("M15-13 always-usable Base shell", () => {
 
     expect(screen.queryByRole("button", { name: /native nodes/i })).toBeNull();
     expect(onChooseNative).not.toHaveBeenCalled();
-    expect(screen.getByRole("textbox", { name: /intent/i })).toBeTruthy();
+    expect(
+      screen.getByRole("textbox", { name: /any good ideas\?/i }),
+    ).toBeTruthy();
     expect(
       screen.getByRole("button", { name: /start h3 app mode/i }),
     ).toBeTruthy();
@@ -135,7 +139,9 @@ describe("M15-13 always-usable Base shell", () => {
       />,
     );
 
-    expect(screen.queryByRole("textbox", { name: /intent/i })).toBeNull();
+    expect(
+      screen.queryByRole("textbox", { name: /any good ideas\?/i }),
+    ).toBeNull();
     expect(
       screen.queryByRole("button", { name: /start h3 app mode/i }),
     ).toBeNull();

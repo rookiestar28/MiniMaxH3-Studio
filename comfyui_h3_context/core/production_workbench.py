@@ -11,11 +11,16 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 
 from .canonical import canonical_bytes, canonical_fingerprint
-from .length import LengthError, resolve_milliseconds
+from .length import TRAINED_MAX_FRAME_COUNT, LengthError, resolve_milliseconds
 from .segment_workspace import (
     MAX_WORKSPACE_SEGMENTS,
     MultiSegmentWorkspace,
     SegmentRelationKind,
+)
+from .sequence_continuation import (
+    PIN_FRAMES,
+    SequenceContinuationError,
+    lattice_generation_frames,
 )
 from .ui_projection import ExecutionCorrelation
 
@@ -54,6 +59,17 @@ _JOB_STATES = {
 _ARTIFACT_STATES = {"unavailable", "partial", "complete", "failed"}
 _CONTINUITY_STATES = {"unavailable", "cut", "restart", "native_frame_handoff"}
 _RECONSTRUCTION_STATES = {"unavailable", "complete"}
+# The manual revisions a running managed sequence cannot survive: each one drops the automatic plan
+# the next child's prepare and bind depend on. ``edits_available=False`` withholds them.
+MANUAL_EDIT_ACTIONS = frozenset(
+    {
+        "add_segment_from_context",
+        "replace_segment_from_context",
+        "delete_segment",
+        "reorder_segments",
+        "set_segment_relation",
+    }
+)
 _ASSEMBLY_STATES = {"unavailable", "planned", "running", "cancelling", "succeeded", "failed"}
 _AUTHORITY_VERSIONS = {
     "h3.context.generation_sequence_projection.v1",
@@ -93,12 +109,20 @@ class ProductionWorkbenchProjectionError(ValueError):
 
 @dataclass(frozen=True, slots=True)
 class ProductionDeliveredVideoProjection:
-    """Privacy-safe media facts from one complete admitted artifact."""
+    """Privacy-safe media facts from one complete admitted artifact.
+
+    ``frame_count`` is the delivered count, the frames the user gets. ``generated_frames`` and
+    ``head_trim_frames`` describe the run that produced them, so the geometry can be checked against
+    its segment's duration without the plan that scheduled it: a cut generates exactly what it
+    delivers, and a continuous join generates ``frame_count + 39`` and trims its replayed head.
+    """
 
     format_label: str
     frame_count: int
     width: int
     height: int
+    generated_frames: int
+    head_trim_frames: int
 
     def __post_init__(self) -> None:
         if self.format_label not in {"mp4", "mkv", "webm"}:
@@ -110,7 +134,20 @@ class ProductionDeliveredVideoProjection:
             or not 64 <= self.width <= 8_192
             or type(self.height) is not int
             or not 64 <= self.height <= 8_192
+            or type(self.generated_frames) is not int
+            or type(self.head_trim_frames) is not int
         ):
+            raise ProductionWorkbenchProjectionError("invalid_delivered_video_geometry")
+        if self.head_trim_frames == 0:
+            if self.generated_frames != self.frame_count:
+                raise ProductionWorkbenchProjectionError("invalid_delivered_video_geometry")
+        elif self.head_trim_frames == PIN_FRAMES:
+            if (
+                self.generated_frames > TRAINED_MAX_FRAME_COUNT
+                or self.frame_count != self.generated_frames - PIN_FRAMES
+            ):
+                raise ProductionWorkbenchProjectionError("invalid_delivered_video_geometry")
+        else:
             raise ProductionWorkbenchProjectionError("invalid_delivered_video_geometry")
 
     def to_wire(self) -> dict[str, object]:
@@ -119,7 +156,37 @@ class ProductionDeliveredVideoProjection:
             "frame_count": self.frame_count,
             "width": self.width,
             "height": self.height,
+            "generated_frames": self.generated_frames,
+            "head_trim_frames": self.head_trim_frames,
         }
+
+
+def _check_delivered_against_duration(
+    geometry: ProductionDeliveredVideoProjection,
+    duration_milliseconds: int,
+    duration_frame_count: int,
+) -> None:
+    """Refuse a delivered geometry that its segment's duration cannot have produced.
+
+    CRITICAL: the browser codec checks the same two shapes (``decodeSegment``). A cut, and a
+    join that ran as a cut, deliver exactly the duration's count. A continuous join delivers the
+    pinned lattice count for its whole seconds minus the 39-frame pin, which is fewer frames than
+    the cut at 4, 6 and 13 s and more at 5, 7 and 10 s, so no range of counts separates the two.
+    Accepting either count
+    would let a cut pass with a join's shape; the trim the run recorded is what tells them apart.
+    """
+
+    if geometry.head_trim_frames == 0:
+        if geometry.frame_count != duration_frame_count:
+            raise ProductionWorkbenchProjectionError("invalid_delivered_geometry")
+        return
+    seconds, remainder = divmod(duration_milliseconds, 1000)
+    try:
+        pinned = lattice_generation_frames(seconds, pinned=True) if remainder == 0 else None
+    except SequenceContinuationError:
+        pinned = None
+    if pinned is None or geometry.generated_frames != pinned:
+        raise ProductionWorkbenchProjectionError("invalid_delivered_geometry")
 
 
 @dataclass(frozen=True, slots=True)
@@ -207,6 +274,10 @@ class ProductionSegmentProjection:
             raise ProductionWorkbenchProjectionError("invalid_delivered_geometry")
         if self.delivered_geometry is not None and self.artifact_state != "complete":
             raise ProductionWorkbenchProjectionError("premature_delivered_geometry")
+        if self.delivered_geometry is not None:
+            _check_delivered_against_duration(
+                self.delivered_geometry, self.duration_milliseconds, self.frame_count
+            )
 
     def to_wire(self) -> dict[str, object]:
         return {
@@ -319,6 +390,21 @@ class ProductionGenerationSequenceSummary:
 
 
 ASSEMBLY_OUTPUT_PROFILE_IDS = ("h3_native_av_v1", "legacy_av_30fps_48khz_stereo")
+#: The closed families of a failed assembly's inner code (`adapters/m26_assembly_failure.py`
+#: classifies into them).
+ASSEMBLY_FAILURE_FAMILIES = (
+    "store",
+    "media",
+    "transport",
+    "import",
+    "artifact_store",
+    "reconstruction",
+    "assembly_invariant",
+    "artifact_receipt",
+    "unclassified",
+)
+#: The families whose own code may follow the family as `<family>:<code>`.
+ASSEMBLY_CODE_FAMILIES = ("store", "media", "transport")
 _SEAM_LINE_LABELS = ("smooth", "visible_change", "unmeasured")
 
 
@@ -408,6 +494,10 @@ class ProductionAssemblyProjection:
     authorization_fingerprint: str | None = None
     receipt_fingerprint: str | None = None
     failure_code: str | None = "media_runtime_not_authorized"
+    #: The closed inner code of a failed assembly (`m26_assembly_failure`): a family, or
+    #: `<family>:<code>`.
+    #: Absent from the wire unless it is set, so every other projection keeps its fingerprint.
+    failure_detail_code: str | None = None
     #: Every profile an assemble request may choose; empty while assembly is unavailable.
     output_profiles: tuple[ProductionAssemblyProfileOption, ...] = ()
     #: Per-seam lines of a succeeded assembly, in boundary order.
@@ -470,6 +560,21 @@ class ProductionAssemblyProjection:
             type(self.failure_code) is not str or _IDENTIFIER.fullmatch(self.failure_code) is None
         ):
             raise ProductionWorkbenchProjectionError("invalid_assembly_failure")
+        if self.failure_detail_code is not None:
+            if type(self.failure_detail_code) is not str:
+                raise ProductionWorkbenchProjectionError("invalid_assembly_failure_detail")
+            family, _separator, code = self.failure_detail_code.partition(":")
+            if (
+                self.state != "failed"
+                or family not in ASSEMBLY_FAILURE_FAMILIES
+                or (
+                    _separator != ""
+                    and (
+                        family not in ASSEMBLY_CODE_FAMILIES or _IDENTIFIER.fullmatch(code) is None
+                    )
+                )
+            ):
+                raise ProductionWorkbenchProjectionError("invalid_assembly_failure_detail")
         if self.capability_fingerprint is None:
             if (
                 self.state != "unavailable"
@@ -554,7 +659,7 @@ class ProductionAssemblyProjection:
         return self.projection_fingerprint
 
     def _wire_without_fingerprint(self) -> dict[str, object]:
-        return {
+        wire: dict[str, object] = {
             "schema": self.schema,
             "state": self.state,
             "progress": {"completed": self.completed, "total": self.total},
@@ -570,6 +675,12 @@ class ProductionAssemblyProjection:
             "output_profiles": [item.to_wire() for item in self.output_profiles],
             "seams": [item.to_wire() for item in self.seams],
         }
+        # IMPORTANT: a conditional key. Adding it for every projection would change every
+        # fingerprint and break the browser decoder's exact key set; it appears only on a failed
+        # assembly that has one.
+        if self.failure_detail_code is not None:
+            wire["failure_detail_code"] = self.failure_detail_code
+        return wire
 
     def to_wire(self) -> dict[str, object]:
         value = self._wire_without_fingerprint()
@@ -694,8 +805,12 @@ class ProductionWorkbenchProjection:
             raise ProductionWorkbenchProjectionError("invalid_authority_versions")
         if len(self.allowed_actions) != len(set(self.allowed_actions)) or not set(
             self.allowed_actions
-        ).issubset(_AUTHORING_ACTIONS | {"preview_output"}):
+        ).issubset(_AUTHORING_ACTIONS | {"preview_output", "download_film"}):
             raise ProductionWorkbenchProjectionError("invalid_allowed_actions")
+        if "download_film" in self.allowed_actions and not any(
+            output.segment_id is None and output.state == "ready" for output in self.outputs
+        ):
+            raise ProductionWorkbenchProjectionError("invalid_film_download_capability")
         if ("preview_output" in self.allowed_actions) != any(
             output.preview for output in self.outputs
         ):
@@ -790,14 +905,22 @@ def build_production_workbench_projection(
     preview_available: bool = False,
     generation_action_available: bool = False,
     authoring_import_available: bool = False,
+    film_download_available: bool = False,
     closure_states: Mapping[str, str] | None = None,
     job_states: Mapping[str, str] | None = None,
     artifact_states: Mapping[str, str] | None = None,
     continuity_states: Mapping[str, str] | None = None,
     delivered_geometry: Mapping[str, ProductionDeliveredVideoProjection] | None = None,
     assembly: ProductionAssemblyProjection | None = None,
+    selection_available: bool = True,
+    edits_available: bool = True,
 ) -> ProductionWorkbenchProjection:
-    """Derive one fresh safe projection from the exact immutable workspace."""
+    """Derive one fresh safe projection from the exact immutable workspace.
+
+    ``selection_available`` and ``edits_available`` let the owner of the running sequence withhold
+    ``set_selection`` and the manual edits while they would strand it. The defaults keep every
+    action, so callers that hold no sequence see the projection unchanged.
+    """
 
     if type(workspace) is not MultiSegmentWorkspace:
         raise ProductionWorkbenchProjectionError("invalid_workspace")
@@ -807,6 +930,10 @@ def build_production_workbench_projection(
         raise ProductionWorkbenchProjectionError("invalid_generation_capability")
     if type(authoring_import_available) is not bool:
         raise ProductionWorkbenchProjectionError("invalid_authoring_import_capability")
+    if type(film_download_available) is not bool:
+        raise ProductionWorkbenchProjectionError("invalid_film_download_capability")
+    if type(selection_available) is not bool or type(edits_available) is not bool:
+        raise ProductionWorkbenchProjectionError("invalid_allowed_actions")
     assembly_supplied = assembly is not None
     assembly_projection = ProductionAssemblyProjection() if assembly is None else assembly
     if type(assembly_projection) is not ProductionAssemblyProjection:
@@ -859,8 +986,14 @@ def build_production_workbench_projection(
     if len(segments) > 1:
         actions.insert(3, "delete_segment")
         actions.insert(4, "reorder_segments")
+    if not selection_available:
+        actions.remove("set_selection")
+    if not edits_available:
+        actions = [action for action in actions if action not in MANUAL_EDIT_ACTIONS]
     if preview_available:
         actions.append("preview_output")
+    if film_download_available:
+        actions.append("download_film")
     if authoring_import_available:
         actions.append("import_production_outputs_to_authoring")
     if generation_action_available:

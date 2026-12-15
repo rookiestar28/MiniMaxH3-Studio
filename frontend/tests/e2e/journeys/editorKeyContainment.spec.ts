@@ -211,6 +211,67 @@ test("Escape closes the editor before its trailing keyup without cancelling the 
   expect((await hostWitness(page)).ghostActions).toBe(1);
 });
 
+test("hover description consumes Escape before the editor without moving the pointer", async ({
+  page,
+}) => {
+  await openIntegratedShell(page, "smoke", {
+    beforeOpen: (target) => installHostCapture(target, true),
+  });
+  const heading = page.locator(`${shellSurface} h2`).first();
+  await heading.focus();
+  const zoom = page.locator('[data-h3-nle-control="transport.zoom_in"]');
+  await page.evaluate(() => {
+    const pointer = { count: 0, x: 0, y: 0 };
+    (
+      window as Window & { hoverDescriptionPointer?: typeof pointer }
+    ).hoverDescriptionPointer = pointer;
+    document.addEventListener("pointermove", (event) => {
+      pointer.count += 1;
+      pointer.x = event.clientX;
+      pointer.y = event.clientY;
+    });
+  });
+  await zoom.hover();
+  const tip = page
+    .locator(".h3-icon-group")
+    .filter({ has: zoom })
+    .getByRole("tooltip");
+  await expect(tip).toBeVisible();
+  await expect(heading).toBeFocused();
+  expect(
+    await zoom.evaluate((button) =>
+      button.closest(".h3-icon-group")!.contains(document.activeElement),
+    ),
+  ).toBe(false);
+  const pointer = () =>
+    page.evaluate(
+      () =>
+        (
+          window as Window & {
+            hoverDescriptionPointer?: { count: number; x: number; y: number };
+          }
+        ).hoverDescriptionPointer!,
+    );
+  const before = await pointer();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(shellSurface)).toBeVisible();
+  await expect(tip).toBeHidden();
+  await expect(heading).toBeFocused();
+  expect(await pointer()).toEqual(before);
+  expect(await zoom.evaluate((button) => button.matches(":hover"))).toBe(true);
+  await expect(zoom).not.toHaveAttribute("aria-describedby");
+  expect((await hostWitness(page)).ghostActions).toBe(0);
+  expect((await hostWitness(page)).canvasKeyups).toBe(0);
+  await page.keyboard.press("Escape");
+  await expect(page.locator(shellSurface)).toHaveCount(0);
+  expect((await hostWitness(page)).ghostActions).toBe(0);
+  expect((await hostWitness(page)).canvasKeyups).toBe(0);
+  await page.keyboard.press("x");
+  expect((await hostWitness(page)).canvasKeyups).toBe(1);
+  await page.keyboard.press("Escape");
+  expect((await hostWitness(page)).ghostActions).toBe(1);
+});
+
 for (const target of ["grid", "toolbar", "splitter", "number", "text"] as const)
   test(`unhandled keys remain contained with native ${target} focus`, async ({
     page,

@@ -1897,5 +1897,79 @@ def default_node_contract_registry() -> NodeContractRegistry:
                 "M13-10 joins visible accepted stages without hidden inference or fallback.",
                 "M13-10",
             ),
+            NodeContract(
+                "comfyui_h3_context.H3Context.SequenceContinuationTail",
+                "H3 Context Sequence Continuation Tail",
+                "h3_context/continuation",
+                (
+                    _socket(
+                        "handle",
+                        NodeSocketType.STRING,
+                        required=True,
+                        description="opaque single-use handle for the previous segment tail",
+                    ),
+                ),
+                (
+                    _socket(
+                        "images",
+                        NodeSocketType.IMAGE,
+                        required=True,
+                        description="the previous segment's last 39 shown frames",
+                    ),
+                    _socket(
+                        "audio",
+                        NodeSocketType.AUDIO,
+                        required=True,
+                        description="the previous segment's last 52000 samples at 32 kHz",
+                    ),
+                ),
+                host_api,
+                host_version,
+                "M26-11 supplies the pinned tail of a continuous join; cuts never use it.",
+                "M26-11",
+            ),
+            NodeContract(
+                "comfyui_h3_context.H3Context.SequenceContinuationFinish",
+                "H3 Context Sequence Continuation Finish",
+                "h3_context/continuation",
+                (
+                    _socket(
+                        "images",
+                        NodeSocketType.IMAGE,
+                        required=True,
+                        description="the decoded frames of this segment",
+                    ),
+                    _socket(
+                        "audio",
+                        NodeSocketType.AUDIO,
+                        required=True,
+                        description="the decoded sound of this segment",
+                    ),
+                    _socket(
+                        "handle",
+                        NodeSocketType.STRING,
+                        required=True,
+                        description="opaque single-use handle that keeps this segment's tail",
+                    ),
+                ),
+                (
+                    _socket(
+                        "trimmed_images",
+                        NodeSocketType.IMAGE,
+                        required=True,
+                        description="the decoded frames without the pinned lead-in",
+                    ),
+                    _socket(
+                        "trimmed_audio",
+                        NodeSocketType.AUDIO,
+                        required=True,
+                        description="the decoded sound without the pinned lead-in",
+                    ),
+                ),
+                host_api,
+                host_version,
+                "M26-11 trims the pin and keeps the tail of a continuous join.",
+                "M26-11",
+            ),
         )
     )

@@ -18,6 +18,7 @@ import pytest
 from test_av_reconstruction import _plan_kwargs
 from test_av_reconstruction_media import (
     _accepted_pin,
+    _all_transform_plan,
     _executable_plan,
     _plan_from_inspected_descriptor,
     _qualified_binary_paths_from_environment,
@@ -84,7 +85,9 @@ def _policy() -> AVStorePolicy:
         max_members_per_transaction=65,
         max_recovery_entries=256,
         max_concurrent_writes=1,
-        transaction_ttl_ms=60_000,
+        # The product store's TTL: the transaction horizon is the execution budget (hours for a
+        # real plan); a TTL below it is refused at begin, never capped.
+        transaction_ttl_ms=86_400_000,
     )
 
 
@@ -1076,3 +1079,214 @@ def test_exact_native_profile_assembles_host_shaped_segments_with_one_encode() -
         assert isinstance(seam, SeamMeasurementV1)
         # A dark-to-light cut is a visible change by the accepted S1 threshold.
         assert seam.s1_milli >= SEAM_SMOOTH_S1_MILLI_BELOW
+
+
+def test_an_execution_that_outlives_the_approval_still_commits(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The approval gates the start only. A valid render that ends after the approval's expiry must
+    # commit; tying the transaction to the approval made every long assembly fail at its commit.
+    source_payload = b"synthetic-private-segment"
+    aggregate_payload = b"synthetic-private-aggregate"
+    derived_payload = b"synthetic-private-derived"
+    plan, approval = _executable_plan(source_payload, missing_audio=True)
+    now = [400]
+
+    with tempfile.TemporaryDirectory() as temporary:
+        root = Path(temporary)
+        store = PrivateAVReconstructionStore(
+            root / "private-av-store",
+            policy=replace(_policy(), transaction_ttl_ms=86_400_000),
+            clock_ms=lambda: now[0],
+        )
+        adapter = _adapter(root, monkeypatch, clock_ms=lambda: now[0])
+
+        def slow_execute(
+            _self: QualifiedAVMediaAdapter,
+            **kwargs: object,
+        ) -> AVMediaExecutionResult:
+            aggregate = cast(OwnedOutputLease, kwargs["aggregate_output"])
+            derived = cast(tuple[tuple[str, OwnedOutputLease], ...], kwargs["derived_outputs"])
+            aggregate.path.write_bytes(aggregate_payload)
+            derived[0][1].path.write_bytes(derived_payload)
+            now[0] = approval.expires_at_ms + 1  # the render ends after the approval expired
+            return _successful_execution(
+                plan=plan,
+                approval=approval,
+                segment_id=plan.segments[0].segment_id,
+                aggregate_payload=aggregate_payload,
+                derived_payload=derived_payload,
+            )
+
+        monkeypatch.setattr(QualifiedAVMediaAdapter, "execute_plan", slow_execute)
+        receipt = execute_av_reconstruction(
+            store=store,
+            adapter=adapter,
+            transaction_id="transaction.long-render",
+            plan=plan,
+            approval=approval,
+            input_payloads=((plan.segments[0].segment_id, source_payload),),
+            clock_ms=lambda: now[0],
+        )
+
+        assert receipt.publication_state is AVPublicationState.COMPLETE
+        assert store.inspect(receipt).status is AVStoreInspectionStatus.COMPLETE
+
+
+def test_an_execution_that_outlives_its_budget_is_refused_at_commit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The horizon still bounds an execution: one that runs past its whole budget (which a real
+    # run cannot, every step being under its own timeout) is refused, and nothing is published.
+    source_payload = b"synthetic-private-segment"
+    plan, approval = _executable_plan(source_payload, missing_audio=True)
+    now = [400]
+    with tempfile.TemporaryDirectory() as temporary:
+        root = Path(temporary)
+        store = PrivateAVReconstructionStore(
+            root / "private-av-store",
+            policy=replace(_policy(), transaction_ttl_ms=86_400_000),
+            clock_ms=lambda: now[0],
+        )
+        adapter = _adapter(root, monkeypatch, clock_ms=lambda: now[0])
+        from comfyui_h3_context.core.av_reconstruction import execution_budget_ms
+
+        def overlong_execute(
+            _self: QualifiedAVMediaAdapter,
+            **kwargs: object,
+        ) -> AVMediaExecutionResult:
+            cast(OwnedOutputLease, kwargs["aggregate_output"]).path.write_bytes(b"aggregate")
+            derived = cast(tuple[tuple[str, OwnedOutputLease], ...], kwargs["derived_outputs"])
+            derived[0][1].path.write_bytes(b"derived")
+            now[0] += execution_budget_ms(plan)
+            return _successful_execution(
+                plan=plan,
+                approval=approval,
+                segment_id=plan.segments[0].segment_id,
+                aggregate_payload=b"aggregate",
+                derived_payload=b"derived",
+            )
+
+        monkeypatch.setattr(QualifiedAVMediaAdapter, "execute_plan", overlong_execute)
+        with pytest.raises(AVStoreError, match="transaction_expired"):
+            execute_av_reconstruction(
+                store=store,
+                adapter=adapter,
+                transaction_id="transaction.overlong",
+                plan=plan,
+                approval=approval,
+                input_payloads=((plan.segments[0].segment_id, source_payload),),
+                clock_ms=lambda: now[0],
+            )
+        assert (
+            store.load_complete(
+                transaction_id="transaction.overlong",
+                plan_fingerprint=plan.fingerprint,
+                approval_fingerprint=approval.fingerprint,
+            )
+            is None
+        )
+
+
+def test_a_budget_above_the_store_ttl_is_refused_before_any_media_work(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # 64 segments that all need a transform: 322 bounded steps, about 53.7 h, above the store's
+    # 24 h transaction TTL. It is refused at begin (never capped), so no admitted plan can outrun
+    # its horizon, and nothing is staged.
+    plan = _all_transform_plan(64)
+    approval = approve_av_reconstruction_plan(plan, approved_at_ms=310, expires_at_ms=600)
+    sources = tuple(
+        (
+            segment.segment_id,
+            _ReplaySource(
+                b"unused",
+                declared=(
+                    segment.descriptor.artifact_byte_length,
+                    segment.descriptor.artifact_output_fingerprint,
+                ),
+            ),
+        )
+        for segment in plan.segments
+    )
+    with tempfile.TemporaryDirectory() as temporary:
+        root = Path(temporary)
+        store = PrivateAVReconstructionStore(
+            root / "private-av-store",
+            policy=replace(_policy(), transaction_ttl_ms=86_400_000),
+            clock_ms=lambda: 400,
+        )
+        adapter = _adapter(root, monkeypatch, clock_ms=lambda: 400)
+
+        def unexpected_execute(_self: QualifiedAVMediaAdapter, **_kwargs: object) -> None:
+            raise AssertionError("a refused transaction must not reach media")
+
+        monkeypatch.setattr(QualifiedAVMediaAdapter, "execute_plan", unexpected_execute)
+        with pytest.raises(AVStoreError, match="transaction_ttl_exceeded"):
+            execute_av_reconstruction(
+                store=store,
+                adapter=adapter,
+                transaction_id="transaction.over-ttl",
+                plan=plan,
+                approval=approval,
+                input_payloads=sources,
+                clock_ms=lambda: 400,
+            )
+        assert all(source.stream_calls == 0 for _, source in sources)
+        staging = root / "private-av-store" / "staging"
+        assert staging.is_dir() and tuple(staging.iterdir()) == ()
+
+
+def test_an_approval_expired_at_the_start_is_refused_before_any_transaction(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    source_payload = b"synthetic-private-segment"
+    plan, approval = _executable_plan(source_payload, missing_audio=True)
+    with tempfile.TemporaryDirectory() as temporary:
+        root = Path(temporary)
+        store = PrivateAVReconstructionStore(
+            root / "private-av-store",
+            policy=replace(_policy(), transaction_ttl_ms=86_400_000),
+            clock_ms=lambda: approval.expires_at_ms,
+        )
+        adapter = _adapter(root, monkeypatch, clock_ms=lambda: approval.expires_at_ms)
+        with pytest.raises(AVReconstructionPipelineError, match="approval_stale"):
+            execute_av_reconstruction(
+                store=store,
+                adapter=adapter,
+                transaction_id="transaction.stale",
+                plan=plan,
+                approval=approval,
+                input_payloads=((plan.segments[0].segment_id, source_payload),),
+                clock_ms=lambda: approval.expires_at_ms,
+            )
+
+
+def test_execute_plan_refuses_an_approval_that_expired_after_the_pipeline_started(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The pipeline's clock admits the start; by the time the adapter runs, the approval has
+    # expired. The adapter's own start check still refuses before any media work, and the
+    # pipeline aborts the transaction it opened.
+    source_payload = b"synthetic-private-segment"
+    plan, approval = _executable_plan(source_payload, missing_audio=True)
+    source = _ReplaySource(source_payload)
+    with tempfile.TemporaryDirectory() as temporary:
+        root = Path(temporary)
+        store = PrivateAVReconstructionStore(
+            root / "private-av-store",
+            policy=replace(_policy(), transaction_ttl_ms=86_400_000),
+            clock_ms=lambda: 400,
+        )
+        adapter = _adapter(root, monkeypatch, clock_ms=lambda: approval.expires_at_ms)
+        with pytest.raises(AVMediaAdapterError, match="approval_stale"):
+            execute_av_reconstruction(
+                store=store,
+                adapter=adapter,
+                transaction_id="transaction.stale-at-adapter",
+                plan=plan,
+                approval=approval,
+                input_payloads=((plan.segments[0].segment_id, source),),
+                clock_ms=lambda: 400,
+            )
+        assert source.stream_calls == 0

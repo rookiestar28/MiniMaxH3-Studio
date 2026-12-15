@@ -83,7 +83,7 @@ for (const locale of ["en", "zh-TW", "zh-CN"]) {
     await expect(card).toHaveAttribute("data-h3-media-tools", "ready");
     expect(double.counts().localPosts).toBe(1);
     await card.locator("details summary").click();
-    await card.locator("details button").click();
+    await card.locator('[data-h3-media-tools-action="restore-auto"]').click();
     expect(double.counts().restorePosts).toBe(1);
     expect((await shellSnapshot(page)).queuedPrompts).toBe(0);
     // A fresh missing pair gives the same before/after inline placement and viewport.

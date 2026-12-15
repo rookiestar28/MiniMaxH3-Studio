@@ -63,7 +63,7 @@ async function setReconcileRecord(
 
 /** Drive the real Sidebar entry to a live managed run owned by the host. */
 async function reachGeneratingRun(page: Page): Promise<void> {
-  const intent = page.getByRole("textbox", { name: "Intent" });
+  const intent = page.getByRole("textbox", { name: "Any good ideas?" });
   await expect(intent).toBeVisible();
   await intent.fill("A synthetic eight-second managed H3 browser journey.");
   await page

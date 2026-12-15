@@ -39,8 +39,11 @@ const mountMarker = "data-h3-context-mount";
 //  grew the shipped sheet to 32 811 characters against a 32 768 bound and the throw below took
 // the whole extension down on every real host, because nothing in the gate ever paired the bound
 // with the stylesheet that actually ships. `tests/test_sidebar_style_budget.py` now does, and it
-// reads this constant out of this file -- keep the literal here greppable.
-export const MAX_SHELL_STYLE_LENGTH = 65_536;
+// reads this constant out of this file -- keep the literal here greppable. raised the bound
+// from 65 536 to 98 304 for the text-surface primitives (the notice, the display plate, the clamp
+// and the plan-list cards); the built sheet was 69 698 characters with them. The bound is a runaway
+// ceiling, not a design target.
+export const MAX_SHELL_STYLE_LENGTH = 98_304;
 
 export function createMountController(dependencies: {
   createRoot: CreateRoot;

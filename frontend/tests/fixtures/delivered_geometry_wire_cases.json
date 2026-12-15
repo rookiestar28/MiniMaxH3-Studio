@@ -1,0 +1,136 @@
+{
+  "accepted": {
+    "cut": {
+      "delivered_geometry": {
+        "format": "mp4",
+        "frame_count": 124,
+        "generated_frames": 124,
+        "head_trim_frames": 0,
+        "height": 512,
+        "width": 512
+      },
+      "duration": {
+        "delivered_milliseconds": 5167,
+        "duration_milliseconds": 5000,
+        "frame_count": 124,
+        "snapped": true
+      }
+    },
+    "degraded_join_at_its_cut_shape": {
+      "delivered_geometry": {
+        "format": "mp4",
+        "frame_count": 124,
+        "generated_frames": 124,
+        "head_trim_frames": 0,
+        "height": 512,
+        "width": 512
+      },
+      "duration": {
+        "delivered_milliseconds": 5167,
+        "duration_milliseconds": 5000,
+        "frame_count": 124,
+        "snapped": true
+      }
+    },
+    "joined": {
+      "delivered_geometry": {
+        "format": "mp4",
+        "frame_count": 136,
+        "generated_frames": 175,
+        "head_trim_frames": 39,
+        "height": 512,
+        "width": 512
+      },
+      "duration": {
+        "delivered_milliseconds": 5167,
+        "duration_milliseconds": 5000,
+        "frame_count": 124,
+        "snapped": true
+      }
+    },
+    "joined_after_a_selection_change": {
+      "delivered_geometry": {
+        "format": "mp4",
+        "frame_count": 136,
+        "generated_frames": 175,
+        "head_trim_frames": 39,
+        "height": 512,
+        "width": 512
+      },
+      "duration": {
+        "delivered_milliseconds": 5167,
+        "duration_milliseconds": 5000,
+        "frame_count": 124,
+        "snapped": true
+      }
+    }
+  },
+  "pinned_generation_frames": {
+    "1": null,
+    "10": 294,
+    "11": 311,
+    "12": 328,
+    "13": 362,
+    "14": null,
+    "15": null,
+    "2": null,
+    "3": null,
+    "4": 141,
+    "5": 175,
+    "6": 192,
+    "7": 209,
+    "8": 243,
+    "9": 260
+  },
+  "refused": {
+    "cut_at_the_joined_shape": {
+      "delivered_geometry": {
+        "format": "mp4",
+        "frame_count": 136,
+        "generated_frames": 136,
+        "head_trim_frames": 0,
+        "height": 512,
+        "width": 512
+      },
+      "duration": {
+        "delivered_milliseconds": 5167,
+        "duration_milliseconds": 5000,
+        "frame_count": 124,
+        "snapped": true
+      }
+    },
+    "joined_with_a_wrong_generated_count": {
+      "delivered_geometry": {
+        "format": "mp4",
+        "frame_count": 153,
+        "generated_frames": 192,
+        "head_trim_frames": 39,
+        "height": 512,
+        "width": 512
+      },
+      "duration": {
+        "delivered_milliseconds": 5167,
+        "duration_milliseconds": 5000,
+        "frame_count": 124,
+        "snapped": true
+      }
+    },
+    "joined_with_a_wrong_trim": {
+      "delivered_geometry": {
+        "format": "mp4",
+        "frame_count": 137,
+        "generated_frames": 175,
+        "head_trim_frames": 38,
+        "height": 512,
+        "width": 512
+      },
+      "duration": {
+        "delivered_milliseconds": 5167,
+        "duration_milliseconds": 5000,
+        "frame_count": 124,
+        "snapped": true
+      }
+    }
+  },
+  "schema": "h3.context.delivered_geometry_wire_cases.v1"
+}

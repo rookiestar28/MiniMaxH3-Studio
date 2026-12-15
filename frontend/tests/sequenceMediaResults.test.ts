@@ -3,7 +3,10 @@ import {
   createManagedSequenceClient,
   decodeManagedSequenceMutationResult,
 } from "../src/host/managedSequenceClient";
-import { validatePreparedMediaFailurePayload } from "../src/host/managedSequenceClient";
+import {
+  RESULT_SEQUENCE_MODES,
+  validatePreparedMediaFailurePayload,
+} from "../src/host/managedSequenceClient";
 function wire() {
   const fp = "sha256:" + "a".repeat(64);
   return {
@@ -145,4 +148,73 @@ describe("frame parent result V2", () => {
   it("refuses frame V2 for an expected T2VA parent", () => {
     expect(() => decodeManagedSequenceMutationResult(wire(), "t2va")).toThrow();
   });
+});
+
+// The prepared-child media failure validator and the v2 result decoder read one mode list. A mode
+// missing from the validator is swallowed by the runner and leaves the parent `active`, so the list
+// is pinned here instead of being found by a browser journey (visual Ref2VA was missing once).
+describe("typed result modes", () => {
+  const payload = {
+    parent_sequence_id: "parent.test",
+    expected_revision: 2,
+    authorization_fingerprint: "sha256:" + "a".repeat(64),
+    segment_id: "segment.1",
+    eligible_execution_fingerprint: "sha256:" + "b".repeat(64),
+    failure_fingerprint: "sha256:" + "c".repeat(64),
+  };
+  const codes = ["sequence_media_changed", "sequence_media_unavailable"];
+  it("names the frame modes and the visual Ref2VA mode, and not T2VA", () => {
+    expect([...RESULT_SEQUENCE_MODES]).toEqual([
+      "i2va",
+      "l2va",
+      "fl2va",
+      "ref2va",
+    ]);
+  });
+  it.each(
+    RESULT_SEQUENCE_MODES.flatMap((mode) =>
+      codes.map((code) => [mode, code] as const),
+    ),
+  )(
+    "accepts the %s parent's pre-bind reason %s in the validator and the decoder alike",
+    (mode, failure_code) => {
+      expect(() =>
+        validatePreparedMediaFailurePayload({ ...payload, failure_code }, mode),
+      ).not.toThrow();
+      expect(
+        decodeManagedSequenceMutationResult(
+          { ...wire(), sequence_task_mode: mode, failure_code },
+          mode,
+        ),
+      ).toMatchObject({ sequenceTaskMode: mode, failureCode: failure_code });
+    },
+  );
+  it.each(RESULT_SEQUENCE_MODES)(
+    "keeps the closed fields and the closed codes for the %s parent",
+    (mode) => {
+      expect(() =>
+        validatePreparedMediaFailurePayload(
+          { ...payload, failure_code: codes[0], unexpected: true },
+          mode,
+        ),
+      ).toThrow();
+      expect(() =>
+        validatePreparedMediaFailurePayload(
+          { ...payload, failure_code: "private-marker" },
+          mode,
+        ),
+      ).toThrow();
+    },
+  );
+  it.each(["t2va", "legacy", "ref2va "])(
+    "still refuses a reason for the mode %j",
+    (mode) => {
+      expect(() =>
+        validatePreparedMediaFailurePayload(
+          { ...payload, failure_code: codes[0] },
+          mode,
+        ),
+      ).toThrow();
+    },
+  );
 });

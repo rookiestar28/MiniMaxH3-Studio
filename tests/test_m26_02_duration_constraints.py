@@ -65,7 +65,7 @@ def _independent_legal_partitions(
 
 def _master_score(
     parts: tuple[int, ...], candidate_boundaries_seconds: tuple[int, ...]
-) -> tuple[int, int, int, tuple[int, ...]]:
+) -> tuple[int, int, int, int, int, tuple[int, ...]]:
     elapsed = 0
     cuts: list[int] = []
     for seconds in parts[:-1]:
@@ -74,7 +74,10 @@ def _master_score(
     candidates = frozenset(candidate_boundaries_seconds)
     unaligned = sum(cut not in candidates for cut in cuts)
     preferred = sum(seconds in (5, 10, 12, 15) for seconds in parts)
-    return -unaligned, -len(parts), preferred, parts
+    # Parts under 10 s rank first: how many, then how far short.
+    short = [seconds for seconds in parts if seconds < 10]
+    shortfall = sum(10 - seconds for seconds in short)
+    return -len(short), -shortfall, -unaligned, -len(parts), preferred, parts
 
 
 def test_candidate_cut_bound_is_independent_from_output_clip_bound() -> None:

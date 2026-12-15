@@ -56,22 +56,36 @@ QUALIFIED_DECODER_VERSION = "16.1.0"
 
 # Process-local acceptance fixture pinned from the accepted sequence/graph contract. These
 # identities are deliberately not part of ContinuityBoundaryReceipt v1 or any public projection.
+#
+# GUARD: the two PLAN fingerprints below are a function of this tree (the job and plan wire,
+# including `fingerprint_domain` and the duration model) and of the fixed video bytes in
+# `scripts/_supported_host_smoke.py`, whose sha256 and length enter the plan through the
+# reusable receipt.  They are re-derived, never copied: when either input changes, rebuild the plan
+# with the smoke's `_workspace_setup` (`tests/test_continuity_plan_pin_drift.py` does exactly that),
+# in two PyAV builds, and enter the value only when both agree.  Violating this makes the
+# supported-host row fail with `accepted__identity_mismatch`, and only that manual row says
+# so.  The previous plan values went stale, by reading on 2026-08-18 (the job wire gained
+# `fingerprint_domain` and the duration model changed after they were set), without failing any
+# offline test, because the one offline test that reaches the check is negative; they surfaced on
+# 2026-11-25.  The tempting wrong change is to paste the value a failing run prints: that silences
+# the guard without asking why the plan moved.  The GRAPH fingerprints depend only on the host
+# node contract, not on the video, and did not move.
 QUALIFIED_M17_08_SUCCESSOR_FIXTURE_ID = "fixture.m17.08.accepted.successor.host"
 QUALIFIED_M17_08_SUCCESSOR_JOB_ID = "job.m17.08.accepted.successor.host"
 QUALIFIED_M17_08_SUCCESSOR_NODE_INSTANCE_ID = "node.m17.08.accepted.successor.host"
 QUALIFIED_M17_08_SUCCESSOR_SOCKET_NAME = "first_frame"
 QUALIFIED_M17_08_SUCCESSOR_CONNECTION_ORDER = 1
 QUALIFIED_M17_08_I2VA_PLAN_FINGERPRINT = (
-    "sha256:cec7679b3429e8185f83dbb404007b09361be19033532dfdc889f4e8f7a"
-    "99493"  # pragma: allowlist secret
+    "sha256:f1e444eed6e2aec516ecb98988e4c8846844ecfdc7157c62d777ded43d6"
+    "6d19d"  # pragma: allowlist secret
 )
 QUALIFIED_M17_08_I2VA_GRAPH_FINGERPRINT = (
     "sha256:12e66a4d3e555307f8862c1d47875c3632bfceaf2c21b320c57abd7513748f"
     "09"  # pragma: allowlist secret
 )
 QUALIFIED_M17_08_FL2VA_PLAN_FINGERPRINT = (
-    "sha256:31dd5685215b8b8edcd84ec9c1572a7870bdd19a943b1ac7c2644cb9c34edd"
-    "a6"  # pragma: allowlist secret
+    "sha256:eea0138ce9c6921e0b0b06d48c2f10de593e035e3c01c212256a5ee5a6a606"
+    "77"  # pragma: allowlist secret
 )
 QUALIFIED_M17_08_FL2VA_GRAPH_FINGERPRINT = (
     "sha256:521de2e679b48a1c32fe4597964fc1b138e783fd138ed06af38ed9b0450ce7"
@@ -116,6 +130,12 @@ class ContinuityMode(str, Enum):
     CUT = "cut"
     RESTART = "restart"
     NATIVE_FRAME_HANDOFF = "native_frame_handoff"
+    # IMPORTANT: a continuous join pins the shown end in-graph (``core/sequence_continuation.py``);
+    # it carries no native first-frame wiring, so a receipt of this mode has no native fields. The
+    # legacy reconstruction (``av_reconstruction.py``) still admits only ``CUT`` boundaries, so a
+    # receipt of this mode is refused there until a plan says otherwise: the assembly cuts the
+    # already trimmed segment files, it does not re-join them.
+    CONTINUATION_V1 = "continuation_v1"
 
 
 def _identifier(value: object, field: str) -> str:
@@ -341,6 +361,108 @@ def estimate_tensor_bytes(frame_count: int, height: int, width: int) -> int:
 
 
 @dataclass(frozen=True, slots=True)
+class QualifiedHostRecord:
+    """One coherent host identity that the continuity seam was qualified against.
+
+    ``host_version`` and ``host_revision`` are recorded for provenance only: no admission check
+    compares them, because a ComfyUI version is never a gate (a changed source or decoder is).
+    """
+
+    host_version: str
+    host_revision: str
+    minimax_h3_node_source_sha256: str
+    video_node_source_sha256: str
+    video_types_source_sha256: str
+    decoder_name: str
+    decoder_version: str
+
+    def __post_init__(self) -> None:
+        _version(self.host_version, "record.host_version", MAX_CONTINUITY_HOST_VERSION_LENGTH)
+        _sha1(self.host_revision, "record.host_revision")
+        _sha256(self.minimax_h3_node_source_sha256, "record.minimax_h3_node_source_sha256")
+        _sha256(self.video_node_source_sha256, "record.video_node_source_sha256")
+        _sha256(self.video_types_source_sha256, "record.video_types_source_sha256")
+        _identifier(self.decoder_name, "record.decoder_name")
+        _version(self.decoder_version, "record.decoder_version")
+
+    def capability_identity(self) -> tuple[str, str, str, str]:
+        """The four values ``ContinuityCapability.assert_qualified`` compares."""
+
+        return (
+            self.video_node_source_sha256,
+            self.video_types_source_sha256,
+            self.decoder_name,
+            self.decoder_version,
+        )
+
+
+# CRITICAL: a record is one real host.  The first row is the original 0.32.0 qualification and is
+# built from the constants above so that both spellings can never disagree; the second row is the
+# host that served the acceptance run of the 0.44+ line.  Never add a row from a mix of values
+# taken from different hosts, and never remove a row to "update" the host: a ComfyUI that still
+# matches an older row stays qualified.  Membership is decided per record, never per field, so a
+# value from one row cannot be paired with a value from another.
+QUALIFIED_HOST_RECORDS: tuple[QualifiedHostRecord, ...] = (
+    QualifiedHostRecord(
+        host_version=QUALIFIED_COMFYUI_HOST_VERSION,
+        host_revision=QUALIFIED_COMFYUI_HOST_REVISION,
+        minimax_h3_node_source_sha256=QUALIFIED_MINIMAX_H3_NODE_SOURCE_SHA256,
+        video_node_source_sha256=QUALIFIED_VIDEO_NODE_SOURCE_SHA256,
+        video_types_source_sha256=QUALIFIED_VIDEO_TYPES_SOURCE_SHA256,
+        decoder_name=QUALIFIED_DECODER_NAME,
+        decoder_version=QUALIFIED_DECODER_VERSION,
+    ),
+    QualifiedHostRecord(
+        host_version="0.46.0",
+        host_revision="830ccd9ee78811508453ee1a042bf83a6a280b8a",  # pragma: allowlist secret
+        minimax_h3_node_source_sha256=(
+            # pragma: allowlist nextline secret
+            "32da0ea654f884b6c9dac74caaf81f1354dfd27686109b1b81952a24689f6492"
+        ),
+        video_node_source_sha256=(
+            # pragma: allowlist nextline secret
+            "e2ab9d82cb803b6fc2ad922bff0926d32888bd7387ec446b3e66c1d146319c83"
+        ),
+        video_types_source_sha256=(
+            # pragma: allowlist nextline secret
+            "e7191971c6dea06820c4cbe950d12c7bc2efff2672ad68237f8cff81b38e4624"
+        ),
+        decoder_name="pyav",
+        decoder_version="18.1.0",
+    ),
+)
+
+
+def qualified_host_record_for(
+    *,
+    minimax_h3_node_source_sha256: str,
+    video_node_source_sha256: str,
+    video_types_source_sha256: str,
+    decoder_name: str,
+    decoder_version: str,
+) -> QualifiedHostRecord | None:
+    """Return the one record whose five observed identity values all match, else ``None``."""
+
+    observed = (
+        minimax_h3_node_source_sha256,
+        video_node_source_sha256,
+        video_types_source_sha256,
+        decoder_name,
+        decoder_version,
+    )
+    for record in QUALIFIED_HOST_RECORDS:
+        if observed == (
+            record.minimax_h3_node_source_sha256,
+            record.video_node_source_sha256,
+            record.video_types_source_sha256,
+            record.decoder_name,
+            record.decoder_version,
+        ):
+            return record
+    return None
+
+
+@dataclass(frozen=True, slots=True)
 class ContinuityCapability:
     """Process-local source/host/decoder identity; no capability fingerprint is persisted."""
 
@@ -360,12 +482,16 @@ class ContinuityCapability:
         _version(self.decoder_version, "capability.decoder_version")
 
     def assert_qualified(self) -> None:
-        if (
-            self.video_node_source_sha256 != QUALIFIED_VIDEO_NODE_SOURCE_SHA256
-            or self.video_types_source_sha256 != QUALIFIED_VIDEO_TYPES_SOURCE_SHA256
-            or self.decoder_name != QUALIFIED_DECODER_NAME
-            or self.decoder_version != QUALIFIED_DECODER_VERSION
-        ):
+        # CRITICAL: all four values must come from the SAME record.  Comparing each field against
+        # "any record" would admit a video source from one host paired with a decoder from another,
+        # a combination no real host ever had.  Host version and revision are not compared.
+        observed = (
+            self.video_node_source_sha256,
+            self.video_types_source_sha256,
+            self.decoder_name,
+            self.decoder_version,
+        )
+        if not any(observed == record.capability_identity() for record in QUALIFIED_HOST_RECORDS):
             raise ContinuityAdmissionError("capability_drift")
 
 
@@ -1203,8 +1329,10 @@ __all__ = [
     "QUALIFIED_COMFYUI_HOST_VERSION",
     "QUALIFIED_DECODER_NAME",
     "QUALIFIED_DECODER_VERSION",
+    "QUALIFIED_HOST_RECORDS",
     "QUALIFIED_VIDEO_NODE_SOURCE_SHA256",
     "QUALIFIED_VIDEO_TYPES_SOURCE_SHA256",
+    "QualifiedHostRecord",
     "VideoAdmissionMetadata",
     "assert_accepted_m17_08_successor_identity",
     "bind_native_tail_to_successor",
@@ -1212,5 +1340,6 @@ __all__ = [
     "build_continuity_policy",
     "decode_continuity_boundary_receipt",
     "estimate_tensor_bytes",
+    "qualified_host_record_for",
     "validate_predecessor_artifact_admission",
 ]

@@ -344,6 +344,28 @@ def test_materializer_preserves_full_reference_source_profile_and_exact_prompt()
     claim.release()
 
 
+def test_a_user_reference_segment_compiles_its_summary_as_reference_generation() -> None:
+    #  A2 (OWNER-353), the real entry point of a user-reference film: the materializer,
+    # then the compile. A plain reference image is a reference-slot asset, so the summary opens
+    # with the guide's "[reference generation]", and the rest is the film's own text, never a
+    # fixed fallback line.
+    intent = "A subject crosses the scene."
+    sidebar = SidebarWorkspaceRegistry(max_entries=4, ttl_seconds=60)
+    source = _source(sidebar, mode=TaskMode.REF2VA, user_intent=intent)
+    context, proposal = _proposal(source, parts=(8,))
+
+    claim = CanonicalProductionMaterializer(source, workspace_registry=sidebar)(
+        context, proposal, proposal.segments[0]
+    )
+    sections = {s.heading: s.body for s in claim.report.prompt_document.sections}
+    assert sections["summary"].startswith("[reference generation] ")
+    assert (
+        "The task relationship is not explicitly declared." not in claim.report.prompt_document.text
+    )
+    assert sections["summary"].removeprefix("[reference generation] ") in intent
+    claim.release()
+
+
 def test_canonical_lowering_rebuilds_the_actual_node_pipeline_exactly() -> None:
     sidebar = SidebarWorkspaceRegistry(max_entries=4, ttl_seconds=60)
     source = _source(sidebar)

@@ -5,11 +5,17 @@
 // paths, URLs, credentials or provider payloads. Draft persistence requires explicit consent.
 
 import type { NleSurfaceCapability } from "../contracts/nleSurfaceCapability";
-import type { ManagedReadiness } from "../contracts/managedQualificationCodec";
 import type {
-  AutomaticPlanProjection,
-  PlanningProjection,
-  SegmentationPolicy,
+  ContinuationUnavailableReason,
+  ManagedReadiness,
+} from "../contracts/managedQualificationCodec";
+import {
+  DEFAULT_SEGMENT_JOINS,
+  continuousJoinSuccessors,
+  type AutomaticPlanProjection,
+  type PlanningProjection,
+  type SegmentJoins,
+  type SegmentationPolicy,
 } from "../contracts/productionPlanningCodec";
 import type {
   ProductionAuthoringImportReceipt,
@@ -17,10 +23,14 @@ import type {
   ProductionAuthoringImportRequest,
 } from "../contracts/productionAuthoringImportCodec";
 import type { ProductionAuthoringImportRefusal } from "../host/productionAuthoringImportClient";
+import { PIN_FRAMES } from "../contracts/continuationLattice";
+import type { ProductionSegment } from "../contracts/productionWorkbenchCodec";
 import type { OutputCapability } from "../contracts/authoringOutputCodec";
 import type { ManagedSequenceProjection } from "../host/managedSequenceClient";
 import type { ManagedSerialReattachResult } from "../host/managedSequenceRunnerContract";
 import type { SequenceRunnerDiagnostics } from "../host/managedSequenceDiagnostics";
+import type { ReferenceRouteReason } from "../host/referenceRouteReason";
+import type { ManagedGenerationDecision } from "../host/templateAcceleration";
 import type {
   OverlayBounds,
   OverlayInternalPane,
@@ -117,6 +127,17 @@ export type NlePlanningState = Readonly<{
   storyboardReviewOpen: boolean;
   storyboardRows: readonly StoryboardShotDraft[];
   error: string | null;
+  /** The join setting the next prepare asks for; session state, never saved in the project. */
+  segmentJoins?: SegmentJoins;
+  /** Continuous boundaries (milliseconds) the user switched to cuts; propose sends them. */
+  cutBoundaries?: readonly number[];
+  /**
+   * The capability the last readiness report found missing for a continuous join, or null once a
+   * report found it available. It disables the continuous setting; it never restores it by itself.
+   */
+  continuationUnavailable?: ContinuationUnavailableReason | null;
+  /** Why the last proposal did not run on the reference route; null when it did or never asked. */
+  referenceRouteNotice?: ReferenceRouteReason | null;
 }>;
 
 export type NleReadinessStatus =
@@ -156,6 +177,12 @@ export type NleSequenceState = Readonly<{
   failure: string | null;
   polling: boolean;
   busy: boolean;
+  /**
+   * What the last Start decided about fast generation, with the notice when the setting was on but
+   * the sequence runs on the standard path. Absent until a Start decides; a new Start replaces it,
+   * and it never changes whether Start is enabled.
+   */
+  fastGeneration?: ManagedGenerationDecision | null;
 }>;
 
 /** A one-shot request for the sidebar to select a Production function (consumed by generation). */
@@ -215,6 +242,10 @@ export const initialNlePlanningState: NlePlanningState = Object.freeze({
   storyboardReviewOpen: false,
   storyboardRows: Object.freeze([]),
   error: null,
+  segmentJoins: DEFAULT_SEGMENT_JOINS,
+  cutBoundaries: Object.freeze([]),
+  continuationUnavailable: null,
+  referenceRouteNotice: null,
 });
 
 export const initialNleReadinessState: NleReadinessState = Object.freeze({
@@ -276,4 +307,57 @@ export function readinessIsStale(
     readiness.boundPlanFingerprint !== null &&
     readiness.boundPlanFingerprint !== planFingerprint
   );
+}
+
+/**
+ * The segments the live automatic plan joins continuously to their predecessor: empty unless the
+ * browser holds an imported plan bound to the current Production workspace. After any edit of the
+ * workspace (a replace included) the plan is stale and the set is empty, so a boundary is again
+ * named by its relation alone.
+ */
+export function liveContinuousJoins(
+  planning: NlePlanningState | undefined,
+  currentWorkspaceFingerprint: string | undefined,
+): ReadonlySet<string> {
+  if (
+    planning === undefined ||
+    planning.plan === null ||
+    currentWorkspaceFingerprint === undefined ||
+    planning.boundWorkspaceFingerprint !== currentWorkspaceFingerprint
+  )
+    return new Set();
+  return continuousJoinSuccessors(planning.plan);
+}
+
+/**
+ * The segments whose boundary the Production workbench names as a continuous join.
+ *
+ * CRITICAL: a published run decides whenever one exists. A delivered head trim of `PIN_FRAMES` is a
+ * join, and a trim of 0 is not, whatever a live plan says: a degraded join keeps its predecessor
+ * relation and the plan's continuous receipt, but it ran as its cut. Only a segment with no
+ * published run falls back to the live plan's own receipts, a join that is planned and has not
+ * run. Reading the plan first, or accepting either source, names a degraded join as joined;
+ * dropping the run source loses the label after a selection change or a reload, which drop the
+ * plan and keep the runs. Every other boundary, manual projects included, keeps its relation's
+ * name.
+ */
+export function workbenchContinuousJoins(
+  segments:
+    | readonly Pick<ProductionSegment, "segmentId" | "deliveredGeometry">[]
+    | undefined,
+  planning: NlePlanningState | undefined,
+  currentWorkspaceFingerprint: string | undefined,
+): ReadonlySet<string> {
+  const planned = liveContinuousJoins(planning, currentWorkspaceFingerprint);
+  const joined = new Set<string>();
+  for (const segment of segments ?? []) {
+    const geometry = segment.deliveredGeometry;
+    if (
+      geometry !== null
+        ? geometry.headTrimFrames === PIN_FRAMES
+        : planned.has(segment.segmentId)
+    )
+      joined.add(segment.segmentId);
+  }
+  return joined;
 }

@@ -6,9 +6,12 @@ import {
 } from "./imageCropCapability";
 import {
   decodeSequenceMediaBindingSet,
+  decodeVisualSequenceMediaBindingSet,
   SequenceMediaBindingError,
   type SequenceMediaBindingSet,
+  type VisualSequenceMediaBindingSet,
 } from "./sequenceMediaBindings";
+import { isVisualRecipe } from "./visualReferenceRecipe";
 import { sequenceUsesSourceGeometry } from "./sequenceGeometry";
 import {
   FRAME_BINDINGS,
@@ -23,6 +26,25 @@ export type PreparedSequenceMedia = Readonly<{
   bindings: SequenceMediaBindingSet | null;
   geometryDonorAssetId: string | null;
 }>;
+/** One visual Ref2VA child: the complete retained ordered set and never a geometry donor. */
+export type PreparedVisualSequenceMedia = Readonly<{
+  sequenceTaskMode: "ref2va";
+  bindings: VisualSequenceMediaBindingSet;
+  geometryDonorAssetId: null;
+}>;
+/** The one visual child's media, from its prepared context's complete retained set. */
+export function privateVisualMediaFromPrepared(
+  prepared: Readonly<{ media_bindings: VisualSequenceMediaBindingSet }>,
+): PreparedVisualSequenceMedia {
+  return Object.freeze({
+    sequenceTaskMode: "ref2va",
+    bindings: prepared.media_bindings,
+    geometryDonorAssetId: null,
+  });
+}
+/** Either alternative, for the seams that dispatch on the mode family. */
+export type AnyPreparedSequenceMedia =
+  PreparedSequenceMedia | PreparedVisualSequenceMedia;
 
 const changed = (): never => {
   throw new SequenceMediaBindingError("sequence_media_changed", {
@@ -44,11 +66,95 @@ const unavailable = (): never => {
   throw new SequenceMediaBindingError("sequence_media_unavailable");
 };
 
+/**
+ * Visual Ref2VA child: the retained V2 set supplies every source, and the canvas ids in the
+ * request are selectors that must name the same loaders in the same order.
+ */
+function resolveVisualSpliceMedia(
+  inputs: AppModeInputs,
+  prepared: PreparedVisualSequenceMedia,
+): SpliceMedia {
+  if (
+    Object.keys(prepared).length !== 3 ||
+    prepared.geometryDonorAssetId !== null ||
+    inputs.task_mode !== "ref2va" ||
+    inputs.first_frame_source !== undefined ||
+    inputs.last_frame_source !== undefined ||
+    inputs.reference_audio_sources !== undefined ||
+    inputs.image_crops !== undefined
+  )
+    return changed();
+  const entries = decodeVisualSequenceMediaBindingSet(
+    prepared.bindings,
+  ).entries;
+  const rows = entries.map((row) => ({
+    assetId: row.asset_id,
+    role: row.role,
+    kind: row.kind,
+  }));
+  // CRITICAL: the three closed recipes are the only sets a visual child may materialize. An
+  // audio row cannot decode here, and any other image/video mix exceeds the sequence capacity.
+  if (
+    !isVisualRecipe(
+      rows.map(() => "reference"),
+      rows,
+    )
+  )
+    return unavailable();
+  const images = entries.filter((row) => row.kind === "image");
+  const videos = entries.filter((row) => row.kind === "video");
+  const same = (
+    given: readonly string[] | undefined,
+    expected: readonly string[],
+  ) =>
+    expected.length === 0
+      ? given === undefined
+      : given !== undefined &&
+        given.length === expected.length &&
+        given.every((id, index) => id === expected[index]);
+  if (
+    !same(
+      inputs.reference_image_sources,
+      images.map((row) => row.loader_node_id),
+    ) ||
+    !same(
+      inputs.reference_video_sources,
+      videos.map((row) => row.loader_node_id),
+    )
+  )
+    return changedAtSelector();
+  // IMPORTANT: a visual child never carries a reference soundtrack. The decision is explicit
+  // when a video is present and absent otherwise, so no graph can inherit the template default
+  // of `included`, which would wire the soundtrack into the Registry and the native node.
+  if (
+    videos.length
+      ? inputs.reference_video_soundtrack !== "excluded"
+      : inputs.reference_video_soundtrack !== undefined
+  )
+    return changed();
+  // CRITICAL: both lists are always explicit, even when empty. The splice reads an omitted
+  // reference list as "keep the template's own sample count", so a video-only child that left
+  // `referenceImages` out would silently keep the template's sample image sockets and loaders.
+  return {
+    referenceImages: images.map((row) => ({
+      type: "LoadImage",
+      widgetValues: [row.locator, "image"],
+    })),
+    referenceVideos: videos.map((row) => ({
+      type: "LoadVideo",
+      widgetValues: [row.locator, "image"],
+    })),
+    referenceVideoSoundtrack: "excluded" as const,
+  };
+}
+
 /** Original canvas IDs are selectors only; the retained binding supplies the source. */
 export function resolvePreparedSequenceSpliceMedia(
   inputs: AppModeInputs,
-  prepared: PreparedSequenceMedia,
+  prepared: AnyPreparedSequenceMedia,
 ): SpliceMedia {
+  if (prepared.sequenceTaskMode === "ref2va")
+    return resolveVisualSpliceMedia(inputs, prepared);
   if (
     Object.keys(prepared).length !== 3 ||
     inputs.image_crops !== undefined ||
@@ -126,10 +232,11 @@ export function resolvePreparedSequenceSpliceMedia(
 export function applyPreparedSequenceCrops(
   result: SpliceResult,
   inputs: AppModeInputs,
-  prepared: PreparedSequenceMedia,
+  prepared: AnyPreparedSequenceMedia,
 ): SpliceResult {
   resolvePreparedSequenceSpliceMedia(inputs, prepared);
-  const entries = prepared.bindings?.entries ?? [];
+  const entries: readonly VisualSequenceMediaBindingSet["entries"][number][] =
+    prepared.bindings?.entries ?? [];
   if (
     result.mediaNodeIds.crops !== undefined ||
     result.mediaNodeIds.retainedCrops !== undefined
@@ -155,10 +262,16 @@ export function applyPreparedSequenceCrops(
   > = {};
   for (const entry of entries) {
     if (entry.transform === null) continue;
+    // A visual child names its loader by position among its image rows; a frame child by role.
     const loaderId =
-      entry.role === "first_frame"
-        ? (result.mediaNodeIds.firstFrame ?? result.mediaNodeIds.geometryDonor)
-        : result.mediaNodeIds.lastFrame;
+      prepared.sequenceTaskMode === "ref2va"
+        ? result.mediaNodeIds.referenceImages[
+            entries.filter((row) => row.kind === "image").indexOf(entry)
+          ]
+        : entry.role === "first_frame"
+          ? (result.mediaNodeIds.firstFrame ??
+            result.mediaNodeIds.geometryDonor)
+          : result.mediaNodeIds.lastFrame;
     const loaders = nodes.filter((node) => node.id === loaderId);
     if (loaders.length !== 1) return unavailable();
     const loader = loaders[0]!;

@@ -13,6 +13,11 @@ import {
 import { recognizeH3InferenceCanvas } from "./graphRecognition";
 import { referenceCapacity } from "./referenceSelection";
 import type { ImageCrop } from "./imageCropGeometry";
+import {
+  TEMPLATE_WIDGET_NAMES,
+  writeWidgetValue,
+  writeWidgetValues,
+} from "./widgetValueWrite";
 
 export type Json = Record<string, unknown>;
 
@@ -805,22 +810,12 @@ export function rebindExistingContextAuthoring(
   // step/Turbo, LoRA, guidance, denoise, seed or geometry defaults here silently
   // changes the user's inference cost and output. Every other node, link and
   // media field survives from the serialized graph byte-for-byte.
-  request.widgets_values = [
-    requestWidgets[0],
-    options.userIntent,
-    requestWidgets[2],
-  ];
-  sharedSource.widgets_values = [options.durationSeconds];
-  if (isRecord(requestNamedWidgets))
-    request.widgets_values_named = {
-      ...requestNamedWidgets,
-      user_intent: options.userIntent,
-    };
-  if (isRecord(sharedNamedWidgets))
-    sharedSource.widgets_values_named = {
-      ...sharedNamedWidgets,
-      value: options.durationSeconds,
-    };
+  // The earlier checks proved the request has exactly three widgets with a string at slot 1, the
+  // shared source exactly one number, and that a named map, when present, already carries the
+  // written key and agrees with the positional layout. The shared writer therefore changes the
+  // same copies as before: one slot of each array, and the one named value.
+  writeWidgetValue(request, 1, "user_intent", options.userIntent);
+  writeWidgetValue(sharedSource, 0, "value", options.durationSeconds);
   return {
     workflow,
     requestNodeId: String(request.id),
@@ -1031,15 +1026,16 @@ export function applyDuration(
       (candidate) => String(candidate.id ?? "") === String(anchor.type ?? ""),
     );
     if (definition === undefined) return { applied: false };
-    const order = widgetOrder(definition);
-    const index = order.indexOf("value_1");
-    const widgets = Array.isArray(anchor.widgets_values)
-      ? [...anchor.widgets_values]
-      : [];
-    if (index < 0 || index >= widgets.length) return { applied: false };
-    widgets[index] = durationSeconds;
-    anchor.widgets_values = widgets;
-    return { applied: true };
+    const index = widgetOrder(definition).indexOf("value_1");
+    // CRITICAL: the slot comes from the definition and the name is the promoted input's own; both
+    // copies of the duration must be written. A frontend that restores by name (1.61.2 and later)
+    // discards a positional-only write, and the template's own duration comes back unnoticed.
+    return {
+      applied:
+        index >= 0 &&
+        writeWidgetValue(anchor, index, "value_1", durationSeconds) !==
+          undefined,
+    };
   }
 
   const links = linkList(workflow).filter(Array.isArray) as unknown[][];
@@ -1063,6 +1059,8 @@ export function applyDuration(
   const primitive = originOf(operand?.link);
   if (primitive === undefined || primitive.type !== "PrimitiveFloat")
     return { applied: false };
-  primitive.widgets_values = [durationSeconds];
+  writeWidgetValues(primitive, TEMPLATE_WIDGET_NAMES.PrimitiveFloat, [
+    durationSeconds,
+  ]);
   return { applied: true, source: primitive };
 }

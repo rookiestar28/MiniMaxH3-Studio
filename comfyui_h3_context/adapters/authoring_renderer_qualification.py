@@ -29,7 +29,7 @@ from .authoring_render_service import RenderExecutionIdentity, RenderServiceErro
 # CRITICAL: reissue each changed Source/Public subject by executing its actual corpus;
 # Source admission alone cannot qualify the redacted renderer's implementation bytes.
 _ACCEPTED_EVIDENCE: Final[str | None] = (
-    "sha256:7b1059b02d8662802ffd948035fdb9257162add4177360a50b00d7d36861e280"
+    "sha256:90dbfab1f8c5f00bab418d8a283fc046cf5cf71a7b4e2a30f0359f3955e78829"
 )
 _PACKAGE = Path(__file__).resolve().parents[1]
 _EVIDENCE = _PACKAGE / "contracts" / "authoring_renderer_qualification_v2.json"
@@ -67,6 +67,8 @@ _IMPLEMENTATION_PATHS: Final = (
     "adapters/authoring_image_source.py",
     "adapters/authoring_fonts.py",
     "adapters/av_reconstruction_media.py",
+    # The shared artifact store delegates directory creation through this platform boundary.
+    "adapters/posix_storage_ops.py",
     "adapters/segment_artifact_store.py",
 )
 

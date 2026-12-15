@@ -1,3 +1,5 @@
+import { createSplitterRebase, type SplitterRebase } from "./splitterRebase";
+
 // The five-stage navigation and sibling header require the qualified 704px product floor.
 export const MIN_SIDEBAR_WIDTH_PX = 704;
 
@@ -146,7 +148,8 @@ export function availableSidebarWidth({
     hostLeft + 1,
     finiteBound(host.right, canvasRight),
   );
-  // CRITICAL: PrimeVue lays the sidebar and graph canvas out as adjacent flex panels. The
+  // CRITICAL: the host lays the sidebar and graph canvas out as adjacent panels, in a Reka
+  // splitter from frontend 1.57.1 and in a PrimeVue splitter before it. The
   // canvas's current remainder is not the total space available to the sidebar; using it alone
   // makes ResizeObserver alternate the requested minimum as each panel moves the other. Their
   // bounded union is the stable surface, still capped by the viewport and any opposite sidebar.
@@ -197,8 +200,9 @@ function containsGraphCanvas(element: HTMLElement): boolean {
 }
 
 function splitterFor(hostOwner: HTMLElement): HTMLElement | undefined {
-  // IMPORTANT: PrimeVue marks its splitter; Reka keeps only sidebar/canvas shapes. Resolving
-  // solely by .p-splitter loses canvas/opposite clamps on newer hosts. Stay in the nearest
+  // IMPORTANT: the Reka splitter of frontend 1.57.1 and later keeps only sidebar/canvas shapes,
+  // while the PrimeVue splitter of older hosts marks itself. Resolving
+  // solely by .p-splitter loses canvas/opposite clamps on current hosts. Stay in the nearest
   // shared topology, excluding the document body so unrelated host panels never constrain us.
   for (
     let parent = hostOwner.parentElement;
@@ -229,8 +233,9 @@ function siblingPanel(hostOwner: HTMLElement): HTMLElement | undefined {
     horizontalBounds(siblingCanvas(hostOwner)) ??
     horizontalBounds(splitterRoot);
   const hostOnLeft = hostBounds.left <= (canvas?.left ?? 0) + 1;
-  // The pinned host marks persistent sidebar owners explicitly; prefer that seam over the
-  // generic PrimeVue panel class, whose central sibling normally contains the graph canvas.
+  // Every observed host (1.53.6 to 1.61.7) marks persistent sidebar owners explicitly; prefer that
+  // seam over the generic older-host PrimeVue panel class, whose central sibling normally
+  // contains the graph canvas.
   const ownerClass = hostOwner.classList.contains("side-bar-panel")
     ? "side-bar-panel"
     : hostOwner.classList.contains("p-splitterpanel")
@@ -247,8 +252,9 @@ function siblingPanel(hostOwner: HTMLElement): HTMLElement | undefined {
         candidate.classList.contains(ownerClass),
     )
     .find((candidate) => {
-      // PrimeVue's central splitter panel is a normal canvas, not an opposite persistent
-      // sidebar. Keep this compatibility fallback only for hosts exposing p-splitterpanel alone.
+      // An older host's PrimeVue central splitter panel is a normal canvas, not an opposite
+      // persistent sidebar. Keep this compatibility fallback only for hosts exposing
+      // p-splitterpanel alone.
       if (ownerClass === "p-splitterpanel" && containsGraphCanvas(candidate))
         return false;
       const candidateBounds = horizontalBounds(candidate);
@@ -365,6 +371,7 @@ export function createSidebarWidthController(
   let scheduledHandle: ScheduledHandle | undefined;
   let observer: ResizeObserver | undefined;
   let resizeListenerActive = false;
+  let rebase: SplitterRebase | undefined;
 
   const observeOwners = (): void => {
     if (observer === undefined) return;
@@ -395,7 +402,8 @@ export function createSidebarWidthController(
     for (const element of elements) {
       capture(element);
       // CRITICAL: measure every geometry owner before writing min-width. Browser reflow can make
-      // a 233px PrimeVue panel immediately report 704px while its 17px flex-basis stays stale.
+      // a 233px panel (seen on the PrimeVue-layout host) immediately report 704px while its 17px
+      // flex-basis stays stale.
       measuredWidths.set(element, measuredWidth(element));
     }
     // IMPORTANT: the floor is a minimum, never a width. The host sizes its content wrapper and
@@ -405,6 +413,12 @@ export function createSidebarWidthController(
     for (const element of elements) {
       element.style.setProperty(propertyNames.minWidth, `${minimumWidth}px`);
     }
+    // CRITICAL: this floor only clamps what is drawn. The host splitter keeps its own size for the panel
+    // and never reads the DOM, so with that size below the floor the first part of a widening drag moves
+    // nothing on screen. Bringing the splitter's size up to the floor is `splitterRebase.ts`, run after the
+    // write above and never before it; it stops just under the floor, because a landing above it makes the
+    // host store a width. Do not replace it with a stored width or a concrete width on the panel.
+    rebase?.run(hostOwner, minimumWidth);
     if (hostOwner !== undefined) {
       const currentWidth = measuredWidths.get(hostOwner) ?? 0;
       const targetWidth = Math.max(
@@ -451,6 +465,8 @@ export function createSidebarWidthController(
     }
     observer?.disconnect();
     observer = undefined;
+    rebase?.dispose();
+    rebase = undefined;
     if (scheduledHandle !== undefined) {
       cancel(scheduledHandle);
       scheduledHandle = undefined;
@@ -461,6 +477,7 @@ export function createSidebarWidthController(
   };
 
   try {
+    rebase = createSplitterRebase(mount, () => scheduleApply());
     apply();
     scheduleApply();
     if (typeof ResizeObserver === "function") {

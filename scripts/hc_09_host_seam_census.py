@@ -56,11 +56,18 @@ _DETECTORS: Mapping[str, re.Pattern[str]] = {
     ),
     "frontend.app.extension_manager.workflow.active_workflow": re.compile(r"\bactiveWorkflow\b"),
     "frontend.app.extension_manager.workflow.open_workflows": re.compile(r"\bopenWorkflows\b"),
-    "frontend.app.graph": re.compile(r"(?:\bapp\.graph\b|\bgraph\?:\s*\{)"),
+    # `rootGraphOrUndefined` and `rootGraph` are the 1.57+ names of the value `app.graph` still
+    # returns as a deprecated alias, so they belong to this seam and to no other.
+    "frontend.app.graph": re.compile(
+        r"(?:\bapp\.(?:graph|rootGraph|rootGraphOrUndefined)\b|\bgraph\?:\s*\{)"
+    ),
     "frontend.app.graph.change": re.compile(r"(?:\bgraph\.change!?\s*\(|\bchange\?\s*\(\s*\)\s*:)"),
+    # The canvas element's `litegraph:set-graph` event is a second event source for the same
+    # canvas refresh listeners (a root-graph swap sends nothing on the old graph's own `events`),
+    # so its probe and its event name are detected here and no seam of its own exists.
     "frontend.app.graph.events": re.compile(
         r"(?:\bapp\.graph\?\.events\b|\bevents\?:\s*(?:EventTarget|EventSource)|"
-        r"\bprobeGraphEvents\b)"
+        r"\bprobeGraphEvents\b|\bprobeGraphSwapSource\b|\blitegraph:set-graph\b)"
     ),
     "frontend.app.graph.get_node_by_id": re.compile(
         r"(?:\bgraph\.getNodeById\b|\bgetNodeById\?\s*\()"
@@ -96,9 +103,19 @@ _ALLOWED_APP_MEMBERS = frozenset(
         "loadApiJson",
         "loadGraphData",
         "registerExtension",
+        "rootGraph",
+        "rootGraphOrUndefined",
         "ui",
     }
 )
+# IMPORTANT: `app.canvas` is the host's whole canvas facade, so it is never classified on its own.
+# It is read only to find the `litegraph:set-graph` event source, which the census counts under
+# `frontend.app.graph.events`, and only a file that names that probe may read it; a read anywhere
+# else stays an unclassified member and fails the census. Adding a name here widens what a source
+# file may touch on the host, which is a contract change that needs its own plan amendment.
+_PROBE_SCOPED_APP_MEMBERS: Mapping[str, re.Pattern[str]] = {
+    "canvas": re.compile(r"\bprobeGraphSwapSource\b"),
+}
 _ALLOWED_API_MEMBERS = frozenset(
     {"addEventListener", "fetchApi", "fileURL", "queuePrompt", "removeEventListener"}
 )
@@ -275,12 +292,19 @@ def scan_host_seams(
     for path in _source_paths(root):
         relative = _relative(root, path)
         text = path.read_text(encoding="utf-8")
-        for seam_id, pattern in _DETECTORS.items():
-            if pattern.search(text) is not None:
-                detected[seam_id].add(relative)
+        matched = {
+            seam_id for seam_id, pattern in _DETECTORS.items() if pattern.search(text) is not None
+        }
+        for seam_id in matched:
+            detected[seam_id].add(relative)
         if relative.startswith("frontend/src/"):
             member_text = _LITERAL_OR_COMMENT.sub("", text)
             for object_name, member_name in _HOST_MEMBER.findall(member_text):
+                gate = _PROBE_SCOPED_APP_MEMBERS.get(member_name) if object_name == "app" else None
+                if gate is not None:
+                    if gate.search(text) is None:
+                        unknown.add(f"{relative}:{object_name}.{member_name}")
+                    continue
                 allowed = _ALLOWED_APP_MEMBERS if object_name == "app" else _ALLOWED_API_MEMBERS
                 if member_name not in allowed:
                     unknown.add(f"{relative}:{object_name}.{member_name}")

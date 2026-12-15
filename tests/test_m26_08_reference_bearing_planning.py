@@ -147,6 +147,7 @@ def plan(
     *,
     rows: tuple[StoryboardShotV1, ...] | None = None,
     policy: SegmentationPolicyV1 = SegmentationPolicyV1.AUTO_STORYBOARD,
+    expected_blockers: tuple[str, ...] = (),
 ) -> tuple[ProductionPlanningContextV2, SegmentationProposalV2]:
     """Prepare, admit and propose; `rows=None` uses the Context's own generated storyboard."""
 
@@ -177,7 +178,7 @@ def plan(
     assert isinstance(admission, ProductionStoryboardAdmissionV2), getattr(admission, "code", None)
     proposal = build_segmentation_proposal(context, admission)
     assert isinstance(proposal, SegmentationProposalV2), getattr(proposal, "code", None)
-    assert proposal.blocker_codes == ()
+    assert tuple(code.value for code in proposal.blocker_codes) == expected_blockers
     return context, proposal
 
 
@@ -226,9 +227,9 @@ def two_places(seconds: float) -> str:
 
 def test_first_frame_context_plans_with_the_frame_owned_by_the_opening_segment() -> None:
     origin = source(TaskMode.I2VA, SINGLE, 10, first_frame=object())
-    context, proposal = plan(origin, 30, rows=rows_at((8, 20), 30))
+    context, proposal = plan(origin, 30, rows=rows_at((10, 20), 30))
     assert shape(proposal) == (
-        (8, 12, 10),
+        (10, 10, 10),
         ("i2va", "t2va", "t2va"),
         (("first_frame_1",), (), ()),
     )
@@ -262,9 +263,9 @@ def test_first_frame_context_plans_from_its_own_generated_storyboard(
 def test_last_frame_context_plans_with_the_frame_owned_by_the_closing_segment() -> None:
     origin = source(TaskMode.L2VA, SINGLE, 15, last_frame=object())
     assert preamble(origin.report.prompt_document.text) == last_sentence(1, "15.08")
-    context, proposal = plan(origin, 30, rows=rows_at((8, 20), 30))
+    context, proposal = plan(origin, 30, rows=rows_at((10, 20), 30))
     assert shape(proposal) == (
-        (8, 12, 10),
+        (10, 10, 10),
         ("t2va", "t2va", "l2va"),
         ((), (), ("last_frame_1",)),
     )
@@ -290,9 +291,9 @@ def test_closing_segment_names_its_own_last_shot() -> None:
 def test_two_frame_context_splits_its_frames_between_the_outer_segments() -> None:
     origin = source(TaskMode.FL2VA, SINGLE, 15, first_frame=object(), last_frame=object())
     assert preamble(origin.report.prompt_document.text) == both_sentence(1, "15.08")
-    context, proposal = plan(origin, 30, rows=rows_at((8, 20), 30))
+    context, proposal = plan(origin, 30, rows=rows_at((10, 20), 30))
     assert shape(proposal) == (
-        (8, 12, 10),
+        (10, 10, 10),
         ("i2va", "t2va", "l2va"),
         (("first_frame_1",), (), ("last_frame_1",)),
     )
@@ -358,14 +359,26 @@ def test_full_reference_context_plans_from_its_own_generated_storyboard(
     target: int, policy: SegmentationPolicyV1, durations: tuple[int, ...]
 ) -> None:
     origin = source(TaskMode.REF2VA, SINGLE, 10, images=[object(), object()])
-    context, proposal = plan(origin, target, policy=policy)
+    blocked = target > 15
+    context, proposal = plan(
+        origin,
+        target,
+        policy=policy,
+        expected_blockers=("sequence_reference_capacity_exceeded",) if blocked else (),
+    )
     assert shape(proposal) == (
         durations,
         ("ref2va",) * len(durations),
         (("image_1", "image_2"),) * len(durations),
     )
     assert all(preamble(segment.local_prompt) is None for segment in proposal.segments)
-    materialized(origin, context, proposal)
+    if blocked:
+        from test_full_reference_frame_ownership import _service_import
+
+        assert not proposal.importable
+        assert _service_import(origin, target, (), canonical=True, policy=policy, blocked=True) == 0
+    else:
+        materialized(origin, context, proposal)
 
 
 def _section(report: ContextReport, heading: str) -> str:
@@ -388,9 +401,26 @@ def test_multi_shot_full_reference_context_is_valid_and_planned(intent: str) -> 
     context, proposal = plan(origin, 15)
     assert sum(shape(proposal)[0]) == 15
     materialized(origin, context, proposal)
-    context, proposal = plan(origin, 30, rows=rows_at((8, 20), 30))
-    assert shape(proposal)[:2] == ((8, 12, 10), ("ref2va",) * 3)
-    materialized(origin, context, proposal)
+    context, proposal = plan(
+        origin,
+        30,
+        rows=rows_at((10, 20), 30),
+        expected_blockers=("sequence_reference_capacity_exceeded",),
+    )
+    assert shape(proposal)[:2] == ((10, 10, 10), ("ref2va",) * 3)
+    from test_full_reference_frame_ownership import _service_import
+
+    assert not proposal.importable
+    assert (
+        _service_import(
+            origin,
+            30,
+            rows_at((10, 20), 30),
+            policy=SegmentationPolicyV1.AUTO_STORYBOARD,
+            blocked=True,
+        )
+        == 0
+    )
 
 
 def test_a_full_reference_summary_without_shot_markers_is_unchanged() -> None:
@@ -440,19 +470,26 @@ def _selectors(projection: dict[str, Any]) -> dict[str, Any]:
             TaskMode.I2VA,
             {"first_frame": object()},
             "user_reviewed_typed_rows",
-            rows_at((8, 20), 30),
+            rows_at((10, 20), 30),
             ["i2va", "t2va", "t2va"],
         ),
         (
             TaskMode.L2VA,
             {"last_frame": object()},
             "user_reviewed_typed_rows",
-            rows_at((8, 20), 30),
+            rows_at((10, 20), 30),
             ["t2va", "t2va", "l2va"],
         ),
         (
             TaskMode.REF2VA,
             {"images": [object(), object()]},
+            "canonical_optimized_prompt",
+            (),
+            ["ref2va", "ref2va"],
+        ),
+        (
+            TaskMode.REF2VA,
+            {"images": [object()], "videos": [object()]},
             "canonical_optimized_prompt",
             (),
             ["ref2va", "ref2va"],
@@ -522,6 +559,34 @@ def test_service_plans_and_imports_a_reference_bearing_context(
         )
     ).to_wire()
     assert [row["task_mode"] for row in proposed["proposal"]["segments"]] == modes
+    registry_images = registry.get("images")
+    if mode is TaskMode.REF2VA and isinstance(registry_images, list) and len(registry_images) == 2:
+        from unittest.mock import patch
+
+        from comfyui_h3_context.adapters.comfyui_production_workspace import (
+            ProductionWorkbenchError,
+        )
+
+        assert proposed["proposal"]["blocker_codes"] == ["sequence_reference_capacity_exceeded"]
+        assert proposed["proposal"]["importable"] is False
+        with patch.object(
+            CanonicalProductionMaterializer,
+            "__call__",
+            side_effect=AssertionError("unexpected materialization"),
+        ) as materializer:
+            with pytest.raises(ProductionWorkbenchError, match="^automatic_plan_not_importable$"):
+                service.dispatch(
+                    _action(
+                        "import_plan",
+                        {
+                            **_selectors(proposed),
+                            "proposal_id": proposed["proposal"]["proposal_id"],
+                        },
+                        "import",
+                    )
+                )
+            assert materializer.call_count == 0
+        return
     imported: dict[str, Any] = service.dispatch(
         _action(
             "import_plan",

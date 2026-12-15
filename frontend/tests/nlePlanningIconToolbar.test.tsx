@@ -96,6 +96,27 @@ describe("M25-41 planning icon toolbar", () => {
     },
   );
 
+  // Board 05 draws layers, table, checked list, split and download for these five keys.
+  it("draws the first three planning keys as board 05 does", () => {
+    const { control } = subject("en");
+    const paths = (id: string) =>
+      [...control(id).querySelectorAll("path")].map((path) =>
+        path.getAttribute("d"),
+      );
+    expect(paths("planning.prepare_context")).toEqual([
+      "M12 3 3 8l9 5 9-5-9-5Z",
+      "m3 13 9 5 9-5",
+    ]);
+    expect(paths("planning.admit_canonical")).toEqual([
+      "M6 5h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z",
+      "M4 10h16M9 5v14",
+    ]);
+    expect(paths("planning.review_storyboard")).toEqual([
+      "M9 6h11M9 12h11M9 18h11",
+      "m4 6 1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2",
+    ]);
+  });
+
   it("describes an action on keyboard focus and hides it on Escape and blur", () => {
     const text = nleCopy("en").sequence;
     const { control, view, visibleTips } = subject("en", true);

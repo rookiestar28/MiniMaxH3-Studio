@@ -46,6 +46,11 @@ import {
   OFFICIAL_LENGTH_EXPRESSION,
 } from "../../../src/host/templateMaterialization";
 import {
+  presentationMismatch,
+  readRenderedPresentation,
+  setHostThemeSignal,
+} from "./cellPresentation";
+import {
   CANDIDATE_BACKEND_HOST_ROOT_ENV,
   CANDIDATE_BUNDLE_PATH_ENV,
   CANDIDATE_BUNDLE_SHA256_ENV,
@@ -477,7 +482,7 @@ export async function runRegistrationPhaseOne(state: {
     appModeContainer.getByLabel("Task mode").locator("option"),
   ).toHaveCount(5);
   await expect(
-    appModeContainer.getByRole("textbox", { name: "Intent" }),
+    appModeContainer.getByRole("textbox", { name: "Any good ideas?" }),
   ).toBeVisible();
   await expect(
     appModeContainer.getByRole("spinbutton", {
@@ -729,6 +734,9 @@ export async function runRegistrationPhaseOne(state: {
       reducedMotion: cell.accessibilityVariant ? "reduce" : "no-preference",
       forcedColors: cell.accessibilityVariant ? "active" : "none",
     });
+    // The product's own language setting and the host's theme signal (planner ruling REPLY-2201).
+    await setSupportedH3Language(page, cell.locale);
+    await page.evaluate(setHostThemeSignal, cell.theme);
     await page.evaluate(
       (target) => {
         document.documentElement.style.fontSize = target.accessibilityVariant
@@ -755,7 +763,18 @@ export async function runRegistrationPhaseOne(state: {
       },
       { ...cell, rerender: options.rerender ?? true },
     );
-    await page.waitForTimeout(0);
+    // IMPORTANT: a cell that cannot switch fails here, before anything is measured; it is never
+    // skipped. Without this every cell can pass while rendering one language and one theme.
+    await expect
+      .poll(
+        async () =>
+          presentationMismatch(
+            cell,
+            await page.evaluate(readRenderedPresentation),
+          ),
+        { timeout: 5_000 },
+      )
+      .toEqual([]);
   };
   // prettier-ignore
   return { ...state, allowedOrigin, networkAttribution, candidateNetworkAttribution, captureInteractionNetworkPhase, interactionErrors, initialInjectionCount, initialStorageKeys, registryEvidence, coInstallDefinitions, workflowTemplateDialog, appModeContainer, shellStatus, awaitAppModePhase, visualDirectory, snapshotHostStorage, snapshotHostPersistence, seedHostPersistenceSentinel, originalHostPersistence, initialHostStorage, hostPersistenceBefore, storageSentinelDigest, hostPersistenceBeforeDigest, snapshotHostOwner, layoutEvidence, captureManifest, visualPhase, candidateIdentity, hostReportPath, captureSettledScreenshot, applyLayoutCell };

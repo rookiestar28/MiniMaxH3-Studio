@@ -51,7 +51,7 @@ export function PreparedSourceGuidance({
     : text.sourceGuidance.readyFrames;
   return (
     <p
-      className="h3-reference-guidance"
+      className="h3-hint h3-reference-guidance"
       data-h3-prepared-source-guidance
       role="status"
     >

@@ -339,7 +339,7 @@ test("a reused custom mount releases H3 before a delayed destroy", async ({
 });
 
 async function runManagedLifecycle(page: Page): Promise<HarnessSnapshot> {
-  const intent = page.getByRole("textbox", { name: "Intent" });
+  const intent = page.getByRole("textbox", { name: "Any good ideas?" });
   const duration = page.getByRole("spinbutton", {
     name: "Clip duration (seconds)",
   });
@@ -457,7 +457,7 @@ async function runAccumulatingMember(
   expectedOrdinal: number,
   expectedStartLabel = "Start H3 App Mode",
 ): Promise<HarnessSnapshot> {
-  const intent = page.getByRole("textbox", { name: "Intent" });
+  const intent = page.getByRole("textbox", { name: "Any good ideas?" });
   await expect(intent).toBeVisible();
   const coordinatorActionCount = (await snapshot(page)).coordinatorActions
     .length;
@@ -589,7 +589,7 @@ test("an interrupted first attempt stays empty and the next ordinary Start commi
     "/?mode=managed-entry&queueWrapper=mutate_in_place&initialGraph=empty",
   );
   await page
-    .getByRole("textbox", { name: "Intent" })
+    .getByRole("textbox", { name: "Any good ideas?" })
     .fill("A synthetic eight-second managed H3 browser journey.");
   await page
     .getByRole("spinbutton", { name: "Clip duration (seconds)" })
@@ -621,7 +621,7 @@ test("an interrupted first attempt stays empty and the next ordinary Start commi
   await page.getByRole("button", { name: "Edit App Mode setup" }).click();
   await expect(page.locator('[data-shell-status="interactive"]')).toBeVisible();
   await page
-    .getByRole("textbox", { name: "Intent" })
+    .getByRole("textbox", { name: "Any good ideas?" })
     .fill("A synthetic eight-second managed H3 browser journey.");
   const nextStart = page.locator('[data-h3-focus-key="app-submit"]');
   await expect(nextStart).toBeEnabled();
@@ -721,7 +721,7 @@ test("canonical 15-second route resolution carries 362 frames through one actual
     name: "Clip duration (seconds)",
   });
   await page
-    .getByRole("textbox", { name: "Intent" })
+    .getByRole("textbox", { name: "Any good ideas?" })
     .fill("A synthetic 15-second managed H3 browser journey.");
   await duration.fill("15");
   await expect(page.getByText("Delivers 15 s (362 frames).")).toBeVisible();
@@ -787,7 +787,7 @@ for (const disposition of ["missing_asset", "asset_relocated"]) {
       `/?mode=managed-entry&initialGraph=empty&generationProfile=${disposition}`,
     );
     await page
-      .getByRole("textbox", { name: "Intent" })
+      .getByRole("textbox", { name: "Any good ideas?" })
       .fill("A synthetic eight-second managed H3 browser journey.");
     await page
       .getByRole("spinbutton", { name: "Clip duration (seconds)" })
@@ -818,7 +818,7 @@ test("existing managed generation never inherits a relocated materialize notice"
     "/?mode=managed-entry&generationProfile=asset_relocated&queueWrapper=mutate_in_place",
   );
   await page
-    .getByRole("textbox", { name: "Intent" })
+    .getByRole("textbox", { name: "Any good ideas?" })
     .fill("A synthetic eight-second managed H3 browser journey.");
   await page
     .getByRole("spinbutton", { name: "Clip duration (seconds)" })
@@ -1250,7 +1250,7 @@ async function prepareUnchosenImageCanvas(
     .getByRole("combobox", { name: text.taskMode, exact: true })
     .selectOption("i2va");
   await page
-    .getByRole("textbox", { name: "Intent" })
+    .getByRole("textbox", { name: "Any good ideas?" })
     .fill("Prepare the official canvas before choosing an image.");
   const submit = page.locator('[data-h3-focus-key="app-submit"]');
   const source = page.getByRole("combobox", {
@@ -1329,6 +1329,16 @@ async function prepareUnchosenImageCanvas(
   ).toBeVisible();
   // Reproduce the ordinary post-write inspection through the subscribed host
   // graph seam; inspecting only the transient ready state misses lost guidance.
+  // Rewritten with the readiness change (A3 R-B): this rescan used to turn `canvas_ready`
+  // into `native_preference`, and the row checked that the reminder survived that. The
+  // rescan of an unchanged canvas now leaves `canvas_ready` alone, and the reminder, the
+  // label and the queue count are asserted below as before. A witness in the host trace
+  // shows that the refresh ran, so the row cannot pass by never refreshing.
+  await page.evaluate(() => {
+    (
+      window as unknown as { __h3HostProjectionTrace: unknown[] }
+    ).__h3HostProjectionTrace = [];
+  });
   await page.evaluate(async () => {
     const fixtureUrl = performance
       .getEntriesByType("resource")
@@ -1341,40 +1351,48 @@ async function prepareUnchosenImageCanvas(
     const fixture = await import(/* @vite-ignore */ fixtureUrl);
     fixture.app.graph.events.dispatchEvent(new Event("graphChanged"));
   });
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          (window as unknown as { __h3HostProjectionTrace: unknown[] })
+            .__h3HostProjectionTrace.length,
+      ),
+    )
+    .toBeGreaterThan(0);
+  await expect(
+    page.locator('[data-shell-reason="canvas_ready"]'),
+  ).toBeVisible();
   await expect(
     page.locator('[data-shell-reason="native_preference"]'),
-  ).toBeVisible();
-  await expect
-    .poll(async () => {
-      const wire = await page.evaluate(() =>
-        localStorage.getItem("h3-context.managed-journal.v1"),
-      );
-      const journal = createManagedJournal();
-      journal.initialize({
-        getItem: () => wire,
-        setItem: () => undefined,
-        removeItem: () => undefined,
-      });
-      const entries = journal.snapshot();
-      const ready = [...entries]
-        .reverse()
-        .find(
-          (entry) =>
-            entry.kind === "transition" && entry.event === "CANVAS_READY",
-        );
-      return (
-        ready !== undefined &&
-        entries.some(
-          (entry) =>
-            entry.run === ready.run &&
-            entry.seq > ready.seq &&
-            entry.kind === "state" &&
-            entry.name === "interactive" &&
-            entry.reason === "native_preference",
-        )
-      );
-    })
-    .toBe(true);
+  ).toHaveCount(0);
+  // The journal agrees: after the ready run it records no `native_preference` state.
+  const journalWire = await page.evaluate(() =>
+    localStorage.getItem("h3-context.managed-journal.v1"),
+  );
+  const journal = createManagedJournal();
+  journal.initialize({
+    getItem: () => journalWire,
+    setItem: () => undefined,
+    removeItem: () => undefined,
+  });
+  const journalEntries = journal.snapshot();
+  const readyEntry = [...journalEntries]
+    .reverse()
+    .find(
+      (entry) => entry.kind === "transition" && entry.event === "CANVAS_READY",
+    );
+  expect(readyEntry).toBeDefined();
+  expect(
+    journalEntries.some(
+      (entry) =>
+        entry.run === readyEntry!.run &&
+        entry.seq > readyEntry!.seq &&
+        entry.kind === "state" &&
+        entry.name === "interactive" &&
+        entry.reason === "native_preference",
+    ),
+  ).toBe(false);
   await expect(page.locator("[data-h3-prepared-source-guidance]")).toHaveText(
     text.sourceGuidance.readyFrames
       .replace("{roles}", text.sourceGuidance.roles.firstFrame)
@@ -1401,6 +1419,40 @@ async function prepareUnchosenImageCanvas(
   await page.locator("#managed-entry-sidebar").screenshot({
     path: testInfo.outputPath(`${initialGraph}-canvas-ready.png`),
   });
+
+  // Controls c1 and c4 (A3 R-B): a change of the canvas structure after the publication still ends
+  // readiness and drops the reminder, so keeping `canvas_ready` through an unchanged rescan above
+  // cannot hide an edit.
+  await page.evaluate(async () => {
+    const fixtureUrl = performance
+      .getEntriesByType("resource")
+      .map((entry) => entry.name)
+      .find((url) =>
+        new URL(url).pathname.endsWith("/tests/fixtures/entryHostModules.ts"),
+      );
+    if (fixtureUrl === undefined)
+      throw new Error("the existing entry fixture module was not observed");
+    const fixture = await import(/* @vite-ignore */ fixtureUrl);
+    const graph = fixture.app.graph.serialize();
+    fixture.app.loadGraphData({
+      ...graph,
+      nodes: [
+        ...graph.nodes,
+        {
+          id: 902,
+          type: "LoadImage",
+          widgets_values: ["edited.png", "image"],
+        },
+      ],
+    });
+    fixture.registeredExtension().nodeCreated();
+  });
+  await expect(page.locator('[data-shell-reason="canvas_ready"]')).toHaveCount(
+    0,
+  );
+  await expect(page.locator("[data-h3-prepared-source-guidance]")).toHaveCount(
+    0,
+  );
 }
 
 test("I2VA Start prepares an unchosen image and refreshes source guidance", async ({
@@ -1422,7 +1474,7 @@ test("Replace prepares a ready canvas and native model refusal ends manual queue
     "/?mode=managed-entry&initialGraph=dirty&queueReject=true&generationProfile=asset_relocated",
   );
   await page
-    .getByRole("textbox", { name: "Intent" })
+    .getByRole("textbox", { name: "Any good ideas?" })
     .fill("A synthetic eight-second managed H3 browser journey.");
   await page
     .getByRole("spinbutton", { name: "Clip duration (seconds)" })

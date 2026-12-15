@@ -7,6 +7,7 @@ import type { Locale } from "../i18n/catalog";
 const copy = {
   en: {
     region: "Generation transaction",
+    record: "Diagnostics",
     state: "Transaction state",
     attempt: "Attempt",
     decisions: "Recompute decisions",
@@ -32,6 +33,7 @@ const copy = {
   },
   "zh-TW": {
     region: "生成交易",
+    record: "診斷資料",
     state: "交易狀態",
     attempt: "嘗試次數",
     decisions: "重新計算決策",
@@ -55,6 +57,7 @@ const copy = {
   },
   "zh-CN": {
     region: "生成事务",
+    record: "诊断数据",
     state: "事务状态",
     attempt: "尝试次数",
     decisions: "重新计算决策",
@@ -108,41 +111,53 @@ export function TransactionTransparencyPanel({
       role="region"
       aria-label={text.region}
     >
-      <dl>
-        <dt>{text.state}</dt>
-        <dd>{projection.transaction.state}</dd>
-        <dt>{text.attempt}</dt>
-        <dd>{projection.transaction.attempt}</dd>
-      </dl>
       {projection.transaction.state === "unknown_ownership" ? (
         <p role="alert">{text.unknown}</p>
       ) : null}
-      <p className="h3-transaction-guidance">
+      <p className="h3-hint h3-transaction-guidance">
         {text.guidance[projection.guidance]}
       </p>
-      <h3>{text.decisions}</h3>
-      <ol>
-        {projection.decisions.map((decision) => (
-          <li key={decision.segment_id}>
-            <strong>{decision.segment_id}</strong>
-            <span>{decision.disposition}</span>
-            <ul>
-              {decision.reason_codes.map((reason) => (
-                <li key={reason}>{reason}</li>
-              ))}
-            </ul>
-          </li>
-        ))}
-      </ol>
-      <div className="h3-transaction-actions">
+      <div className="h3-transaction-actions h3-button-row">
         {buttons.map(([action, enabled, label]) =>
           enabled ? (
-            <button key={action} type="button" onClick={() => onAction(action)}>
+            <button
+              key={action}
+              type="button"
+              data-variant={
+                action === "confirm_native_queue" ? "primary" : undefined
+              }
+              onClick={() => onAction(action)}
+            >
               {label}
             </button>
           ) : null,
         )}
       </div>
+      {/* the record a person reads only when something is wrong stays one disclosure away;
+          the actions above never hide inside it. */}
+      <details className="h3-transaction-record">
+        <summary>{text.record}</summary>
+        <dl>
+          <dt>{text.state}</dt>
+          <dd>{projection.transaction.state}</dd>
+          <dt>{text.attempt}</dt>
+          <dd>{projection.transaction.attempt}</dd>
+        </dl>
+        <h3>{text.decisions}</h3>
+        <ol>
+          {projection.decisions.map((decision) => (
+            <li key={decision.segment_id}>
+              <strong>{decision.segment_id}</strong>
+              <span>{decision.disposition}</span>
+              <ul>
+                {decision.reason_codes.map((reason) => (
+                  <li key={reason}>{reason}</li>
+                ))}
+              </ul>
+            </li>
+          ))}
+        </ol>
+      </details>
     </section>
   );
 }

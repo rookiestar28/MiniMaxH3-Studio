@@ -59,10 +59,19 @@ from ..core.production_semantics import (
 )
 from ..core.production_storyboard import (
     ProductionPlanningContextV2,
+    ProductionStoryboardError,
     ProposalSegmentV1,
     SegmentationProposalV2,
+    degraded_cut_segment,
     fingerprint_prompt_text,
+    is_current_proposal,
     validate_current_segmentation_proposal,
+)
+from ..core.reference_segment_execution import (
+    REFERENCE_CARD_ASSET,
+    REFERENCE_CHILD_PROFILE,
+    executed_segment,
+    runs_on_the_card,
 )
 from ..core.registry import ReferenceAsset, ReferenceRegistry, build_reference_registry
 from ..core.sidebar_workspace import SidebarWorkspaceProjection
@@ -86,6 +95,15 @@ _FRAME_LOWERING_ROLES: dict[str, tuple[AssetRole, ...]] = {
     TaskMode.L2VA: (AssetRole.LAST_FRAME,),
     TaskMode.FL2VA: (AssetRole.FIRST_FRAME, AssetRole.LAST_FRAME),
 }
+# IMPORTANT: the visual Ref2VA recipe is closed to the sequence capacity of one image and one
+# video per child, in the order the public Registry node emits them (images before videos,
+# public slot ids). Widening this tuple would admit a set the sequence capacity refuses, and
+# admitting audio here would route around the audio hold.
+_VISUAL_LOWERING_SETS: tuple[tuple[tuple[str, MediaKind], ...], ...] = (
+    (("image_1", MediaKind.IMAGE),),
+    (("video_1", MediaKind.VIDEO),),
+    (("image_1", MediaKind.IMAGE), ("video_1", MediaKind.VIDEO)),
+)
 PRODUCTION_CANONICAL_LOWERING_REASON = "Materialize approved Production segment prompt"
 MAX_PRODUCTION_CANONICAL_LOWERING_PROMPT_LENGTH = 4_096
 _FINGERPRINT = re.compile(r"sha256:[0-9a-f]{64}\Z")
@@ -137,25 +155,46 @@ class ProductionCanonicalLoweringV2(ProductionCanonicalLoweringV1):
 
     task_mode: TaskMode = field(kw_only=True)
     binding_roles: tuple[AssetRole, ...] = field(kw_only=True)
+    #: Ordered (asset id, role, kind) rows of a visual Ref2VA recipe; empty for every frame mode.
+    binding_assets: tuple[tuple[str, AssetRole, MediaKind], ...] = field(kw_only=True, default=())
     schema: str = PRODUCTION_FRAME_CANONICAL_LOWERING_SCHEMA
     expected_schema: ClassVar[str] = PRODUCTION_FRAME_CANONICAL_LOWERING_SCHEMA
 
     def __post_init__(self) -> None:
         ProductionCanonicalLoweringV1.__post_init__(self)
+        if self.task_mode is TaskMode.REF2VA:
+            rows = self.binding_assets
+            if (
+                type(rows) is not tuple
+                or type(self.binding_roles) is not tuple
+                or any(type(row) is not tuple or len(row) != 3 for row in rows)
+                or tuple((row[0], row[2]) for row in rows) not in _VISUAL_LOWERING_SETS
+                or any(row[1] is not AssetRole.REFERENCE for row in rows)
+                or self.binding_roles != tuple(row[1] for row in rows)
+            ):
+                raise ProductionImportError("canonical_lowering_visual_assets")
+            return
         if (
             type(self.task_mode) is not TaskMode
             or self.task_mode not in _FRAME_LOWERING_ROLES
             or type(self.binding_roles) is not tuple
             or self.binding_roles != _FRAME_LOWERING_ROLES[self.task_mode]
+            or self.binding_assets != ()
         ):
             raise ProductionImportError("canonical_lowering_frame_roles")
 
     def to_wire(self) -> dict[str, object]:
-        return {
+        wire: dict[str, object] = {
             **ProductionCanonicalLoweringV1.to_wire(self),
             "task_mode": self.task_mode.value,
             "binding_roles": [role.value for role in self.binding_roles],
         }
+        if self.task_mode is TaskMode.REF2VA:
+            wire["binding_assets"] = [
+                {"asset_id": asset_id, "role": role.value, "kind": kind.value}
+                for asset_id, role, kind in self.binding_assets
+            ]
+        return wire
 
 
 @dataclass(frozen=True, slots=True)
@@ -211,9 +250,12 @@ def _derive_canonical_lowering(
 ) -> ProductionCanonicalLoweringV1 | ProductionCanonicalLoweringV2 | None:
     """Certify only a graph recipe the public Request node can reproduce exactly."""
 
-    default_profile = ProfileIdentity(PromptProfile.BASE, CURRENT_PROFILE_VERSION)
+    visual = request.mode is TaskMode.REF2VA
+    default_profile = ProfileIdentity(
+        PromptProfile.FULL_REFERENCE if visual else PromptProfile.BASE, CURRENT_PROFILE_VERSION
+    )
     if (
-        request.mode not in {TaskMode.T2VA, *_FRAME_LOWERING_ROLES}
+        request.mode not in {TaskMode.T2VA, TaskMode.REF2VA, *_FRAME_LOWERING_ROLES}
         or request.hard_constraints != HardConstraintSet.empty()
         or request.evidence != EvidenceSet.empty()
         or plan.request.profile != default_profile
@@ -224,15 +266,23 @@ def _derive_canonical_lowering(
     duration_milliseconds = segment.duration.requested_seconds * 1_000
     try:
         roles = _FRAME_LOWERING_ROLES.get(request.mode, ())
-        # CRITICAL: reconstruct the public Registry's metadata-free role slots, never
-        # copy arbitrary source assets into the certificate. Whole-plan equality below
-        # then refuses unrepresentable IDs, metadata, constraints and evidence.
-        registry = build_reference_registry(
-            tuple(
+        # CRITICAL: reconstruct the public Registry's metadata-free slots, never copy arbitrary
+        # source assets into the certificate. Whole-plan equality below then refuses
+        # unrepresentable IDs, metadata, constraints and evidence.
+        if visual:
+            shape = tuple((row.asset_id, row.kind) for row in request.reference_registry.assets)
+            if shape not in _VISUAL_LOWERING_SETS:
+                return None
+            assets = tuple(
+                ReferenceAsset(asset_id, kind, AssetRole.REFERENCE, ordinal)
+                for ordinal, (asset_id, kind) in enumerate(shape, start=1)
+            )
+        else:
+            assets = tuple(
                 ReferenceAsset(f"{role.value}_1", MediaKind.IMAGE, role, ordinal)
                 for ordinal, role in enumerate(roles, start=1)
             )
-        )
+        registry = build_reference_registry(assets)
         if (
             request.reference_registry != registry
             or request.assets != registry.to_asset_descriptors()
@@ -252,6 +302,15 @@ def _derive_canonical_lowering(
         compiled_fingerprint = fingerprint_context_report(compiled_report)
         if fingerprint_context_report(rebuilt_report) != compiled_fingerprint:
             return None
+        if visual:
+            return ProductionCanonicalLoweringV2(
+                base_report_fingerprint=compiled_fingerprint,
+                base_report_revision=compiled_report.revision,
+                override_revision=compiled_report.revision + 1,
+                task_mode=TaskMode.REF2VA,
+                binding_roles=tuple(row.role for row in assets),
+                binding_assets=tuple((row.asset_id, row.role, row.kind) for row in assets),
+            )
         if roles:
             return ProductionCanonicalLoweringV2(
                 base_report_fingerprint=compiled_fingerprint,
@@ -267,6 +326,20 @@ def _derive_canonical_lowering(
         )
     except Exception:
         return None
+
+
+def _is_degraded_cut(proposal: SegmentationProposalV2, segment: ProposalSegmentV1) -> bool:
+    """Whether ``segment`` is exactly the cut this proposal derives for one of its joined segments.
+
+    SECURITY: a joined segment's degraded cut (F18) is not a member of the proposal, but it is
+    derived from one. It is admitted only when it equals the cut derived here again from the
+    proposal itself, so no caller can hand the materializer a prompt of its own.
+    """
+
+    try:
+        return degraded_cut_segment(proposal, segment.segment_id) == segment
+    except ProductionStoryboardError:
+        return False
 
 
 def _segment_registry(source: ReferenceRegistry, segment: ProposalSegmentV1) -> ReferenceRegistry:
@@ -590,7 +663,7 @@ class CanonicalProductionMaterializer:
     ) -> SegmentContextMaterializationClaim:
         if (
             type(planning_context) is not ProductionPlanningContextV2
-            or type(proposal) is not SegmentationProposalV2
+            or not is_current_proposal(proposal)
             or type(segment) is not ProposalSegmentV1
         ):
             raise ProductionImportError("segment_context_materialization_authority")
@@ -598,7 +671,9 @@ class CanonicalProductionMaterializer:
             validate_current_segmentation_proposal(planning_context, proposal)
         except Exception as exc:
             raise ProductionImportError("segment_context_proposal_mismatch") from exc
-        if not any(row is segment or row == segment for row in proposal.segments):
+        if not any(
+            row is segment or row == segment for row in proposal.segments
+        ) and not _is_degraded_cut(proposal, segment):
             raise ProductionImportError("segment_context_proposal_mismatch")
         _assert_source_join(self._source, planning_context)
 
@@ -611,7 +686,17 @@ class CanonicalProductionMaterializer:
         published: SidebarWorkspaceProjection | None = None
         snapshot: CanonicalProductionMaterializationSnapshot | None = None
         try:
-            registry = _segment_registry(self._source.report.request.reference_registry, segment)
+            executed = executed_segment(proposal, segment)
+            if runs_on_the_card(proposal):
+                # The source of such a film is text: it has no asset to select and its profile is
+                # the text one. The adopted still is the child's whole registry.
+                registry = build_reference_registry((REFERENCE_CARD_ASSET,))
+                profile = REFERENCE_CHILD_PROFILE
+            else:
+                registry = _segment_registry(
+                    self._source.report.request.reference_registry, segment
+                )
+                profile = self._source.report.request.profile
             constraints = _segment_constraints(
                 self._source.report.request.hard_constraints,
                 proposal,
@@ -619,24 +704,24 @@ class CanonicalProductionMaterializer:
                 source_plan=self._source.report.plan,
             )
             request = RawContextRequest(
-                mode=segment.task_mode,
-                user_intent=segment.local_prompt,
-                duration_seconds=segment.duration.requested_seconds,
+                mode=executed.task_mode,
+                user_intent=executed.local_prompt,
+                duration_seconds=executed.duration.requested_seconds,
                 assets=registry.to_asset_descriptors(),
                 hard_constraints=constraints,
                 reference_registry=registry,
                 evidence=self._source.report.evidence,
             )
             plan = build_canonical_context_plan(request, registry)[0]
-            plan = _project_dialogue_bindings(self._source.report.plan, plan, segment.local_prompt)
-            if plan.request.profile != self._source.report.request.profile:
+            plan = _project_dialogue_bindings(self._source.report.plan, plan, executed.local_prompt)
+            if plan.request.profile != profile:
                 raise ProductionImportError("segment_context_profile_mismatch")
             _prompt, compiled_report, _document = compile_canonical_context_plan(plan)
             canonical_lowering = _derive_canonical_lowering(
                 request,
                 plan,
                 compiled_report,
-                segment,
+                executed,
             )
             # CRITICAL: local_prompt is already the reviewed canonical prompt. Feeding it back as
             # free-form intent makes the compiler wrap its sections a second time. Use the existing
@@ -646,13 +731,13 @@ class CanonicalProductionMaterializer:
                 expected_revision=compiled_report.revision,
                 expected_report_fingerprint=fingerprint_context_report(compiled_report),
                 reason=PRODUCTION_CANONICAL_LOWERING_REASON,
-                prompt_text=segment.local_prompt,
+                prompt_text=executed.local_prompt,
             )
             _validation, report = validate_canonical_context_document(plan, staged.prompt_document)
-            if report.prompt_document.text != segment.local_prompt:
+            if report.prompt_document.text != executed.local_prompt:
                 raise ProductionImportError("segment_context_prompt_mismatch")
             wiring = build_native_h3_wiring(report)
-            if wiring.prompt != segment.local_prompt:
+            if wiring.prompt != executed.local_prompt:
                 raise ProductionImportError("segment_context_prompt_mismatch")
             digest = sha256(
                 f"{proposal.fingerprint}:{segment.segment_id}".encode("ascii")

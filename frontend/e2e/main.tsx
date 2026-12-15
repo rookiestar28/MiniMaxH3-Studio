@@ -10,6 +10,7 @@ import {
   type SidebarNleBinding,
 } from "../src/components/H3Sidebar";
 import type { NleWorkspaceBinding } from "../src/components/nle/nleWorkspaceBinding";
+import type { PlanningProjection } from "../src/contracts/productionPlanningCodec";
 import {
   initialNleImportState,
   initialNlePlanningState,
@@ -325,6 +326,9 @@ function productionProjection(
             frame_count: producibleDuration(index).frame_count,
             width: 768,
             height: 512,
+            // A cut delivers its duration's count with no head trim; the codec's key set is closed.
+            generated_frames: producibleDuration(index).frame_count,
+            head_trim_frames: 0,
           }
         : null,
       ...(toned && index === 1 ? TONED_SEGMENT_STATES : {}),
@@ -1129,6 +1133,10 @@ function ConnectGuidanceHarness() {
   const [mountKey, setMountKey] = useState(0);
   const [transactionId, setTransactionId] = useState(0);
   const [startCount, setStartCount] = useState(0);
+  // `?steps=1` adds the step settings, so the intent tab draws its second number field for the
+  // alignment measurement. Opt-in: the connect guidance specs keep the page they always had.
+  const withSteps =
+    new URLSearchParams(window.location.search).get("steps") === "1";
 
   return (
     <main>
@@ -1195,6 +1203,23 @@ function ConnectGuidanceHarness() {
                 snapped: true,
               },
             },
+            ...(withSteps
+              ? {
+                  fastGeneration: {
+                    enabled: true,
+                    steps: 8,
+                    turboLora: "present" as const,
+                    normalSteps: 20,
+                    lightningSteps: {
+                      image_to_video: 8,
+                      reference_to_video: 8,
+                    },
+                    pending: false,
+                    available: true,
+                    writeSteps: async () => true,
+                  },
+                }
+              : {}),
             connect: {
               tier: "connect",
               anchors: [
@@ -1384,14 +1409,66 @@ function DurationAuthorityHarness() {
   );
 }
 
+/** one rendered H3 prompt, as the planner writes it for a segment. */
+function proposalPrompt(description: string, soundscape: string): string {
+  return [
+    `integrated_multimodal_description: [Shot 1] ${description}`,
+    `overall_soundscape: ${soundscape}`,
+    "non_diegetic_music: N/A",
+  ].join("\n\n");
+}
+
+/**
+ * a three-segment proposal for `&proposal=1`: a continuous join, then a cut, so the list
+ * shows every part an item can have.
+ */
+const PLANNING_HARNESS_PROPOSAL: PlanningProjection = {
+  schema: "h3.context.production_planning.projection.v1",
+  request_id: "proposal.harness",
+  workspace_handle: `pw_${"a".repeat(43)}`,
+  workspace_id: "workspace_harness",
+  workspace_revision: 1,
+  workspace_fingerprint: `sha256:${"a".repeat(64)}`,
+  planning_context_id: "planning_harness",
+  planning_revision: 1,
+  source_duration_seconds: 5,
+  target_seconds: 30,
+  policy: "fixed_10",
+  segment_joins: "continuous",
+  admission_id: "admission_harness",
+  proposal: {
+    proposal_id: "proposal_harness",
+    revision: 1,
+    fingerprint: `sha256:${"6".repeat(64)}`,
+    importable: true,
+    blocker_codes: [],
+    start_hold_codes: [],
+    segments: (["cut", "continuation_v1", "cut"] as const).map(
+      (join_policy, index) => ({
+        segment_id: `segment_${index + 1}`,
+        ordinal: index + 1,
+        task_mode: "t2va",
+        duration_seconds: 10,
+        join_policy,
+        local_prompt: proposalPrompt(
+          "A wide shot frames a lighthouse above a calm sea while its lamp turns slowly.",
+          index === 2 ? "N/A" : "Not specified.",
+        ),
+      }),
+    ),
+  },
+};
+
 /**
  * `?mode=production&planning=1` mounts the real sidebar planning section with inert
  * actions and the storyboard review open, so its toolbar layout, hues and descriptions are measured
- * on the shipped stylesheet. Existing production journeys never pass the flag.
+ * on the shipped stylesheet. Existing production journeys never pass the flag. : adding
+ * `&proposal=1` shows a proposed plan instead of the storyboard review.
  */
 function planningHarnessBinding(): SidebarNleBinding | undefined {
-  if (new URLSearchParams(window.location.search).get("planning") !== "1")
-    return undefined;
+  const query = new URLSearchParams(window.location.search);
+  if (query.get("planning") !== "1") return undefined;
+  const proposed = query.get("proposal") === "1";
   const inert = new Proxy(
     {},
     { get: () => () => undefined },
@@ -1405,7 +1482,13 @@ function planningHarnessBinding(): SidebarNleBinding | undefined {
     planning: {
       state: {
         ...initialNleWorkspaceState,
-        planning: { ...initialNlePlanningState, storyboardReviewOpen: true },
+        planning: proposed
+          ? {
+              ...initialNlePlanningState,
+              status: "proposed",
+              projection: PLANNING_HARNESS_PROPOSAL,
+            }
+          : { ...initialNlePlanningState, storyboardReviewOpen: true },
       },
       contextAvailable: true,
       actions: inert,
@@ -1483,15 +1566,54 @@ function ProductionHarness() {
   );
   const [proposalRows, setProposalRows] = useState<
     readonly ProductionProposalRow[]
-  >([
-    {
-      segmentId: "segment.1",
-      ordinal: 1,
-      status: "not_issued",
-      actionable: true,
-      reviewState: { status: "closed", handle: reviewHandle },
-    },
-  ]);
+  >(() => {
+    // . `?proposal_rows=none` models a plan the server made: no idea proposal in the page, so
+    // every segment reads `source_unavailable`. `=mixed` adds a live review and a failed read beside
+    // it. Existing journeys pass neither flag and keep the single closed review below.
+    const rows = new URLSearchParams(window.location.search).get(
+      "proposal_rows",
+    );
+    const none = (ordinal: number): ProductionProposalRow => ({
+      segmentId: `segment.${ordinal}`,
+      ordinal,
+      status: "unavailable",
+      actionable: false,
+      reason: "source_unavailable",
+    });
+    if (rows === "none") return [none(1), none(2), none(3)];
+    if (rows === "mixed")
+      return [
+        none(1),
+        {
+          segmentId: "segment.2",
+          ordinal: 2,
+          status: "not_issued",
+          actionable: true,
+          reviewState: { status: "closed", handle: reviewHandle },
+        },
+        {
+          segmentId: "segment.3",
+          ordinal: 3,
+          status: "failed",
+          actionable: true,
+          reason: "request_failed",
+          reviewState: {
+            status: "error",
+            handle: reviewHandle,
+            reason: "request_failed",
+          },
+        },
+      ];
+    return [
+      {
+        segmentId: "segment.1",
+        ordinal: 1,
+        status: "not_issued",
+        actionable: true,
+        reviewState: { status: "closed", handle: reviewHandle },
+      },
+    ];
+  });
   const current =
     "projection" in productionState ? productionState.projection : undefined;
   const dispatchProduction = async (intent: ProductionIntent) => {
@@ -2766,6 +2888,7 @@ if (mode === "managed-sequence") {
           harnessSearch.get("generationProfile") === "asset_relocated",
         missingAsset:
           harnessSearch.get("generationProfile") === "missing_asset",
+        turboAbsent: harnessSearch.get("generationProfile") === "turbo_absent",
         queuePromptWrapperMode,
         durationSeconds:
           harnessSearch.get("durationSeconds") === null

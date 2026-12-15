@@ -2,7 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import type { Locale } from "../i18n/catalog";
 import type { WorkspaceRecordState } from "../contracts/workspaceStateCodec";
 import type { WorkspaceStateBinding } from "../lifecycle/workspaceStateSession";
-import { NleActionIcon, type NleIconName } from "./nle/NleIconActions";
+import {
+  NleActionIcon,
+  type NleIconHue,
+  type NleIconName,
+} from "./nle/NleIconActions";
+import { plainReason } from "./plainReasons";
 
 const COPY = {
   en: {
@@ -173,30 +178,41 @@ export function WorkspaceStateSection({
   const error =
     state.error === null
       ? null
-      : state.error === "outcome_unknown"
-        ? text.unknown
-        : state.error === "revision_conflict"
-          ? text.conflict
-          : state.error.startsWith("quota_") || state.error === "record_bound"
-            ? text.capacity
-            : [
-                  "host_unqualified",
-                  "filesystem_unqualified",
-                  "owner_changed",
-                  "owner_mismatch",
-                  "storage_unsafe",
-                ].includes(state.error)
-              ? text.unavailable
-              : ["owner_busy", "catalog_busy"].includes(state.error)
-                ? text.busy
-                : text.failed;
+      : state.error === "filesystem_unqualified" ||
+          state.error === "storage_unsafe"
+        ? plainReason(locale, "recoveryStorage", state.error)
+        : state.error === "outcome_unknown"
+          ? text.unknown
+          : state.error === "revision_conflict"
+            ? text.conflict
+            : state.error.startsWith("quota_") || state.error === "record_bound"
+              ? text.capacity
+              : [
+                    "host_unqualified",
+                    "owner_changed",
+                    "owner_mismatch",
+                  ].includes(state.error)
+                ? text.unavailable
+                : ["owner_busy", "catalog_busy"].includes(state.error)
+                  ? text.busy
+                  : text.failed;
   const cancel = () => {
     setConfirming(false);
     clearRef.current?.focus();
   };
+  const tone = busy
+    ? "info"
+    : error !== null || projection?.save_state === "blocked"
+      ? "danger"
+      : projection === null || projection.save_state === "dirty"
+        ? "warn"
+        : projection.save_state === "saved"
+          ? "ok"
+          : undefined;
   const action = (
     key: string,
     icon: NleIconName,
+    hue: NleIconHue,
     label: string,
     disabled: boolean,
     activate: () => void,
@@ -204,7 +220,7 @@ export function WorkspaceStateSection({
     <button
       type="button"
       className="h3-icon-button"
-      data-hue="info"
+      data-hue={hue}
       data-h3-focus-key={`settings-recovery-${key}`}
       title={label}
       aria-label={label}
@@ -223,10 +239,28 @@ export function WorkspaceStateSection({
       aria-labelledby="h3-recovery-title"
       data-h3-recovery="true"
     >
-      <h3 id="h3-recovery-title">{text.title}</h3>
+      <div className="h3s-head">
+        <h3 id="h3-recovery-title">{text.title}</h3>
+        <p
+          role="status"
+          aria-live="polite"
+          className="h3s-recovery-state h3-nle-chip"
+          data-tone={tone}
+        >
+          {busy
+            ? state.busy === "status"
+              ? text.loading
+              : text.working
+            : (error ??
+              (projection === null
+                ? text.unavailable
+                : text[projection.save_state]))}
+        </p>
+      </div>
       <label className="h3s-recovery-toggle">
         <input
           type="checkbox"
+          role="switch"
           data-h3-focus-key="settings-recovery-enable"
           checked={projection?.enabled ?? false}
           disabled={!mutable}
@@ -236,91 +270,6 @@ export function WorkspaceStateSection({
         />
         {text.enabled}
       </label>
-      <p role="status" aria-live="polite" className="h3s-recovery-state">
-        {busy
-          ? state.busy === "status"
-            ? text.loading
-            : text.working
-          : (error ??
-            (projection === null
-              ? text.unavailable
-              : text[projection.save_state]))}
-      </p>
-      {projection?.saved_at_ms !== null &&
-      projection?.saved_at_ms !== undefined ? (
-        <p className="h3-meta">
-          {text.savedAt}:{" "}
-          <time dateTime={new Date(projection.saved_at_ms).toISOString()}>
-            {new Date(projection.saved_at_ms).toLocaleString(locale)}
-          </time>
-        </p>
-      ) : null}
-      <div
-        className="h3s-recovery-actions"
-        role="group"
-        aria-label={text.title}
-      >
-        {action(
-          "refresh",
-          "refresh",
-          text.refresh,
-          busy,
-          () => void binding.refresh(),
-        )}
-        {action(
-          "save",
-          "export",
-          text.save,
-          !mutable || !projection?.enabled,
-          () => void binding.save(),
-        )}
-        {action(
-          "restore",
-          "import",
-          text.restore,
-          !mutable || !projection?.enabled || state.selected === null,
-          () => void binding.restore(),
-        )}
-        <button
-          ref={clearRef}
-          type="button"
-          className="h3-icon-button"
-          data-hue="audit"
-          data-h3-focus-key="settings-recovery-clear"
-          title={text.clear}
-          aria-label={text.clear}
-          aria-disabled={!mutable || undefined}
-          onClick={() => {
-            if (mutable) setConfirming(true);
-          }}
-        >
-          <NleActionIcon name="delete" />
-        </button>
-      </div>
-      {confirming ? (
-        <fieldset className="h3s-recovery-confirm">
-          <legend>{text.confirmation}</legend>
-          <button
-            type="button"
-            data-h3-focus-key="settings-recovery-confirm"
-            disabled={busy}
-            onClick={() => {
-              void binding.reset().then(cancel);
-            }}
-          >
-            {text.confirm}
-          </button>
-          <button
-            ref={cancelRef}
-            type="button"
-            data-h3-focus-key="settings-recovery-cancel"
-            disabled={busy}
-            onClick={cancel}
-          >
-            {text.cancel}
-          </button>
-        </fieldset>
-      ) : null}
       <div className="h3s-r">
         <label htmlFor="h3-recovery-record">{text.record}</label>
         <select
@@ -343,6 +292,84 @@ export function WorkspaceStateSection({
           ))}
         </select>
       </div>
+      {projection?.saved_at_ms !== null &&
+      projection?.saved_at_ms !== undefined ? (
+        <p className="h3-meta">
+          {text.savedAt}:{" "}
+          <time dateTime={new Date(projection.saved_at_ms).toISOString()}>
+            {new Date(projection.saved_at_ms).toLocaleString(locale)}
+          </time>
+        </p>
+      ) : null}
+      <div
+        className="h3s-recovery-actions"
+        role="group"
+        aria-label={text.title}
+      >
+        {action(
+          "refresh",
+          "refresh",
+          "info",
+          text.refresh,
+          busy,
+          () => void binding.refresh(),
+        )}
+        {action(
+          "save",
+          "export",
+          "ok",
+          text.save,
+          !mutable || !projection?.enabled,
+          () => void binding.save(),
+        )}
+        {action(
+          "restore",
+          "history",
+          "edit",
+          text.restore,
+          !mutable || !projection?.enabled || state.selected === null,
+          () => void binding.restore(),
+        )}
+        <button
+          ref={clearRef}
+          type="button"
+          className="h3-icon-button"
+          data-hue="danger"
+          data-h3-focus-key="settings-recovery-clear"
+          title={text.clear}
+          aria-label={text.clear}
+          aria-disabled={!mutable || undefined}
+          onClick={() => {
+            if (mutable) setConfirming(true);
+          }}
+        >
+          <NleActionIcon name="delete" />
+        </button>
+      </div>
+      {confirming ? (
+        <fieldset className="h3s-recovery-confirm h3-button-row">
+          <legend>{text.confirmation}</legend>
+          <button
+            type="button"
+            data-h3-focus-key="settings-recovery-confirm"
+            disabled={busy}
+            onClick={() => {
+              void binding.reset().then(cancel);
+            }}
+          >
+            {text.confirm}
+          </button>
+          <button
+            ref={cancelRef}
+            type="button"
+            data-h3-focus-key="settings-recovery-cancel"
+            disabled={busy}
+            onClick={cancel}
+          >
+            {text.cancel}
+          </button>
+        </fieldset>
+      ) : null}
       {projection?.count === 0 ? <p className="h3-meta">{text.empty}</p> : null}
       {recovered !== null ? (
         <div className="h3s-recovery-result" role="status" aria-live="polite">

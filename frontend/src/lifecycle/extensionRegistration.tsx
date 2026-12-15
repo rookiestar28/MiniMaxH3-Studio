@@ -3,6 +3,15 @@
 // it exactly once ( split of entry.tsx).
 
 import { graphFingerprint as appModeFingerprint } from "../host/appMode";
+import { createFastGenerationSettings } from "../host/fastGenerationSettings";
+import {
+  createGenerationStepsAdapter,
+  modelFilesForRuns,
+} from "../host/generationSteps";
+import {
+  createModelFileSettings,
+  createModelFileSettingsAdapter,
+} from "../host/modelFileSettings";
 import { createLanguageSettingsAdapter } from "../host/languageSettings";
 import {
   isUnverifiedModelFreeProjection,
@@ -24,7 +33,11 @@ import {
   initialWorkspaceState,
   reduceWorkspaceState,
 } from "../state/sidebarWorkspace";
-import { probeGraphSerializer, probeUiSettings } from "../host/hostSeams";
+import {
+  configuredGraphOf,
+  probeGraphSerializer,
+  probeUiSettings,
+} from "../host/hostSeams";
 import { type ShellRuntime } from "./shellSession";
 
 export function createExtensionRegistration(ctx: ShellRuntime) {
@@ -92,7 +105,11 @@ export function createExtensionRegistration(ctx: ShellRuntime) {
 
   return {
     name: "comfyui-h3-context.product-shell.v1",
-    settings: [createLanguageSetting(deps.localeStore)],
+    settings: [
+      createLanguageSetting(deps.localeStore),
+      ...createFastGenerationSettings(),
+      ...createModelFileSettings(),
+    ],
     setup() {
       deps.entrySetup.setup(() => {
         try {
@@ -124,6 +141,30 @@ export function createExtensionRegistration(ctx: ShellRuntime) {
                 session.languageSettingsSnapshot =
                   session.languageSettingsAdapter?.getSnapshot() ??
                   session.languageSettingsSnapshot;
+                actions.renderCurrent();
+              });
+            session.fastGenerationSettingsAdapter =
+              createGenerationStepsAdapter(settings);
+            session.fastGenerationSettingsSnapshot =
+              session.fastGenerationSettingsAdapter.getSnapshot();
+            session.fastGenerationSettingsDispose =
+              session.fastGenerationSettingsAdapter.subscribe(() => {
+                session.fastGenerationSettingsSnapshot =
+                  session.fastGenerationSettingsAdapter?.getSnapshot() ??
+                  session.fastGenerationSettingsSnapshot;
+                actions.renderCurrent();
+              });
+            session.modelFileSettingsAdapter = modelFilesForRuns(
+              createModelFileSettingsAdapter(settings),
+              settings,
+            );
+            session.modelFileSettingsSnapshot =
+              session.modelFileSettingsAdapter.getSnapshot();
+            session.modelFileSettingsDispose =
+              session.modelFileSettingsAdapter.subscribe(() => {
+                session.modelFileSettingsSnapshot =
+                  session.modelFileSettingsAdapter?.getSnapshot() ??
+                  session.modelFileSettingsSnapshot;
                 actions.renderCurrent();
               });
           }
@@ -292,6 +333,14 @@ export function createExtensionRegistration(ctx: ShellRuntime) {
                 session.languageSettingsDispose = undefined;
                 session.languageSettingsAdapter?.dispose();
                 session.languageSettingsAdapter = undefined;
+                session.fastGenerationSettingsDispose?.();
+                session.fastGenerationSettingsDispose = undefined;
+                session.fastGenerationSettingsAdapter?.dispose();
+                session.fastGenerationSettingsAdapter = undefined;
+                session.modelFileSettingsDispose?.();
+                session.modelFileSettingsDispose = undefined;
+                session.modelFileSettingsAdapter?.dispose();
+                session.modelFileSettingsAdapter = undefined;
                 session.localeSubscriptionDispose?.();
                 session.localeSubscriptionDispose = undefined;
                 session.pageSubscriptionDispose?.();
@@ -720,10 +769,14 @@ export function createExtensionRegistration(ctx: ShellRuntime) {
               session.state = reduceShellState(session.state, {
                 type: "graph",
                 inspection,
+                // IMPORTANT: the structure identity, the same one `preparedCanvasState` sampled at
+                // the publication. The whole-graph digest would read a camera restore after the
+                // load as an edit and end readiness (see the reducer's CRITICAL comment).
                 graphFingerprint:
                   session.state.status === "interactive" &&
                   session.state.preparedGraphFingerprint !== undefined
-                    ? actions.currentGraphProjectionIdentity()?.graphFingerprint
+                    ? actions.currentGraphProjectionIdentity()
+                        ?.structureFingerprint
                     : undefined,
               });
               if (
@@ -753,7 +806,7 @@ export function createExtensionRegistration(ctx: ShellRuntime) {
         }
       });
     },
-    beforeConfigureGraph() {
+    beforeConfigureGraph(...hookArguments: unknown[]) {
       // CRITICAL: a configure this run is performing is not the user replacing the
       // canvas. Abandoning the run here would cancel every materialization at the
       // moment it succeeded.
@@ -767,6 +820,21 @@ export function createExtensionRegistration(ctx: ShellRuntime) {
       const wasWorking = interrupted.status === "working";
       const wasProjected = interrupted.status === "projected";
       const wasEditingSetup = interrupted.status === "editing_setup";
+      // CRITICAL: from frontend 1.61.6 every open workflow has its own graph, and the host announces
+      // a configure of a background workflow's graph through this same hook. A run belongs to the
+      // canvas it started on, so a configure of any other graph must leave it alone; abandoning it
+      // there cancels a generation the user never touched. The announced graph is known only when the
+      // host passes it (by shape, no version test) and the run's own graph only when the run captured
+      // one; either unknown means the earlier rule, which abandons the run.
+      const configured = configuredGraphOf(hookArguments);
+      if (
+        (wasWorking || wasProjected || wasEditingSetup) &&
+        configured !== undefined &&
+        session.runRootGraph !== undefined &&
+        configured !== session.runRootGraph
+      )
+        return;
+      session.runRootGraph = undefined;
       const priorSuppression = actions.currentProjectionSuppression();
       session.pendingSidebarFocusKey = undefined;
       deps.appModeLifecycle.invalidate();

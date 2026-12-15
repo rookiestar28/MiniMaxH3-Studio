@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
 import { observeOwnedGraph } from "../../../../src/host/ownedGraphIdentity";
+import { NORMAL_STEPS_DEFAULT } from "../../../../src/host/fastGenerationSettings";
 import { diffGraphSurroundings } from "../../../support/surroundingsDiff";
 import {
   rawAssemblyPayload,
@@ -135,7 +136,7 @@ test("M26-05 public assembly stays unavailable and effect-free on the supplied c
   let finalProjection: CandidateProductionProjection | undefined;
   try {
     setup = await page.evaluate(
-      async ({ source, bundleUrl }) => {
+      async ({ source, bundleUrl, normalSteps }) => {
         const runtime = window as unknown as {
           comfyAPI: { app: { app: any } };
         };
@@ -246,6 +247,8 @@ test("M26-05 public assembly stays unavailable and effect-free on the supplied c
             selection,
             imported,
             proposed.proposal.fingerprint,
+            // assembly is measured on the standard path, at the default step count.
+            { image_to_video: { mode: "standard", steps: normalSteps } },
           );
           const read = await production.send(
             `${prefix}.read`,
@@ -296,7 +299,11 @@ test("M26-05 public assembly stays unavailable and effect-free on the supplied c
           throw error;
         }
       },
-      { source: source!, bundleUrl: candidateBundleResourceUrl(hostUrl) },
+      {
+        source: source!,
+        bundleUrl: candidateBundleResourceUrl(hostUrl),
+        normalSteps: NORMAL_STEPS_DEFAULT,
+      },
     );
 
     const baseAssemblyPayload = rawAssemblyPayload(setup.projection);

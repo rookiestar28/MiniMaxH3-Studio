@@ -1,4 +1,5 @@
 import type { AppModeRefusalReason } from "./appModeContract";
+import { ManagedSequenceClientError } from "./managedSequenceClient";
 import { withSequenceFailureAttribution } from "./managedSequenceDiagnostics";
 
 function freezeRefusalReason(
@@ -16,6 +17,12 @@ function freezeRefusalReason(
     return Object.freeze({
       kind: reason.kind,
       requiredNode: reason.requiredNode,
+    });
+  if (reason.kind === "custom_asset_refused")
+    return Object.freeze({
+      kind: reason.kind,
+      cause: reason.cause,
+      slot: reason.slot,
     });
   if (reason.kind === "queue_rejected")
     return Object.freeze({
@@ -42,6 +49,8 @@ const appModeCompileAdmissions = [
   "envelope",
   "compatibility",
   "requested_route",
+  // A continuous join whose compiled prompt is not exactly the continuation splice's shape.
+  "continuation",
 ] as const;
 
 export type AppModeCompileAdmission = (typeof appModeCompileAdmissions)[number];
@@ -53,7 +62,7 @@ export function sequenceMediaAppModeError(
 ): AppModeError {
   return new AppModeError(
     code,
-    "reselect the declared frame source and retry the sequence",
+    "reselect the declared source and retry the sequence",
     undefined,
     undefined,
     undefined,
@@ -68,10 +77,12 @@ export class AppModeError extends Error {
     | "dirty_graph"
     | "invalid_request"
     | "reference_capacity_exceeded"
+    | "fast_generation_child_mismatch"
     | "compile_failed"
     | "queue_failed"
     | "sequence_media_changed"
     | "sequence_media_unavailable"
+    | "film_storage_full"
     | "execution_failed"
     | "execution_interrupted"
     | "ambiguous_host_ownership"
@@ -152,5 +163,18 @@ export class AppModeError extends Error {
         });
       Object.freeze(this);
     }
+  }
+
+  // IMPORTANT: only restarting ComfyUI frees a full store; the generic queue message
+  // would send the person to retry something that cannot succeed.
+  static throwIfFilmStorageFull(error: unknown): void {
+    if (
+      error instanceof ManagedSequenceClientError &&
+      error.code === "film_storage_full"
+    )
+      throw new AppModeError(
+        "film_storage_full",
+        "the film storage of this ComfyUI session is full",
+      );
   }
 }

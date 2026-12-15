@@ -23,6 +23,7 @@ from comfyui_h3_context.core.production_storyboard import (
     ProductionStoryboardAdmissionV2,
     SegmentationProposalRefusalV1,
     SegmentationProposalV2,
+    SegmentJoinSettingV1,
     StoryboardAdmissionRefusalV1,
     StoryboardShotV1,
     StoryboardSourceKindV1,
@@ -265,12 +266,16 @@ def test_self_consistent_proposal_recomposition_cannot_erase_semantics(change: s
 def test_dense_shots_preserve_every_source_mapping_with_independent_output_bound(
     count: int,
 ) -> None:
+    # Cuts keep this test's premise, a dense cut plan. At the default join some of these
+    # storyboards change shot late in every joined clip and are blocked instead (plan revision 5,
+    # F17); tests/test_continuous_join_planning.py sweeps the same counts at the default.
     ctx = replace(
         context("Reviewed dense storyboard."),
         production_duration_intent=ProductionDurationIntentV1(
             target_seconds=60,
             policy=SegmentationPolicyV1.AUTO_STORYBOARD,
         ),
+        segment_joins=SegmentJoinSettingV1.CUTS,
     )
     rows = tuple(
         StoryboardShotV1(

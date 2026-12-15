@@ -64,10 +64,13 @@ def _subject_source(
     subject_asset: str,
     explicit_subjects: bool = False,
     subjects: tuple[IntentSubject, ...] | None = None,
+    video: bool = False,
 ) -> Source:
     request = H3ContextRequestNode().build_request(TaskMode.REF2VA, SINGLE, duration_seconds=10)[0]
     registry = H3ReferenceRegistryNode().build_registry(
-        images=[object()], first_frame=object() if frame else None
+        images=[] if video else [object()],
+        videos=[object()] if video else [],
+        first_frame=object() if frame else None,
     )[0]
     initial = H3ContextPlanNode().build_plan(request, registry)[0]
     duration = TimePoint.from_text(str(initial.request.effective_duration_seconds))
@@ -198,7 +201,15 @@ def _reviewed_rows(target: int) -> tuple[StoryboardShotV1, ...]:
     return rows_at((10,), 20) if target == 20 else rows_at((), 10)
 
 
-def _import_receipts(origin: Source, *, canonical: bool, target: int = 20) -> int:
+def _import_receipts(
+    origin: Source, *, canonical: bool, target: int = 20, blocked: bool = False
+) -> int:
+    if blocked:
+        from test_full_reference_frame_ownership import _service_import
+
+        return _service_import(
+            origin, target, _reviewed_rows(target), canonical=canonical, blocked=True
+        )
     production = ProductionWorkspaceRegistry(seed_claim=origin.sidebar.claim_production_seed)
     created = production.dispatch(
         {
@@ -268,11 +279,14 @@ def _import_receipts(origin: Source, *, canonical: bool, target: int = 20) -> in
 
 
 def _case(case: str, *, explicit_subjects: bool = False) -> tuple[Source, str, str, bool, bool]:
-    frame = case in {"ordinary_with_frame", "mixed_frame_subject"}
-    subject = case in {"ordinary_subject", "mixed_frame_subject"}
+    frame = case in {"ordinary_with_frame", "mixed_frame_subject", "mixed_frame_video_subject"}
+    subject = case in {"ordinary_subject", "mixed_frame_subject", "mixed_frame_video_subject"}
     if subject:
         origin = _subject_source(
-            frame=frame, subject_asset="image_1", explicit_subjects=explicit_subjects
+            frame=frame,
+            subject_asset="video_1" if case == "mixed_frame_video_subject" else "image_1",
+            explicit_subjects=explicit_subjects,
+            video=case == "mixed_frame_video_subject",
         )
     else:
         references: dict[str, Any] = {"images": [object()]}
@@ -287,6 +301,9 @@ def _case(case: str, *, explicit_subjects: bool = False) -> tuple[Source, str, s
         "mixed_frame_subject": (
             "Use the composition of <Picture 1> and keep <Subject 1> in the room."
         ),
+        "mixed_frame_video_subject": (
+            "Use the composition of <Picture 1> and keep <Subject 1> in the room."
+        ),
         "ordinary_soundscape": "Room ambience follows the setting shown in <Picture 1>.",
     }[case]
     return _authored_field_source(origin, heading, field), heading, field, frame, subject
@@ -299,6 +316,7 @@ def _case(case: str, *, explicit_subjects: bool = False) -> tuple[Source, str, s
         "ordinary_with_frame",
         "ordinary_subject",
         "mixed_frame_subject",
+        "mixed_frame_video_subject",
         "ordinary_soundscape",
     ),
 )
@@ -320,27 +338,36 @@ def test_authored_global_labels_admit_preserve_and_import(case: str, canonical: 
             "ordinary_with_frame": ("image_1",),
             "ordinary_subject": (),
             "mixed_frame_subject": ("first_frame_1",),
+            "mixed_frame_video_subject": ("first_frame_1",),
             "ordinary_soundscape": ("image_1",),
         }[case]
     )
     proposal = build_segmentation_proposal(context, admitted)
     assert isinstance(proposal, SegmentationProposalV2), getattr(proposal, "code", None)
-    assert proposal.importable
-    assert proposal.blocker_codes == ()
+    blocked = frame and case != "mixed_frame_video_subject"
+    assert proposal.importable is not blocked
+    assert tuple(code.value for code in proposal.blocker_codes) == (
+        ("sequence_reference_capacity_exceeded",) if blocked else ()
+    )
+    ordinary_id = "video_1" if case == "mixed_frame_video_subject" else "image_1"
     assert tuple(item.asset_ids for item in proposal.segments) == (
-        (("first_frame_1", "image_1"), ("image_1",)) if frame else (("image_1",), ("image_1",))
+        (("first_frame_1", ordinary_id), (ordinary_id,))
+        if frame
+        else ((ordinary_id,), (ordinary_id,))
     )
     for index, sliced in enumerate(proposal.semantic_slices):
         local = next(item for item in sliced.global_fields if item.heading == heading)
         assert local.text == field
         assert local.subject_ids == bound.subject_ids
         assert local.asset_ids == (
-            () if case == "mixed_frame_subject" and index == 1 else bound.asset_ids
+            ()
+            if case in {"mixed_frame_subject", "mixed_frame_video_subject"} and index == 1
+            else bound.asset_ids
         )
         assert tuple(item.subject_id for item in sliced.subject_definitions) == (
             ("subject_sphere",) if subject else ()
         )
-    if case == "mixed_frame_subject":
+    if case in {"mixed_frame_subject", "mixed_frame_video_subject"}:
         assert (
             "composition of the opening frame of the full video"
             in proposal.segments[1].local_prompt
@@ -348,10 +375,13 @@ def test_authored_global_labels_admit_preserve_and_import(case: str, canonical: 
         assert "<Subject 1>" in proposal.segments[1].local_prompt
     if case == "ordinary_with_frame":
         assert "style of <Picture 1>" in proposal.segments[1].local_prompt
-    reports = materialized(origin, context, proposal)
-    assert len(reports) == 2
-    assert all(report.validation.is_valid for report in reports)
-    assert _import_receipts(origin, canonical=canonical) == 2
+    if blocked:
+        assert _import_receipts(origin, canonical=canonical, blocked=True) == 0
+    else:
+        reports = materialized(origin, context, proposal)
+        assert len(reports) == 2
+        assert all(report.validation.is_valid for report in reports)
+        assert _import_receipts(origin, canonical=canonical) == 2
 
 
 @pytest.mark.parametrize("canonical", (True, False), ids=("canonical", "reviewed"))
@@ -415,12 +445,26 @@ def test_ordinary_label_genuine_equal_id_conflicts_stay_refused(conflict: str) -
     assert admitted.code is StoryboardAdmissionRefusalCodeV1.STORYBOARD_UNAVAILABLE
 
 
-def _assert_subject_materialization(origin: Source, *, canonical: bool, target: int) -> None:
+def _assert_subject_materialization(
+    origin: Source, *, canonical: bool, target: int, blocked: bool = False
+) -> None:
     context = _context(origin, target=target)
     admitted = _admission(origin, context, canonical=canonical)
     assert isinstance(admitted, ProductionStoryboardAdmissionV2), getattr(admitted, "code", None)
     proposal = build_segmentation_proposal(context, admitted)
     assert isinstance(proposal, SegmentationProposalV2), getattr(proposal, "code", None)
+    if blocked:
+        assert not proposal.importable
+        assert tuple(code.value for code in proposal.blocker_codes) == (
+            "sequence_reference_capacity_exceeded",
+        )
+        source_ids = tuple(row.subject_id for row in origin.report.plan.intent_graph.subjects)
+        assert all(
+            tuple(row.subject_id for row in sliced.subject_definitions) == source_ids
+            for sliced in proposal.semantic_slices
+        )
+        assert _import_receipts(origin, canonical=canonical, target=target, blocked=True) == 0
+        return
     assert proposal.importable and proposal.blocker_codes == ()
     reports = materialized(origin, context, proposal)
     assert len(reports) == target // 10
@@ -442,7 +486,9 @@ def _assert_subject_materialization(origin: Source, *, canonical: bool, target: 
     assert _import_receipts(origin, canonical=canonical, target=target) == len(reports)
 
 
-@pytest.mark.parametrize("case", ("ordinary_subject", "mixed_frame_subject"))
+@pytest.mark.parametrize(
+    "case", ("ordinary_subject", "mixed_frame_subject", "mixed_frame_video_subject")
+)
 @pytest.mark.parametrize("variant", ("authored", "explicit", "default"))
 @pytest.mark.parametrize("canonical", (False, True), ids=("reviewed", "canonical"))
 @pytest.mark.parametrize("target", (10, 20), ids=("one_clip", "two_clips"))
@@ -453,12 +499,21 @@ def test_subject_context_without_dialogue_materializes_and_imports(
     target: int,
 ) -> None:
     if variant == "default":
-        origin = _subject_source(frame=case == "mixed_frame_subject", subject_asset="image_1")
+        origin = _subject_source(
+            frame=case in {"mixed_frame_subject", "mixed_frame_video_subject"},
+            subject_asset="video_1" if case == "mixed_frame_video_subject" else "image_1",
+            video=case == "mixed_frame_video_subject",
+        )
     else:
         origin, _, _, _, _ = _case(case, explicit_subjects=variant == "explicit")
     expected_ids = ("subject_sphere",) if variant == "explicit" else ()
     assert origin.report.plan.intent_graph.segments[0].subject_ids == expected_ids
-    _assert_subject_materialization(origin, canonical=canonical, target=target)
+    _assert_subject_materialization(
+        origin,
+        canonical=canonical,
+        target=target,
+        blocked=case == "mixed_frame_subject" and target == 20,
+    )
 
 
 @pytest.mark.parametrize("canonical", (False, True), ids=("reviewed", "canonical"))

@@ -15,58 +15,91 @@ export type ContrastReading = {
   ratio: number;
   text: string;
   color: string;
+  /** With `exemptDisabled`, the computed colour of every leaf skipped inside a disabled raised control. */
+  exempt: string[];
 };
 
+/**
+ * IMPORTANT: this mirrors the shared disabled block in `src/styles/tokens.css`,
+ * `.h3c :is(button, select):not([data-h3-plain]):disabled`; the two selectors change together.
+ * If they drift apart, the equality check fails on a raised control the block no longer draws, or
+ * the sweep skips a field it should measure (C10, QUESTION-I515). The sweep's callback runs in the
+ * page, so the selector reaches it as an argument.
+ */
+const RAISED_DISABLED = ":is(button, select):not([data-h3-plain]):disabled";
+
+/**
+ * `exemptDisabled` skips leaves inside a disabled raised control, the kind the shared disabled
+ * block draws (`:is(button, select):not([data-h3-plain]):disabled`), which WCAG 1.4.3 exempts as an
+ * inactive component, and returns their computed colours instead. A spec that passes it must assert
+ * that each one is `--h3-text-disabled`, so the exemption covers only the designed disabled text.
+ * Disabled fields and plain selects are not raised controls: they keep their own text (UI plan
+ * section 4.4) and are measured at 4.5:1 like every other leaf. The default sweeps every leaf.
+ */
 export function worstContrastWithin(
   page: Page,
   root: string,
+  options: { exemptDisabled?: boolean } = {},
 ): Promise<ContrastReading> {
-  return page.evaluate((selector) => {
-    const linear = (v: number) =>
-      v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
-    // Chrome reports color-mix() results as `color(srgb r g b / a)` with 0-1
-    // channels and rgb()/rgba() with 0-255 channels. Reading both on the same
-    // scale silently reports light surfaces as near-black.
-    type RGBA = [number, number, number, number];
-    const parse = (value: string): RGBA => {
-      const n = value.match(/[\d.]+(?:e[-+]?\d+)?/g)?.map(Number) ?? [];
-      const scale = value.startsWith("color(") ? 1 : 255;
-      return [
-        (n[0] ?? 0) / scale,
-        (n[1] ?? 0) / scale,
-        (n[2] ?? 0) / scale,
-        n[3] ?? 1,
+  return page.evaluate(
+    ({ selector, exemptDisabled, raisedDisabled }) => {
+      const linear = (v: number) =>
+        v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+      // Chrome reports color-mix() results as `color(srgb r g b / a)` with 0-1
+      // channels and rgb()/rgba() with 0-255 channels. Reading both on the same
+      // scale silently reports light surfaces as near-black.
+      type RGBA = [number, number, number, number];
+      const parse = (value: string): RGBA => {
+        const n = value.match(/[\d.]+(?:e[-+]?\d+)?/g)?.map(Number) ?? [];
+        const scale = value.startsWith("color(") ? 1 : 255;
+        return [
+          (n[0] ?? 0) / scale,
+          (n[1] ?? 0) / scale,
+          (n[2] ?? 0) / scale,
+          n[3] ?? 1,
+        ];
+      };
+      const over = (fg: RGBA, bg: RGBA): RGBA => [
+        fg[0] * fg[3] + bg[0] * (1 - fg[3]),
+        fg[1] * fg[3] + bg[1] * (1 - fg[3]),
+        fg[2] * fg[3] + bg[2] * (1 - fg[3]),
+        1,
       ];
-    };
-    const over = (fg: RGBA, bg: RGBA): RGBA => [
-      fg[0] * fg[3] + bg[0] * (1 - fg[3]),
-      fg[1] * fg[3] + bg[1] * (1 - fg[3]),
-      fg[2] * fg[3] + bg[2] * (1 - fg[3]),
-      1,
-    ];
-    const lum = (c: RGBA) =>
-      0.2126 * linear(c[0]) + 0.7152 * linear(c[1]) + 0.0722 * linear(c[2]);
-    let worst = { ratio: Infinity, text: "", color: "" };
-    document.querySelectorAll(`${selector} *`).forEach((node) => {
-      const text = (node.textContent ?? "").trim();
-      if (text.length === 0 || node.children.length > 0) return;
-      const style = getComputedStyle(node);
-      if (style.visibility === "hidden" || style.display === "none") return;
-      let background: RGBA = [1, 1, 1, 1];
-      const chain: Element[] = [];
-      for (let n: Element | null = node; n; n = n.parentElement) chain.push(n);
-      for (const ancestor of chain.reverse()) {
-        const layer = parse(getComputedStyle(ancestor).backgroundColor);
-        if (layer[3] > 0) background = over(layer, background);
-      }
-      const a = lum(parse(style.color));
-      const b = lum(background);
-      const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
-      if (ratio < worst.ratio)
-        worst = { ratio, text: text.slice(0, 40), color: style.color };
-    });
-    return worst;
-  }, root);
+      const lum = (c: RGBA) =>
+        0.2126 * linear(c[0]) + 0.7152 * linear(c[1]) + 0.0722 * linear(c[2]);
+      let worst = { ratio: Infinity, text: "", color: "" };
+      const exempt: string[] = [];
+      document.querySelectorAll(`${selector} *`).forEach((node) => {
+        const text = (node.textContent ?? "").trim();
+        if (text.length === 0 || node.children.length > 0) return;
+        const style = getComputedStyle(node);
+        if (style.visibility === "hidden" || style.display === "none") return;
+        if (exemptDisabled && node.closest(raisedDisabled)) {
+          exempt.push(style.color);
+          return;
+        }
+        let background: RGBA = [1, 1, 1, 1];
+        const chain: Element[] = [];
+        for (let n: Element | null = node; n; n = n.parentElement)
+          chain.push(n);
+        for (const ancestor of chain.reverse()) {
+          const layer = parse(getComputedStyle(ancestor).backgroundColor);
+          if (layer[3] > 0) background = over(layer, background);
+        }
+        const a = lum(parse(style.color));
+        const b = lum(background);
+        const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+        if (ratio < worst.ratio)
+          worst = { ratio, text: text.slice(0, 40), color: style.color };
+      });
+      return { ...worst, exempt };
+    },
+    {
+      selector: root,
+      exemptDisabled: options.exemptDisabled === true,
+      raisedDisabled: RAISED_DISABLED,
+    },
+  );
 }
 
 /**

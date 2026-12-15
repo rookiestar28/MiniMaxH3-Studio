@@ -30,6 +30,7 @@ import { diffGraphSurroundings, type SurroundingsDiffReport, } from "../../../su
 
 // prettier-ignore
 import { hostUrl, m23I2vaInputLocator, m23RealI2vaAuthorized, m23RealI2vaHostPython, m23RuntimeFailureAuthorized, m22ReadOnlyComposition, repositoryRoot, officialAssetManifest, candidateBackendMode, candidateBundle, candidateBackendRuntime, CANDIDATE_BUNDLE_RESOURCE_PATH, expectedCoInstallSidebarIds, repositoryUrl, candidateInjectionStates, candidateBundleResourceUrl, candidateInjectionCount, assertCandidateBundleInjection, monitorH3Network, monitorCandidateInitiatorNetwork, waitForH3Registration, beginSettledH3InteractionPhase, expectCandidateInteractionNetworkLocal, captureM17CanonicalIdentity, setSupportedH3Language, HOST_PERSISTENCE_KEY_FAMILY, HOST_PERSISTENCE_SENTINEL_VALUE, layoutMatrix, layoutStateContracts, layoutStateCriteria, layoutDiagnostic, assertLayoutMeasurement, SAMPLE_AUTHORIZED, SAMPLE_UNET, SAMPLE_CLIP, instrumentHostGraphLoads, hostGraphLoads, resetHostGraphLoads, hostWorkflowAuthorityReceipt, supportedHostQueueCounts, monitorManagedRouteResponses, appModeQueueDiagnostic, waitForAppModeQueue, privateDiagnosticLeakReceipt, waitForHostGraphSettled, openH3AppModeTab, readVisibleGraph, subgraphNodes, compiledLoaderAssets, hostAssetResolutionReceipt, expectCompleteHostAssetResolution, watchHostExecution, sampleProgress, awaitHostExecution, reportedArtifactNames, preflightRealI2vaEnvironment, inspectRealI2vaArtifactUnsafe, inspectRealI2vaArtifact, type HostOfficialAssetManifest, type CandidateInjectionState, type FrontendPerformanceReceipt, type LayoutState, type AppModePhase, type LayoutGridKind, type LayoutVariant, type LayoutPlacement, type LayoutWidthMode, type LayoutLocale, type LayoutTheme, type LayoutLifecycle, type HostPersistenceSnapshot, type LayoutCaptureEvidence, type LayoutEvidenceJoin, type LayoutEvidenceRow, type LayoutCell, type LayoutStateContract, type LayoutRect, type LayoutOwnerStyle, type LayoutControlGeometry, type LayoutNavigationTab, type LayoutHeaderGeometry, type LayoutFocusTargetKind, type LayoutMeasurement, type SerializedGraph, type ManagedRouteReceipt, type HostAssetResolutionReceipt, type SampleProgress, type RealI2vaArtifactMetadata, type RealI2vaEnvironment, } from "../../host/environment";
+import { writeDefaultFastGeneration } from "../../host/fastGenerationSetting";
 
 test("M17-20 supported host qualifies every basis and materializes the pinned template", async ({
   context,
@@ -53,7 +54,10 @@ test("M17-20 supported host qualifies every basis and materializes the pinned te
     ownedLinkIds: string[];
     anchorNodeId: string;
   }> = [];
+  let geometryRequestCount = 0;
   page.on("request", (request) => {
+    if (new URL(request.url()).pathname.endsWith(INPUT_GEOMETRY_ROUTE))
+      geometryRequestCount += 1;
     if (
       !new URL(request.url()).pathname.endsWith(
         "/h3-context/v1/generation/coordinator",
@@ -116,6 +120,8 @@ test("M17-20 supported host qualifies every basis and materializes the pinned te
     return unique;
   });
   await setSupportedH3Language(page, "en");
+  // Read at the click, so it must be in place before the press that writes the canvas.
+  await writeDefaultFastGeneration(page);
 
   // The projection is decoded by the shipped decoder, so a payload this build
   // would refuse in the browser cannot pass here either.
@@ -175,6 +181,8 @@ test("M17-20 supported host qualifies every basis and materializes the pinned te
       __h3HostProjectionTrace?: Array<Record<string, unknown>>;
       __h3ProjectionTrace?: Array<Record<string, unknown>>;
       __h3ExecutedOutput?: unknown;
+      __h3WithheldSuccessCount?: number;
+      __h3DeliverHostSuccess?: () => void;
     };
     const app = runtime.comfyAPI.app.app;
     const api = runtime.comfyAPI.api.api;
@@ -375,6 +383,25 @@ test("M17-20 supported host qualifies every basis and materializes the pinned te
     // harness records that exact envelope, then sends only ProductShell's
     // backward closure to avoid loading model assets while preserving the
     // prompt id and real backend projection used by the product lifecycle.
+    // CRITICAL: the closure queued below finishes on the real host with no SaveVideo, which the
+    // product takes as a success without an output and fails the run by itself. Withhold that one
+    // event type while this row's run is open, so the injected execution_error decides the run.
+    // ComfyUI raises socket events through dispatchCustomEvent, which calls the prototype's
+    // dispatchEvent directly: wrapping dispatchEvent here would intercept nothing.
+    const dispatchHostEvent = api.dispatchCustomEvent;
+    if (typeof dispatchHostEvent !== "function")
+      throw new Error("the public host event seam is unavailable");
+    runtime.__h3WithheldSuccessCount = 0;
+    api.dispatchCustomEvent = function (type: string, detail?: unknown) {
+      if (type === "execution_success") {
+        runtime.__h3WithheldSuccessCount! += 1;
+        return true;
+      }
+      return dispatchHostEvent.call(this, type, detail);
+    };
+    runtime.__h3DeliverHostSuccess = () => {
+      api.dispatchCustomEvent = dispatchHostEvent;
+    };
     api.queuePrompt = async function (
       batch: unknown,
       compiled: CompiledPrompt,
@@ -514,7 +541,7 @@ test("M17-20 supported host qualifies every basis and materializes the pinned te
     };
   });
   await container
-    .getByRole("textbox", { name: "Intent" })
+    .getByRole("textbox", { name: "Any good ideas?" })
     .fill("A red kite crosses the sky while the camera follows its arc.");
   await container
     .getByRole("spinbutton", { name: "Clip duration (seconds)" })
@@ -538,6 +565,26 @@ test("M17-20 supported host qualifies every basis and materializes the pinned te
       container.locator('[data-shell-status="working"]'),
     ).toHaveCount(0, { timeout: 60_000 });
   else {
+    // Start writes the canvas and queues nothing (c48e69602); queueing is the second press.
+    await expect(
+      container.locator('[data-shell-reason="canvas_ready"]'),
+    ).toHaveCount(1, { timeout: 60_000 });
+    expect(
+      await page.evaluate(
+        () =>
+          (window as unknown as { __h3QueueCount?: number }).__h3QueueCount ??
+          0,
+      ),
+    ).toBe(0);
+    // The prepare press writes the canvas once and asks the coordinator and geometry for nothing.
+    expect(await hostGraphLoads(page)).toBe(1);
+    expect(managedPreparations).toHaveLength(0);
+    expect(geometryRequestCount).toBe(0);
+    await resetHostGraphLoads(page);
+    await expect(
+      container.locator('[data-h3-focus-key="app-submit"]'),
+    ).toHaveText("Apply and queue current H3 graph");
+    await container.locator('[data-h3-focus-key="app-submit"]').click();
     try {
       await waitForAppModeQueue(
         page,
@@ -638,6 +685,22 @@ test("M17-20 supported host qualifies every basis and materializes the pinned te
     ).toBeEnabled({ timeout: 30_000 });
   } else {
     expect(queueCount).toBe(1);
+    // One preparation for the queue press; a text-to-video run observes no input geometry.
+    expect(managedPreparations).toHaveLength(1);
+    expect(geometryRequestCount).toBe(0);
+    // Fast generation is on at eight steps by default; without the step LoRA the product runs the
+    // standard steps instead and says so, which is a missing precondition and not this row's subject.
+    expect(
+      await page.evaluate(
+        () =>
+          (
+            window as unknown as {
+              __h3NativePromptReceipt?: { templateTurboMode?: unknown };
+            }
+          ).__h3NativePromptReceipt?.templateTurboMode,
+      ),
+      "precondition: fast generation did not apply; is the template's step LoRA installed?",
+    ).toBe(true);
     expect(
       await page.evaluate(
         () =>
@@ -662,19 +725,26 @@ test("M17-20 supported host qualifies every basis and materializes the pinned te
       nativeLengthOutputSlot: 1,
       nativeLengthExpression: OFFICIAL_LENGTH_EXPRESSION,
       sharedDurationSource: true,
-      templateTurboMode: false,
+      templateTurboMode: true,
       templateBaseSteps: 20,
       templateTurboSteps: 8,
-      templateEffectiveSteps: 20,
+      templateEffectiveSteps: 8,
       templateTurboLoraSharesControl: true,
     });
     await expect(
       container.locator('[data-app-mode-phase="generating"]'),
     ).toHaveCount(1);
     await container.getByRole("button", { name: "Production" }).click();
+    // CRITICAL: a new project has no segment row until an output verifies, so Production shows
+    // the empty state and the latest attempt here. A segment count at this step never renders.
     await expect(
-      container.getByText("0 of 1 segments", { exact: true }),
+      container.getByTestId("production-empty-project"),
     ).toBeVisible();
+    // The client reads the project once, before the submission is recorded
+    // (appModeSession.ts:334-344), so the attempt can still read Planned here.
+    await expect(
+      container.locator('[data-testid="production-empty-project"] + p'),
+    ).toHaveText(/^Latest attempt: (Planned|Submitted|Running)\.$/);
     await expect(
       container.getByText("Sequence authority is unavailable", {
         exact: true,
@@ -687,10 +757,22 @@ test("M17-20 supported host qualifies every basis and materializes the pinned te
     // finish the intercepted, content-free submission through the real
     // host event seam. The private diagnostic fields must never cross into the
     // product shell, and one admitted click must remain one queue attempt.
+    // The host's own success must already have been withheld: it proves the seam still works, and
+    // that no later success can race the injected error.
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () =>
+            (window as unknown as { __h3WithheldSuccessCount?: number })
+              .__h3WithheldSuccessCount,
+        ),
+      )
+      .toBeGreaterThan(0);
     await page.evaluate(() => {
       const runtime = window as unknown as {
         comfyAPI: { api: { api: EventTarget } };
         __h3ManagedPromptId?: string;
+        __h3DeliverHostSuccess?: () => void;
       };
       const api = runtime.comfyAPI.api.api;
       if (typeof runtime.__h3ManagedPromptId !== "string")
@@ -705,6 +787,7 @@ test("M17-20 supported host qualifies every basis and materializes the pinned te
           },
         }),
       );
+      runtime.__h3DeliverHostSuccess?.();
     });
     await expect(container.locator('[data-shell-status="error"]')).toHaveCount(
       1,
@@ -733,7 +816,7 @@ test("M17-20 supported host qualifies every basis and materializes the pinned te
       container.getByRole("button", { name: /queue current H3 graph/i }),
     ).toBeEnabled();
     await expect(
-      container.getByRole("textbox", { name: "Intent" }),
+      container.getByRole("textbox", { name: "Any good ideas?" }),
     ).toBeVisible();
     expect(await hostGraphLoads(page)).toBe(graphLoadsBeforeKeep);
     expect(
@@ -795,7 +878,7 @@ test("M17-20 supported host qualifies every basis and materializes the pinned te
     );
     await resetHostGraphLoads(page);
     await container
-      .getByRole("textbox", { name: "Intent" })
+      .getByRole("textbox", { name: "Any good ideas?" })
       .fill("A silver kite circles once while the camera holds its horizon.");
     await container.locator('[data-h3-focus-key="app-submit"]').click();
     await expect

@@ -146,6 +146,7 @@ export function NleTextExtraControls({
         <span>{copy.italic}</span>
         <input
           type="checkbox"
+          role="switch"
           checked={style.style === "italic"}
           disabled={busy}
           onChange={(event) =>
@@ -286,6 +287,7 @@ export function NleTextDecorationControls({
               </span>
               <input
                 type="checkbox"
+                role="switch"
                 checked={enabled}
                 disabled={busy}
                 onChange={(event) => toggle(event.currentTarget.checked)}

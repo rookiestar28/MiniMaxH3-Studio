@@ -165,6 +165,108 @@ describe("M26-03 Production canonical graph lowering", () => {
       ).toThrow();
     },
   );
+  describe("M26-15 visual Ref2VA recipe", () => {
+    const refInputs = { ...inputs, task_mode: "ref2va" } as AppModeInputs;
+    const recipe = (
+      kinds: readonly ("image" | "video")[],
+      override: Record<string, unknown> = {},
+    ) => ({
+      ...lowering,
+      schema: "h3.context.production_canonical_lowering.v2",
+      taskMode: "ref2va",
+      bindingRoles: kinds.map(() => "reference"),
+      bindingAssets: kinds.map((kind) => ({
+        assetId: `${kind}_1`,
+        role: "reference",
+        kind,
+      })),
+      ...override,
+    });
+    const validate = (value: unknown, given: AppModeInputs = refInputs) =>
+      validateProductionCanonicalLowering(
+        value as ProductionCanonicalLowering,
+        given,
+      );
+
+    it.each([
+      ["one image", ["image"]],
+      ["one video", ["video"]],
+      ["one image and one video", ["image", "video"]],
+    ] as const)("admits the closed V2 ref2va recipe for %s", (_name, kinds) => {
+      expect(() => validate(recipe(kinds))).not.toThrow();
+    });
+    it.each([
+      ["empty", recipe([], {})],
+      [
+        "frame role",
+        recipe(["image"], {
+          bindingRoles: ["first_frame"],
+          bindingAssets: [
+            { assetId: "image_1", role: "first_frame", kind: "image" },
+          ],
+        }),
+      ],
+      [
+        "audio",
+        recipe(["image"], {
+          bindingRoles: ["audio_source"],
+          bindingAssets: [
+            { assetId: "audio_1", role: "audio_source", kind: "audio" },
+          ],
+        }),
+      ],
+      ["video before image", recipe(["video", "image"])],
+      ["two images", recipe(["image", "image"])],
+      [
+        "foreign asset id",
+        recipe(["image"], {
+          bindingAssets: [
+            { assetId: "image_2", role: "reference", kind: "image" },
+          ],
+        }),
+      ],
+      ["roles disagree with the rows", recipe(["image"], { bindingRoles: [] })],
+      ["missing rows", { ...recipe(["image"]), bindingAssets: undefined }],
+      ["extra top-level key", recipe(["image"], { extra: true })],
+      [
+        "extra row key",
+        recipe(["image"], {
+          bindingAssets: [
+            {
+              assetId: "image_1",
+              role: "reference",
+              kind: "image",
+              extra: true,
+            },
+          ],
+        }),
+      ],
+      ["rows not an array", recipe(["image"], { bindingAssets: "image_1" })],
+    ])("refuses a ref2va recipe with %s", (_name, value) => {
+      expect(() => validate(value)).toThrow();
+    });
+    it("keeps the recipe joined to the request's own mode and schema", () => {
+      // A ref2va recipe never validates for another request mode, a V1 schema never admits
+      // ref2va, and a frame recipe never carries visual rows.
+      expect(() =>
+        validate(recipe(["image"]), { ...inputs, task_mode: "i2va" }),
+      ).toThrow();
+      expect(() =>
+        validate({ ...lowering, taskMode: "ref2va" }, refInputs),
+      ).toThrow();
+      expect(() => validate(lowering, refInputs)).toThrow();
+      expect(() =>
+        validate(
+          {
+            ...recipe(["image"]),
+            taskMode: "i2va",
+            bindingRoles: ["first_frame"],
+          },
+          { ...inputs, task_mode: "i2va" },
+        ),
+      ).toThrow();
+    });
+  });
   it.each(["sequence_media_changed", "sequence_media_unavailable"] as const)(
     "preserves typed pre-queue %s through AppMode",
     async (code) => {

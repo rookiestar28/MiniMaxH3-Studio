@@ -65,6 +65,7 @@ dist/
 build/
 .cache/
 .tmp/
+.rel*/
 tmp/
 temp/
 *.log

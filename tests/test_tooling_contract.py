@@ -351,8 +351,35 @@ class ToolingContractTests(unittest.TestCase):
                     "-", ""
                 )
             ),
-            "registry_call_spawn_terminate": (
-                "fb5272f38d-b378271c33-689146c613-04f10ba44c-215c5dd1c4-2ebea9c654-da7d".replace(
+            # IMPORTANT: pair each reviewed call with its baseline row. A count-only
+            # update would accept a substituted fingerprint and retain stale approvals.
+            "registry_call_optional_descriptor": (
+                "6adb0ac31d-da4cbd6b59-21d74d8358-b0329b2af8-c3715cca7c-4e0459d9ba-4153".replace(
+                    "-", ""
+                )
+            ),
+            "registry_call_admitted_descriptor": (
+                "6cc970939f-2b880ebc67-2a85be2dfc-5737b49e35-5cb0a58e37-c37296ac8d-7387".replace(
+                    "-", ""
+                )
+            ),
+            "registry_call_user_manager_probe": (
+                "813673ffaa-cda8ce452e-5d52955782-3729a7d821-01e739840c-a9087dc37d-87ef".replace(
+                    "-", ""
+                )
+            ),
+            "registry_call_user_scope_kill": (
+                "aed577a80c-ebcaf6819d-1df34a4997-3822ba2ffa-c92e7f0cea-95ef92601f-57f4".replace(
+                    "-", ""
+                )
+            ),
+            "registry_call_scope_supervisor": (
+                "3bd1a3f423-d8ab1e28a6-68c260d954-d6f51f154f-fb8ac1ef04-d9e5ffa567-cca5".replace(
+                    "-", ""
+                )
+            ),
+            "registry_call_direct_supervisor": (
+                "1b4e4101aa-2d704c21f0-ea266744c2-366a26cc16-5c8523fb7c-0143195a37-b283".replace(
                     "-", ""
                 )
             ),
@@ -518,7 +545,7 @@ class ToolingContractTests(unittest.TestCase):
             for identity, paths in approved_paths.items()
             for path in paths
         )
-        self.assertEqual(sum(expected.values()), 71)
+        self.assertEqual(sum(expected.values()), 76)
         # IMPORTANT: this one key-shaped match is encoded MP4 structure, not a credential.
         # Pin the whole normalized fixture, detector and match; never exempt its path broadly.
         fixture_path = "scripts/fixtures/m25_48_192_frame_mp4.b64"
@@ -540,7 +567,7 @@ class ToolingContractTests(unittest.TestCase):
             self.assertIn(refused_assignment, (ROOT / refused_path).read_text(encoding="utf-8"))
         refused_hash = hashlib.sha1(refused_assignment.encode(), usedforsecurity=False).hexdigest()
         expected[(refused_path, "Base64 High Entropy String", refused_hash)] = 1
-        self.assertEqual(sum(expected.values()), 73)
+        self.assertEqual(sum(expected.values()), 78)
         # IMPORTANT: the crop test recomputes these public workflow digests from pinned templates.
         # Bind every new register row here in the same commit; never admit arbitrary file hashes.
         crop_path = "frontend/tests/referenceCropBaseline.test.ts"
@@ -601,12 +628,12 @@ class ToolingContractTests(unittest.TestCase):
                 )
             match_hash = hashlib.sha1(literal.encode(), usedforsecurity=False).hexdigest()
             expected[(crop_path, "Hex High Entropy String", match_hash)] = 1
-        self.assertEqual(sum(expected.values()), 82)
+        self.assertEqual(sum(expected.values()), 87)
         # CRITICAL: approve public hex values only inside independently pinned complete inputs.
         # Learning this census from scanner output or unpinned files would admit new credentials.
         public_hash_inputs = {
             "governance/contracts/host_line_hashes_v1.json": (
-                "9dd95bd714-22440241ef-470b1f481c-d3a5383500-760dc0da10-ca6f13946d-f62b",
+                "abdeb808f4-406a731056-7a0b4ef0f2-05d9e5d612-bdb7ae8774-932f1a7c1a-558d",
                 1917,
             ),
             "governance/contracts/native_behaviour_catalogue_v1.json": (
@@ -626,7 +653,7 @@ class ToolingContractTests(unittest.TestCase):
             for literal in literals:
                 match_hash = hashlib.sha1(literal, usedforsecurity=False).hexdigest()
                 expected[(path, "Hex High Entropy String", match_hash)] = 1
-        self.assertEqual(sum(expected.values()), 2006)
+        self.assertEqual(sum(expected.values()), 2011)
         # CRITICAL: approve AWS fragments only inside these sha256-pinned font payloads,
         # inlined once in the bundle; learning matches from scanner output admits real keys.
         # The denylist's second pattern requires quotes, which base64 never contains.
@@ -653,7 +680,7 @@ class ToolingContractTests(unittest.TestCase):
             for match in matches:
                 match_hash = hashlib.sha1(match, usedforsecurity=False).hexdigest()
                 expected[(bundle_path, "AWS Access Key", match_hash)] = 1
-        self.assertEqual(sum(expected.values()), 2009)
+        self.assertEqual(sum(expected.values()), 2014)
         observed: Counter[tuple[str, str, str]] = Counter()
         for path, findings in baseline.get("results", {}).items():
             normalized_path = path.replace("\\", "/")
@@ -664,7 +691,7 @@ class ToolingContractTests(unittest.TestCase):
                 observed[
                     (normalized_path, finding.get("type", ""), finding.get("hashed_secret", ""))
                 ] += 1
-        self.assertEqual(sum(observed.values()), 2009)
+        self.assertEqual(sum(observed.values()), 2014)
         self.assertEqual(observed, expected)
 
     def test_hosted_ci_uses_separate_public_lanes(self) -> None:

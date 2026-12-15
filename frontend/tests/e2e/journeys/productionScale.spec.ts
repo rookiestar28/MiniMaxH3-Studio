@@ -79,13 +79,15 @@ test("64 segments and 65 outputs stay within render and DOM ceilings", async ({
   // module moved to the one expanded row. The completed-run edit target costs
   // 28: it carries the full row plus the delivered-video dt/dd pair. Measured,
   // not predicted; the surrounding page and per-item ceilings remain pinned.
+  //  (board 05): a row and a tile with nothing to play keep a disabled
+  // play key, one element each (planner ruling on READY-2187, 2026-12-14).
   expect(perItem).toEqual({
     renderedCards: 32,
-    plainCardExact: 12,
-    plainCardSnapped: 13,
-    editTargetCard: 28,
+    plainCardExact: 13,
+    plainCardSnapped: 14,
+    editTargetCard: 29,
     editTargetSnapped: false,
-    tile: 3,
+    tile: 4,
   });
   await expect(
     page.getByRole("button", { name: "Add current Context" }),
@@ -302,9 +304,9 @@ test("theme follows the host signal and yields to an explicit override", async (
   page,
 }) => {
   const shell = page.locator(".h3c");
-  //  replaced the neutral ladder; these are the new canvases.
-  const DARK = "color(srgb 0.0509804 0.0588235 0.0745098 / 0.28)";
-  const LIGHT = "color(srgb 0.92549 0.937255 0.956863 / 0.28)";
+  // The UI foundations replaced the canvases; these are the new ones.
+  const DARK = "color(srgb 0.0901961 0.0941176 0.105882 / 0.28)";
+  const LIGHT = "color(srgb 0.960784 0.960784 0.968627 / 0.28)";
 
   const setHost = (present: boolean, dark: boolean, explicit: string | null) =>
     page.evaluate(
@@ -392,11 +394,20 @@ test("text contrast clears WCAG AA in both themes", async ({ page }) => {
     }, dark);
     for (const name of ["Context", "Production", "Settings"]) {
       await page.getByRole("button", { name, exact: true }).click();
-      const worst = await worstContrastWithin(page, ".h3c");
+      // C10 (UI plan revision 6, section 4.4): disabled text is exempt under WCAG 1.4.3, so the
+      // sweep skips it, and every skipped colour must be the theme's `--h3-text-disabled`.
+      const worst = await worstContrastWithin(page, ".h3c", {
+        exemptDisabled: true,
+      });
       expect(
         worst.ratio,
         `${dark ? "dark" : "light"} / ${name}: "${worst.text}" at ${worst.color}`,
       ).toBeGreaterThanOrEqual(4.5);
+      const disabledText = dark ? "rgb(111, 115, 125)" : "rgb(160, 163, 171)";
+      expect(
+        worst.exempt.filter((color) => color !== disabledText),
+        `${dark ? "dark" : "light"} / ${name}: disabled text`,
+      ).toEqual([]);
     }
   }
 
@@ -675,4 +686,36 @@ test("a window anchor does not survive the workspace it belongs to", async ({
   await expect(page.locator("[data-edit-target] > label")).toHaveText(
     "Segment 1",
   );
+});
+
+test("an overview tile without an output draws a dim play key", async ({
+  page,
+}) => {
+  // Three segments of different lengths: the first two have a previewable
+  // output, the third has none.
+  await page.getByRole("button", { name: "Show completed run" }).click();
+  const tiles = page.getByTestId("production-timeline-segment");
+  await expect(tiles).toHaveCount(3);
+
+  const measure = (index: number) =>
+    tiles.nth(index).evaluate((tile) => {
+      const key = tile.querySelector<HTMLElement>(".h3p-ts")!;
+      const style = getComputedStyle(key);
+      return {
+        playDisabled:
+          tile.querySelector<HTMLButtonElement>(".h3p-tp")?.disabled,
+        basis: getComputedStyle(tile).flexBasis,
+        // How far the job dot ends from the tile's own right edge.
+        dotInset: Math.round(
+          tile.getBoundingClientRect().right -
+            key.getBoundingClientRect().right +
+            parseFloat(style.paddingRight),
+        ),
+      };
+    });
+  const [withPlay, without] = [await measure(0), await measure(2)];
+  expect(withPlay.playDisabled).toBe(false);
+  expect(without.playDisabled).toBe(true);
+  expect(without.basis).toBe(withPlay.basis);
+  expect(without.dotInset).toBe(withPlay.dotInset);
 });

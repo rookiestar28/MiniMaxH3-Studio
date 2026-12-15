@@ -1,7 +1,12 @@
 import { expect, test } from "@playwright/test";
 
 import { openIntegratedShell } from "../helpers/nleShell";
-import { harnessBootDiagnostics } from "../helpers/harnessBoot";
+import {
+  describeBootFailures,
+  harnessBootDiagnostics,
+  observeHarnessBoot,
+  reportHarnessBootFacts,
+} from "../helpers/harnessBoot";
 
 for (const failure of ["module404", "evaluation"] as const) {
   test(`integrated harness classifies ${failure} before opening`, async ({
@@ -80,6 +85,139 @@ for (const failure of ["sentinel-missing", "incomplete"] as const) {
     expect(performance.now() - began).toBeLessThan(5_000);
   });
 }
+
+//  part C. The Hosted Windows run failed one case with `harness boot failed: module-error`
+// and another with a bare `page.goto: net::ERR_NO_BUFFER_SPACE`; neither said which request failed
+// or left any boot fact behind. These cases pin what a failure of that class now says.
+
+test("a module request that fails at the network is named in the boot failure", async ({
+  page,
+}) => {
+  test.setTimeout(12_000);
+  await page.route("**/nleShell.tsx", (route) =>
+    route.abort("connectionreset"),
+  );
+  await expect(openIntegratedShell(page, "smoke")).rejects.toThrow(
+    "harness boot failed: module-error (failed requests: nleShell.tsx net::ERR_CONNECTION_RESET)",
+  );
+});
+
+test("a navigation that fails attaches the boot facts and rethrows its own error", async ({
+  page,
+}, info) => {
+  test.setTimeout(12_000);
+  await page.route("**/nleShell.html?**", (route) =>
+    route.abort("connectionreset"),
+  );
+  await expect(openIntegratedShell(page, "smoke")).rejects.toThrow(
+    /page\.goto: net::ERR_CONNECTION_RESET/,
+  );
+  const attached = info.attachments.filter(
+    (item) => item.name === "harness-boot-diagnostics",
+  );
+  expect(attached).toHaveLength(1);
+  const facts = JSON.parse(attached[0].body!.toString()) as {
+    phase: string;
+    events: unknown[];
+    requestFailures: number;
+  };
+  expect(facts.phase).toBe("absent");
+  expect(facts.events).toEqual([]);
+  expect(facts.requestFailures).toBeGreaterThanOrEqual(1);
+  // CRITICAL: these keys are the closed contract `scripts/browser_ci_evidence.py::boot_diagnostic`
+  // enforces with `set(value) == keys`. A new fact belongs in the failure message instead.
+  expect(Object.keys(facts).sort()).toEqual([
+    "crashes",
+    "events",
+    "mainFrameNavigations",
+    "pageErrors",
+    "phase",
+    "requestFailures",
+    "responses",
+  ]);
+});
+
+test("the boot failure names at most three requests and counts the rest", async ({
+  page,
+  baseURL,
+}) => {
+  observeHarnessBoot(page);
+  await page.route("**/nleShell.tsx**", (route) =>
+    route.abort("connectionreset"),
+  );
+  await page.goto("about:blank");
+  await page.evaluate(async (base) => {
+    await Promise.allSettled(
+      Array.from({ length: 6 }, (_, index) =>
+        fetch(`${base}/nleShell.tsx?probe=${index}`, { mode: "no-cors" }),
+      ),
+    );
+  }, baseURL!);
+  expect(describeBootFailures(page)).toBe(
+    "failed requests: nleShell.tsx net::ERR_CONNECTION_RESET, nleShell.tsx net::ERR_CONNECTION_RESET, nleShell.tsx net::ERR_CONNECTION_RESET, +3 more",
+  );
+});
+
+test("a fixture request that a test aborts on purpose is never named", async ({
+  page,
+  baseURL,
+}) => {
+  observeHarnessBoot(page);
+  await page.route("**/h3-context/**", (route) =>
+    route.abort("connectionreset"),
+  );
+  await page.goto("about:blank");
+  await page.evaluate(async (base) => {
+    await Promise.allSettled([
+      fetch(`${base}/h3-context/probe`, { mode: "no-cors" }),
+    ]);
+  }, baseURL!);
+  expect(describeBootFailures(page)).toBe("");
+});
+
+test("the dev server's own client and refresh runtime are named too", async ({
+  page,
+  baseURL,
+}) => {
+  observeHarnessBoot(page);
+  await page.route(/\/@(?:vite\/client|react-refresh)$/, (route) =>
+    route.abort("connectionreset"),
+  );
+  await page.goto("about:blank");
+  await page.evaluate(async (base) => {
+    await Promise.allSettled(
+      ["/@vite/client", "/@react-refresh"].map((path) =>
+        fetch(`${base}${path}`, { mode: "no-cors" }),
+      ),
+    );
+  }, baseURL!);
+  expect(describeBootFailures(page)).toBe(
+    "failed requests: @vite/client net::ERR_CONNECTION_RESET, @react-refresh net::ERR_CONNECTION_RESET",
+  );
+});
+
+test("a harness page with no sentinel reports what failed to load", async ({
+  page,
+}) => {
+  test.setTimeout(12_000);
+  observeHarnessBoot(page);
+  await page.route("**/main.tsx", (route) => route.abort("connectionreset"));
+  await page.goto("/?mode=production");
+  const lines: string[] = [];
+  const original = console.log;
+  console.log = (...parts: unknown[]) => {
+    lines.push(parts.join(" "));
+  };
+  try {
+    reportHarnessBootFacts(page);
+  } finally {
+    console.log = original;
+  }
+  expect(lines).toHaveLength(1);
+  expect(lines[0]).toMatch(
+    /^harness boot facts: pageErrors=0 requestFailures=\d+ crashes=0 mainFrameNavigations=1; failed requests: main\.tsx net::ERR_CONNECTION_RESET/,
+  );
+});
 
 test("healthy integrated harness proves boot before opening", async ({
   page,

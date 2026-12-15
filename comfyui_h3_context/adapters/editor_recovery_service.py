@@ -109,6 +109,11 @@ class EditorRecoveryService:
                 owner.owner_id,
                 clock_ms=self._clock_ms,
                 reference_sync=self._sync_references,
+                prepare_opt_in=(
+                    (lambda: self.owner_port.prepare_opt_in(owner))
+                    if isinstance(self.owner_port, RecoveryOwnerPort)
+                    else None
+                ),
             )
         return self._store
 

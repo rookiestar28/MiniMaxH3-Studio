@@ -12,16 +12,43 @@ MAX_FINAL_TEXT = 200_000
 _MODEL_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:@/-]{0,127}\Z")
 
 
+MAX_KEEP_ALIVE_SECONDS = 3_600
+
+
 @dataclass(frozen=True, slots=True)
 class RequestOptions:
     structured_output: bool = True
     reasoning_control: bool = True
     ollama_think_off: bool = True
+    # IMPORTANT: opt-in, and 0 stays the default. Only the assisted draft keeps its Ollama model
+    # resident between the calls of one action and unloads it at the end. Every other caller of the
+    # Ollama dialect (the local qualification script, the perception worker's tests) has no unload,
+    # so a non-zero default would leave their model loaded. Anything that rebuilds a RequestOptions
+    # field by field (`options_for_metadata`, `RequestOptions.safe`) must carry this field, or the
+    # value silently falls back to 0 and the model reloads on every call with every test green.
+    keep_alive_seconds: int = 0
+    # IMPORTANT: a request, never a fact. `options_for_metadata` turns it into `think: true`
+    # only for a model whose own readiness metadata lists `thinking` and allows the control. A
+    # model without that capability must keep today's request, and the Ollama route has no retry
+    # that could undo a refused `think: true`, so nothing may set the dialect's value from this
+    # flag directly. It sits last so no positional `RequestOptions(...)` call shifts, and
+    # `safe()` leaves it False.
+    ollama_think_on: bool = False
 
     def __post_init__(self) -> None:
         if any(
             type(value) is not bool
-            for value in (self.structured_output, self.reasoning_control, self.ollama_think_off)
+            for value in (
+                self.structured_output,
+                self.reasoning_control,
+                self.ollama_think_off,
+                self.ollama_think_on,
+            )
+        ):
+            raise PromptModelContractError("request_options")
+        if (
+            type(self.keep_alive_seconds) is not int
+            or not 0 <= self.keep_alive_seconds <= MAX_KEEP_ALIVE_SECONDS
         ):
             raise PromptModelContractError("request_options")
 

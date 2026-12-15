@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import re
 import stat
+import sys
 import threading
 import time
 from collections.abc import Callable, Iterator
@@ -18,7 +19,6 @@ from ..core.private_storage_layout import MANAGED_ARTIFACT_SUBTREE, MIB, private
 from ..core.safe_paths import (
     UnsafePathError,
     _native_io_path,
-    ensure_directory,
     validate_directory,
     validate_regular_file,
 )
@@ -28,6 +28,7 @@ from .media_runtime_resolution import (
     _link_free_existing_prefix,
     _overlaps,
 )
+from .posix_storage_ops import PosixStorageOps, ensure_storage_directory, require_volatile_storage
 from .segment_artifact_store import (
     _ARTIFACT_FILE,
     _PARTIAL_FILE,
@@ -62,11 +63,26 @@ _FAMILY = canonical_bytes({"schema": "h3.context.managed_artifact_scopes.v1"})
 _GUARD_PAYLOAD = canonical_bytes({"schema": "h3.context.managed_artifact_cleanup_lock.v1"})
 _POLICY = ArtifactStorePolicy(
     max_artifact_bytes=128 * MIB,
+    max_total_bytes=4096 * MIB,
+    max_entries=256,
+    ttl_seconds=604800,
+    max_concurrent_writes=2,
+    max_recovery_entries=1024,
+)
+# CRITICAL: a scope records the policy it was written under, and the sweep removes only scopes whose
+# record it knows. Whenever _POLICY changes, move the outgoing one here, or every scope written
+# before the change stays on disk for good.
+_PREVIOUS_POLICY = ArtifactStorePolicy(
+    max_artifact_bytes=128 * MIB,
     max_total_bytes=1024 * MIB,
     max_entries=64,
     ttl_seconds=604800,
     max_concurrent_writes=2,
     max_recovery_entries=128,
+)
+_SWEEPABLE_MARKERS = frozenset(
+    canonical_bytes({"schema": SEGMENT_ARTIFACT_STORE_SCHEMA, "policy": asdict(policy)})
+    for policy in (_POLICY, _PREVIOUS_POLICY)
 )
 _STORES_LOCK = threading.RLock()
 # Process ownership deliberately outlives individual coordinator/store wrappers and GC.
@@ -76,7 +92,8 @@ _STORES: dict[str, tuple[PrivateSegmentArtifactStore, int, ArtifactStorePolicy]]
 @dataclass(frozen=True, slots=True)
 class ScopeSweepLimits:
     max_entries: int = 64
-    max_bytes: int = 1280 * MIB
+    # One full scope must go in one start: its artifacts, receipts and metadata.
+    max_bytes: int = 5120 * MIB
     max_seconds: float = 5.0
 
     def __post_init__(self) -> None:
@@ -84,7 +101,7 @@ class ScopeSweepLimits:
             type(self.max_entries) is not int
             or not 1 <= self.max_entries <= 64
             or type(self.max_bytes) is not int
-            or not 1 <= self.max_bytes <= 1280 * MIB
+            or not 1 <= self.max_bytes <= 5120 * MIB
             or type(self.max_seconds) not in (float, int)
             or not 0 < self.max_seconds <= 5
         ):
@@ -280,8 +297,9 @@ def _create_or_admit(path: Path, payload: bytes) -> None:
 def _namespace(parent: Path, budget: _Budget | None = None) -> Iterator[None]:
     if budget is not None:
         budget.check()
+    require_volatile_storage(parent)
     existed = parent.exists()
-    admitted = ensure_directory(parent)
+    admitted = ensure_storage_directory(parent)
     with _validated_directories(admitted):
         marker, guard = admitted / _FAMILY_MARKER, admitted / _GUARD
         if not marker.exists():
@@ -323,9 +341,7 @@ def _inventory(
     if any(path.name not in allowed for path in roots):
         raise ArtifactStoreError("foreign_scope_entry")
     marker, marker_identity = _read_metadata(scope / _STORE_MARKER, budget)
-    if marker != canonical_bytes(
-        {"schema": SEGMENT_ARTIFACT_STORE_SCHEMA, "policy": asdict(_POLICY)}
-    ):
+    if marker not in _SWEEPABLE_MARKERS:
         raise ArtifactStoreError("foreign_scope_policy")
     files, directories = [], []
     metadata = {scope / _STORE_MARKER: marker_identity, scope / _OWNER: owner}
@@ -365,6 +381,13 @@ def _inventory(
 
 
 def _unlink_exact(path: Path, expected: os.stat_result, parent_identity: tuple[int, int]) -> None:
+    if sys.platform == "linux":
+        try:
+            with PosixStorageOps.leased(path.parent, expected_parent=parent_identity) as directory:
+                directory.unlink(path.name, expected)
+        except OSError as exc:
+            raise ArtifactStoreError("scope_identity_changed") from exc
+        return
     if _directory_identity(validate_directory(path.parent).lstat()) != parent_identity:
         raise ArtifactStoreError("scope_identity_changed")
     if _identity(validate_regular_file(path).lstat()) != _identity(expected):
@@ -391,6 +414,13 @@ def _unlink_exact(path: Path, expected: os.stat_result, parent_identity: tuple[i
 def _remove_empty_directory(
     path: Path, expected: tuple[int, int], parent_identity: tuple[int, int]
 ) -> None:
+    if sys.platform == "linux":
+        try:
+            with PosixStorageOps.leased(path.parent, expected_parent=parent_identity) as directory:
+                directory.rmdir(path.name, expected)
+        except OSError as exc:
+            raise ArtifactStoreError("scope_identity_changed") from exc
+        return
     if _directory_identity(validate_directory(path.parent).lstat()) != parent_identity:
         raise ArtifactStoreError("scope_identity_changed")
     if _directory_identity(validate_directory(path).lstat()) != expected:
@@ -599,7 +629,11 @@ def open_managed_artifact_store(
                 _sweep(root.parent, budget)
                 # IMPORTANT: never adopt an existing root, even when its name looks random.
                 # A marker-less foreign or failed-initialization scope is not a writable store.
-                root.mkdir(exist_ok=False)
+                if sys.platform == "linux":
+                    with PosixStorageOps.leased(root.parent) as parent:
+                        parent.mkdir_new(root.name)
+                else:
+                    root.mkdir(exist_ok=False)
                 validate_directory(root)
                 with _validated_directories(root.parent, root):
                     _write_new_file(root / _OWNER, _owner_payload(root.name))

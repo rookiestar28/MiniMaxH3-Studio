@@ -679,6 +679,8 @@ export async function installProductionRuntimeProducer(
           app,
           fetchApi: fetch,
           currentOwnedGraphReference: () => state.reference,
+          // Stock producers run the plans that are not on the reference route: bytes unchanged.
+          referenceRoute: "other",
         });
         const bindings = {
           resolveChild: async (...args: any[]) => {

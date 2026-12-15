@@ -35,6 +35,8 @@ from comfyui_h3_context.nodes import (
     RELIABILITY_NODE_ID,
     REQUEST_NODE_ID,
     SEMANTIC_PROPOSAL_PRODUCER_NODE_ID,
+    SEQUENCE_CONTINUATION_FINISH_NODE_ID,
+    SEQUENCE_CONTINUATION_TAIL_NODE_ID,
     SOURCE_PROFILED_RENDERER_NODE_ID,
     VALIDATOR_NODE_ID,
     VISUAL_PERCEPTION_NODE_ID,
@@ -96,6 +98,8 @@ class RegistrationHarnessTests(unittest.TestCase):
             CONSTRAINED_SEMANTIC_NODE_ID,
             SOURCE_PROFILED_RENDERER_NODE_ID,
             LOCAL_RECONSTRUCTION_NODE_ID,
+            SEQUENCE_CONTINUATION_TAIL_NODE_ID,
+            SEQUENCE_CONTINUATION_FINISH_NODE_ID,
         }
         self.assertEqual(set(NODE_CLASS_MAPPINGS), expected_ids)
         self.assertTrue(REQUEST_NODE_ID.startswith("comfyui_h3_context."))
@@ -169,6 +173,8 @@ class RegistrationHarnessTests(unittest.TestCase):
                 CONSTRAINED_SEMANTIC_NODE_ID,
                 SOURCE_PROFILED_RENDERER_NODE_ID,
                 LOCAL_RECONSTRUCTION_NODE_ID,
+                SEQUENCE_CONTINUATION_TAIL_NODE_ID,
+                SEQUENCE_CONTINUATION_FINISH_NODE_ID,
             },
         )
 

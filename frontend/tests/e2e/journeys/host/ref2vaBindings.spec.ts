@@ -36,196 +36,29 @@ test("exact host queues dense Ref2VA media bindings without browser disclosure",
   page,
 }) => {
   test.setTimeout(45_000);
-  if (hostUrl === undefined) throw new Error("H3_CONTEXT_HOST_URL is required");
-  const allowedOrigin = new URL(hostUrl).origin;
-  const networkAttribution = monitorH3Network(page, allowedOrigin);
-  const candidateNetworkAttribution = await monitorCandidateInitiatorNetwork(
-    context,
-    page,
-    allowedOrigin,
-  );
-  const injectionCountBeforeNavigation = candidateInjectionCount(context);
-  await page.goto(hostUrl, { waitUntil: "domcontentloaded" });
-  await page.waitForFunction(() => {
-    const app = (window as unknown as { comfyAPI?: { app?: { app?: any } } })
-      .comfyAPI?.app?.app;
-    return app?.extensionManager
-      ?.getSidebarTabs?.()
-      .some((tab: { id: string }) => tab.id === "h3-context");
-  });
-  await page.waitForFunction((expectedIds) => {
-    const app = (window as unknown as { comfyAPI?: { app?: { app?: any } } })
-      .comfyAPI?.app?.app;
-    const ids = app?.extensionManager
-      ?.getSidebarTabs?.()
-      .map((tab: { id: string }) => tab.id);
-    return expectedIds.every((id) => ids?.includes(id));
-  }, expectedCoInstallSidebarIds);
-  // CRITICAL: sidebar registration can precede ComfyUI's canvas; the graph write below otherwise
-  // enters viewport persistence and fails with `getCanvas: canvas is null` before qualification.
-  await page.waitForFunction(() => {
-    const app = (window as unknown as { comfyAPI?: { app?: { app?: any } } })
-      .comfyAPI?.app?.app;
-    return typeof app?.graph?.serialize === "function" && app.canvas != null;
-  });
-  await assertCandidateBundleInjection(
-    page,
-    context,
-    injectionCountBeforeNavigation,
-  );
-  await setSupportedH3Language(page, "en");
-  await page.evaluate(async () => {
-    const runtime = window as unknown as {
-      comfyAPI: { app: { app: any }; api: { api: any } };
-      __h3M1516Queue?: unknown[];
-    };
-    const app = runtime.comfyAPI.app.app;
-    const tab = app.extensionManager
-      .getSidebarTabs()
-      .find((candidate: { id: string }) => candidate.id === "h3-context");
-    const container = document.createElement("div");
-    container.id = "h3-context-m15-16-container";
-    document.body.append(container);
-    tab.render(container);
-    await app.loadApiJson(
-      {
-        "17": {
-          class_type: "LoadImage",
-          inputs: { image: "m15-16-private-image.png" },
-        },
-        "22": {
-          class_type: "LoadVideo",
-          inputs: { file: "m15-16-private-video.mp4" },
-        },
-        "31": {
-          class_type: "LoadAudio",
-          inputs: { audio: "m15-16-private-audio.wav" },
-        },
-      },
-      "m15-16-visible-host-sources",
-    );
-    // CRITICAL: awaited loadApiJson is the single graph writer. Replaying the same serialized
-    // graph immediately can hit ComfyUI's transient null canvas store and fail before qualification.
-    const liteGraph = (
-      window as unknown as {
-        LiteGraph?: { createNode?: (type: string) => any };
-      }
-    ).LiteGraph;
-    const ensureDirectSource = (type: string): void => {
-      if (
-        (app.graph?._nodes ?? []).some(
-          (node: { type?: unknown }) => node.type === type,
-        )
-      )
-        return;
-      const source = liteGraph?.createNode?.(type);
-      if (source === undefined)
-        throw new Error(`The host cannot materialize ${type}`);
-      app.graph.add(source);
-    };
-    ensureDirectSource("LoadImage");
-    ensureDirectSource("LoadVideo");
-    ensureDirectSource("LoadAudio");
-    // The public view remount owns the bounded graph refresh after graph load.
-    tab.destroy();
-    tab.render(container);
-    runtime.__h3M1516Queue = [];
-    runtime.comfyAPI.api.api.queuePrompt = (
-      queueNumber: number,
-      compiled: {
-        output?: Record<
-          string,
-          { class_type?: unknown; inputs?: Record<string, unknown> }
-        >;
-      },
-    ) => {
-      const output = compiled.output ?? {};
-      const entry = (classType: string) =>
-        Object.entries(output).find(
-          ([, node]) => node.class_type === classType,
-        );
-      const request = entry("comfyui_h3_context.H3Context.Request")?.[1].inputs;
-      const registry = entry("comfyui_h3_context.H3Context.ReferenceRegistry");
-      const generation = entry("MiniMaxH3ReferenceToVideo");
-      const component = entry("GetVideoComponents");
-      const sourceId = (classType: string): string | undefined =>
-        entry(classType)?.[0];
-      const sameLink = (left: unknown, right: unknown): boolean =>
-        Array.isArray(left) &&
-        Array.isArray(right) &&
-        left.length === 2 &&
-        right.length === 2 &&
-        String(left[0]) === String(right[0]) &&
-        left[1] === right[1];
-      const exactLink = (
-        value: unknown,
-        id: string | undefined,
-        slot: number,
-      ): boolean =>
-        id !== undefined &&
-        Array.isArray(value) &&
-        value.length === 2 &&
-        String(value[0]) === id &&
-        value[1] === slot;
-      const registryInputs = registry?.[1].inputs ?? {};
-      const generationInputs = generation?.[1].inputs ?? {};
-      const componentInputs = component?.[1].inputs ?? {};
-      // Pin the actual serialized names. A grouped fallback masked the V1 receiver defect.
-      const registryImage = registryInputs["images.image0"];
-      const registryVideo = registryInputs["videos.video0"];
-      const registryAudio = registryInputs["audios.audio0"];
-      const nativeImage = generationInputs["ref_images.ref_image_0"];
-      const nativeVideo = generationInputs["ref_videos.ref_video_0"];
-      const nativeVideoAudio =
-        generationInputs["ref_video_audios.ref_video_audio_0"];
-      const nativeAudio = generationInputs["ref_audios.ref_audio_0"];
-      runtime.__h3M1516Queue!.push({
-        queueNumber,
-        taskMode: request?.task_mode,
-        imageBound:
-          exactLink(registryImage, sourceId("LoadImage"), 0) &&
-          sameLink(registryImage, nativeImage),
-        audioBound:
-          exactLink(registryAudio, sourceId("LoadAudio"), 0) &&
-          sameLink(registryAudio, nativeAudio),
-        componentBound:
-          exactLink(componentInputs.video, sourceId("LoadVideo"), 0) &&
-          sameLink(registryVideo, componentInputs.video),
-        videoBound:
-          exactLink(nativeVideo, component?.[0], 0) &&
-          exactLink(nativeVideoAudio, component?.[0], 1),
-      });
-      return Promise.resolve({
-        prompt_id: "00000000-0000-4000-8000-000000000016",
-        number: -16,
-        node_errors: {},
-      });
-    };
-  });
-
-  await beginSettledH3InteractionPhase(
-    page,
-    networkAttribution,
-    candidateNetworkAttribution,
-  );
+  const { candidateNetworkAttribution } = await openReferenceRow(context, page);
   const container = page.locator("#h3-context-m15-16-container");
   await container.getByLabel("Task mode").selectOption("ref2va");
-  const refIntent = container.getByRole("textbox", { name: "Intent" });
+  const refIntent = container.getByRole("textbox", { name: "Any good ideas?" });
   const refDuration = container.getByRole("spinbutton", {
     name: "Clip duration (seconds)",
   });
   const refSubmit = container.locator('button[type="submit"]');
   await expect(refIntent).toBeEnabled();
   await expect(refDuration).toBeEnabled();
-  await expect(refSubmit).toBeDisabled();
+  // Preparing the canvas needs no source (3c2b6f3d9): Start is enabled and nothing is reported
+  // missing before the press.
+  await expect(refSubmit).toBeEnabled();
   await expect(
     container.getByText(
       "Select at least one image or video reference before submitting.",
       { exact: true },
     ),
-  ).toHaveAttribute("role", "status");
+  ).toHaveCount(0);
   await refIntent.fill("M17 Ref2VA editable draft");
+  await expect(refIntent).toHaveValue("M17 Ref2VA editable draft");
   await refDuration.fill("5");
+  await expect(refDuration).toHaveValue("5");
   await expect
     .poll(() =>
       container
@@ -401,3 +234,242 @@ test("exact host queues dense Ref2VA media bindings without browser disclosure",
   expect(privateStorage).toBe(false);
   expectCandidateInteractionNetworkLocal(candidateNetworkAttribution);
 });
+
+// The press with no source, in a test of its own with the same setup: it writes the canvas, queues
+// nothing and keeps the reminder of what is still to choose (c48e69602, 3c2b6f3d9).
+test("exact host prepares the Ref2VA canvas with no source chosen", async ({
+  context,
+  page,
+}) => {
+  test.setTimeout(45_000);
+  const { candidateNetworkAttribution } = await openReferenceRow(context, page);
+  let promptRequests = 0;
+  page.on("request", (request) => {
+    if (
+      request.method() === "POST" &&
+      new URL(request.url()).pathname.endsWith("/prompt")
+    )
+      promptRequests += 1;
+  });
+  const sourceless = page.locator("#h3-context-m15-16-container");
+  await sourceless.getByLabel("Task mode").selectOption("ref2va");
+  await sourceless
+    .getByRole("textbox", { name: "Any good ideas?" })
+    .fill("M17 Ref2VA editable draft");
+  await expect(
+    sourceless.getByRole("textbox", { name: "Any good ideas?" }),
+  ).toHaveValue("M17 Ref2VA editable draft");
+  await sourceless
+    .getByRole("spinbutton", { name: "Clip duration (seconds)" })
+    .fill("5");
+  await expect(
+    sourceless.getByRole("spinbutton", { name: "Clip duration (seconds)" }),
+  ).toHaveValue("5");
+  await sourceless
+    .locator('button[type="submit"]')
+    .evaluate((button) => (button as HTMLButtonElement).click());
+  await expect(
+    sourceless.locator('[data-shell-reason="canvas_ready"]'),
+  ).toHaveCount(1, { timeout: 30_000 });
+  const guidance = sourceless.locator("[data-h3-prepared-source-guidance]");
+  await expect(guidance).toBeVisible();
+  await expect(guidance).toHaveAttribute("role", "status");
+  expect(promptRequests).toBe(0);
+  expect(
+    await page.evaluate(
+      () =>
+        (window as unknown as { __h3M1516Queue?: unknown[] }).__h3M1516Queue
+          ?.length ?? 0,
+    ),
+  ).toBe(0);
+  expectCandidateInteractionNetworkLocal(candidateNetworkAttribution);
+});
+
+// The row's setup, shared by its two tests: reference sources on the canvas, a counting queue stub
+// and the panel.
+async function openReferenceRow(context: BrowserContext, page: Page) {
+  if (hostUrl === undefined) throw new Error("H3_CONTEXT_HOST_URL is required");
+  const allowedOrigin = new URL(hostUrl).origin;
+  const networkAttribution = monitorH3Network(page, allowedOrigin);
+  const candidateNetworkAttribution = await monitorCandidateInitiatorNetwork(
+    context,
+    page,
+    allowedOrigin,
+  );
+  const injectionCountBeforeNavigation = candidateInjectionCount(context);
+  await page.goto(hostUrl, { waitUntil: "domcontentloaded" });
+  await page.waitForFunction(() => {
+    const app = (window as unknown as { comfyAPI?: { app?: { app?: any } } })
+      .comfyAPI?.app?.app;
+    return app?.extensionManager
+      ?.getSidebarTabs?.()
+      .some((tab: { id: string }) => tab.id === "h3-context");
+  });
+  await page.waitForFunction((expectedIds) => {
+    const app = (window as unknown as { comfyAPI?: { app?: { app?: any } } })
+      .comfyAPI?.app?.app;
+    const ids = app?.extensionManager
+      ?.getSidebarTabs?.()
+      .map((tab: { id: string }) => tab.id);
+    return expectedIds.every((id) => ids?.includes(id));
+  }, expectedCoInstallSidebarIds);
+  // CRITICAL: sidebar registration can precede ComfyUI's canvas; the graph write below otherwise
+  // enters viewport persistence and fails with `getCanvas: canvas is null` before qualification.
+  await page.waitForFunction(() => {
+    const app = (window as unknown as { comfyAPI?: { app?: { app?: any } } })
+      .comfyAPI?.app?.app;
+    return typeof app?.graph?.serialize === "function" && app.canvas != null;
+  });
+  await assertCandidateBundleInjection(
+    page,
+    context,
+    injectionCountBeforeNavigation,
+  );
+  await setSupportedH3Language(page, "en");
+  await page.evaluate(async () => {
+    const runtime = window as unknown as {
+      comfyAPI: { app: { app: any }; api: { api: any } };
+      __h3M1516Queue?: unknown[];
+    };
+    const app = runtime.comfyAPI.app.app;
+    const tab = app.extensionManager
+      .getSidebarTabs()
+      .find((candidate: { id: string }) => candidate.id === "h3-context");
+    const container = document.createElement("div");
+    container.id = "h3-context-m15-16-container";
+    document.body.append(container);
+    tab.render(container);
+    await app.loadApiJson(
+      {
+        "17": {
+          class_type: "LoadImage",
+          inputs: { image: "m15-16-private-image.png" },
+        },
+        "22": {
+          class_type: "LoadVideo",
+          inputs: { file: "m15-16-private-video.mp4" },
+        },
+        "31": {
+          class_type: "LoadAudio",
+          inputs: { audio: "m15-16-private-audio.wav" },
+        },
+      },
+      "m15-16-visible-host-sources",
+    );
+    // CRITICAL: awaited loadApiJson is the single graph writer. Replaying the same serialized
+    // graph immediately can hit ComfyUI's transient null canvas store and fail before qualification.
+    const liteGraph = (
+      window as unknown as {
+        LiteGraph?: { createNode?: (type: string) => any };
+      }
+    ).LiteGraph;
+    const ensureDirectSource = (type: string): void => {
+      if (
+        (app.graph?._nodes ?? []).some(
+          (node: { type?: unknown }) => node.type === type,
+        )
+      )
+        return;
+      const source = liteGraph?.createNode?.(type);
+      if (source === undefined)
+        throw new Error(`The host cannot materialize ${type}`);
+      app.graph.add(source);
+    };
+    ensureDirectSource("LoadImage");
+    ensureDirectSource("LoadVideo");
+    ensureDirectSource("LoadAudio");
+    // The public view remount owns the bounded graph refresh after graph load.
+    tab.destroy();
+    tab.render(container);
+    runtime.__h3M1516Queue = [];
+    runtime.comfyAPI.api.api.queuePrompt = (
+      queueNumber: number,
+      compiled: {
+        output?: Record<
+          string,
+          { class_type?: unknown; inputs?: Record<string, unknown> }
+        >;
+      },
+    ) => {
+      const output = compiled.output ?? {};
+      const entry = (classType: string) =>
+        Object.entries(output).find(
+          ([, node]) => node.class_type === classType,
+        );
+      const request = entry("comfyui_h3_context.H3Context.Request")?.[1].inputs;
+      const registry = entry("comfyui_h3_context.H3Context.ReferenceRegistry");
+      const generation = entry("MiniMaxH3ReferenceToVideo");
+      const component = entry("GetVideoComponents");
+      const sourceId = (classType: string): string | undefined =>
+        entry(classType)?.[0];
+      const sameLink = (left: unknown, right: unknown): boolean =>
+        Array.isArray(left) &&
+        Array.isArray(right) &&
+        left.length === 2 &&
+        right.length === 2 &&
+        String(left[0]) === String(right[0]) &&
+        left[1] === right[1];
+      const exactLink = (
+        value: unknown,
+        id: string | undefined,
+        slot: number,
+      ): boolean =>
+        id !== undefined &&
+        Array.isArray(value) &&
+        value.length === 2 &&
+        String(value[0]) === id &&
+        value[1] === slot;
+      const registryInputs = registry?.[1].inputs ?? {};
+      const generationInputs = generation?.[1].inputs ?? {};
+      const componentInputs = component?.[1].inputs ?? {};
+      // Pin the actual serialized names. A grouped fallback masked the V1 receiver defect.
+      const registryImage = registryInputs["images.image0"];
+      const registryVideo = registryInputs["videos.video0"];
+      const registryAudio = registryInputs["audios.audio0"];
+      const nativeImage = generationInputs["ref_images.ref_image_0"];
+      const nativeVideo = generationInputs["ref_videos.ref_video_0"];
+      const nativeVideoAudio =
+        generationInputs["ref_video_audios.ref_video_audio_0"];
+      const nativeAudio = generationInputs["ref_audios.ref_audio_0"];
+      runtime.__h3M1516Queue!.push({
+        queueNumber,
+        taskMode: request?.task_mode,
+        imageBound:
+          exactLink(registryImage, sourceId("LoadImage"), 0) &&
+          sameLink(registryImage, nativeImage),
+        audioBound:
+          exactLink(registryAudio, sourceId("LoadAudio"), 0) &&
+          sameLink(registryAudio, nativeAudio),
+        componentBound:
+          exactLink(componentInputs.video, sourceId("LoadVideo"), 0) &&
+          sameLink(registryVideo, componentInputs.video),
+        videoBound:
+          exactLink(nativeVideo, component?.[0], 0) &&
+          exactLink(nativeVideoAudio, component?.[0], 1),
+      });
+      return Promise.resolve({
+        prompt_id: "00000000-0000-4000-8000-000000000016",
+        number: -16,
+        node_errors: {},
+      });
+    };
+  });
+
+  // A fresh page can open ComfyUI's template selector, which keeps the focus: `fill` then types
+  // into nothing while `selectOption` and a scripted click still work. Close it as the shared
+  // openers do.
+  const templateDialog = page.locator(
+    '[role="dialog"][aria-labelledby="global-workflow-template-selector"]',
+  );
+  if (await templateDialog.isVisible()) {
+    await page.keyboard.press("Escape");
+    await expect(templateDialog).toBeHidden();
+  }
+
+  await beginSettledH3InteractionPhase(
+    page,
+    networkAttribution,
+    candidateNetworkAttribution,
+  );
+  return { candidateNetworkAttribution };
+}

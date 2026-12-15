@@ -617,6 +617,33 @@ def default_compatibility_matrix() -> CompatibilityMatrix:
                 evidence_level="framework_reference",
                 description="Pinned model-free ComfyUI H0/H1 host and native MiniMax H3 wiring.",
             ),
+            # IMPORTANT: a profile is an assessment row, never a version gate.  This row records
+            # the host the 0.44+ native source was qualified on; the 0.32.0 row above stays as it
+            # was, so an older host keeps its own row.  Never turn a row into a minimum version.
+            CompatibilityProfile(
+                profile_id="comfyui-reference-0.46.0",
+                platform=PlatformFamily.ANY,
+                python_minimum=CompatibilityVersion(3, 10, 0),
+                python_maximum=None,
+                host_version=CompatibilityVersion(0, 46, 0),
+                host_revision=(
+                    "830ccd9ee78811508453ee1a042bf83a6a280b8a"  # pragma: allowlist secret
+                ),
+                dependencies=(
+                    DependencyConstraint("comfy-aimdo", exact=CompatibilityVersion(0, 6, 0)),
+                    DependencyConstraint("comfy-kitchen", exact=CompatibilityVersion(0, 2, 42)),
+                    DependencyConstraint("torch", minimum=CompatibilityVersion(2, 4, 0)),
+                    DependencyConstraint("transformers", minimum=CompatibilityVersion(4, 50, 3)),
+                ),
+                required_native_node_ids=(
+                    "MiniMaxH3ImageToVideo",
+                    "MiniMaxH3ReferenceToVideo",
+                ),
+                forbidden_optional_imports=(),
+                declared_status=CompatibilityStatus.SUPPORTED,
+                evidence_level="framework_reference",
+                description="Pinned model-free ComfyUI 0.46.0 host and native MiniMax H3 wiring.",
+            ),
         )
     )
 

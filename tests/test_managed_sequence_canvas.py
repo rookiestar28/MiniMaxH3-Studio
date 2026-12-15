@@ -62,6 +62,7 @@ from comfyui_h3_context.core.constraints import HardConstraintSet
 from comfyui_h3_context.core.contracts import AssetRole, MediaKind, TaskMode
 from comfyui_h3_context.core.evidence import EvidenceSet
 from comfyui_h3_context.core.intent_graph import IntentGraph
+from comfyui_h3_context.core.managed_sequence import GenerationAccelerationV1, GroupAccelerationV1
 from comfyui_h3_context.core.native_h3 import build_native_h3_wiring
 from comfyui_h3_context.core.normalization import RawContextRequest
 from comfyui_h3_context.core.production_workbench import ProductionWorkbenchProjection
@@ -252,6 +253,9 @@ class _CanvasBridge:
                 host_capability_fingerprint=self.original.materialization_receipts[
                     0
                 ].capability_fingerprint,
+                generation_acceleration=GenerationAccelerationV1(
+                    image_to_video=GroupAccelerationV1("lightning", 6)
+                ),
                 explicit_intent="generate_approved_sequence",
             )
         )

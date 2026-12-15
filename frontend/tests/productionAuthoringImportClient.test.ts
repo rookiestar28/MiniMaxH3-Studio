@@ -110,6 +110,7 @@ describe("M25-29 dedicated import client", () => {
       [410, "workspace_gone", false],
       [413, "request_too_large", false],
       [422, "ineligible_or_unsupported", false],
+      [429, "editor_capacity", false],
       [503, "service_unavailable", false],
       [500, "unexpected_status", true],
     ] as const) {

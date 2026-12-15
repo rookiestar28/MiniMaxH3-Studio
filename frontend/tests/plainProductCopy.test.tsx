@@ -90,6 +90,20 @@ describe("B-M1605-COPY-01 plain reason tables", () => {
     }
   });
 
+  it("says what a full editor project can hold, in every locale", () => {
+    const words = {
+      en: "The editor project has no room for these videos. It holds at most 3 videos, counting Context reference videos, and 12 reference files in all.",
+      "zh-TW":
+        "編輯專案放不下這些影片：最多 3 支影片（含 Context 的參考影片），參考檔案合計最多 12 個。",
+      "zh-CN":
+        "编辑项目放不下这些视频：最多 3 个视频（含 Context 的参考视频），参考文件合计最多 12 个。",
+    } as const;
+    for (const locale of LOCALES)
+      expect(plainReason(locale, "importRefusal", "editor_capacity")).toBe(
+        words[locale],
+      );
+  });
+
   it("falls back to a plain sentence instead of an unknown code", () => {
     for (const locale of LOCALES)
       for (const kind of [
@@ -133,6 +147,7 @@ describe("B-M1605-COPY-01 sequence pane", () => {
         authorization_fingerprint: fp("f"),
         receipt_fingerprint: null,
         failure_code: "assembly_execution_failed",
+        failure_detail_code: "store:transaction_begin_failed",
         output_profiles: [
           {
             output_profile_id: "legacy_av_30fps_48khz_stereo",
@@ -158,6 +173,7 @@ describe("B-M1605-COPY-01 sequence pane", () => {
           ordinal,
           task_mode: "t2va",
           duration_seconds: 10,
+          join_policy: "cut",
           local_prompt: "A blue sphere turns.",
         })),
       },
@@ -221,6 +237,12 @@ describe("B-M1605-COPY-01 sequence pane", () => {
       expect(code("readiness-reason")).toBe("qualification_assets_unresolved");
       expect(code("sequence-failure")).toBe("queue_callback_incomplete");
       expect(code("assembly-failure")).toBe("assembly_execution_failed");
+      // the closed inner code rides next to the outward one, as a data attribute only.
+      expect(
+        view.container
+          .querySelector('[data-h3-nle-status="assembly-failure"]')
+          ?.getAttribute("data-detail-code"),
+      ).toBe("store:transaction_begin_failed");
       expect(
         view.container
           .querySelector('[data-h3-nle-status="proposal-blockers"]')

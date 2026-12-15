@@ -515,17 +515,18 @@ class ChainCloseoutTests(unittest.TestCase):
         self.assertEqual(projected.fingerprint, v1.fingerprint)
         # IMPORTANT: keep this independent literal pin; deriving it from v1 would
         # hide public-surface drift. Repinned for 1.4.5: 's frame-guided sequences made
-        # mode.native_generation_i2va and mode.native_generation_l2va reachable.
+        # mode.native_generation_i2va and mode.native_generation_l2va reachable. Repinned for
+        # 1.4.8: added the two continuation nodes to the public surface (28 to 30).
         self.assertEqual(
             v1.fingerprint,
-            "sha256:9538df4d9d801691f1a7456751090e0635a9b0c8eaa9ca603ad5c2fd61129c2e",
+            "sha256:03f62793daa04415b6524041338bbe53fe1f34de8991bd37f5c1b90982d4d20e",
         )
 
     def test_perception_manifest_preserves_required_inputs_and_optional_admission(self) -> None:
         from comfyui_h3_context.public_api import get_public_manifest
 
         nodes = get_public_manifest().contracts.definitions
-        self.assertEqual(len(nodes), 28)
+        self.assertEqual(len(nodes), 30)
         by_id = {node.node_id: node for node in nodes}
         for suffix in ("VisualPerceptionProducer", "AudioPerceptionProducer"):
             with self.subTest(node=suffix):

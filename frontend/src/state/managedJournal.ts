@@ -108,6 +108,10 @@ const appModeErrorCodes = [
   "dirty_graph",
   "invalid_request",
   "reference_capacity_exceeded",
+  // IMPORTANT: `recordAppModeError` drops an entry whose code is not in this list without
+  // a trace. Leaving this code out would make a managed child's fast-generation refusal vanish from
+  // the durable journal while the run reads as an unexplained failure.
+  "fast_generation_child_mismatch",
   "compile_failed",
   "queue_failed",
   "execution_failed",
@@ -137,6 +141,8 @@ const refusalReasons = [
   "image_crop_unavailable",
   "image_crop_stale",
   "template_unavailable",
+  // The journal keeps the kind only, never the slot's chosen file name.
+  "custom_asset_refused",
 ] as const;
 const coordinatorCategories = [
   "artifact_content_invalid",
@@ -272,6 +278,7 @@ export type ManagedDiagnosticsMetadata = Readonly<{
   perceptionHost?: unknown;
   buildProvenance?: Readonly<{
     sourceCommit: string;
+    sourceInputsSha256: string;
     bundleSha256: string;
     bundleMatchesRecord: boolean;
   }>;
@@ -1108,12 +1115,17 @@ export function createManagedJournal(options: JournalOptions = {}) {
       const bundleSha256 = safeFingerprint(
         metadata.buildProvenance?.bundleSha256,
       );
+      // The title bar no longer draws the digests, so the copied text is where a person reads them.
+      const sourcesSha256 = safeFingerprint(
+        metadata.buildProvenance?.sourceInputsSha256,
+      );
       const lines = [
         "H3 Context managed diagnostics",
         `package=${version}`,
         `locale=${locale}`,
         `host_frontend=${host}`,
         `build.commit=${sourceCommit ?? "unavailable"}`,
+        `build.sources=${sourcesSha256 ?? "unavailable"}`,
         `build.bundle=${bundleSha256 ?? "unavailable"}`,
         `build.bundle_matches_record=${
           sourceCommit !== undefined &&

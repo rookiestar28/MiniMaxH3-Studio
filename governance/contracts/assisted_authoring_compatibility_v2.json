@@ -1,5 +1,5 @@
 {
-  "fingerprint": "sha256:46461ce64410715e9e3d6d45a909c273f60747404f8f54a4e468fe1a88d2bc4e",
+  "fingerprint": "sha256:a06cdf88150f6a72cd76e624a5a62dc5d9565b243cb610e0d9f3db9d59aa9401",
   "host_subject": {
     "comfyui_revision": "8cfe5e1ecb97512dea8deaac15e1228d7e6feeb1",
     "comfyui_version": "0.38.0",
@@ -131,8 +131,8 @@
     "proposal_schema": "h3.context.assisted_prompt_proposal.v1"
   },
   "public_contract": {
-    "node_count": 28,
-    "node_ids_fingerprint": "sha256:ddde8c9e67c72fc0cd17ea93c286c97fa91469c9b9946b7042d75c4064c2ab89",
+    "node_count": 30,
+    "node_ids_fingerprint": "sha256:b8d4aad6c800c434a4439fd2cce8e2c860b80e50976a3388f8be37dc3cb22120",
     "workflow_modes": [
       "t2va",
       "i2va",

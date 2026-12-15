@@ -5,13 +5,27 @@ from __future__ import annotations
 import math
 import re
 from dataclasses import dataclass, replace
+from itertools import pairwise
 
 from ..core.authoring_render_jobs import render_plan_fingerprint
 from ..core.canonical import canonical_fingerprint
 from ..core.clip_audio import SAMPLES_PER_FRAME, clip_audio_run
 from ..core.composition_contract import WIPE_KINDS, ResolvedLayer, Transition
 from ..core.render_planner import PlanClipAudio, RenderPlanV1
-from .authoring_render_executor import PreparedRenderAssets
+from .authoring_render_executor import PreparedRenderAssets, PreparedRenderMedia
+
+_VIDEO_INPUT_OPTIONS = (
+    "-protocol_whitelist",
+    "file",
+    "-format_whitelist",
+    "mov",
+    "-enable_drefs",
+    "0",
+    "-use_absolute_path",
+    "0",
+    "-err_detect",
+    "explode",
+)
 
 
 class RenderGraphError(RuntimeError):
@@ -222,6 +236,181 @@ def _rgba(value: tuple[int, int, int, int]) -> str:
     return "0x" + "".join(f"{channel:02x}" for channel in value)
 
 
+def _composition_units(
+    layers: tuple[RenderLayerRun, ...], media: dict[str, PreparedRenderMedia]
+) -> tuple[tuple[int, ...], ...]:
+    tracks: dict[str, list[int]] = {}
+    for index, run in enumerate(layers):
+        tracks.setdefault(run.layer.track_id, []).append(index)
+
+    unit_for: list[tuple[int, ...]] = [(index,) for index in range(len(layers))]
+    stock = tuple(unit_for)
+    for track in tracks.values():
+        track.sort(key=lambda index: layers[index].start)
+        if any(
+            layers[index].layer.blend != "normal"
+            or layers[index].dissolve_frames
+            or layers[index].layer.wipe is not None
+            for index in track
+        ) or any(layers[left].end > layers[right].start for left, right in pairwise(track)):
+            continue
+        by_source: dict[str, list[int]] = {}
+        for index in track:
+            run = layers[index]
+            asset_id = run.layer.asset_id
+            item = media.get(asset_id) if asset_id is not None else None
+            if item is None or item.origin == "runtime_image" or item.timing is None:
+                continue
+            frame_count = item.timing.frame_count
+            if (
+                frame_count is not None
+                and frame_count > 0
+                and all(
+                    ordinal is not None and 0 <= ordinal < frame_count
+                    for ordinal in run.source_frames
+                )
+            ):
+                by_source.setdefault(item.asset_id, []).append(index)
+        for group in by_source.values():
+            if len(group) > 1:
+                unit = tuple(group)
+                for index in unit:
+                    unit_for[index] = unit
+
+    if tuple(unit_for) == stock:
+        return stock
+
+    # Contracting sequential clips must preserve the resolved order wherever units overlap.
+    before: dict[tuple[int, ...], set[tuple[int, ...]]] = {unit: set() for unit in unit_for}
+    for left_index, left in enumerate(layers):
+        for right_index, right in enumerate(layers[left_index + 1 :], start=left_index + 1):
+            if left.start < right.end and right.start < left.end:
+                before[unit_for[right_index]].add(unit_for[left_index])
+    result: list[tuple[int, ...]] = []
+    while before:
+        ready = sorted((unit for unit in before if not before[unit]), key=min)
+        if not ready:
+            return stock
+        for unit in ready:
+            result.append(unit)
+            del before[unit]
+        for dependencies in before.values():
+            dependencies.difference_update(ready)
+    return tuple(result)
+
+
+def _placement_geometry(
+    layer: ResolvedLayer, native_w: int, native_h: int
+) -> tuple[int, int, int, int, int, int]:
+    """Crop origin, cropped size and scaled size of one placement, in output pixels."""
+
+    crop, transform = layer.crop, layer.transform
+    left, top = native_w * crop.left_bp // 10000, native_h * crop.top_bp // 10000
+    right = (native_w * (10000 - crop.right_bp) + 9999) // 10000
+    bottom = (native_h * (10000 - crop.bottom_bp) + 9999) // 10000
+    crop_w, crop_h = right - left, bottom - top
+    scaled_w = max(1, (crop_w * transform.scale_x_bp + 5000) // 10000)
+    scaled_h = max(1, (crop_h * transform.scale_y_bp + 5000) // 10000)
+    return left, top, crop_w, crop_h, scaled_w, scaled_h
+
+
+def _unit_pixel_stage(
+    unit: tuple[int, ...],
+    layers: tuple[RenderLayerRun, ...],
+    media: dict[str, PreparedRenderMedia],
+) -> str | None:
+    """The frame-local pixel stage that every placement of a replay unit shares, or None.
+
+    CRITICAL: the stage goes in front of the router, once per unit, and nowhere else. It is
+    colour conversion, crop, scale, opacity and an rgba tail: each a pure function of one
+    frame, so it commutes with the router's frame selection and the output stays identical.
+    A per-placement copy of it keeps a live filter chain for the whole encode, on screen or
+    not, so composition state grows with the number of sequential placements. S2b
+    ran 30 sequential placements under the 1 GiB child limit and died with native exit -12 at
+    1,068,691,456 B peak commit; the copies cost 30.68 MB per placement, and hoisting the
+    stage cut that to 10.30 MB (ablation V0 against V1, measured).
+    Two changes look harmless and are not. Moving the stage after the router restores the
+    per-placement copies. Hoisting per group of equal parameters instead of per unit puts
+    several branches in front of the router that consume one decoded stream at different
+    times, which is the shared fan-out this unit exists to remove. A unit whose placements
+    differ in crop, scale or opacity, or that rotates or applies an effect, therefore keeps
+    its per-placement chains (a recorded residual, same slope as before this change).
+    """
+
+    shared: tuple[tuple[int, int, int, int, int, int], int] | None = None
+    for index in unit:
+        run = layers[index]
+        layer = run.layer
+        item = media.get(layer.asset_id) if layer.asset_id is not None else None
+        if (
+            item is None
+            or layer.text is not None
+            or layer.blend != "normal"
+            or layer.wipe is not None
+            or run.dissolve_frames
+            or layer.transform.rotation_mdeg != 0
+            or layer.effect.kind != "none"
+        ):
+            return None
+        here = (_placement_geometry(layer, item.width, item.height), layer.opacity_bp)
+        if shared is None:
+            shared = here
+        elif here != shared:
+            return None
+    if shared is None:
+        return None
+    (left, top, crop_w, crop_h, scaled_w, scaled_h), opacity_bp = shared
+    if scaled_w * scaled_h * 32 > 1024 * 1024 * 1024:
+        return None
+    return (
+        "scale=in_color_matrix=bt709:in_range=tv:out_range=full,format=rgba,"
+        f"crop=w={crop_w}:h={crop_h}:x={left}:y={top},"
+        f"scale=w={scaled_w}:h={scaled_h}:flags=bilinear,setsar=1,"
+        f"colorchannelmixer=aa={_decimal(opacity_bp / 10000)},format=rgba"
+    )
+
+
+# A fused audio group buffers one window in memory for the whole encode, and the child's
+# allocation limit (-max_alloc, 64 MiB) must stay far above it: 30 s of mono float samples.
+_AUDIO_LOOP_MAX_SAMPLES = 48000 * 30
+
+
+def _audio_groups(
+    audio: tuple[RenderAudioRun, ...], clip_audio: dict[str | None, PlanClipAudio]
+) -> tuple[tuple[RenderAudioRun, ...], ...]:
+    """Consecutive audio runs that read one identical source window back to back.
+
+    Only runs of a clip without adjustments qualify, so every group of one is the chain the
+    run always had.
+    """
+
+    groups: list[list[RenderAudioRun]] = []
+    for run in audio:
+        if groups:
+            last = groups[-1][-1]
+            if (
+                run.asset_id is not None
+                and run.asset_id == last.asset_id
+                and run.source_start == last.source_start
+                and run.end - run.start == last.end - last.start
+                and run.start == last.end
+                and run.end - run.start <= _AUDIO_LOOP_MAX_SAMPLES
+                and run.clip_id not in clip_audio
+                and last.clip_id not in clip_audio
+            ):
+                groups[-1].append(run)
+                continue
+        groups.append([run])
+    return tuple(tuple(group) for group in groups)
+
+
+def _transparent_span(width: int, height: int, frames: int, label: str) -> str:
+    return (
+        f"color=c=black@0:s={width}x{height}:r=24,format=rgba,"
+        f"trim=end_frame={frames},settb=1/24,setpts=N[{label}]"
+    )
+
+
 def build_render_graph(*, plan: RenderPlanV1, prepared: PreparedRenderAssets) -> RenderGraphProgram:
     """Trusted generated graph only. The executor separately pins every private input."""
     if type(
@@ -258,6 +447,29 @@ def build_render_graph(*, plan: RenderPlanV1, prepared: PreparedRenderAssets) ->
         "-max_alloc",
         "67108864",
     ]
+    units = _composition_units(schedule.layers, media)
+    replays = {
+        unit: len(prepared.media) + offset
+        for offset, unit in enumerate(unit for unit in units if len(unit) > 1)
+    }
+    replay_member = {
+        index: (input_index, pass_index)
+        for unit, input_index in replays.items()
+        for pass_index, index in enumerate(unit)
+    }
+    stages = {
+        input_index: stage
+        for unit, input_index in replays.items()
+        if (stage := _unit_pixel_stage(unit, schedule.layers, media)) is not None
+    }
+    base_indexes = {index: slot for slot, unit in enumerate(units) for index in unit}
+    stock_video = {
+        run.layer.asset_id
+        for index, run in enumerate(schedule.layers)
+        if index not in replay_member
+    }
+    stock_audio = {run.asset_id for run in schedule.audio}
+    replay_assets = {schedule.layers[unit[0]].layer.asset_id for unit in replays}
     inputs: dict[str, int] = {}
     for row in prepared.media:
         if row.asset_id in inputs:
@@ -277,25 +489,24 @@ def build_render_graph(*, plan: RenderPlanV1, prepared: PreparedRenderAssets) ->
                 "24",
             ]
         else:
-            args += [
-                "-protocol_whitelist",
-                "file",
-                "-format_whitelist",
-                "mov",
-                "-enable_drefs",
-                "0",
-                "-use_absolute_path",
-                "0",
-                "-err_detect",
-                "explode",
-            ]
+            args.extend(_VIDEO_INPUT_OPTIONS)
+            if (
+                row.asset_id in replay_assets
+                and row.asset_id in stock_audio
+                and row.asset_id not in stock_video
+            ):
+                args.append("-vn")
         args += ["-threads", "1", "-i", row.path.name]
     filters = [
         f"color=c=black:s={width}x{height}:r=24,format=gbrp,trim=end_frame={count},settb=1/24,setpts=N[base0]"
     ]
     video_inputs: dict[str, str] = {}
     for asset_id, index in inputs.items():
-        runs = [row for row in schedule.layers if row.layer.asset_id == asset_id]
+        runs = [
+            run
+            for number, run in enumerate(schedule.layers)
+            if run.layer.asset_id == asset_id and number not in replay_member
+        ]
         if runs:
             labels = [f"src{index}_{number}" for number in range(len(runs))]
             filters.append(
@@ -304,10 +515,58 @@ def build_render_graph(*, plan: RenderPlanV1, prepared: PreparedRenderAssets) ->
             video_inputs.update(
                 (run.layer.clip_id, label) for run, label in zip(runs, labels, strict=True)
             )
+    for unit, input_index in replays.items():
+        layer = schedule.layers[unit[0]].layer
+        if layer.asset_id is None:
+            raise RenderGraphError()
+        item = media[layer.asset_id]
+        if item.timing is None or item.timing.frame_count is None:
+            raise RenderGraphError()
+        frame_count = item.timing.frame_count
+        args += [
+            *_VIDEO_INPUT_OPTIONS,
+            "-threads",
+            "1",
+            "-an",
+            "-stream_loop",
+            str(len(unit) - 1),
+            "-i",
+            item.path.name,
+        ]
+        prefix = f"replay{input_index}"
+        boundary = 2 * frame_count
+        route = f"(floor(n/{boundary})+1)*min(1,not(mod(n,2))+eq(mod(n,{boundary}),{boundary - 1}))"
+        # CRITICAL: a shared split queues decoded frames for placements concat cannot read yet.
+        # Route one finite replay per placement and send a boundary duplicate to close each
+        # trim before the next placement needs its first frame. Never loop the stock audio input.
+        #
+        # CRITICAL: the other half of the same invariant. Live decode AND composition state
+        # follow the concurrent work, never the count of sequential placements. Decoded frames
+        # reach the placements through neither a shared split nor a per-placement copy of a
+        # per-frame stage: with the copies, 30 sequential placements under the 1 GiB child
+        # limit died with native exit -12 (S2b, 1,068,691,456 B peak commit, 30.68 MB per
+        # placement). The shared stage, when the placements agree on it, is applied below,
+        # in front of the router; see _unit_pixel_stage.
+        stage = stages.get(input_index)
+        filters.append(
+            f"[{input_index}:v:0]"
+            + (f"{stage}," if stage is not None else "")
+            + "settb=1/48,setpts=2*N,fps=fps=48:start_time=0,"
+            + f"select=outputs={len(unit)}:e='{route}'"
+            + "".join(f"[{prefix}pass{number}]" for number in range(len(unit)))
+        )
+        for number, index in enumerate(unit):
+            label = f"{prefix}source{number}"
+            filters.append(
+                f"[{prefix}pass{number}]trim=end_frame={frame_count},settb=1/24,setpts=N[{label}]"
+            )
+            video_inputs[schedule.layers[index].layer.clip_id] = label
     for index, run in enumerate(schedule.layers):
         layer = run.layer
         duration = run.end - run.start
         prefix = f"l{index}"
+        # A placement of a staged unit has its pixel stage in front of the router already.
+        staged = index in replay_member and replay_member[index][0] in stages
         if layer.text is not None:
             style = layer.text
             text = texts[layer.clip_id]
@@ -449,22 +708,21 @@ def build_render_graph(*, plan: RenderPlanV1, prepared: PreparedRenderAssets) ->
                     f"select='{selection}',settb=1/24,setpts='{positions}',"
                     f"tpad=stop_mode=clone:stop=1,setpts='{hold}',"
                     f"fps=fps=24:start_time=0:round=down,"
-                    f"trim=end_frame={duration},settb=1/24,setpts=N,"
-                    "scale=in_color_matrix=bt709:in_range=tv:out_range=full,format=rgba"
+                    f"trim=end_frame={duration},settb=1/24,setpts=N"
                 )
-        crop, transform = layer.crop, layer.transform
-        left, top = native_w * crop.left_bp // 10000, native_h * crop.top_bp // 10000
-        right = (native_w * (10000 - crop.right_bp) + 9999) // 10000
-        bottom = (native_h * (10000 - crop.bottom_bp) + 9999) // 10000
-        crop_w, crop_h = right - left, bottom - top
-        scaled_w = max(1, (crop_w * transform.scale_x_bp + 5000) // 10000)
-        scaled_h = max(1, (crop_h * transform.scale_y_bp + 5000) // 10000)
+                if not staged:
+                    source += ",scale=in_color_matrix=bt709:in_range=tv:out_range=full,format=rgba"
+        transform = layer.transform
+        left, top, crop_w, crop_h, scaled_w, scaled_h = _placement_geometry(
+            layer, native_w, native_h
+        )
         if scaled_w * scaled_h * 32 > 1024 * 1024 * 1024:
             raise RenderGraphError("resource_limit")
-        source += (
-            f",crop=w={crop_w}:h={crop_h}:x={left}:y={top},"
-            f"scale=w={scaled_w}:h={scaled_h}:flags=bilinear,setsar=1"
-        )
+        if not staged:
+            source += (
+                f",crop=w={crop_w}:h={crop_h}:x={left}:y={top},"
+                f"scale=w={scaled_w}:h={scaled_h}:flags=bilinear,setsar=1"
+            )
         if layer.wipe is not None:
             wipe = layer.wipe
             horizontal = wipe.kind in {"wipe_from_left_v1", "wipe_from_right_v1"}
@@ -499,32 +757,33 @@ def build_render_graph(*, plan: RenderPlanV1, prepared: PreparedRenderAssets) ->
                 f",rotate=a={_decimal(angle)}:ow=rotw({_decimal(angle)}):"
                 f"oh=roth({_decimal(angle)}):c=none"
             )
-        filters.append(source + f"[{prefix}r]")
-        effect = layer.effect
-        if effect.kind != "none":
-            # CRITICAL: pin the alpha branch on both sides; allowing downstream color
-            # negotiation here makes alphaextract ambiguous and aborts actual encoding.
-            filters += [
-                f"[{prefix}r]split=2[{prefix}e][{prefix}a]",
-                f"[{prefix}a]format=rgba,alphaextract,format=gray[{prefix}am]",
-                (
-                    f"[{prefix}e]scale=in_color_matrix=bt709:out_color_matrix=bt709:"
-                    "in_range=full:out_range=full,format=yuv444p,"
-                    f"eq=brightness={_decimal(effect.brightness_permille / 1000)}:"
-                    f"contrast={_decimal(effect.contrast_permille / 1000)}:"
-                    f"saturation={_decimal(effect.saturation_permille / 1000)},"
-                    "scale=in_color_matrix=bt709:in_range=full:out_range=full,"
-                    f"format=rgb24[{prefix}ec]"
-                ),
-                f"[{prefix}ec][{prefix}am]alphamerge[{prefix}fx]",
-            ]
-            current = prefix + "fx"
-        else:
-            current = prefix + "r"
-        opacity = f"[{current}]colorchannelmixer=aa={_decimal(layer.opacity_bp / 10000)}"
-        if run.dissolve_frames:
-            opacity += f",fade=t=in:start_frame=0:nb_frames={run.dissolve_frames}:alpha=1"
-        filters.append(opacity + f"[{prefix}o]")
+        if not staged:
+            filters.append(source + f"[{prefix}r]")
+            effect = layer.effect
+            if effect.kind != "none":
+                # CRITICAL: pin the alpha branch on both sides; allowing downstream color
+                # negotiation here makes alphaextract ambiguous and aborts actual encoding.
+                filters += [
+                    f"[{prefix}r]split=2[{prefix}e][{prefix}a]",
+                    f"[{prefix}a]format=rgba,alphaextract,format=gray[{prefix}am]",
+                    (
+                        f"[{prefix}e]scale=in_color_matrix=bt709:out_color_matrix=bt709:"
+                        "in_range=full:out_range=full,format=yuv444p,"
+                        f"eq=brightness={_decimal(effect.brightness_permille / 1000)}:"
+                        f"contrast={_decimal(effect.contrast_permille / 1000)}:"
+                        f"saturation={_decimal(effect.saturation_permille / 1000)},"
+                        "scale=in_color_matrix=bt709:in_range=full:out_range=full,"
+                        f"format=rgb24[{prefix}ec]"
+                    ),
+                    f"[{prefix}ec][{prefix}am]alphamerge[{prefix}fx]",
+                ]
+                current = prefix + "fx"
+            else:
+                current = prefix + "r"
+            opacity = f"[{current}]colorchannelmixer=aa={_decimal(layer.opacity_bp / 10000)}"
+            if run.dissolve_frames:
+                opacity += f",fade=t=in:start_frame=0:nb_frames={run.dissolve_frames}:alpha=1"
+            filters.append(opacity + f"[{prefix}o]")
         dx = scaled_w * (transform.anchor_x_bp / 10000 - 0.5)
         dy = scaled_h * (transform.anchor_y_bp / 10000 - 0.5)
         anchor_x = dx * math.cos(angle) - dy * math.sin(angle)
@@ -533,6 +792,31 @@ def build_render_graph(*, plan: RenderPlanV1, prepared: PreparedRenderAssets) ->
         py = height / 2 + height * transform.position_y_bp / 10000 - anchor_y
         if layer.blend not in {"normal", "multiply", "screen"}:
             raise RenderGraphError()
+        base_index = base_indexes[index]
+        if index in replay_member:
+            replay_input, pass_index = replay_member[index]
+            clip = f"replay{replay_input}clip{pass_index}"
+            identity = (
+                (scaled_w, scaled_h) == (width, height)
+                and transform.rotation_mdeg == 0
+                and (px, py) == (width / 2, height / 2)
+            )
+            if staged:
+                # The staged stage ends in rgba and its opacity, so the chain is the output.
+                filters.append(source + (f"[{clip}]" if identity else f"[{prefix}o]"))
+            elif identity:
+                filters.append(f"[{prefix}o]format=rgba[{clip}]")
+            if identity:
+                continue
+            filters.extend(
+                [
+                    _transparent_span(width, height, duration, f"{prefix}blank"),
+                    f"[{prefix}blank][{prefix}o]overlay=x={_decimal(px)}-w/2:"
+                    f"y={_decimal(py)}-h/2:format=rgb:alpha=straight:shortest=1,"
+                    f"format=rgba[{clip}]",
+                ]
+            )
+            continue
         if layer.blend == "normal":
             # CRITICAL: pad the transformed layer before it reaches the output canvas.
             # Building a 1080p color+mask pair for every normal clip holds duplicate full-size
@@ -543,9 +827,9 @@ def build_render_graph(*, plan: RenderPlanV1, prepared: PreparedRenderAssets) ->
                     f"trim=end_frame={count},settb=1/24,setpts=N[{prefix}timeline]"
                 ),
                 (
-                    f"[base{index}][{prefix}timeline]overlay=x={_decimal(px)}-w/2:"
+                    f"[base{base_index}][{prefix}timeline]overlay=x={_decimal(px)}-w/2:"
                     f"y={_decimal(py)}-h/2:format=rgb:alpha=straight:shortest=1,"
-                    f"format=gbrp[base{index + 1}]"
+                    f"format=gbrp[base{base_index + 1}]"
                 ),
             ]
             continue
@@ -562,13 +846,38 @@ def build_render_graph(*, plan: RenderPlanV1, prepared: PreparedRenderAssets) ->
             f"[{prefix}alpha]alphaextract,format=gbrp[{prefix}mask]",
         ]
         target = prefix + "color"
-        base = f"base{index}"
+        base = f"base{base_index}"
         filters += [
             f"[{base}]split=2[{prefix}base][{prefix}mixbase]",
             f"[{target}][{prefix}mixbase]blend=all_mode={layer.blend}[{prefix}mixed]",
         ]
         base, target = prefix + "base", prefix + "mixed"
-        filters.append(f"[{base}][{target}][{prefix}mask]maskedmerge[base{index + 1}]")
+        filters.append(f"[{base}][{target}][{prefix}mask]maskedmerge[base{base_index + 1}]")
+    for unit, input_index in replays.items():
+        prefix = f"replay{input_index}"
+        position = 0
+        segments: list[str] = []
+        for number, index in enumerate(unit):
+            run = schedule.layers[index]
+            if position < run.start:
+                gap = f"{prefix}gap{number}"
+                filters.append(_transparent_span(width, height, run.start - position, gap))
+                segments.append(gap)
+            segments.append(f"{prefix}clip{number}")
+            position = run.end
+        if position < count:
+            gap = f"{prefix}tail"
+            filters.append(_transparent_span(width, height, count - position, gap))
+            segments.append(gap)
+        base_index = base_indexes[unit[0]]
+        filters.extend(
+            [
+                "".join(f"[{label}]" for label in segments)
+                + f"concat=n={len(segments)}:v=1:a=0,settb=1/24,setpts=N[{prefix}track]",
+                f"[base{base_index}][{prefix}track]overlay=x=0:y=0:"
+                f"format=rgb:alpha=straight:shortest=1,format=gbrp[base{base_index + 1}]",
+            ]
+        )
     audio_labels: list[str] = []
     clip_audio: dict[str | None, PlanClipAudio] = {
         entry.clip_id: entry for entry in plan.clip_audio
@@ -576,7 +885,19 @@ def build_render_graph(*, plan: RenderPlanV1, prepared: PreparedRenderAssets) ->
     if len(clip_audio) != len(plan.clip_audio):
         raise RenderGraphError()
     if schedule.emits_audio_stream:
-        for index, run_audio in enumerate(schedule.audio):
+        # CRITICAL: read the source audio once per group of abutting identical windows, not
+        # once per run. Every per-run chain keeps its own decoder branch of `[N:a:0]` alive for
+        # the whole encode (about 1.7 MB per placement, measured as the audio share of S2b's
+        # 30.68 MB slope), and S2b died with native exit -12 at 1,068,691,456 B peak commit.
+        # The repeat is `aloop` over the already decoded, trimmed window, never a replayed
+        # audio input: the D-b probe looped the container input (`-stream_loop`) and the PCM
+        # differed byte for byte at the same length (the cause was not localised, and a
+        # decoder carrying state across the join is the likely one), while `aloop` over the
+        # decoded window was bit-exact for 2, 3 and 5 passes in Step 0 (STEP0_EXACT).
+        # Do not loop the input, and do not widen a group past identical, abutting windows of
+        # a clip without audio adjustments: the group of one stays the chain it always was.
+        for index, group in enumerate(_audio_groups(schedule.audio, clip_audio)):
+            run_audio = group[0]
             samples = run_audio.end - run_audio.start
             if run_audio.asset_id is None:
                 audio_filter = (
@@ -594,6 +915,8 @@ def build_render_graph(*, plan: RenderPlanV1, prepared: PreparedRenderAssets) ->
                 entry = clip_audio.get(run_audio.clip_id)
                 if entry is not None:
                     audio_filter += _clip_audio_filters(entry, run_audio)
+                if len(group) > 1:
+                    audio_filter += f",aloop=loop={len(group) - 1}:size={samples},asetpts=N/SR/TB"
             audio_labels.append(f"audio{index}")
             filters.append(audio_filter + f"[audio{index}]")
         filters.append(
@@ -602,7 +925,7 @@ def build_render_graph(*, plan: RenderPlanV1, prepared: PreparedRenderAssets) ->
             f"atrim=end_sample={count * 2000},asetpts=N/SR/TB[final_a]"
         )
     filters.append(
-        f"[base{len(schedule.layers)}]scale=in_range=full:out_range=tv:out_color_matrix=bt709:flags=accurate_rnd+bitexact,format=yuv420p,setsar=1,settb=1/24,setpts=N[final_v]"
+        f"[base{len(units)}]scale=in_range=full:out_range=tv:out_color_matrix=bt709:flags=accurate_rnd+bitexact,format=yuv420p,setsar=1,settb=1/24,setpts=N[final_v]"
     )
     args += ["-map", "[final_v]"]
     args += (

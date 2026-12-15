@@ -37,9 +37,11 @@ from comfyui_h3_context.adapters.m26_production_assembly import (
     M26ProductionAssemblyExecution,
     M26ProductionAssemblyRuntime,
     SeamMeasurer,
+    _cut_evidence,
     execute_m26_production_assembly,
 )
 from comfyui_h3_context.adapters.managed_sequence_service import (
+    ManagedSequenceServiceError,
     build_managed_sequence_authorization,
 )
 from comfyui_h3_context.adapters.media_subprocess import CancellationProbe
@@ -67,6 +69,7 @@ from comfyui_h3_context.core.canonical import (
     fingerprint_context_report,
 )
 from comfyui_h3_context.core.context_reporting import ContextReport
+from comfyui_h3_context.core.continuity_handoff import ContinuityBoundaryReceipt, ContinuityMode
 from comfyui_h3_context.core.contracts import AssetRole, MediaKind, TaskMode
 from comfyui_h3_context.core.generation_sequence import (
     FingerprintDomain,
@@ -86,6 +89,7 @@ from comfyui_h3_context.core.m26_assembly import (
     M26_OUTPUT_PROFILE_IDS,
     SEAM_SMOOTH_S1_MILLI_BELOW,
     SEAM_SMOOTH_S2_MICRO_AT_MOST,
+    M26AssemblyAuthorizationV1,
     M26AssemblyError,
     ProductionAssemblyReceiptV1,
     SeamMeasurementV1,
@@ -96,6 +100,11 @@ from comfyui_h3_context.core.m26_assembly import (
     decode_production_seam_report,
     mint_m26_assembly_authorization,
 )
+from comfyui_h3_context.core.managed_sequence import (
+    GenerationAccelerationV1,
+    GroupAccelerationV1,
+    ManagedSequenceAuthorizationV1,
+)
 from comfyui_h3_context.core.native_h3 import build_native_h3_wiring
 from comfyui_h3_context.core.normalization import RawContextRequest
 from comfyui_h3_context.core.production_duration import (
@@ -104,8 +113,11 @@ from comfyui_h3_context.core.production_duration import (
 )
 from comfyui_h3_context.core.production_import import (
     PRODUCTION_AUTOMATIC_PLAN_AUTHORITY_V2_SCHEMA,
+    BoundaryReceipt,
     ProductionAutomaticPlanAuthorityV1,
     ProductionAutomaticPlanAuthorityV2,
+    ProductionContinuationBoundaryReceiptV1,
+    ProductionCutBoundaryReceiptV1,
     ProductionImportError,
     ProductionImportRequestV1,
     SegmentContextMaterializationClaim,
@@ -118,6 +130,7 @@ from comfyui_h3_context.core.production_import import (
 )
 from comfyui_h3_context.core.production_semantics import (
     ProductionSemanticAuthorityV1,
+    ReferenceDefinitionV1,
     SemanticFieldV1,
 )
 from comfyui_h3_context.core.production_storyboard import (
@@ -151,9 +164,11 @@ from comfyui_h3_context.core.segment_artifacts import (
 )
 from comfyui_h3_context.core.segment_workspace import (
     AcceptedIntentAuthority,
+    SegmentRelationKind,
     create_workspace,
     derive_segment_manifests,
 )
+from comfyui_h3_context.core.sequence_continuation import JOIN_CONTINUATION_V1
 from comfyui_h3_context.core.ui_projection import ExecutionCorrelation
 from comfyui_h3_context.nodes import (
     H3ContextCompilerNode,
@@ -252,8 +267,17 @@ def _authorities(
     segment_min_seconds: int = 4,
     segment_max_seconds: int = 15,
     hard_constraints: tuple[str, ...] = ("Preserve subject_1 identity.",),
+    assets_override: tuple[PlanningAssetV1, ...] | None = None,
+    shots: tuple[int, ...] | None = None,
 ) -> tuple[ProductionPlanningContextV2, ProductionStoryboardAdmissionV2, SegmentationProposalV2]:
-    assets = _planning_assets(mode)
+    """The planning authorities of one reviewed storyboard.
+
+    By default a shot ends at every segment boundary, so every boundary is a cut. ``shots``
+    gives the shot lengths apart from the segment lengths: a boundary inside a shot is a
+    continuous join (the continuation fixture). The first shot carries the exact dialogue and
+    the last the visible text, so a joined boundary needs a plain shot around it.
+    """
+    assets = _planning_assets(mode) if assets_override is None else assets_override
     source = _report(
         mode,
         duration_seconds=10,
@@ -290,8 +314,20 @@ def _authorities(
         reference_ids=tuple(row.asset_id for row in assets),
         hard_constraints=hard_constraints,
         managed_execution_qualification=qualification,
+        semantic_authority=ProductionSemanticAuthorityV1(
+            reference_definitions=tuple(
+                ReferenceDefinitionV1(
+                    asset_id=row.asset_id,
+                    kind=row.kind,
+                    role=row.role,
+                    connection_order=row.connection_order,
+                    backend_label=source.request.reference_registry.label_for(row.asset_id).label,
+                )
+                for row in source.request.reference_registry.assets
+            )
+        ),
     )
-    rows = _storyboard(_parts(policy) if parts is None else parts)
+    rows = _storyboard(shots if shots is not None else _parts(policy) if parts is None else parts)
     request = ProductionStoryboardAdmissionRequestV1(
         request_id="storyboard_" + "c" * 24,
         planning_context_id=context.planning_context_id,
@@ -735,6 +771,9 @@ def test_imported_authority_builds_exact_content_free_managed_parent() -> None:
         ),
         compiler_fingerprint=canonical_fingerprint({"schema": "test.managed_compiler.v1"}),
         host_capability_fingerprint=authority.materialization_receipts[0].capability_fingerprint,
+        generation_acceleration=GenerationAccelerationV1(
+            image_to_video=GroupAccelerationV1("lightning", 6)
+        ),
     )
 
     assert parent.workspace_id == authority.workspace.workspace_id
@@ -754,6 +793,83 @@ def test_imported_authority_builds_exact_content_free_managed_parent() -> None:
         row.segment_id for row in parent.segments[:-1]
     )
     assert all(row.local_prompt not in str(parent.to_wire()) for row in proposal.segments)
+    # The authorized acceleration is the caller's closed value, fixed inside the fingerprint: the
+    # same authority authorized as standard is a different parent, and nothing else moves.
+    assert parent.generation_acceleration == GenerationAccelerationV1(
+        image_to_video=GroupAccelerationV1("lightning", 6)
+    )
+    standard = build_managed_sequence_authorization(
+        authority,
+        sequence_id="managed.sequence.production.import",
+        generation_plan_fingerprint=parent.generation_plan_fingerprint,
+        compiler_fingerprint=parent.compiler_fingerprint,
+        host_capability_fingerprint=parent.host_capability_fingerprint,
+        generation_acceleration=GenerationAccelerationV1(
+            image_to_video=GroupAccelerationV1("standard", 20)
+        ),
+    )
+    assert standard.generation_acceleration == GenerationAccelerationV1(
+        image_to_video=GroupAccelerationV1("standard", 20)
+    )
+    assert standard.segments == parent.segments
+    assert standard.fingerprint != parent.fingerprint
+
+
+@pytest.mark.parametrize(
+    ("reference_id", "refused"),
+    [("asset_ref_1", True), ("image_1", False)],
+)
+def test_ref2va_authority_builds_a_managed_parent_only_for_a_closed_visual_recipe(
+    reference_id: str, refused: bool
+) -> None:
+    # Start verifies the concrete references of the closed visual recipes and of nothing else, so
+    # authorization refuses every other Ref2VA set before any parent exists (plan A3). The public
+    # one-image slot is the accepted control; any other id is a set Start could not verify.
+    assets = (PlanningAssetV1(reference_id, AssetRole.REFERENCE),)
+    context, _admission, proposal = _authorities(mode=TaskMode.REF2VA, assets_override=assets)
+    assert proposal.importable
+    _sidebar, registry, created = _production(context)
+    imported = registry.import_automatic_plan(
+        _request(created, context, proposal),
+        planning_context=context,
+        proposal=proposal,
+        materialize=_Materializer(context),
+    )
+    authority = registry.claim_automatic_plan_authority(
+        created.workspace_handle,
+        expected_workspace_revision=imported.projection.workspace_revision,
+        expected_workspace_fingerprint=imported.projection.workspace_fingerprint,
+        expected_plan_fingerprint=imported.projection.plan_fingerprint,
+    )
+    assert isinstance(authority, ProductionAutomaticPlanAuthorityV2)
+    assert all(
+        row.ordered_reference_ids == (reference_id,) for row in authority.materialization_receipts
+    )
+
+    def build() -> ManagedSequenceAuthorizationV1:
+        return build_managed_sequence_authorization(
+            authority,
+            sequence_id="managed.sequence.production.visual",
+            generation_plan_fingerprint=canonical_fingerprint(
+                {"schema": "test.managed_generation_plan.v1"}
+            ),
+            compiler_fingerprint=canonical_fingerprint({"schema": "test.managed_compiler.v1"}),
+            host_capability_fingerprint=authority.materialization_receipts[
+                0
+            ].capability_fingerprint,
+            generation_acceleration=GenerationAccelerationV1(
+                reference_to_video=GroupAccelerationV1("lightning", 6)
+            ),
+        )
+
+    if refused:
+        with pytest.raises(ManagedSequenceServiceError, match="^sequence_media_binding_invalid$"):
+            build()
+        return
+    parent = build()
+    assert tuple(row.task_mode for row in parent.segments) == (TaskMode.REF2VA,) * len(
+        authority.materialization_receipts
+    )
 
 
 @pytest.mark.parametrize("fail_at", [1, 2, 4])
@@ -983,19 +1099,33 @@ def test_materialization_drift_refuses_before_production_commit() -> None:
         )
 
 
-def test_reference_role_drift_refuses_before_production_commit() -> None:
-    context, _admission, proposal = _authorities(mode=TaskMode.REF2VA)
+@pytest.mark.parametrize("at_capacity", (False, True))
+def test_reference_role_drift_refuses_before_production_commit(at_capacity: bool) -> None:
+    assets = (PlanningAssetV1("asset_ref_1", AssetRole.REFERENCE),) if at_capacity else None
+    context, _admission, proposal = _authorities(mode=TaskMode.REF2VA, assets_override=assets)
     _sidebar, registry, created = _production(context)
+    if not at_capacity:
+        assert tuple(code.value for code in proposal.blocker_codes) == (
+            "sequence_reference_capacity_exceeded",
+        )
+        assert not proposal.importable
+        materializer = _Materializer(context)
+        with pytest.raises(ProductionWorkbenchError, match="^automatic_plan_not_importable$"):
+            registry.import_automatic_plan(
+                _request(created, context, proposal),
+                planning_context=context,
+                proposal=proposal,
+                materialize=materializer,
+            )
+        assert materializer.calls == 0
+        return
 
     def role_drifted(
         _context: ProductionPlanningContextV2,
         _proposal: SegmentationProposalV2,
         segment: ProposalSegmentV1,
     ) -> SegmentContextMaterializationClaim:
-        swapped_assets = (
-            PlanningAssetV1("asset_ref_1", AssetRole.SUBJECT_REFERENCE),
-            PlanningAssetV1("asset_ref_2", AssetRole.REFERENCE),
-        )
+        swapped_assets = (PlanningAssetV1("asset_ref_1", AssetRole.SUBJECT_REFERENCE),)
         report = _report(
             segment.task_mode,
             duration_seconds=segment.duration.requested_seconds,
@@ -1287,8 +1417,15 @@ def _m26_ready_sequence(
     authority: ProductionAutomaticPlanAuthorityV2,
     *,
     artifact_store: PrivateSegmentArtifactStore | None = None,
+    delivered_frames: dict[str, int] | None = None,
 ) -> tuple[GenerationSequenceProjection, tuple[SegmentArtifactReceipt, ...]]:
+    """A completed sequence over every segment of the plan.
+
+    Each receipt holds its duration's count, unless ``delivered_frames`` names the segment: a joined
+    run delivers the pinned lattice count minus the pin, as the coordinator binds it.
+    """
     workspace = authority.workspace
+    delivered = {} if delivered_frames is None else delivered_frames
     manifests = derive_segment_manifests(workspace)
     previous_segments = tuple(
         replace(
@@ -1322,7 +1459,12 @@ def _m26_ready_sequence(
             model_fingerprint=canonical_fingerprint({"schema": "test.m26.model.v1"}),
             runtime_fingerprint=canonical_fingerprint({"schema": "test.m26.runtime.v1"}),
             expected_format="mp4",
-            expected_shape=(manifest.duration.frame_count, 512, 512, 3),
+            expected_shape=(
+                delivered.get(manifest.segment_id, manifest.duration.frame_count),
+                512,
+                512,
+                3,
+            ),
             timeout_ms=60_000,
             fingerprint_domain=FingerprintDomain.OUTPUT_PRODUCING_GRAPH,
         )
@@ -1419,6 +1561,7 @@ def _m26_subject(
     *,
     artifact_store: PrivateSegmentArtifactStore | None = None,
     parts: tuple[int, ...] | None = None,
+    shots: tuple[int, ...] | None = None,
 ) -> tuple[
     ProductionPlanningContextV2,
     SegmentationProposalV2,
@@ -1432,6 +1575,7 @@ def _m26_subject(
         policy=policy,
         qualification=ManagedExecutionQualificationV1.QUALIFIED,
         parts=parts,
+        shots=shots,
     )
     _sidebar, registry, created = _production(context)
     imported = registry.import_automatic_plan(
@@ -2425,6 +2569,8 @@ def _m26_store_backed_low_level_executor(**kwargs: object) -> AVReconstructionRe
     store = cast(PrivateAVReconstructionStore, kwargs["store"])
     clock = cast(Callable[[], int], kwargs["clock_ms"])
     receipt = _m26_successful_low_level_executor(**kwargs)
+    # Fixed expiry; does not model the budget horizon (now + execution_budget_ms) of the real
+    # pipeline. A test that moves the clock past it patches this begin call itself.
     transaction = store.begin(
         transaction_id=receipt.transaction_id,
         plan_fingerprint=receipt.plan_fingerprint,
@@ -2552,7 +2698,7 @@ def test_m26_store_backed_assembly_preserves_original_and_aggregate_preview_publ
     assert succeeded.outputs[:-1] == ready.outputs
     aggregate = succeeded.outputs[-1]
     assert aggregate.segment_id is None
-    assert aggregate.preview is (target_seconds <= 30)
+    assert aggregate.preview is (target_seconds <= 60)
     assert aggregate.output_handle not in original_previews
     assert len(succeeded.outputs) == len(receipts) + 1
     assert set(entry.preview_sources) == {
@@ -2868,6 +3014,7 @@ def test_m26_production_action_publishes_derived_receipt_subject_as_succeeded(
         SegmentationPolicyV1.FIXED_15
     )
     callbacks: list[Callable[[], None]] = []
+    clock = _M26Clock()
     artifact_store = PrivateSegmentArtifactStore(
         tmp_path / "artifacts",
         clock_ms=lambda: 2_000,
@@ -2875,18 +3022,19 @@ def test_m26_production_action_publishes_derived_receipt_subject_as_succeeded(
 
     def runtime_provider(store: PrivateSegmentArtifactStore) -> M26ProductionAssemblyRuntime:
         runtime, _bridge = _m26_runtime(tmp_path, store)
+        runtime.reconstruction_store._clock_ms = clock
         return runtime
 
     def successful_execution(**kwargs: object) -> M26ProductionAssemblyExecution:
         return execute_m26_production_assembly(
             **kwargs,  # type: ignore[arg-type]
-            low_level_executor=_m26_successful_low_level_executor,
+            low_level_executor=_m26_store_backed_low_level_executor,
             source_factory=_M26OriginalSource,
         )
 
     registry._assembly_runtime_provider = runtime_provider
     registry._assembly_submitter = callbacks.append
-    registry._clock_ms = _M26Clock()
+    registry._clock_ms = clock
     monkeypatch.setattr(
         production_workspace_module,
         "execute_m26_production_assembly",
@@ -2900,6 +3048,13 @@ def test_m26_production_action_publishes_derived_receipt_subject_as_succeeded(
         generation_sequence=sequence,
         artifact_receipts=receipts,
         artifact_store=artifact_store,
+    )
+    from comfyui_h3_context.adapters import comfyui_media_preview
+
+    # The 60 s film of this subject is previewed: it needs the preview route, and the executor
+    # has to store the film so the preview can verify it.
+    monkeypatch.setattr(
+        comfyui_media_preview, "ensure_media_preview_route_registered", lambda: True
     )
     planned = registry.dispatch(_m26_assemble_action(ready, "request.m26.success")).projection
     assert isinstance(planned, ProductionWorkbenchProjection)
@@ -3109,23 +3264,25 @@ def _m26_profile_registry(
         SegmentationPolicyV1.FIXED_15
     )
     callbacks: list[Callable[[], None]] = []
+    clock = _M26Clock()
     artifact_store = PrivateSegmentArtifactStore(tmp_path / "artifacts", clock_ms=lambda: 2_000)
 
     def runtime_provider(store: PrivateSegmentArtifactStore) -> M26ProductionAssemblyRuntime:
         runtime, _bridge = _m26_runtime(tmp_path, store, bridge_mode="native")
+        runtime.reconstruction_store._clock_ms = clock
         return runtime
 
     def successful_execution(**kwargs: object) -> M26ProductionAssemblyExecution:
         return execute_m26_production_assembly(
             **kwargs,  # type: ignore[arg-type]
-            low_level_executor=_m26_successful_low_level_executor,
+            low_level_executor=_m26_store_backed_low_level_executor,
             source_factory=_M26OriginalSource,
             seam_measurer=cast(SeamMeasurer, measurer),
         )
 
     registry._assembly_runtime_provider = runtime_provider
     registry._assembly_submitter = callbacks.append
-    registry._clock_ms = _M26Clock()
+    registry._clock_ms = clock
     monkeypatch.setattr(
         production_workspace_module, "execute_m26_production_assembly", successful_execution
     )
@@ -3137,6 +3294,13 @@ def _m26_profile_registry(
         generation_sequence=sequence,
         artifact_receipts=receipts,
         artifact_store=artifact_store,
+    )
+    from comfyui_h3_context.adapters import comfyui_media_preview
+
+    # The 60 s film of this subject is previewed: it needs the preview route, and the executor
+    # has to store the film so the preview can verify it.
+    monkeypatch.setattr(
+        comfyui_media_preview, "ensure_media_preview_route_registered", lambda: True
     )
     return registry, ready, callbacks
 
@@ -3278,3 +3442,479 @@ def test_m26_workspace_retry_keeps_the_failed_jobs_profile(
         M26_NATIVE_OUTPUT_PROFILE_ID,
     )
     assert [item.label for item in succeeded.assembly.seams] == ["unmeasured"] * 3
+
+
+class _SlowDerivedLease(_M26DerivedLease):
+    clock: _M26Clock
+
+    def inspect(
+        self,
+        *,
+        segment_id: str,
+        derived_receipt_fingerprint: str,
+        cancellation: CancellationProbe | None = None,
+    ) -> AVMediaDescriptor:
+        descriptor = super().inspect(
+            segment_id=segment_id,
+            derived_receipt_fingerprint=derived_receipt_fingerprint,
+            cancellation=cancellation,
+        )
+        inspected = self.clock()
+        return replace(descriptor, inspected_at_ms=inspected, expires_at_ms=inspected + 60_000)
+
+
+class _SlowDeriveBridge(_M26MediaBridge):
+    def __init__(self, clock: _M26Clock, derive_ms: int) -> None:
+        super().__init__()
+        self.clock = clock
+        self.derive_ms = derive_ms
+        self.derive_ends: list[int] = []
+
+    def derive_m26_input(self, **kwargs: object) -> _M26DerivedLease:
+        lease = super().derive_m26_input(**kwargs)  # type: ignore[arg-type]
+        lease.__class__ = _SlowDerivedLease
+        cast(_SlowDerivedLease, lease).clock = self.clock
+        self.clock.value += self.derive_ms
+        self.derive_ends.append(self.clock.value)
+        return lease
+
+
+def test_m26_assembly_commits_when_the_derives_outlast_one_inspection_window(
+    tmp_path: Path,
+) -> None:
+    # Five 12 s segments whose derives take 15 s each (75 s in all). Every inspection must be taken
+    # after the last derive, so the 60 s inspection window holds no encoding work; deriving and
+    # inspecting in one loop let the first descriptor expire before the plan (inspection_stale).
+    _context, _proposal, _registry, _projection, authority, sequence, receipts = _m26_subject(
+        SegmentationPolicyV1.FIXED_12
+    )
+    artifact_store = PrivateSegmentArtifactStore(tmp_path / "artifacts", clock_ms=lambda: 2_000)
+    runtime, _bridge = _m26_runtime(tmp_path, artifact_store)
+    clock = _M26Clock()
+    bridge = _SlowDeriveBridge(clock, derive_ms=15_000)
+    runtime = replace(runtime, media_bridge=bridge)
+    authorization = mint_m26_assembly_authorization(
+        authorization_id="m26auth.test.slow-derive",
+        automatic_plan=authority,
+        generation_sequence=sequence,
+        artifact_receipts=receipts,
+        cut_boundary_receipts=authority.cut_boundary_receipts,
+        capability=runtime.capability,
+        issued_at_ms=1_900,
+        expires_at_ms=1_900 + 600_000,
+    )
+
+    execution = execute_m26_production_assembly(
+        runtime=runtime,
+        transaction_id="m26tx.test.slow-derive",
+        authorization=authorization,
+        automatic_plan=authority,
+        generation_sequence=sequence,
+        artifact_receipts=receipts,
+        cut_boundary_receipts=authority.cut_boundary_receipts,
+        clock_ms=clock,
+        low_level_executor=_m26_successful_low_level_executor,
+        source_factory=_M26OriginalSource,
+    )
+
+    assert len(bridge.derive_ends) == len(receipts) == 5
+    inspected = [segment.descriptor.inspected_at_ms for segment in execution.embedded_plan.segments]
+    assert min(inspected) > max(bridge.derive_ends)
+
+
+def _m26_queued_assembly(
+    tmp_path: Path,
+    *,
+    issued_at_ms: int,
+    start_at_ms: int,
+    derive_ms: int,
+    automatic_plan: ProductionAutomaticPlanAuthorityV2 | None = None,
+) -> tuple[_SlowDeriveBridge, Callable[[], M26ProductionAssemblyExecution]]:
+    # The authorization is minted at request time and the worker starts the job later: a job
+    # queued behind another production's assembly starts after its mint by the whole wait.
+    _context, _proposal, _registry, _projection, authority, sequence, receipts = _m26_subject(
+        SegmentationPolicyV1.FIXED_12
+    )
+    artifact_store = PrivateSegmentArtifactStore(tmp_path / "artifacts", clock_ms=lambda: 2_000)
+    runtime, _bridge = _m26_runtime(tmp_path, artifact_store)
+    clock = _M26Clock()
+    clock.value = start_at_ms - 1
+    bridge = _SlowDeriveBridge(clock, derive_ms=derive_ms)
+    runtime = replace(runtime, media_bridge=bridge)
+    authorization = mint_m26_assembly_authorization(
+        authorization_id="m26auth.test.queued",
+        automatic_plan=authority,
+        generation_sequence=sequence,
+        artifact_receipts=receipts,
+        cut_boundary_receipts=authority.cut_boundary_receipts,
+        capability=runtime.capability,
+        issued_at_ms=issued_at_ms,
+        expires_at_ms=issued_at_ms + 600_000,
+    )
+
+    def run() -> M26ProductionAssemblyExecution:
+        return execute_m26_production_assembly(
+            runtime=runtime,
+            transaction_id="m26tx.test.queued",
+            authorization=authorization,
+            automatic_plan=authority if automatic_plan is None else automatic_plan,
+            generation_sequence=sequence,
+            artifact_receipts=receipts,
+            cut_boundary_receipts=authority.cut_boundary_receipts,
+            clock_ms=clock,
+            low_level_executor=_m26_successful_low_level_executor,
+            source_factory=_M26OriginalSource,
+        )
+
+    return bridge, run
+
+
+def test_m26_assembly_window_starts_when_the_queued_job_starts(tmp_path: Path) -> None:
+    # Queued 700 s past the mint, then 5 x 15 s of derives: the 600 s run from the job's own start.
+    bridge, run = _m26_queued_assembly(
+        tmp_path, issued_at_ms=1_900, start_at_ms=1_900 + 700_000, derive_ms=15_000
+    )
+    execution = run()
+    assert len(bridge.derive_ends) == 5
+    assert execution.embedded_approval.approved_at_ms > 1_900 + 600_000
+
+
+def test_m26_assembly_refuses_a_moved_workspace_after_any_wait(tmp_path: Path) -> None:
+    _context, _proposal, _registry, _projection, moved, _sequence, _receipts = _m26_subject(
+        SegmentationPolicyV1.FIXED_15
+    )
+    for start_at_ms in (2_000, 1_900 + 700_000):
+        bridge, run = _m26_queued_assembly(
+            tmp_path / str(start_at_ms),
+            issued_at_ms=1_900,
+            start_at_ms=start_at_ms,
+            derive_ms=15_000,
+            automatic_plan=moved,
+        )
+        with pytest.raises(M26ProductionAssemblyError, match="assembly_authorization_stale"):
+            run()
+        assert bridge.derive_ends == []
+
+
+def test_m26_assembly_window_still_bounds_the_job_own_run(tmp_path: Path) -> None:
+    # Queued 700 s, then 5 x 150 s of derives: the job's own run passes start + 600 s, and the
+    # check after the derives refuses it.
+    bridge, run = _m26_queued_assembly(
+        tmp_path, issued_at_ms=1_900, start_at_ms=1_900 + 700_000, derive_ms=150_000
+    )
+    with pytest.raises(M26ProductionAssemblyError, match="assembly_authorization_stale"):
+        run()
+    assert len(bridge.derive_ends) == 5
+
+
+def test_m26_assembly_refuses_a_start_before_the_mint(tmp_path: Path) -> None:
+    bridge, run = _m26_queued_assembly(
+        tmp_path, issued_at_ms=5_000_000, start_at_ms=2_000, derive_ms=15_000
+    )
+    with pytest.raises(M26ProductionAssemblyError, match="assembly_authorization_stale"):
+        run()
+    assert bridge.derive_ends == []
+
+
+# --- F13: a continuous join is routed at the managed mint; the legacy path stays closed ---------
+#
+#  plan revision 7 (REPLY-1518). The managed assembly is the only assembly of a managed
+# plan. Its mint compares the submitted boundary receipts with the plan's own, so a continuation
+# receipt stands exactly where the proposal joins, and `_cut_evidence` places every boundary, a
+# continuous one included, as a cut of the finished files. The legacy continuity-receipt check
+# and the reconstruction stay closed: nothing produces a continuation-mode legacy receipt.
+
+# Segment 3 starts inside shot 2, so its boundary is the plan's one continuous join.
+_JOINED_PARTS = (10, 10, 10, 10)
+_JOINED_SHOTS = (10, 20, 10)
+
+# What the code of commit 3 `2d2d1eed` (before section 3.3) binds when it mints the cut subject
+# below. The authorization's own fingerprint is not pinned: it binds the workspace id, which is
+# new on every run. The boundary receipts bind no workspace, so their fingerprints are stable.
+_CUT_SUBJECT_BOUNDARY_FINGERPRINTS = (
+    "sha256:287595ab711bcec2fed594f17e2b926c5f8c2e86ddbe148376609a9b246a4418",
+    "sha256:2cbec4e3b5ec66e7c085cbf89ffc55c96b4b77bc02391bf2df052a122126d740",
+    "sha256:ee4d682833666e8b33236cbaaf16abea6d259a03925b99e5be764f79aa404413",
+)
+_CUT_SUBJECT_AUTHORIZATION_KEYS = (
+    "artifact_receipt_fingerprints",
+    "authorization_fingerprint",
+    "authorization_id",
+    "automatic_plan_fingerprint",
+    "capability_fingerprint",
+    "crop_policy_id",
+    "cut_boundary_receipt_fingerprints",
+    "expires_at_ms",
+    "generation_plan_fingerprint",
+    "generation_state_fingerprint",
+    "issued_at_ms",
+    "managed_sequence_fingerprint",
+    "manifest_fingerprints",
+    "output_profile_id",
+    "schema",
+    "workspace_fingerprint",
+    "workspace_id",
+    "workspace_revision",
+)
+
+
+def _mint_joined_subject(
+    tmp_path: Path,
+    authority: ProductionAutomaticPlanAuthorityV2,
+    sequence: GenerationSequenceProjection,
+    receipts: tuple[SegmentArtifactReceipt, ...],
+    boundaries: tuple[BoundaryReceipt, ...],
+) -> M26AssemblyAuthorizationV1:
+    runtime, _bridge = _m26_runtime(
+        tmp_path, PrivateSegmentArtifactStore(tmp_path / "artifacts", clock_ms=lambda: 2_000)
+    )
+    return mint_m26_assembly_authorization(
+        authorization_id="m26auth.test.joined",
+        automatic_plan=authority,
+        generation_sequence=sequence,
+        artifact_receipts=receipts,
+        cut_boundary_receipts=boundaries,
+        capability=runtime.capability,
+        issued_at_ms=1_900,
+        expires_at_ms=60_000,
+    )
+
+
+def test_assembly_every_cut_receipt_mints_exactly_as_before(tmp_path: Path) -> None:
+    """(a) A plan whose every boundary is a cut mints the authorization it always did."""
+
+    _context, proposal, _registry, _projection, authority, sequence, receipts = _m26_subject(
+        SegmentationPolicyV1.FIXED_10, parts=_JOINED_PARTS
+    )
+    assert {item.join_policy for item in proposal.segments} == {"cut"}
+    assert all(
+        type(item) is ProductionCutBoundaryReceiptV1 for item in authority.cut_boundary_receipts
+    )
+    assert tuple(item.fingerprint for item in authority.cut_boundary_receipts) == (
+        _CUT_SUBJECT_BOUNDARY_FINGERPRINTS
+    )
+    authorization = _mint_joined_subject(
+        tmp_path, authority, sequence, receipts, authority.cut_boundary_receipts
+    )
+    assert tuple(sorted(authorization.to_wire())) == _CUT_SUBJECT_AUTHORIZATION_KEYS
+    assert authorization.cut_boundary_receipt_fingerprints == _CUT_SUBJECT_BOUNDARY_FINGERPRINTS
+
+
+def test_assembly_a_continuation_receipt_stands_only_at_a_continuous_join_and_assembles_as_a_cut(
+    tmp_path: Path,
+) -> None:
+    """(b) The joined plan mints with its own receipts, and its assembly places a cut there."""
+
+    _context, proposal, _registry, _projection, authority, sequence, receipts = _m26_subject(
+        SegmentationPolicyV1.FIXED_10, parts=_JOINED_PARTS, shots=_JOINED_SHOTS
+    )
+    joins = tuple(item.join_policy for item in proposal.segments)
+    assert joins == ("cut", "cut", JOIN_CONTINUATION_V1, "cut")
+    boundaries = authority.cut_boundary_receipts
+    # A continuation receipt stands exactly where the successor joins, and nowhere else.
+    assert tuple(type(item) for item in boundaries) == (
+        ProductionCutBoundaryReceiptV1,
+        ProductionContinuationBoundaryReceiptV1,
+        ProductionCutBoundaryReceiptV1,
+    )
+    assert tuple(item.join_policy for item in boundaries) == joins[1:]
+    authorization = _mint_joined_subject(tmp_path, authority, sequence, receipts, boundaries)
+
+    placed = _cut_evidence(authorization, boundaries)
+    assert [item.receipt.mode for item in placed] == [ContinuityMode.CUT] * 3
+    assert [(item.predecessor_segment_id, item.successor_segment_id) for item in placed] == [
+        (item.predecessor_segment_id, item.successor_segment_id) for item in boundaries
+    ]
+
+    artifact_store = PrivateSegmentArtifactStore(tmp_path / "artifacts", clock_ms=lambda: 2_000)
+    runtime, _bridge = _m26_runtime(tmp_path, artifact_store)
+    execution = _m26_execute(
+        runtime=runtime,
+        authority=authority,
+        sequence=sequence,
+        receipts=receipts,
+        clock=_M26Clock(),
+    )
+    # The finished files are concatenated at every boundary; the continuous join is never re-joined.
+    assert tuple(item.join_policy for item in execution.outer_plan.source_contributions) == (
+        ("cut",) * len(joins)
+    )
+    assert execution.assembly_receipt is not None
+
+
+@pytest.mark.parametrize("crossed", ["continuation_at_a_cut", "cut_at_a_continuous_join"])
+def test_assembly_a_crossed_boundary_receipt_is_refused(crossed: str, tmp_path: Path) -> None:
+    """(c) A continuation receipt on a cut boundary, and a cut receipt on a continuous one."""
+
+    _context, _proposal, _registry, _projection, authority, sequence, receipts = _m26_subject(
+        SegmentationPolicyV1.FIXED_10, parts=_JOINED_PARTS, shots=_JOINED_SHOTS
+    )
+    first_cut, joined, last_cut = authority.cut_boundary_receipts
+    assert isinstance(joined, ProductionContinuationBoundaryReceiptV1)
+    if crossed == "continuation_at_a_cut":
+        forged: tuple[BoundaryReceipt, ...] = (
+            ProductionContinuationBoundaryReceiptV1(
+                predecessor_segment_id=first_cut.predecessor_segment_id,
+                successor_segment_id=first_cut.successor_segment_id,
+                boundary_milliseconds=first_cut.boundary_milliseconds,
+                trim_receipt_fingerprint=joined.trim_receipt_fingerprint,
+            ),
+            joined,
+            last_cut,
+        )
+    else:
+        forged = (
+            first_cut,
+            ProductionCutBoundaryReceiptV1(
+                predecessor_segment_id=joined.predecessor_segment_id,
+                successor_segment_id=joined.successor_segment_id,
+                boundary_milliseconds=joined.boundary_milliseconds,
+            ),
+            last_cut,
+        )
+    with pytest.raises(M26AssemblyError, match="assembly_authorization_predecessor_mismatch"):
+        _mint_joined_subject(tmp_path, authority, sequence, receipts, forged)
+
+
+def test_assembly_the_legacy_check_still_refuses_a_continuation_mode_receipt() -> None:
+    """The legacy continuity-receipt check stays closed: a future producer comes through a plan."""
+
+    _context, _proposal, registry, projection, _authority, sequence, receipts = _m26_subject(
+        SegmentationPolicyV1.FIXED_10, parts=_JOINED_PARTS, shots=_JOINED_SHOTS
+    )
+    workspace = registry.claim_workspace_authority(
+        projection.workspace_handle,
+        expected_workspace_revision=projection.workspace_revision,
+        expected_workspace_fingerprint=projection.workspace_fingerprint,
+    )
+
+    def authorities(
+        *modes: ContinuityMode,
+    ) -> production_workspace_module.ProductionAcceptedAuthorities:
+        return production_workspace_module.ProductionAcceptedAuthorities(
+            generation_sequence=sequence,
+            artifact_receipts=receipts,
+            continuity_receipts=tuple(
+                ContinuityBoundaryReceipt(
+                    boundary_id=f"legacy.boundary.{index}",
+                    mode=mode,
+                    audio_not_carried=True,
+                )
+                for index, mode in enumerate(modes, start=1)
+            ),
+        )
+
+    # No relation maps to a continuation-mode receipt, so no legacy boundary can expect one.
+    assert ContinuityMode.CONTINUATION_V1 not in set(
+        production_workspace_module._CONTINUITY_MODE_BY_RELATION.values()
+    )
+    assert [item.relation.value for item in workspace.segments] == [
+        "independent",
+        "cut",
+        "predecessor",
+        "cut",
+    ]
+    # The control: the same authorities without boundary receipts pass the check, so the refusal
+    # below comes from the boundary loop, at the joined boundary's mode.
+    production_workspace_module._validate_accepted_authorities(workspace, authorities())
+    with pytest.raises(ProductionWorkbenchError, match="accepted_authority_mismatch"):
+        production_workspace_module._validate_accepted_authorities(
+            workspace,
+            authorities(ContinuityMode.CUT, ContinuityMode.CONTINUATION_V1, ContinuityMode.CUT),
+        )
+
+
+def test_a_replace_inside_a_joined_plan_drops_the_plan_and_its_assembly(tmp_path: Path) -> None:
+    """Replacing a joined segment's predecessor re-links nothing: the plan and its assembly go."""
+
+    context, _admission, proposal = _authorities(
+        policy=SegmentationPolicyV1.FIXED_10,
+        qualification=ManagedExecutionQualificationV1.QUALIFIED,
+        parts=_JOINED_PARTS,
+        shots=_JOINED_SHOTS,
+    )
+    assert tuple(item.join_policy for item in proposal.segments) == (
+        "cut",
+        "cut",
+        JOIN_CONTINUATION_V1,
+        "cut",
+    )
+    sidebar, registry, created = _production(context)
+    imported = registry.import_automatic_plan(
+        _request(created, context, proposal),
+        planning_context=context,
+        proposal=proposal,
+        materialize=_Materializer(context),
+    )
+    authority = registry.claim_automatic_plan_authority(
+        created.workspace_handle,
+        expected_workspace_revision=imported.projection.workspace_revision,
+        expected_workspace_fingerprint=imported.projection.workspace_fingerprint,
+        expected_plan_fingerprint=imported.projection.plan_fingerprint,
+    )
+    assert isinstance(authority, ProductionAutomaticPlanAuthorityV2)
+    sequence, receipts = _m26_ready_sequence(authority)
+
+    def runtime_provider(store: PrivateSegmentArtifactStore) -> M26ProductionAssemblyRuntime:
+        runtime, _bridge = _m26_runtime(tmp_path, store)
+        return runtime
+
+    callbacks: list[Callable[[], None]] = []
+    registry._assembly_runtime_provider = runtime_provider
+    registry._assembly_submitter = callbacks.append
+    ready = registry.replace_generation_authority(
+        created.workspace_handle,
+        expected_workspace_revision=imported.projection.workspace_revision,
+        expected_workspace_fingerprint=imported.projection.workspace_fingerprint,
+        expected_sequence_state_fingerprint=None,
+        generation_sequence=sequence,
+        artifact_receipts=receipts,
+        artifact_store=PrivateSegmentArtifactStore(tmp_path / "artifacts", clock_ms=lambda: 2_000),
+    )
+    # The control: before the replace, the joined plan is assembled from its own receipts.
+    assert "assemble_sequence" in ready.allowed_actions
+    joined = authority.workspace.segments[2]
+    assert joined.relation is SegmentRelationKind.PREDECESSOR
+    assert joined.predecessor_segment_id is not None
+
+    replacement = _report(
+        context.global_task_mode,
+        duration_seconds=10,
+        user_intent="A replacement clip.",
+        assets=context.assets,
+    )
+    seed = sidebar.publish(
+        replacement,
+        build_native_h3_wiring(replacement),
+        ExecutionCorrelation("prompt.replacement", "node.replacement"),
+    )
+    replaced = registry.dispatch(
+        {
+            "schema": PRODUCTION_ACTION_SCHEMA,
+            "request_id": "production.replace.joined.predecessor",
+            "action": "replace_segment_from_context",
+            "payload": {
+                "workspace_handle": ready.workspace_handle,
+                "expected_workspace_revision": ready.workspace_revision,
+                "expected_workspace_fingerprint": ready.workspace_fingerprint,
+                "segment_id": joined.predecessor_segment_id,
+                "context_workspace_handle": seed.workspace_id,
+            },
+        }
+    ).projection
+    assert isinstance(replaced, ProductionWorkbenchProjection)
+
+    # The successor keeps its relation, but the plan, its runs and its assembly are gone.
+    entry = registry._entries[replaced.workspace_handle]
+    assert entry.workspace.segments[2].segment_id == joined.segment_id
+    assert entry.workspace.segments[2].relation is SegmentRelationKind.PREDECESSOR
+    assert entry.automatic_plan is None
+    assert "assemble_sequence" not in replaced.allowed_actions
+    # A direct request bound to the new revision, with the old plan's receipts, is refused.
+    stale = _m26_assemble_action(ready, "production.assemble.after.replace")
+    payload = cast(dict[str, object], stale["payload"])
+    payload["expected_workspace_revision"] = replaced.workspace_revision
+    payload["expected_workspace_fingerprint"] = replaced.workspace_fingerprint
+    with pytest.raises(ProductionWorkbenchError, match="assembly_unavailable"):
+        registry.dispatch(stale)
+    assert callbacks == []

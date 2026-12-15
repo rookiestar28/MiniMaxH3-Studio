@@ -45,7 +45,7 @@ def variant(source: str, *pairs: tuple[str, str]) -> str:
 
 
 #: The three edits that reshape a lineage-A shaped synthetic source into its lineage-B shape. They
-#: apply to the T2VA fixture and, unchanged, to the keyframe test source built on it.
+#: apply to the T2VA fixture and, unchanged, to the keyframe and reference test sources built on it.
 LINEAGE_B_EDITS: tuple[tuple[str, str], ...] = (
     ("import torch\n", "import re\nimport torch\n"),
     ("AUDIO_LATENT_FPS = 25\n", "AUDIO_LATENT_FPS = 25\n" + PATTERN_LINE),

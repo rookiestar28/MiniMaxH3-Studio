@@ -4,7 +4,8 @@ Use **Project file** in Production, the Editor summary, or the editor's Project 
 file preserves accepted editable project data: segment order and relationships, draft prompts,
 planning script and storyboard, source roles, tracks, cuts, text, fonts, transforms, effects,
 transitions and the audio settings supported by the current editor. Unapplied Inspector drafts and
-temporary selection, playhead, zoom and layout are not included.
+the editor's temporary selection, playhead, zoom and layout are not included. The file does record
+which Production segments are selected.
 
 Accepted title strokes, shadows and background padding are preserved by Save/Open and draft
 recovery, including undo/redo. Older projects without those settings keep their existing style.
@@ -42,8 +43,9 @@ host paths, URLs, credentials, execution permissions or an undo/redo history. Op
 does not read or restore media automatically. Missing media leaves the document editable;
 operations that need a current source remain unavailable.
 
-If a compatible video has already been explicitly retained in Settings, choose **Refresh retained
-videos**, select it for the missing media row, then **Relink media**. Relinking checks the current
+If a compatible video has already been explicitly retained (switch on **Keep verified media** in
+Settings, then use **Retain output** in Production), choose **Refresh retained videos**, select it
+for the missing media row, then **Relink media**. Relinking checks the current
 bytes and complete supported timing profile before creating a fresh source binding. It does not
 generate video or start a preview. A changed or incompatible copy is refused. Retained media is
 optional; Save and Open remain usable when recovery storage is disabled.
@@ -61,11 +63,16 @@ editing. There is no cloud synchronization or automatic project-file backup in t
 
 ## Optional Server Recovery
 
-Durable recovery and retained videos require a trusted single-user Windows host reachable only
-through loopback, fixed local NTFS storage, no permissive CORS and no public-origin override.
-Linux host-path support does not enable this durable-storage qualification; Linux support for
-durable recovery is coming in an upcoming update. A refused setup leaves manual Save/Open
-available; it does not silently fall back to another storage location.
+Recovery settings require a trusted single-user host reachable only through loopback, with CORS
+disabled and no public-origin override. On Windows, use fixed local NTFS storage. On Linux, the
+private ComfyUI user folder must be on a writable local ext4, XFS, Btrfs or F2FS filesystem that
+passes the ownership, permissions and storage checks. If the host refuses storage, manual
+Save/Open remains available.
+
+On a qualified Linux host, use **Keep recovery metadata** in Settings and **Save draft recovery**
+under **Project file** in Production. Saving and restoring editable Production drafts works from
+that page. **Keep verified media** can enable the retained-media catalog, and adding verified
+generated clips to it requires the Windows media tools.
 
 **Save draft recovery** is off by default. Enabling it stores draft prompts, titles, accepted
 editable content and a bounded data-only undo/redo history on this trusted, single-user local

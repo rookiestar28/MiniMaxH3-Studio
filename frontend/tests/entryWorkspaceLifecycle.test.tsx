@@ -20,6 +20,7 @@ import {
   AppModeError,
   fingerprint as appModeFingerprint,
 } from "../src/host/appMode";
+import type { FastGenerationOutcome } from "../src/host/templateAcceleration";
 import {
   spliceContextPipeline,
   type Json,
@@ -73,6 +74,14 @@ const OWNED_RESULT_IDENTITY = Object.freeze({
 const appModeAdmissionHarness = vi.hoisted(() => ({
   answers: [] as { status: string; reason?: string }[],
   calls: 0,
+}));
+
+/**
+ * The host's Lightning LoRA status for the selected mode, as the controller reports it.
+ * `undefined` is a host whose profile has not been read, which is not a verdict.
+ */
+const appModeTurboHarness = vi.hoisted(() => ({
+  status: undefined as "present" | "relocated" | "absent" | undefined,
 }));
 
 const appModeConnectHarness = vi.hoisted(() => ({
@@ -163,6 +172,12 @@ vi.mock("../src/host/appMode", async () => {
           status: "admitted" as const,
         }) as never;
       },
+      turboLora: () => appModeTurboHarness.status,
+      modelFileLists: () => ({}),
+      modelFileReadiness: (current: unknown) => ({
+        admission: current,
+        unlisted: [],
+      }),
       imageSources: () => [],
       mediaSources: () => [],
       activeWorkflow: () =>
@@ -1615,6 +1630,7 @@ afterEach(async () => {
   appModeStartHarness.prepare = undefined;
   appModeAdmissionHarness.answers = [];
   appModeAdmissionHarness.calls = 0;
+  appModeTurboHarness.status = undefined;
   appModeConnectHarness.candidates = {
     tier: "unavailable",
     anchors: [],
@@ -1644,9 +1660,12 @@ describe("entry canvas preparation readiness", () => {
         fireEvent.change(await screen.findByLabelText("Task mode"), {
           target: { value: taskMode },
         });
-        fireEvent.change(screen.getByRole("textbox", { name: "Intent" }), {
-          target: { value: "Prepare before choosing an image." },
-        });
+        fireEvent.change(
+          screen.getByRole("textbox", { name: "Any good ideas?" }),
+          {
+            target: { value: "Prepare before choosing an image." },
+          },
+        );
         const submit = container.querySelector<HTMLButtonElement>(
           '[data-h3-focus-key="app-submit"]',
         )!;
@@ -1671,6 +1690,396 @@ describe("entry canvas preparation readiness", () => {
       },
     );
   }
+
+  // A3 R-B. A hermetic double of a 1.61-shaped host: after the prepare resolves, the host
+  // delivers one more graph refresh (here the extension's `loadedGraphNode` hook). Frontend 1.61.7
+  // did so on the supplied host and the shell lost its "Canvas ready" cue (REPORT-I121, E10). The
+  // rows run through the real session, reducer and structure identity; only the host, the
+  // prepare's write and the trigger are doubles. The double fixes a trigger shape, not the
+  // trigger: the stage-1 probe supplies the real one.
+  type HostTraceGlobal = typeof globalThis & {
+    __h3HostProjectionTrace?: Array<Record<string, unknown>>;
+  };
+  const camera = (scale: number, offset: number) => ({
+    extra: { ds: { scale, offset: [offset, offset] } },
+  });
+  const reasonOf = (container: HTMLElement) =>
+    container
+      .querySelector("[data-shell-reason]")
+      ?.getAttribute("data-shell-reason");
+  const reminderOf = (container: HTMLElement) =>
+    container.querySelector("[data-h3-prepared-source-guidance]");
+
+  afterEach(() => {
+    delete (globalThis as HostTraceGlobal).__h3HostProjectionTrace;
+  });
+
+  /** Start on an empty canvas with an unchosen first frame; the prepare writes a canonical graph. */
+  async function loadPreparedCanvas() {
+    let fixture: EntryHostFixture | undefined;
+    appModeStartHarness.prepare = async (_inputs, options = {}) => {
+      fixture!.setGraph({ ...fixture!.canonicalGraph(17), ...camera(1, 0) });
+      return {
+        preparedOnly: true as const,
+        ...OWNED_RESULT_IDENTITY,
+        transactionId: options.transactionId,
+        graphFingerprint: appModeFingerprint(fixture!.app.graph.serialize()),
+        compiledPromptFingerprint: `sha256:${"e".repeat(64)}`,
+        route: "new" as const,
+      };
+    };
+    const loaded = await loadEntry(undefined, { nodes: [], links: [] });
+    fixture = loaded.fixture;
+    fireEvent.change(await screen.findByLabelText("Task mode"), {
+      target: { value: "i2va" },
+    });
+    fireEvent.change(screen.getByRole("textbox", { name: "Any good ideas?" }), {
+      target: { value: "Prepare before choosing an image." },
+    });
+    const submit = loaded.container.querySelector<HTMLButtonElement>(
+      '[data-h3-focus-key="app-submit"]',
+    )!;
+    await waitFor(() => expect(submit.disabled).toBe(false));
+    fireEvent.click(submit);
+    await waitFor(() =>
+      expect(reasonOf(loaded.container)).toBe("canvas_ready"),
+    );
+    expect(reminderOf(loaded.container)).not.toBeNull();
+    return { fixture, container: loaded.container };
+  }
+
+  /** The late refresh; returns the graph refreshes it caused, which prove that it ran. */
+  function lateRefresh(fixture: EntryHostFixture) {
+    const trace: Array<Record<string, unknown>> = [];
+    (globalThis as HostTraceGlobal).__h3HostProjectionTrace = trace;
+    const extension = fixture.registeredExtension() as ReturnType<
+      EntryHostFixture["registeredExtension"]
+    > & { loadedGraphNode?: () => void };
+    act(() => extension.loadedGraphNode?.());
+    return trace.filter((entry) => entry.stage === "graph");
+  }
+
+  it("keeps canvas_ready through a late refresh of the same graph", async () => {
+    const { fixture, container } = await loadPreparedCanvas();
+    const reminderBefore = reminderOf(container)?.textContent;
+    const refreshes = lateRefresh(fixture);
+    expect(refreshes.length).toBeGreaterThan(0);
+    expect(refreshes[0]).toMatchObject({ graph_status: "ready" });
+    expect(reasonOf(container)).toBe("canvas_ready");
+    expect(reminderOf(container)?.textContent).toBe(reminderBefore);
+  });
+
+  it("keeps canvas_ready through a late refresh that only moved the camera", async () => {
+    const { fixture, container } = await loadPreparedCanvas();
+    fixture.setGraph({ ...fixture.canonicalGraph(17), ...camera(2.5, 120) });
+    const refreshes = lateRefresh(fixture);
+    expect(refreshes.length).toBeGreaterThan(0);
+    expect(refreshes[0]).toMatchObject({ graph_status: "ready" });
+    expect(reasonOf(container)).toBe("canvas_ready");
+  });
+
+  // REPLY-1091 A3-F2: the source reminder follows the structure identity now, so a refresh that
+  // differs only in `extra.ds` keeps it on every host (before, the whole-graph digest dropped it).
+  it("keeps the source reminder through a camera-only rescan", async () => {
+    const { fixture, container } = await loadPreparedCanvas();
+    const reminderBefore = reminderOf(container)?.textContent;
+    expect(reminderBefore).toBe(
+      "Before using Apply and queue current H3 graph, set your images in: first frame Load Image node. These nodes still use the template's samples.",
+    );
+    fixture.setGraph({ ...fixture.canonicalGraph(17), ...camera(0.5, -300) });
+    expect(lateRefresh(fixture).length).toBeGreaterThan(0);
+    expect(reminderOf(container)?.textContent).toBe(reminderBefore);
+  });
+
+  // Controls c1 and c4: a structure change after the publication ends readiness and the reminder.
+  it("leaves canvas_ready and drops the reminder when a widget value changed", async () => {
+    const { fixture, container } = await loadPreparedCanvas();
+    const canonical = fixture.canonicalGraph(17);
+    fixture.setGraph({
+      ...canonical,
+      nodes: (canonical.nodes as Array<Record<string, unknown>>).map((node) =>
+        node.id === 10 ? { ...node, widgets_values: ["edited"] } : node,
+      ),
+      ...camera(1, 0),
+    });
+    expect(lateRefresh(fixture).length).toBeGreaterThan(0);
+    expect(reasonOf(container)).toBe("native_preference");
+    expect(reminderOf(container)).toBeNull();
+  });
+
+  // Control c2: a different compatible graph is a foreign canvas, with no retained guidance.
+  it("leaves canvas_ready and retains no guidance for a different compatible graph", async () => {
+    const { fixture, container } = await loadPreparedCanvas();
+    fixture.setGraph({ ...fixture.canonicalGraph(18), ...camera(1, 0) });
+    expect(lateRefresh(fixture).length).toBeGreaterThan(0);
+    expect(reasonOf(container)).toBe("native_preference");
+    expect(reminderOf(container)).toBeNull();
+  });
+
+  // Control c3: a 1.59-shaped host delivers no refresh after the publication and stays as before.
+  it("keeps canvas_ready when no refresh follows the publication", async () => {
+    const { container } = await loadPreparedCanvas();
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 40));
+    });
+    expect(reasonOf(container)).toBe("canvas_ready");
+    expect(reminderOf(container)).not.toBeNull();
+  });
+});
+
+// . A single clip takes its fast-generation request from the stored setting at the moment the
+// user starts, never from load time, and never from the session: a managed child reaches the same
+// start function with the value its parent was authorized with, so a default there would let a
+// child read the live setting instead.
+type StartCall = { inputs: AppModeInputs; options: AppModeStartOptions };
+
+/**
+ * Accept every Start and record its call. `outcomeOf` answers what the run got from the template's
+ * Lightning switch, by the call's ordinal; a run that was never asked reports none.
+ */
+function acceptStarts(
+  calls: StartCall[],
+  fixtureOf: () => EntryHostFixture,
+  outcomeOf: (ordinal: number) => FastGenerationOutcome | undefined = () =>
+    undefined,
+): void {
+  appModeStartHarness.start = async (inputs, options = {}) => {
+    calls.push({ inputs, options });
+    const fastGeneration = outcomeOf(calls.length);
+    return {
+      queueResult: acceptedQueueReceipt(`prompt-${calls.length}`),
+      ...OWNED_RESULT_IDENTITY,
+      graphFingerprint: appModeFingerprint(fixtureOf().app.graph.serialize()),
+      compiledPromptFingerprint: `sha256:${"e".repeat(64)}`,
+      queuePromptId: `prompt-${calls.length}`,
+      route: "replace",
+      ...(fastGeneration === undefined ? {} : { fastGeneration }),
+    };
+  };
+}
+
+describe("entry fast generation start request", () => {
+  it("passes the stored setting as it is when the user starts, not as it was at load", async () => {
+    const calls: StartCall[] = [];
+    let fixture: EntryHostFixture | undefined;
+    acceptStarts(calls, () => fixture!);
+    const loaded = await loadEntry();
+    fixture = loaded.fixture;
+    loaded.hostSettings.setSettingValue("H3.Context.FastGeneration", false);
+    loaded.hostSettings.setSettingValue("H3.Context.FastGenerationSteps", 3);
+
+    await clickReadyAppModeStart();
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(calls[0]?.options.fastGeneration).toEqual({
+      source: "setting",
+      enabled: false,
+      lightningSteps: 3,
+      normalSteps: 20,
+    });
+  });
+
+  it("passes the default, on at eight steps, when nothing is stored", async () => {
+    const calls: StartCall[] = [];
+    let fixture: EntryHostFixture | undefined;
+    acceptStarts(calls, () => fixture!);
+    const loaded = await loadEntry();
+    fixture = loaded.fixture;
+
+    await clickReadyAppModeStart();
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(calls[0]?.options.fastGeneration).toEqual({
+      source: "setting",
+      enabled: true,
+      lightningSteps: 8,
+      normalSteps: 20,
+    });
+  });
+
+  it("passes the same request when the Start prepares the canvas instead", async () => {
+    const prepared: StartCall[] = [];
+    let fixture: EntryHostFixture | undefined;
+    appModeStartHarness.prepare = async (inputs, options = {}) => {
+      prepared.push({ inputs, options });
+      return {
+        preparedOnly: true as const,
+        ...OWNED_RESULT_IDENTITY,
+        transactionId: options.transactionId,
+        graphFingerprint: appModeFingerprint(fixture!.app.graph.serialize()),
+        compiledPromptFingerprint: `sha256:${"e".repeat(64)}`,
+        route: "new" as const,
+      };
+    };
+    const loaded = await loadEntry(undefined, { nodes: [], links: [] });
+    fixture = loaded.fixture;
+    loaded.hostSettings.setSettingValue("H3.Context.FastGenerationSteps", 5);
+    fireEvent.change(await screen.findByLabelText("Task mode"), {
+      target: { value: "i2va" },
+    });
+    fireEvent.change(screen.getByRole("textbox", { name: "Any good ideas?" }), {
+      target: { value: "Prepare before choosing an image." },
+    });
+    const submit = loaded.container.querySelector<HTMLButtonElement>(
+      '[data-h3-focus-key="app-submit"]',
+    )!;
+    await waitFor(() => expect(submit.disabled).toBe(false));
+    fireEvent.click(submit);
+
+    await waitFor(() => expect(prepared).toHaveLength(1));
+    expect(prepared[0]?.options.prepareOnly).toBe(true);
+    expect(prepared[0]?.options.fastGeneration).toEqual({
+      source: "setting",
+      enabled: true,
+      lightningSteps: 5,
+      normalSteps: 20,
+    });
+  });
+
+  it("re-reads the setting on a Retry instead of replaying the first click", async () => {
+    const calls: StartCall[] = [];
+    let fixture: EntryHostFixture | undefined;
+    acceptStarts(calls, () => fixture!);
+    const loaded = await loadEntry();
+    fixture = loaded.fixture;
+
+    await clickReadyAppModeStart();
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(calls[0]?.options.fastGeneration).toMatchObject({ enabled: true });
+    act(() => fixture!.dispatchExecutionTerminal("error", "prompt-1"));
+    // The user turns the setting off before retrying a failed run.
+    loaded.hostSettings.setSettingValue("H3.Context.FastGeneration", false);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Retry H3 App Mode" }),
+    );
+    await waitFor(() => expect(calls).toHaveLength(2));
+    expect(calls[1]?.options.fastGeneration).toEqual({
+      source: "setting",
+      enabled: false,
+      lightningSteps: 8,
+      normalSteps: 20,
+    });
+  });
+});
+
+// . The status line states what the next run will do, from the stored setting and the host's
+// Lightning LoRA status, and with a run's result it states what that run got. It never blocks.
+describe("entry fast generation status line", () => {
+  const line = (container: HTMLElement) =>
+    container.querySelector<HTMLElement>("[data-h3-fast-generation]");
+  const notice = (container: HTMLElement) =>
+    container.querySelector<HTMLElement>("[data-h3-fast-generation-notice]");
+
+  it("shows the stored mode and follows a change of the setting", async () => {
+    appModeTurboHarness.status = "present";
+    const { container, hostSettings } = await loadEntry();
+    await waitFor(() =>
+      expect(line(container)?.textContent).toBe("Fast generation: 8 steps"),
+    );
+    // The two settings are hidden in the host's own dialog, so the Settings page is the only place
+    // a user changes them. The test goes through its controls and back, as a user does.
+    // The line's count on the accelerated path is the group's, set with its Models row.
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    const groupSteps = await waitFor(() => {
+      const field = container.querySelector<HTMLSelectElement>(
+        "#h3-model-image_turbo_lora-steps",
+      );
+      expect(field).not.toBeNull();
+      return field!;
+    });
+    fireEvent.change(groupSteps, { target: { value: "4" } });
+    await waitFor(() =>
+      expect(hostSettings.getSettingValue("H3.Context.LightningSteps")).toEqual(
+        { image_to_video: 4 },
+      ),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Context" }));
+    await waitFor(() =>
+      expect(line(container)?.textContent).toBe("Fast generation: 4 steps"),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    fireEvent.click(
+      await screen.findByRole("switch", { name: "Fast generation" }),
+    );
+    await waitFor(() =>
+      expect(hostSettings.getSettingValue("H3.Context.FastGeneration")).toBe(
+        false,
+      ),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Context" }));
+    await waitFor(() =>
+      expect(line(container)?.textContent).toBe(
+        "Fast generation: off, 20 steps",
+      ),
+    );
+    expect(notice(container)).toBeNull();
+  });
+
+  it("names a missing LoRA before the run and still starts the run", async () => {
+    appModeTurboHarness.status = "absent";
+    const calls: StartCall[] = [];
+    let fixture: EntryHostFixture | undefined;
+    acceptStarts(calls, () => fixture!);
+    const loaded = await loadEntry();
+    fixture = loaded.fixture;
+    await waitFor(() =>
+      expect(
+        line(loaded.container)?.getAttribute("data-h3-fast-generation"),
+      ).toBe("unavailable"),
+    );
+    expect(
+      notice(loaded.container)?.getAttribute("data-h3-fast-generation-notice"),
+    ).toBe("fast_generation_lora_missing");
+
+    await clickReadyAppModeStart();
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(calls[0]?.options.fastGeneration).toEqual({
+      source: "setting",
+      enabled: true,
+      lightningSteps: 8,
+      normalSteps: 20,
+    });
+  });
+
+  it("reads a host whose profile has not been read as on, with no notice", async () => {
+    appModeTurboHarness.status = undefined;
+    const { container } = await loadEntry();
+    await waitFor(() =>
+      expect(line(container)?.textContent).toBe("Fast generation: 8 steps"),
+    );
+    expect(notice(container)).toBeNull();
+  });
+
+  it("shows the notice a run reported and clears it at the next run", async () => {
+    appModeTurboHarness.status = "present";
+    const calls: StartCall[] = [];
+    let fixture: EntryHostFixture | undefined;
+    acceptStarts(
+      calls,
+      () => fixture!,
+      (ordinal) =>
+        ordinal === 1
+          ? { mode: "standard", notice: "fast_generation_unavailable" }
+          : { mode: "lightning", steps: 6 },
+    );
+    const loaded = await loadEntry();
+    fixture = loaded.fixture;
+
+    await clickReadyAppModeStart();
+    await waitFor(() => expect(calls).toHaveLength(1));
+    await waitFor(() =>
+      expect(
+        notice(loaded.container)?.getAttribute(
+          "data-h3-fast-generation-notice",
+        ),
+      ).toBe("fast_generation_unavailable"),
+    );
+
+    act(() => fixture!.dispatchExecutionTerminal("error", "prompt-1"));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Retry H3 App Mode" }),
+    );
+    await waitFor(() => expect(calls).toHaveLength(2));
+    await waitFor(() => expect(notice(loaded.container)).toBeNull());
+  });
 });
 
 describe("entry App Mode terminal recovery", () => {
@@ -2030,7 +2439,9 @@ describe("entry App Mode terminal recovery", () => {
     expect(
       container.querySelector('[data-shell-reason="native_preference"]'),
     ).not.toBeNull();
-    const intent = await screen.findByRole("textbox", { name: "Intent" });
+    const intent = await screen.findByRole("textbox", {
+      name: "Any good ideas?",
+    });
     const duration = screen.getByRole("spinbutton", {
       name: "Clip duration (seconds)",
     });
@@ -2503,14 +2914,12 @@ describe("entry managed App Mode Production lifecycle", () => {
       );
       expect(
         await screen.findByText(
-          "No intent proposal was supplied for the selected segments.",
+          "No idea proposal was supplied for the selected segments.",
         ),
       ).toBeDefined();
       expect(
         screen
-          .getByText(
-            "No intent proposal was supplied for the selected segments.",
-          )
+          .getByText("No idea proposal was supplied for the selected segments.")
           .getAttribute("role"),
       ).toBe("status");
       expect(screen.queryByText(/Proposal review \d+ of \d+/)).toBeNull();
@@ -2870,7 +3279,7 @@ describe("entry managed App Mode Production lifecycle", () => {
         ).not.toBeNull(),
       );
       const intent = screen.getByRole<HTMLInputElement>("textbox", {
-        name: "Intent",
+        name: "Any good ideas?",
       });
       fireEvent.change(intent, { target: { value: "Retained managed draft" } });
       const tab = fixture.registeredTab();
@@ -2891,7 +3300,9 @@ describe("entry managed App Mode Production lifecycle", () => {
         ).not.toBeNull(),
       );
       expect(
-        screen.getByRole<HTMLInputElement>("textbox", { name: "Intent" }).value,
+        screen.getByRole<HTMLInputElement>("textbox", {
+          name: "Any good ideas?",
+        }).value,
       ).toBe("Retained managed draft");
       expect(fixture.workflowState().activeWorkflow).toBe(
         managedPreparation.managedIdentity.workflowAuthority,
@@ -4967,7 +5378,7 @@ describe("entry Production proposal lifecycle", () => {
     expect(container.querySelectorAll(".h3-semantic-review")).toHaveLength(1);
     expect(
       screen.getAllByText(
-        "No intent proposal was supplied for the selected segments.",
+        "No idea proposal was supplied for the selected segments.",
       ),
     ).toHaveLength(1);
   });
@@ -5010,7 +5421,7 @@ describe("entry Production proposal lifecycle", () => {
 
     expect(
       await screen.findByText(
-        "No intent proposal was supplied for the selected segments.",
+        "No idea proposal was supplied for the selected segments.",
       ),
     ).toBeDefined();
     expect(container.querySelectorAll(".h3-semantic-review")).toHaveLength(0);
@@ -5246,7 +5657,9 @@ describe("entry projected workspace remount", () => {
         container.querySelector('[data-shell-status="editing_setup"]'),
       ).not.toBeNull(),
     );
-    fireEvent.click(screen.getByRole("tab", { name: "Intent / Mode" }));
+    fireEvent.click(
+      screen.getByRole("tab", { name: "Any good ideas? / Mode" }),
+    );
 
     expect(
       (
@@ -5272,7 +5685,9 @@ describe("entry projected workspace remount", () => {
         container.querySelector('[data-shell-status="editing_setup"]'),
       ).not.toBeNull(),
     );
-    expect(screen.getByRole("textbox", { name: "Intent" })).toBeTruthy();
+    expect(
+      screen.getByRole("textbox", { name: "Any good ideas?" }),
+    ).toBeTruthy();
     expect(
       (document.activeElement as HTMLElement | null)?.dataset.h3FocusKey,
     ).toBe("app-stage-intent");
@@ -5287,7 +5702,9 @@ describe("entry projected workspace remount", () => {
         container.querySelector('[data-shell-status="editing_setup"]'),
       ).not.toBeNull(),
     );
-    expect(screen.getByRole("textbox", { name: "Intent" })).toBeTruthy();
+    expect(
+      screen.getByRole("textbox", { name: "Any good ideas?" }),
+    ).toBeTruthy();
     expect(JSON.stringify(fixture.app.graph.serialize())).toBe(graphBefore);
     expect(fixture.sideEffectCounts()).toEqual(effectsBefore);
     expect(fixture.productionFetchBodies()).toHaveLength(requestsBefore);
@@ -5605,7 +6022,9 @@ describe("entry projected workspace remount", () => {
         "settings-language",
       ),
     );
-    expect(screen.queryByRole("textbox", { name: /intent/i })).toBeNull();
+    expect(
+      screen.queryByRole("textbox", { name: /any good ideas\?/i }),
+    ).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Production" }));
     await screen.findByRole("region", { name: "Segment" });
@@ -6102,7 +6521,7 @@ describe("entry generation admission lifecycle", () => {
         ?.getAttribute("data-h3-generation-blocker"),
     ).toBe("unsupported_host");
     // A decision is a decision: the shell does not go back and ask again.
-    fireEvent.change(screen.getByRole("textbox", { name: "Intent" }), {
+    fireEvent.change(screen.getByRole("textbox", { name: "Any good ideas?" }), {
       target: { value: "A different bounded intent." },
     });
     expect(appModeAdmissionHarness.calls).toBe(1);
@@ -6126,7 +6545,7 @@ describe("entry generation admission lifecycle", () => {
     expect(
       document.querySelector("#h3-app-mode-generation-blocker"),
     ).toBeNull();
-    fireEvent.change(screen.getByRole("textbox", { name: "Intent" }), {
+    fireEvent.change(screen.getByRole("textbox", { name: "Any good ideas?" }), {
       target: { value: "A different bounded intent." },
     });
     await waitFor(() => expect(appModeAdmissionHarness.calls).toBe(2));
@@ -6405,6 +6824,132 @@ describe("entry graph configure ownership", () => {
     expect(
       loaded.container.querySelector('[data-shell-status="projected"]'),
     ).toBeNull();
+  });
+
+  /**
+   * From frontend 1.61.6 every open workflow has its own graph, and the host announces a configure
+   * of a background workflow's graph through this same hook, with that graph as the fourth
+   * argument. A run belongs to the canvas it started on, so only a configure of that canvas ends it.
+   */
+  function startThatAnnounces(
+    current: () => EntryHostFixture,
+    announce: (host: EntryHostFixture) => void,
+  ): void {
+    appModeStartHarness.start = async (_inputs, options = {}) => {
+      announce(current());
+      return {
+        queueResult: acceptedQueueReceipt("prompt-1"),
+        ...OWNED_RESULT_IDENTITY,
+        transactionId: options.transactionId,
+        graphFingerprint: appModeFingerprint(
+          current().app.graph.serialize() as unknown,
+        ),
+        compiledPromptFingerprint: `sha256:${"e".repeat(64)}`,
+        queuePromptId: "prompt-1",
+        route: "replace" as const,
+      };
+    };
+  }
+
+  /** The hook as a frontend calls it: `(graphData, missingNodeTypes, app, context?)`. */
+  function announceConfigure(host: EntryHostFixture, context?: unknown): void {
+    const hook = host.registeredExtension() as {
+      beforeConfigureGraph?: (...hookArguments: unknown[]) => void;
+    };
+    const base = [{ nodes: [] }, [], host.app];
+    hook.beforeConfigureGraph?.(
+      ...(context === undefined ? base : [...base, context]),
+    );
+  }
+
+  const BACKGROUND_WORKFLOW = { graph: { nodes: [] }, workflow: {} };
+
+  it("keeps a working run alive when the host configures another workflow's graph", async () => {
+    let fixture: EntryHostFixture | undefined;
+    startThatAnnounces(
+      () => fixture!,
+      (host) => announceConfigure(host, BACKGROUND_WORKFLOW),
+    );
+    const loaded = await loadEntry();
+    fixture = loaded.fixture;
+
+    await clickReadyAppModeStart();
+    await waitFor(() =>
+      expect(
+        loaded.container.querySelector('[data-shell-status="working"]'),
+      ).not.toBeNull(),
+    );
+    expect(
+      loaded.container.querySelector('[data-shell-reason="cancelled"]'),
+    ).toBeNull();
+    act(() => fixture!.dispatchProjection("17"));
+    await waitFor(() =>
+      expect(
+        loaded.container.querySelector('[data-shell-status="projected"]'),
+      ).not.toBeNull(),
+    );
+  });
+
+  it.each([
+    [
+      "the run's own graph",
+      (host: EntryHostFixture) => ({ graph: host.app.graph, workflow: {} }),
+    ],
+    ["no context, as a frontend before 1.61.6 calls it", () => undefined],
+  ])(
+    "still abandons a working run when the host configures %s",
+    async (_name, contextOf) => {
+      let fixture: EntryHostFixture | undefined;
+      startThatAnnounces(
+        () => fixture!,
+        (host) => announceConfigure(host, contextOf(host)),
+      );
+      const loaded = await loadEntry();
+      fixture = loaded.fixture;
+
+      await clickReadyAppModeStart();
+      await waitFor(() =>
+        expect(
+          loaded.container.querySelector('[data-shell-reason="cancelled"]'),
+        ).not.toBeNull(),
+      );
+      act(() => fixture!.dispatchProjection("17"));
+      expect(
+        loaded.container.querySelector('[data-shell-status="projected"]'),
+      ).toBeNull();
+    },
+  );
+
+  it("keeps a projected run for another workflow's configure and ends it for the run's own", async () => {
+    let fixture: EntryHostFixture | undefined;
+    startThatAnnounces(
+      () => fixture!,
+      () => undefined,
+    );
+    const loaded = await loadEntry();
+    fixture = loaded.fixture;
+    const projected = (): Element | null =>
+      loaded.container.querySelector('[data-shell-status="projected"]');
+
+    await clickReadyAppModeStart();
+    await waitFor(() =>
+      expect(
+        loaded.container.querySelector('[data-shell-status="working"]'),
+      ).not.toBeNull(),
+    );
+    act(() => fixture!.dispatchProjection("17"));
+    await waitFor(() => expect(projected()).not.toBeNull());
+
+    act(() => announceConfigure(fixture!, BACKGROUND_WORKFLOW));
+    expect(projected()).not.toBeNull();
+
+    act(() =>
+      announceConfigure(fixture!, {
+        graph: fixture!.app.graph,
+        workflow: {},
+      }),
+    );
+    await waitFor(() => expect(projected()).toBeNull());
   });
 });
 

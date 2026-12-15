@@ -78,6 +78,8 @@ const projection = decodeProductionWorkbenchProjection({
         frame_count: 107,
         width: 864,
         height: 480,
+        generated_frames: 107,
+        head_trim_frames: 0,
       },
     },
     {
@@ -341,6 +343,47 @@ describe("M17-12 Production workbench UI", () => {
     expect(onIntent).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["City run", true, "Project City run"],
+    ["Cost $& {segments}", true, "Project Cost $& {segments}"],
+    ["   ", true, "Project 2"],
+    ["City run", false, "Project 2"],
+  ])(
+    "heads the page with the file name %j only for the shown workspace (%s)",
+    (title, shown, expected) => {
+      render(
+        <ProductionWorkbench
+          locale="en"
+          state={{ status: "ready", projection }}
+          onIntent={vi.fn()}
+          destination={{
+            kind: "project",
+            ordinal: 2,
+            segmentCount: 2,
+            shown,
+          }}
+          projectFile={{
+            state: {
+              status: "idle",
+              title,
+              dirty: false,
+              error: null,
+              missingMedia: [],
+            },
+            setTitle: vi.fn(),
+            save: vi.fn(),
+            open: vi.fn(),
+            relink: vi.fn(),
+            cancel: vi.fn(),
+          }}
+        />,
+      );
+      expect(
+        document.querySelector("[data-h3-production-project]")?.textContent,
+      ).toBe(expected);
+    },
+  );
+
   it("shows the accumulating project identity, New project, and added member status", () => {
     const onNewProject = vi.fn();
     render(
@@ -359,7 +402,9 @@ describe("M17-12 Production workbench UI", () => {
       />,
     );
 
-    expect(screen.getByText("Project 2 · 2 segments")).toBeTruthy();
+    // Board 05: one header line, so the count the line already says is not repeated.
+    expect(screen.getByText("Project 2")).toBeTruthy();
+    expect(screen.queryByText("Project 2 · 2 segments")).toBeNull();
     expect(screen.getByText("Added segment 2").getAttribute("role")).toBe(
       "status",
     );
@@ -756,10 +801,10 @@ describe("M17-12 Production workbench UI", () => {
     ({ rerender } = render(view(ready)));
 
     await userEvent.click(
-      screen.getByRole("button", { name: /close intent review/i }),
+      screen.getByRole("button", { name: /close idea review/i }),
     );
 
-    expect(screen.getByRole("button", { name: /understand intent/i })).toBe(
+    expect(screen.getByRole("button", { name: /understand the idea/i })).toBe(
       document.activeElement,
     );
   });
@@ -817,15 +862,15 @@ describe("M17-12 Production workbench UI", () => {
 
     expect(
       screen.getAllByText(
-        "No intent proposal was supplied for the selected segments.",
+        "No idea proposal was supplied for the selected segments.",
       ),
     ).toHaveLength(1);
     expect(screen.queryByText(/Proposal review \d+ of \d+/)).toBeNull();
     expect(screen.queryByText("Proposal source unavailable")).toBeNull();
     rerender(view("zh-TW"));
-    expect(screen.getByText("所選片段未提供意圖提案。")).toBeDefined();
+    expect(screen.getByText("所選片段未提供點子提案。")).toBeDefined();
     rerender(view("zh-CN"));
-    expect(screen.getByText("所选片段未提供意图提案。")).toBeDefined();
+    expect(screen.getByText("所选片段未提供点子提案。")).toBeDefined();
   });
 
   it("localizes each unavailable and retryable proposal reason", () => {
@@ -838,25 +883,25 @@ describe("M17-12 Production workbench UI", () => {
         "en",
         "source_unavailable",
         "unavailable",
-        "Proposal source unavailable",
+        "No idea proposal to review. Understand works on segments created from one.",
       ],
       [
         "en",
         "unbound",
         "unavailable",
-        "The intent proposal cannot be matched to this segment.",
+        "The idea proposal cannot be matched to this segment.",
       ],
       [
         "en",
         "expired",
         "unavailable",
-        "The intent proposal expired; obtain it again from its original Context workflow.",
+        "The idea proposal expired; obtain it again from its original Context workflow.",
       ],
       [
         "en",
         "stale",
         "stale",
-        "The intent proposal no longer matches this segment.",
+        "The idea proposal no longer matches this segment.",
       ],
       [
         "en",
@@ -868,23 +913,28 @@ describe("M17-12 Production workbench UI", () => {
         "en",
         "request_failed",
         "failed",
-        "The intent proposal could not be read; retry while its source remains valid.",
+        "The idea proposal could not be read; retry while its source remains valid.",
       ],
       [
         "en",
         "timeout",
         "client_aborted",
-        "Reading the intent proposal timed out; retry while its source remains valid.",
+        "Reading the idea proposal timed out; retry while its source remains valid.",
       ],
-      ["zh-TW", "source_unavailable", "unavailable", "提案來源不可用"],
-      ["zh-TW", "unbound", "unavailable", "無法將意圖提案對應到此片段。"],
+      [
+        "zh-TW",
+        "source_unavailable",
+        "unavailable",
+        "沒有可檢視的點子提案。「理解」適用於由點子提案建立的片段。",
+      ],
+      ["zh-TW", "unbound", "unavailable", "無法將點子提案對應到此片段。"],
       [
         "zh-TW",
         "expired",
         "unavailable",
-        "意圖提案已過期；請從原始 Context 工作流程重新取得。",
+        "點子提案已過期；請從原始 Context 工作流程重新取得。",
       ],
-      ["zh-TW", "stale", "stale", "意圖提案已不再符合此片段。"],
+      ["zh-TW", "stale", "stale", "點子提案已不再符合此片段。"],
       [
         "zh-TW",
         "capacity",
@@ -895,23 +945,28 @@ describe("M17-12 Production workbench UI", () => {
         "zh-TW",
         "request_failed",
         "failed",
-        "無法讀取意圖提案；來源仍有效時可以重試。",
+        "無法讀取點子提案；來源仍有效時可以重試。",
       ],
       [
         "zh-TW",
         "timeout",
         "client_aborted",
-        "讀取意圖提案逾時；來源仍有效時可以重試。",
+        "讀取點子提案逾時；來源仍有效時可以重試。",
       ],
-      ["zh-CN", "source_unavailable", "unavailable", "提案来源不可用"],
-      ["zh-CN", "unbound", "unavailable", "无法将意图提案匹配到此片段。"],
+      [
+        "zh-CN",
+        "source_unavailable",
+        "unavailable",
+        "没有可审阅的点子提案。“理解”适用于由点子提案创建的片段。",
+      ],
+      ["zh-CN", "unbound", "unavailable", "无法将点子提案匹配到此片段。"],
       [
         "zh-CN",
         "expired",
         "unavailable",
-        "意图提案已过期；请从原始 Context 工作流重新获取。",
+        "点子提案已过期；请从原始 Context 工作流重新获取。",
       ],
-      ["zh-CN", "stale", "stale", "意图提案已不再匹配此片段。"],
+      ["zh-CN", "stale", "stale", "点子提案已不再匹配此片段。"],
       [
         "zh-CN",
         "capacity",
@@ -922,13 +977,13 @@ describe("M17-12 Production workbench UI", () => {
         "zh-CN",
         "request_failed",
         "failed",
-        "无法读取意图提案；来源仍有效时可以重试。",
+        "无法读取点子提案；来源仍有效时可以重试。",
       ],
       [
         "zh-CN",
         "timeout",
         "client_aborted",
-        "读取意图提案超时；来源仍有效时可以重试。",
+        "读取点子提案超时；来源仍有效时可以重试。",
       ],
     ] as const;
     const view = (
@@ -974,6 +1029,225 @@ describe("M17-12 Production workbench UI", () => {
     for (const [locale, reason, status, expected] of cases) {
       rerender(view(locale, reason, status));
       expect(screen.getAllByText(expected)).toHaveLength(1);
+    }
+  });
+
+  // A segment the server made (a plan, an assembled sequence) never had an idea proposal in this
+  // page. That is an ordinary state, so the page says so once and does not repeat an error-looking
+  // card per segment. The Understand buttons stay off: when they are enabled is not this item's.
+  const noProposalText = {
+    en: "No idea proposal to review. Understand works on segments created from one.",
+    "zh-TW": "沒有可檢視的點子提案。「理解」適用於由點子提案建立的片段。",
+    "zh-CN": "没有可审阅的点子提案。“理解”适用于由点子提案创建的片段。",
+  } as const;
+  const unknownReasonText = {
+    en: "Proposal source unavailable",
+    "zh-TW": "提案來源不可用",
+    "zh-CN": "提案来源不可用",
+  } as const;
+  const threeSegmentProjection = (selected: string[]) => ({
+    ...projection,
+    segments: [1, 2, 3].map((ordinal) => ({
+      ...projection.segments[0]!,
+      segmentId: `segment_${ordinal}`,
+      ordinal,
+    })),
+    selectedSegmentIds: selected,
+  });
+  const noProposalRow = (ordinal: number): ProductionProposalRow => ({
+    segmentId: `segment_${ordinal}`,
+    ordinal,
+    status: "unavailable",
+    actionable: false,
+    reason: "source_unavailable",
+  });
+
+  it("says once, in every locale, that server-made segments have no idea proposal", () => {
+    const view = (locale: "en" | "zh-TW" | "zh-CN") => (
+      <ProductionWorkbench
+        locale={locale}
+        contextWorkspaceHandle={`ws_${"b".repeat(43)}`}
+        state={{
+          status: "ready",
+          projection: threeSegmentProjection([
+            "segment_1",
+            "segment_2",
+            "segment_3",
+          ]),
+        }}
+        proposalRows={[1, 2, 3].map(noProposalRow)}
+        onProposalRead={() => undefined}
+        onIntent={() => undefined}
+      />
+    );
+    const { container, rerender } = render(view("en"));
+
+    for (const locale of ["en", "zh-TW", "zh-CN"] as const) {
+      rerender(view(locale));
+      const line = screen.getAllByText(noProposalText[locale]);
+      expect(line).toHaveLength(1);
+      expect(line[0]!.getAttribute("role")).toBe("status");
+      // No card repeats the sentence, and none is drawn with the audit edge.
+      expect(container.querySelector("[data-proposal-state]")).toBeNull();
+      expect(container.querySelector(".h3p-pr")).toBeNull();
+      expect(screen.queryByText(unknownReasonText[locale])).toBeNull();
+    }
+    rerender(view("en"));
+    for (const button of screen.getAllByRole<HTMLButtonElement>("button", {
+      name: /^Understand (segment|selected)/,
+    }))
+      expect(button.disabled).toBe(true);
+  });
+
+  it("keeps a card per segment when the selection mixes states, and changes with the selection", () => {
+    const failed: ProductionProposalRow = {
+      segmentId: "segment_3",
+      ordinal: 3,
+      status: "failed",
+      actionable: true,
+      reason: "request_failed",
+      reviewState: {
+        status: "error",
+        handle: proposalHandle,
+        reason: "request_failed",
+      },
+    };
+    const ready: ProductionProposalRow = {
+      segmentId: "segment_2",
+      ordinal: 2,
+      status: "ready",
+      actionable: true,
+      reviewState: {
+        status: "ready",
+        handle: proposalHandle,
+        projection: proposalReview,
+      },
+    };
+    const view = (selected: string[]) => (
+      <ProductionWorkbench
+        locale="en"
+        contextWorkspaceHandle={`ws_${"b".repeat(43)}`}
+        state={{
+          status: "ready",
+          projection: threeSegmentProjection(selected),
+        }}
+        proposalRows={[noProposalRow(1), ready, failed]}
+        onProposalRead={() => undefined}
+        onProposalClose={() => undefined}
+        onProposalAction={() => undefined}
+        onIntent={() => undefined}
+      />
+    );
+    const { container, rerender } = render(view(["segment_1"]));
+    // Only ordinary rows are selected: the status line, no card.
+    expect(screen.getAllByText(noProposalText.en)).toHaveLength(1);
+    expect(container.querySelector("[data-proposal-state]")).toBeNull();
+
+    rerender(view(["segment_1", "segment_2", "segment_3"]));
+    const cards = [...container.querySelectorAll("[data-proposal-state]")];
+    expect(
+      cards.map((card) => card.getAttribute("data-proposal-state")),
+    ).toEqual(["unavailable", "ready", "failed"]);
+    // The ordinary card carries the calm sentence; the failure keeps its own wording and state.
+    expect(cards[0]!.textContent).toContain(noProposalText.en);
+    expect(cards[2]!.textContent).toContain(
+      "The idea proposal could not be read; retry while its source remains valid.",
+    );
+    expect(cards[2]!.textContent).not.toContain(noProposalText.en);
+
+    rerender(view(["segment_1"]));
+    expect(container.querySelector("[data-proposal-state]")).toBeNull();
+    expect(screen.getAllByText(noProposalText.en)).toHaveLength(1);
+  });
+
+  // Every closed reason is classed, so a reason added later fails to compile here until someone
+  // decides whether it is ordinary, a limit or a failure. `ordinary` ones take the neutral edge
+  // (see the static stylesheet test); a limit or a failure keeps the audit edge and its own text.
+  const reasonClass = {
+    source_unavailable: "ordinary",
+    not_provided: "ordinary",
+    unbound: "ordinary",
+    stale: "ordinary",
+    expired: "ordinary",
+    capacity: "limit",
+    request_failed: "failure",
+    timeout: "failure",
+  } as const satisfies Record<
+    NonNullable<ProductionProposalRow["reason"]>,
+    "ordinary" | "limit" | "failure"
+  >;
+
+  it("gives each of the eight reasons its own text, never the unknown-reason fallback", () => {
+    const reasons = Object.keys(reasonClass) as Array<keyof typeof reasonClass>;
+    expect(reasons).toHaveLength(8);
+    const paragraphs = (container: HTMLElement) =>
+      new Set([...container.querySelectorAll("p")].map((p) => p.textContent));
+    for (const locale of ["en", "zh-TW", "zh-CN"] as const) {
+      const base = render(
+        <ProductionWorkbench
+          locale={locale}
+          contextWorkspaceHandle={`ws_${"b".repeat(43)}`}
+          state={{
+            status: "ready",
+            projection: { ...projection, selectedSegmentIds: ["segment_1"] },
+          }}
+          proposalRows={[
+            {
+              segmentId: "segment_1",
+              ordinal: 1,
+              status: "not_issued",
+              actionable: true,
+              reviewState: { status: "closed", handle: proposalHandle },
+            },
+          ]}
+          onProposalRead={() => undefined}
+          onIntent={() => undefined}
+        />,
+      );
+      const baseline = paragraphs(base.container);
+      base.unmount();
+      const seen = new Map<string, string>();
+      for (const reason of reasons) {
+        const status =
+          reason === "stale"
+            ? "stale"
+            : reason === "request_failed"
+              ? "failed"
+              : reason === "timeout"
+                ? "client_aborted"
+                : "unavailable";
+        const view = render(
+          <ProductionWorkbench
+            locale={locale}
+            contextWorkspaceHandle={`ws_${"b".repeat(43)}`}
+            state={{
+              status: "ready",
+              projection: { ...projection, selectedSegmentIds: ["segment_1"] },
+            }}
+            proposalRows={[
+              {
+                segmentId: "segment_1",
+                ordinal: 1,
+                status,
+                actionable: false,
+                reason,
+              },
+            ]}
+            onProposalRead={() => undefined}
+            onIntent={() => undefined}
+          />,
+        );
+        const added = [...paragraphs(view.container)].filter(
+          (text) => !baseline.has(text),
+        );
+        view.unmount();
+        expect(added, `${locale} ${reason}`).toHaveLength(1);
+        expect(added[0], `${locale} ${reason}`).not.toBe(
+          unknownReasonText[locale],
+        );
+        expect(seen.get(added[0]!), `${locale} ${reason}`).toBeUndefined();
+        seen.set(added[0]!, reason);
+      }
     }
   });
 
@@ -1089,9 +1363,11 @@ describe("M17-12 Production workbench UI", () => {
     expect(clipControls).toHaveLength(2);
     for (const control of clipControls)
       expect(control.getAttribute("aria-controls")).toBe("h3p-preview-panel");
-    expect(
-      screen.queryByRole("button", { name: "Preview segment 2" }),
-    ).toBeNull();
+    // Board 05: a segment with nothing to play keeps a dim key in its tile and in its row.
+    const blocked = screen.getAllByRole<HTMLButtonElement>("button", {
+      name: "Preview segment 2",
+    });
+    expect(blocked.map((control) => control.disabled)).toEqual([true, true]);
     expect(clipControls[0]!.parentElement?.closest("button")).toBeNull();
 
     await userEvent.click(clipControls[0]!);
@@ -1650,6 +1926,78 @@ describe("M17-21 labelled Production presentation", () => {
     ).toBe("primary");
   });
 
+  describe.each([
+    {
+      locale: "en" as const,
+      headings: ["Inspect", "Compose from Context", "Relationship", "Remove"],
+    },
+    {
+      locale: "zh-TW" as const,
+      headings: ["檢視", "從 Context 編排", "關係", "移除"],
+    },
+    {
+      locale: "zh-CN" as const,
+      headings: ["查看", "从 Context 编排", "关系", "移除"],
+    },
+  ])(
+    "shows the four action group headings in $locale",
+    ({ locale, headings }) => {
+      const open = (state: typeof projection) =>
+        render(
+          <ProductionWorkbench
+            locale={locale}
+            contextWorkspaceHandle={`ws_${"b".repeat(43)}`}
+            state={{ status: "ready", projection: state }}
+            onIntent={vi.fn()}
+          />,
+        );
+
+      it("names each group by its visible heading, in the same wrapper", () => {
+        open(projection);
+        for (const heading of headings) {
+          const label = screen.getByText(heading, { exact: true });
+          // A heading is text, never a control: the button rows stay buttons only.
+          expect(label.tagName).toBe("SPAN");
+          const group = screen.getByRole("group", { name: heading });
+          // The accessible name is the visible text through aria-labelledby.
+          expect(group.getAttribute("aria-labelledby")).toBe(label.id);
+          expect(group.getAttribute("aria-label")).toBeNull();
+          expect(label.parentElement?.contains(group)).toBe(true);
+          expect(label.parentElement).toBe(group.parentElement);
+        }
+        // The four wrappers share one heading-column token, so the headings align.
+        expect(
+          new Set(
+            headings.map(
+              (heading) =>
+                screen.getByText(heading, { exact: true }).parentElement
+                  ?.className,
+            ),
+          ).size,
+        ).toBe(1);
+      });
+
+      it("lists the groups in the order of the accepted board: Remove, the destructive group, is last", () => {
+        open(projection);
+        const rendered = [
+          ...document.querySelectorAll<HTMLElement>(".h3p-gh"),
+        ].map((node) => node.textContent);
+        expect(rendered).toEqual(headings);
+      });
+
+      it("has no relationship heading or group while several segments are selected", () => {
+        open({
+          ...projection,
+          selectedSegmentIds: ["segment_1", "segment_2"],
+        });
+        expect(screen.queryByText(headings[2]!, { exact: true })).toBeNull();
+        expect(screen.queryByRole("group", { name: headings[2]! })).toBeNull();
+        for (const heading of [headings[0]!, headings[1]!, headings[3]!])
+          expect(screen.getByRole("group", { name: heading })).not.toBeNull();
+      });
+    },
+  );
+
   it("sizes the selection checkbox as a control and labels it visibly", () => {
     const { container } = render(
       <ProductionWorkbench
@@ -1785,5 +2133,105 @@ describe("M17-23 single-target selection contract", () => {
     expect(
       screen.getByRole("button", { name: "Understand selected (2)" }),
     ).not.toBeNull();
+  });
+});
+
+// while a managed sequence depends on the plan, the server leaves `set_selection` (and,
+// during a run, the manual edits) out of the action list. The click then only focuses, the
+// checkboxes are disabled, and one plain line says why.
+describe("selection withheld while a sequence depends on the plan", () => {
+  const EDITS = [
+    "add_segment_from_context",
+    "replace_segment_from_context",
+    "set_segment_relation",
+    "delete_segment",
+    "reorder_segments",
+  ];
+  const variant = (
+    drop: readonly string[],
+    extra: readonly string[] = [],
+  ): typeof projection => ({
+    ...projection,
+    allowedActions: [
+      ...projection.allowedActions.filter((action) => !drop.includes(action)),
+      ...extra,
+    ] as typeof projection.allowedActions,
+  });
+  const live = variant(["set_selection", ...EDITS]);
+  const assemblyPending = variant(["set_selection"], ["assemble_sequence"]);
+  const view = (
+    shown: typeof projection,
+    locale: "en" | "zh-TW" | "zh-CN" = "en",
+  ) => {
+    const onIntent = vi.fn();
+    const rendered = render(
+      <ProductionWorkbench
+        locale={locale}
+        contextWorkspaceHandle={`ws_${"b".repeat(43)}`}
+        state={{ status: "ready", projection: shown }}
+        onIntent={onIntent}
+      />,
+    );
+    return { onIntent, ...rendered };
+  };
+
+  it("focuses on a timeline click and sends no selection while a run is live", async () => {
+    const { onIntent } = view(live);
+    await userEvent.click(
+      screen.getByRole("button", { name: /select segment 2/i }),
+    );
+    expect(onIntent).not.toHaveBeenCalled();
+    for (const box of screen.getAllByRole("checkbox"))
+      expect((box as HTMLInputElement).disabled).toBe(true);
+    expect(
+      screen.getAllByText(
+        "Segments can be selected again when the sequence ends.",
+      ),
+    ).toHaveLength(2);
+  });
+
+  it("asks for Assemble first while the assembly is pending, and keeps the edits", () => {
+    const { container } = view(assemblyPending);
+    expect(
+      screen.getByText(
+        "Assemble the sequence first; segments can be selected again after it.",
+      ),
+    ).not.toBeNull();
+    expect(container.querySelector("[data-h3-edits-hint]")).toBeNull();
+  });
+
+  it.each([
+    [
+      "zh-TW",
+      "序列結束後即可再次選取片段。",
+      "請先組裝序列，組裝完成後即可再次選取片段。",
+    ],
+    [
+      "zh-CN",
+      "序列结束后即可再次选择片段。",
+      "请先组装序列，组装完成后即可再次选择片段。",
+    ],
+  ] as const)(
+    "words both hints in %s",
+    (locale, sequenceHint, assemblyHint) => {
+      view(live, locale);
+      expect(screen.getAllByText(sequenceHint)).toHaveLength(2);
+      cleanup();
+      view(assemblyPending, locale);
+      expect(screen.getByText(assemblyHint)).not.toBeNull();
+    },
+  );
+
+  it("shows no hint and sends the selection when it is offered", async () => {
+    const { onIntent, container } = view(projection);
+    expect(container.querySelector("[data-h3-selection-hint]")).toBeNull();
+    expect(container.querySelector("[data-h3-edits-hint]")).toBeNull();
+    await userEvent.click(
+      screen.getByRole("button", { name: /select segment 2/i }),
+    );
+    expect(onIntent).toHaveBeenCalledWith({
+      action: "set_selection",
+      segmentIds: ["segment_2"],
+    });
   });
 });

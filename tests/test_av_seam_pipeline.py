@@ -876,3 +876,52 @@ def test_real_binary_declares_every_seam_filter() -> None:
     names = {line.split()[1] for line in catalogue.splitlines() if len(line.split()) > 1}
     for required in qualified_ffmpeg_capability().filters:
         assert required in names, required
+
+
+def test_a_seamed_execution_that_outlives_both_approvals_still_commits(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # As in the unseamed route: the approvals gate the start only, and a valid seamed render that
+    # ends after them must commit rather than fail with transaction_expired.
+    plan, approval, seam_plan, seam_approval, input_payloads = _seamed_fixture()
+    aggregate_payload = b"synthetic-seam-aggregate"
+    now = [400]
+    with tempfile.TemporaryDirectory() as temporary:
+        root = Path(temporary)
+        store = PrivateAVReconstructionStore(
+            root / "seam-store",
+            policy=replace(_policy(), transaction_ttl_ms=86_400_000),
+            clock_ms=lambda: now[0],
+            receipt_codec=_seam_codec(),
+        )
+        adapter = _adapter(root, monkeypatch, clock_ms=lambda: now[0])
+
+        def slow_execute(
+            _self: QualifiedAVMediaAdapter,
+            **kwargs: object,
+        ) -> AVSeamExecutionResult:
+            aggregate = cast(OwnedOutputLease, kwargs["aggregate_output"])
+            aggregate.path.write_bytes(aggregate_payload)
+            now[0] = max(approval.expires_at_ms, seam_approval.expires_at_ms) + 1
+            return _seam_execution(
+                plan=plan,
+                approval=approval,
+                seam_plan=seam_plan,
+                seam_approval=seam_approval,
+                aggregate_payload=aggregate_payload,
+            )
+
+        monkeypatch.setattr(QualifiedAVMediaAdapter, "execute_seam_plan", slow_execute)
+        receipt = execute_seamed_av_reconstruction(
+            store=store,
+            adapter=adapter,
+            transaction_id="transaction.seam.long-render",
+            plan=plan,
+            approval=approval,
+            seam_plan=seam_plan,
+            seam_approval=seam_approval,
+            input_payloads=input_payloads,
+            clock_ms=lambda: now[0],
+        )
+
+        assert store.inspect(receipt).status is AVStoreInspectionStatus.COMPLETE

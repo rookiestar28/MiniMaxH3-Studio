@@ -25,10 +25,11 @@ export const PERMANENT_IDENTIFIER_RULES: ReadonlyArray<
   // dash. A glyph-only control is correct when its accessible name is
   // localised, which is how the window pagination buttons are built:
   // `←` is the visible content and `aria-label={text.pagePrevious}` carries the
-  // name.
+  // name. The Production play keys (`▸`) are built the same way (planner
+  // ruling on READY-2187, 2026-12-14).
   {
     name: "numeric-or-punctuation",
-    test: /^[\d\s.,:;/\\×·—–@+%()[\]{}<>|←→↑↓‹›«»…-]+$/u,
+    test: /^[\d\s.,:;/\\×·—–@+%()[\]{}<>|←→↑↓‹›«»▸…-]+$/u,
   },
   // Backend vocabulary rendered as itself: `dirty_upstream`, `ref2va`,
   // `prepared`, `h3_full_reference`. The established pattern in this product is
@@ -61,6 +62,7 @@ export const PERMANENT_IDENTIFIER_RULES: ReadonlyArray<
 /** Exact strings that are identical in every locale by design. */
 export const PERMANENT_IDENTIFIERS: ReadonlySet<string> = new Set([
   "MiniMax H3 Studio", // product name
+  "GitHub", // a company's name, drawn on the title bar's link; its accessible name is translated
   // A language option is written in its own language in every locale, which is
   // the correct behaviour and the reason these are not violations.
   "English",

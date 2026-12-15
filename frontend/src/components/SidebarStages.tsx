@@ -19,8 +19,15 @@ import { diagnosticSentence, severityLabel } from "../i18n/diagnostics";
 import { NoticeSurface, useNotices } from "./NoticeSurface";
 import { promptSegments } from "./promptGrammar";
 import { remediationFor } from "./remediation";
+import { Notice, type NoticeTone } from "./TextSurfaces";
 import { ReferenceTokenCombobox } from "./ReferenceTokenCombobox";
 import { ReferenceTokenPicker } from "./ReferenceTokenPicker";
+import {
+  NleActionIcon,
+  NleIconButton,
+  NleIconFileTile,
+  NleIconGroup,
+} from "./nle/NleIconActions";
 import type {
   AssistedActionRequest,
   AssistedFailureId,
@@ -45,6 +52,24 @@ export type SidebarStagesDraft = {
   promptText: string;
   reason: string;
 };
+
+/**
+ * A stage name may break only at its slash (D4 of the sidebar redesign): the part up to and
+ * including the slash, the whitespace after it, a break opportunity and the rest. Each part keeps
+ * `nowrap`, and the name's text content is unchanged.
+ */
+export function StageName({ name }: { name: string }) {
+  const split = /^(.*?[/／])(\s*)(.+)$/u.exec(name);
+  if (split === null) return <span className="h3-stage-tab-part">{name}</span>;
+  return (
+    <>
+      <span className="h3-stage-tab-part">{split[1]}</span>
+      {split[2]}
+      <wbr />
+      <span className="h3-stage-tab-part">{split[3]}</span>
+    </>
+  );
+}
 
 export function sidebarStagesAuthority(
   projection: SidebarWorkspaceProjection,
@@ -94,6 +119,13 @@ export function insertReferenceAtSelection(
     promptText: `${left}${leading}${label}${trailing}${right}`,
     caret: left.length + leading.length + label.length,
   };
+}
+
+// The backend admits four severities; a value it does not admit is shown as a warning rather than
+// passed off as information.
+function diagnosticTone(severity: string): NoticeTone {
+  if (severity === "info") return "info";
+  return severity === "error" || severity === "fatal" ? "danger" : "warn";
 }
 
 function DefinitionList({
@@ -412,7 +444,7 @@ export function SidebarStages({
   return (
     <>
       <div className="h3-stage-tabs" role="tablist" aria-label={text.stages}>
-        {projection.stages.map((value) => (
+        {projection.stages.map((value, index) => (
           <button
             key={value.stage_id}
             id={`h3-tab-${value.stage_id}`}
@@ -443,7 +475,13 @@ export function SidebarStages({
               document.getElementById(`h3-tab-${next}`)?.focus();
             }}
           >
-            <span>{stageLabels[value.stage_id]}</span>
+            {/* Not a span: the host measure reads the name as the key's first span child. */}
+            <b className="h3-stage-badge" aria-hidden="true">
+              {index + 1}
+            </b>
+            <span>
+              <StageName name={stageLabels[value.stage_id]} />
+            </span>
             <small aria-hidden="true">{stageStatuses[value.status]}</small>
           </button>
         ))}
@@ -456,21 +494,33 @@ export function SidebarStages({
         className="h3sp"
         data-stage={active}
       >
+        {/*  (board 04): the name and summary at the left, the guide state at the right. */}
         <header>
-          <p className="h3-context-kicker">{stageLabels[active]}</p>
-          <p>
-            {stage === undefined
-              ? ""
-              : translateStageSummary(locale, stage.summary)}
+          <div>
+            <p className="h3-context-kicker">{stageLabels[active]}</p>
+            <p>
+              {stage === undefined
+                ? ""
+                : translateStageSummary(locale, stage.summary)}
+            </p>
+          </div>
+          <p
+            className="h3-meta"
+            data-guide-readiness={projection.guide_conformance.readiness}
+          >
+            <strong>{text.guideReadiness}</strong>{" "}
+            <span
+              className="h3-nle-chip"
+              data-tone={
+                projection.guide_conformance.readiness === "ready"
+                  ? "ok"
+                  : "warn"
+              }
+            >
+              {guideReadinessText}
+            </span>
           </p>
         </header>
-        <p
-          className="h3-meta"
-          data-guide-readiness={projection.guide_conformance.readiness}
-        >
-          <strong>{text.guideReadiness}: </strong>
-          {guideReadinessText}
-        </p>
 
         {active === "intent" ? (
           <DefinitionList
@@ -539,9 +589,9 @@ export function SidebarStages({
             ) : (
               <ul className="h3-audit-list" aria-label={text.mediaBindings}>
                 {projection.reference_candidates.map((candidate) => (
-                  <li key={candidate.asset_id}>
+                  <li key={candidate.asset_id} className="h3-readout">
                     <strong>{candidate.label}</strong>
-                    <span>{candidate.kind}</span>
+                    <span className="h3-readout-value">{candidate.kind}</span>
                     {candidate.paired_with === null ? null : (
                       <small>
                         {text.pairedWith} {candidate.paired_with}
@@ -583,9 +633,9 @@ export function SidebarStages({
             />
             <ol className="h3-audit-list">
               {projection.plan_steps.map((step) => (
-                <li key={step.step_id}>
+                <li key={step.step_id} className="h3-readout">
                   <strong>{step.stage}</strong>
-                  <span>{step.description}</span>
+                  <span className="h3-readout-value">{step.description}</span>
                   <small>{step.status}</small>
                 </li>
               ))}
@@ -596,7 +646,9 @@ export function SidebarStages({
                 aria-label={text.creativeAdditionValues}
               >
                 {projection.planning.creative_additions.map((addition) => (
-                  <li key={addition}>{addition}</li>
+                  <li key={addition} className="h3-readout h3-readout-value">
+                    {addition}
+                  </li>
                 ))}
               </ul>
             ) : null}
@@ -608,25 +660,41 @@ export function SidebarStages({
             {projection.exact_text.length > 0 ? (
               <ul className="h3-audit-list" aria-label={text.exactText}>
                 {projection.exact_text.map((item) => (
-                  <li key={item.constraint_id}>
-                    <strong>{item.kind}</strong>
-                    <span>{item.text}</span>
+                  <li key={item.constraint_id} className="h3-readout">
+                    {/* The kind is a wire key; only its user name is drawn. */}
+                    <strong>
+                      {item.kind === "dialogue" ||
+                      item.kind === "lyrics" ||
+                      item.kind === "visible_text"
+                        ? text.exactTextKinds[item.kind]
+                        : text.exactText}
+                    </strong>
+                    <span className="h3-readout-value">{item.text}</span>
                   </li>
                 ))}
               </ul>
             ) : null}
-            <div className="h3-prompt-view-actions">
-              {/* IMPORTANT: conditional controls need stable keys; view remounts restore focus by key. */}
-              <button
-                type="button"
-                data-h3-focus-key="workspace-reader-toggle"
-                disabled={projection.prompt_text_redacted}
-                aria-expanded={readerOpen}
-                aria-controls="h3-prompt-reader"
-                onClick={toggleReader}
-              >
-                {readerOpen ? text.returnToEditor : text.reader}
-              </button>
+            {/* The label stays outside the button row: that row holds buttons only. */}
+            <div className="h3-prompt-view-head">
+              {readerOpen ? null : (
+                <label htmlFor="h3-prompt-revision">
+                  {text.promptRevision}
+                </label>
+              )}
+              <div className="h3-prompt-view-actions h3-button-row">
+                {/* IMPORTANT: conditional controls need stable keys; view remounts restore focus by key. */}
+                <button
+                  type="button"
+                  data-h3-focus-key="workspace-reader-toggle"
+                  disabled={projection.prompt_text_redacted}
+                  aria-expanded={readerOpen}
+                  aria-controls="h3-prompt-reader"
+                  onClick={toggleReader}
+                >
+                  <NleActionIcon name="reader" size={14} />
+                  {readerOpen ? text.returnToEditor : text.reader}
+                </button>
+              </div>
             </div>
             {readerOpen ? (
               <section
@@ -651,12 +719,11 @@ export function SidebarStages({
                       ? text.unstagedLocalEdit
                       : text.currentReport}
                 </strong>
-                <pre>{promptText}</pre>
+                <pre className="h3-readout">{promptText}</pre>
                 <p>{text.currentReportCopy}</p>
               </section>
             ) : null}
             <div hidden={readerOpen}>
-              <label htmlFor="h3-prompt-revision">{text.promptRevision}</label>
               {/*  AC-08. The highlight is an overlay behind a textarea whose
                 own text is transparent, so the editable value is never rewritten
                 and the bytes staged are the bytes typed. The overlay is
@@ -693,25 +760,8 @@ export function SidebarStages({
                   onChange={(event) => setPromptText(event.currentTarget.value)}
                 />
               </div>
-              <ReferenceTokenPicker
-                references={projection.reference_candidates}
-                subjects={projection.subject_candidates}
-                disabled={busy || !projection.actions.stage_prompt}
-                labels={{
-                  toolbar: text.referenceToolbar,
-                  picker: text.referencePicker,
-                  placeholder: text.referencePickerPlaceholder,
-                  insert: text.insertReference,
-                  pairedWith: text.pairedWith,
-                  kind: {
-                    image: text.referenceKindImage,
-                    video: text.referenceKindVideo,
-                    audio: text.referenceKindAudio,
-                    subject: text.referenceKindSubject,
-                  },
-                }}
-                onSelect={insertBackendReference}
-              />
+              {/* Board 04 has the reason row directly under the reference row, so the `@`
+                  field sits above both, under the prompt it reads. */}
               <ReferenceTokenCombobox
                 promptText={promptText}
                 candidates={projection.reference_candidates}
@@ -736,75 +786,109 @@ export function SidebarStages({
                   });
                 }}
               />
-              <label htmlFor="h3-revision-reason">{text.revisionReason}</label>
-              <input
-                id="h3-revision-reason"
-                data-h3-focus-key="workspace-reason"
-                value={reason}
-                maxLength={1024}
+              <ReferenceTokenPicker
+                references={projection.reference_candidates}
+                subjects={projection.subject_candidates}
                 disabled={busy || !projection.actions.stage_prompt}
-                onChange={(event) => setReason(event.currentTarget.value)}
+                labels={{
+                  toolbar: text.referenceToolbar,
+                  picker: text.referencePicker,
+                  placeholder: text.referencePickerPlaceholder,
+                  insert: text.insertReference,
+                  pairedWith: text.pairedWith,
+                  kind: {
+                    image: text.referenceKindImage,
+                    video: text.referenceKindVideo,
+                    audio: text.referenceKindAudio,
+                    subject: text.referenceKindSubject,
+                  },
+                }}
+                onSelect={insertBackendReference}
               />
-              <button
-                type="button"
-                data-h3-focus-key="workspace-stage-revision"
-                disabled={
-                  busy ||
-                  assistedBusy ||
-                  assistedProposal?.state === "active" ||
-                  !projection.actions.stage_prompt ||
-                  reason.trim().length === 0 ||
-                  promptText === projection.prompt_text
-                }
-                onClick={() =>
-                  act({
-                    action: "stage_prompt",
-                    payload: { reason, prompt_text: promptText },
-                  })
-                }
-              >
-                {text.stageRevision}
-              </button>
+              <div className="h3-revision-row">
+                <label className="h3-field-row" data-h3-row="stack">
+                  <span className="h3-visually-hidden">
+                    {text.revisionReason}
+                  </span>
+                  <input
+                    id="h3-revision-reason"
+                    placeholder={text.revisionReason}
+                    data-h3-focus-key="workspace-reason"
+                    value={reason}
+                    maxLength={1024}
+                    disabled={busy || !projection.actions.stage_prompt}
+                    onChange={(event) => setReason(event.currentTarget.value)}
+                  />
+                </label>
+                <div className="h3-button-row">
+                  <button
+                    type="button"
+                    data-h3-focus-key="workspace-stage-revision"
+                    disabled={
+                      busy ||
+                      assistedBusy ||
+                      assistedProposal?.state === "active" ||
+                      !projection.actions.stage_prompt ||
+                      reason.trim().length === 0 ||
+                      promptText === projection.prompt_text
+                    }
+                    onClick={() =>
+                      act({
+                        action: "stage_prompt",
+                        payload: { reason, prompt_text: promptText },
+                      })
+                    }
+                  >
+                    {text.stageRevision}
+                  </button>
+                </div>
+              </div>
             </div>
             <div className="h3-assisted-review">
-              <button
-                type="button"
-                data-h3-focus-key="workspace-optimize-prompt"
-                disabled={
-                  busy ||
-                  assistedBusy ||
-                  !assistedAuthorized ||
-                  activeProposal !== undefined
-                }
-                onClick={() => act({ action: "optimize_prompt", payload: {} })}
-              >
-                {text.optimizePrompt}
-              </button>
-              {assistedBusy ? (
+              <div className="h3-button-row">
                 <button
                   type="button"
-                  data-h3-focus-key="workspace-cancel-optimization"
+                  data-h3-focus-key="workspace-optimize-prompt"
+                  disabled={
+                    busy ||
+                    assistedBusy ||
+                    !assistedAuthorized ||
+                    activeProposal !== undefined
+                  }
                   onClick={() =>
-                    void onAction({
-                      action: "cancel_assisted_execution",
-                      payload: {},
-                    })
+                    act({ action: "optimize_prompt", payload: {} })
                   }
                 >
-                  {text.cancelOptimization}
+                  <NleActionIcon name="sparkle" size={14} />
+                  {text.optimizePrompt}
                 </button>
-              ) : null}
-              <button
-                type="button"
-                data-h3-focus-key="workspace-refinement-toggle"
-                aria-expanded={refinementState.expanded}
-                aria-controls="h3-refinement-instruction"
-                onClick={() =>
-                  changeRefinement({ expanded: !refinementState.expanded })
-                }
-              >
-                {text.revisionInstruction}
-              </button>
+                {assistedBusy ? (
+                  <button
+                    type="button"
+                    data-h3-focus-key="workspace-cancel-optimization"
+                    onClick={() =>
+                      void onAction({
+                        action: "cancel_assisted_execution",
+                        payload: {},
+                      })
+                    }
+                  >
+                    {text.cancelOptimization}
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  data-h3-focus-key="workspace-refinement-toggle"
+                  aria-expanded={refinementState.expanded}
+                  aria-controls="h3-refinement-instruction"
+                  onClick={() =>
+                    changeRefinement({ expanded: !refinementState.expanded })
+                  }
+                >
+                  {text.revisionInstruction}
+                  <NleActionIcon name="chevron" size={14} />
+                </button>
+              </div>
               {refinementState.expanded ? (
                 <div id="h3-refinement-instruction" className="h3-refinement">
                   <p>{text.refineCurrentScope}</p>
@@ -829,33 +913,35 @@ export function SidebarStages({
                     ; {instructionMetrics.bytes} /{" "}
                     {MAX_REVISION_INSTRUCTION_BYTES} {text.instructionBytes}
                   </p>
-                  <button
-                    type="button"
-                    data-h3-focus-key="workspace-refinement-clear"
-                    onClick={() => changeRefinement({ instruction: "" })}
-                  >
-                    {text.clearInstruction}
-                  </button>
-                  <button
-                    type="button"
-                    data-h3-focus-key="workspace-refinement-submit"
-                    disabled={
-                      busy ||
-                      assistedBusy ||
-                      !assistedAuthorized ||
-                      !instructionMetrics.valid ||
-                      hasUnstagedPrompt ||
-                      activeProposal !== undefined
-                    }
-                    onClick={() =>
-                      act({
-                        action: "refine_prompt",
-                        payload: { instruction: refinementState.instruction },
-                      })
-                    }
-                  >
-                    {text.refinePrompt}
-                  </button>
+                  <div className="h3-button-row">
+                    <button
+                      type="button"
+                      data-h3-focus-key="workspace-refinement-clear"
+                      onClick={() => changeRefinement({ instruction: "" })}
+                    >
+                      {text.clearInstruction}
+                    </button>
+                    <button
+                      type="button"
+                      data-h3-focus-key="workspace-refinement-submit"
+                      disabled={
+                        busy ||
+                        assistedBusy ||
+                        !assistedAuthorized ||
+                        !instructionMetrics.valid ||
+                        hasUnstagedPrompt ||
+                        activeProposal !== undefined
+                      }
+                      onClick={() =>
+                        act({
+                          action: "refine_prompt",
+                          payload: { instruction: refinementState.instruction },
+                        })
+                      }
+                    >
+                      {text.refinePrompt}
+                    </button>
+                  </div>
                   <p id="h3-refine-remediation">
                     {activeProposal !== undefined
                       ? text.refineResolveFirst
@@ -873,20 +959,22 @@ export function SidebarStages({
               ) : null}
               {activeProposal !== undefined ? (
                 <div aria-label={text.assistedReview}>
-                  <button
-                    type="button"
-                    data-h3-focus-key="workspace-comparison-toggle"
-                    disabled={projection.prompt_text_redacted}
-                    aria-expanded={comparisonOpen}
-                    aria-controls="h3-prompt-comparison"
-                    onClick={() =>
-                      setComparison(comparisonOpen ? null : comparisonKey)
-                    }
-                  >
-                    {comparisonOpen
-                      ? text.closeComparison
-                      : text.compareCurrentReport}
-                  </button>
+                  <div className="h3-button-row">
+                    <button
+                      type="button"
+                      data-h3-focus-key="workspace-comparison-toggle"
+                      disabled={projection.prompt_text_redacted}
+                      aria-expanded={comparisonOpen}
+                      aria-controls="h3-prompt-comparison"
+                      onClick={() =>
+                        setComparison(comparisonOpen ? null : comparisonKey)
+                      }
+                    >
+                      {comparisonOpen
+                        ? text.closeComparison
+                        : text.compareCurrentReport}
+                    </button>
+                  </div>
                   {comparisonOpen ? (
                     <section
                       id="h3-prompt-comparison"
@@ -899,11 +987,15 @@ export function SidebarStages({
                       <div className="h3-prompt-comparison">
                         <section aria-label={text.currentReport}>
                           <h4>{text.currentReport}</h4>
-                          <pre>{projection.prompt_text}</pre>
+                          <pre className="h3-readout">
+                            {projection.prompt_text}
+                          </pre>
                         </section>
                         <section aria-label={text.aiCandidate}>
                           <h4>{text.aiCandidate}</h4>
-                          <pre>{activeProposal.candidate_text}</pre>
+                          <pre className="h3-readout">
+                            {activeProposal.candidate_text}
+                          </pre>
                         </section>
                       </div>
                       <p>{text.currentReportCopy}</p>
@@ -920,105 +1012,113 @@ export function SidebarStages({
                       [text.assistedAudit, activeProposal.audit.length_band],
                     ]}
                   />
-                  <button
-                    type="button"
-                    data-h3-focus-key="workspace-proposal-update"
-                    disabled={
-                      busy ||
-                      assistedBusy ||
-                      promptText.length === 0 ||
-                      promptText === activeProposal.candidate_text
-                    }
-                    onClick={() =>
-                      act({
-                        action: "edit_assisted_proposal",
-                        payload: {
-                          proposal_id: activeProposal.proposal_id,
-                          expected_proposal_revision:
-                            activeProposal.proposal_revision,
-                          prompt_text: promptText,
-                        },
-                      })
-                    }
-                  >
-                    {text.updateProposal}
-                  </button>
-                  <button
-                    type="button"
-                    data-h3-focus-key="workspace-proposal-accept"
-                    disabled={busy || assistedBusy}
-                    onClick={() =>
-                      act({
-                        action: "accept_assisted_proposal",
-                        payload: {
-                          proposal_id: activeProposal.proposal_id,
-                          expected_proposal_revision:
-                            activeProposal.proposal_revision,
-                        },
-                      })
-                    }
-                  >
-                    {text.acceptProposal}
-                  </button>
-                  <button
-                    type="button"
-                    data-h3-focus-key="workspace-proposal-reject"
-                    disabled={busy || assistedBusy}
-                    onClick={() =>
-                      act({
-                        action: "reject_assisted_proposal",
-                        payload: {
-                          proposal_id: activeProposal.proposal_id,
-                          expected_proposal_revision:
-                            activeProposal.proposal_revision,
-                        },
-                      })
-                    }
-                  >
-                    {text.rejectProposal}
-                  </button>
+                  <div className="h3-button-row">
+                    <button
+                      type="button"
+                      data-h3-focus-key="workspace-proposal-update"
+                      disabled={
+                        busy ||
+                        assistedBusy ||
+                        promptText.length === 0 ||
+                        promptText === activeProposal.candidate_text
+                      }
+                      onClick={() =>
+                        act({
+                          action: "edit_assisted_proposal",
+                          payload: {
+                            proposal_id: activeProposal.proposal_id,
+                            expected_proposal_revision:
+                              activeProposal.proposal_revision,
+                            prompt_text: promptText,
+                          },
+                        })
+                      }
+                    >
+                      {text.updateProposal}
+                    </button>
+                    <button
+                      type="button"
+                      data-h3-focus-key="workspace-proposal-accept"
+                      disabled={busy || assistedBusy}
+                      onClick={() =>
+                        act({
+                          action: "accept_assisted_proposal",
+                          payload: {
+                            proposal_id: activeProposal.proposal_id,
+                            expected_proposal_revision:
+                              activeProposal.proposal_revision,
+                          },
+                        })
+                      }
+                    >
+                      {text.acceptProposal}
+                    </button>
+                    <button
+                      type="button"
+                      data-h3-focus-key="workspace-proposal-reject"
+                      disabled={busy || assistedBusy}
+                      onClick={() =>
+                        act({
+                          action: "reject_assisted_proposal",
+                          payload: {
+                            proposal_id: activeProposal.proposal_id,
+                            expected_proposal_revision:
+                              activeProposal.proposal_revision,
+                          },
+                        })
+                      }
+                    >
+                      {text.rejectProposal}
+                    </button>
+                  </div>
                 </div>
               ) : null}
               {assistedFailure === undefined ? null : (
-                <p role="alert">
+                <Notice tone="danger" role="alert">
                   {assistedFailure === "prompt_model.profile_not_qualified"
                     ? text.assistedProfileNotQualified
                     : assistedOutcomeText}
-                </p>
+                </Notice>
               )}
             </div>
+            <h3 className="h3-audit-heading">{text.diagnostics}</h3>
             {[...projection.diagnostics, ...projection.limitations].length >
             0 ? (
               <ul className="h3-diagnostics" aria-label={text.diagnostics}>
                 {[...projection.diagnostics, ...projection.limitations].map(
                   (item, index) => (
                     <li key={`${item.code}-${index}`} data-code={item.code}>
-                      <strong>{severityLabel(locale, item.severity)}</strong>{" "}
-                      {diagnosticSentence(locale, item)}
-                      {((): ReactNode => {
-                        const fix = remediationFor(item.code);
-                        // No declared remediation means no action at all: an
-                        // action the product cannot perform is worse than none.
-                        if (fix === undefined) return null;
-                        return (
-                          <button
-                            type="button"
-                            data-h3-focus-key={`workspace-remediation-${index}`}
-                            data-remediation={fix.intent}
-                            onClick={() =>
-                              runRemediation(fix.intent, item.code)
-                            }
-                          >
-                            {translate(locale, fix.label)}
-                          </button>
-                        );
-                      })()}
+                      <Notice tone={diagnosticTone(item.severity)}>
+                        <strong>{severityLabel(locale, item.severity)}</strong>{" "}
+                        {diagnosticSentence(locale, item)}
+                        {((): ReactNode => {
+                          const fix = remediationFor(item.code);
+                          // No declared remediation means no action at all: an
+                          // action the product cannot perform is worse than none.
+                          if (fix === undefined) return null;
+                          return (
+                            <button
+                              type="button"
+                              data-h3-focus-key={`workspace-remediation-${index}`}
+                              data-remediation={fix.intent}
+                              onClick={() =>
+                                runRemediation(fix.intent, item.code)
+                              }
+                            >
+                              {translate(locale, fix.label)}
+                            </button>
+                          );
+                        })()}
+                      </Notice>
                     </li>
                   ),
                 )}
               </ul>
             ) : (
-              <p>{text.noDiagnostics}</p>
+              <p className="h3-audit-clear">
+                <NleActionIcon name="checkCircle" size={16} />
+                {text.noDiagnostics}
+              </p>
             )}
           </div>
         ) : null}
@@ -1050,7 +1150,7 @@ export function SidebarStages({
             />
             {projection.proposal.changed ? (
               <>
-                <p className="h3-proposal">
+                <p className="h3-text">
                   {text.proposedRevision}:{" "}
                   {projection.proposal.reason ?? text.explicitEdit}
                 </p>
@@ -1059,12 +1159,17 @@ export function SidebarStages({
                   aria-label={text.proposalDiffLines}
                 >
                   {projection.proposal.diff.lines.map((line, index) => (
-                    <li key={`${index}-${line}`}>{line}</li>
+                    <li
+                      key={`${index}-${line}`}
+                      className="h3-readout h3-readout-value"
+                    >
+                      {line}
+                    </li>
                   ))}
                 </ul>
               </>
             ) : (
-              <p className="h3-proposal">{text.noProposal}</p>
+              <p className="h3-text">{text.noProposal}</p>
             )}
           </>
         ) : null}
@@ -1077,72 +1182,93 @@ export function SidebarStages({
           the accessible description of Validate, so a screen reader hears the
           limitation before running it rather than after. */}
       <p id="h3-expectation-audio" className="h3-meta">
+        <NleActionIcon name="infoCircle" size={14} />
         {translate(locale, "expectation.audioNotListened")}
       </p>
-      <div className="h3-context-actions" aria-label={text.actions}>
-        <button
-          type="button"
-          data-h3-focus-key="workspace-validate"
-          aria-describedby="h3-expectation-audio"
-          disabled={busy || !projection.actions.validate}
-          onClick={() => act({ action: "validate", payload: {} })}
-        >
-          {text.validate}
-        </button>
-        <button
-          type="button"
-          data-h3-focus-key="workspace-export"
-          disabled={busy || !projection.actions.export}
-          onClick={() => act({ action: "export", payload: {} })}
-        >
-          {text.export}
-        </button>
-        <button
-          type="button"
-          data-h3-focus-key="workspace-copy"
-          disabled={busy || !projection.actions.copy_prompt}
-          onClick={() => void copyPrompt()}
-        >
-          {text.copy}
-        </button>
-        <label className="h3-import-button">
-          {text.import}
-          <input
-            type="file"
-            data-h3-focus-key="workspace-import"
-            accept="application/json,.json"
-            disabled={busy || !projection.actions.import_prompt}
-            onChange={(event) => {
-              const file = event.currentTarget.files?.[0];
-              if (file === undefined) return;
-              if (file.size > 70_000) {
-                onClientFailure();
-                return;
-              }
-              const generation = clientGeneration.current;
-              void file
-                .text()
-                .then((transferJson) => {
-                  if (
-                    !mounted.current ||
-                    generation !== clientGeneration.current
-                  )
-                    return;
-                  act({
-                    action: "import_prompt",
-                    payload: { transfer_json: transferJson },
-                  });
-                })
-                .catch(() => {
-                  if (
-                    mounted.current &&
-                    generation === clientGeneration.current
-                  )
-                    onClientFailure();
-                });
-            }}
+      {/*  (plan 7.4): the four workspace actions are icon tiles. Each keeps its text as its
+          accessible name and shows it as the hover and focus description; the commands, focus keys
+          and disabled rules are unchanged. */}
+      <div className="h3-context-actions">
+        <h3 className="h3-audit-heading">{text.actions}</h3>
+        <NleIconGroup label={text.actions}>
+          <NleIconButton
+            kind="sidebar"
+            icon="checkCircle"
+            hue="ok"
+            control="workspace-validate"
+            focusKey="workspace-validate"
+            describedBy="h3-expectation-audio"
+            label={text.validate}
+            description={text.validate}
+            disabled={busy || !projection.actions.validate}
+            onActivate={() => act({ action: "validate", payload: {} })}
           />
-        </label>
+          <NleIconButton
+            kind="sidebar"
+            icon="export"
+            hue="info"
+            control="workspace-export"
+            focusKey="workspace-export"
+            label={text.export}
+            description={text.export}
+            disabled={busy || !projection.actions.export}
+            onActivate={() => act({ action: "export", payload: {} })}
+          />
+          <NleIconButton
+            kind="sidebar"
+            icon="copy"
+            hue="edit"
+            control="workspace-copy"
+            focusKey="workspace-copy"
+            label={text.copy}
+            description={text.copy}
+            disabled={busy || !projection.actions.copy_prompt}
+            onActivate={() => void copyPrompt()}
+          />
+          <NleIconFileTile
+            icon="import"
+            hue="understand"
+            control="workspace-import"
+            label={text.import}
+            description={text.import}
+          >
+            <input
+              type="file"
+              data-h3-focus-key="workspace-import"
+              accept="application/json,.json"
+              disabled={busy || !projection.actions.import_prompt}
+              onChange={(event) => {
+                const file = event.currentTarget.files?.[0];
+                if (file === undefined) return;
+                if (file.size > 70_000) {
+                  onClientFailure();
+                  return;
+                }
+                const generation = clientGeneration.current;
+                void file
+                  .text()
+                  .then((transferJson) => {
+                    if (
+                      !mounted.current ||
+                      generation !== clientGeneration.current
+                    )
+                      return;
+                    act({
+                      action: "import_prompt",
+                      payload: { transfer_json: transferJson },
+                    });
+                  })
+                  .catch(() => {
+                    if (
+                      mounted.current &&
+                      generation === clientGeneration.current
+                    )
+                      onClientFailure();
+                  });
+              }}
+            />
+          </NleIconFileTile>
+        </NleIconGroup>
         <p aria-live="polite">
           {busy
             ? text.busy

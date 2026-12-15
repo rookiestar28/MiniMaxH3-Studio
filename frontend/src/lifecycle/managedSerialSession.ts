@@ -1,3 +1,4 @@
+import type { ModelFileChoices } from "../host/modelFileSettings";
 import type {
   ManagedSerialAppModeStart,
   ManagedSerialResolveChild,
@@ -21,6 +22,7 @@ import type { ShellRuntime } from "./shellSession";
 export type ManagedSerialSequenceBindings = Readonly<{
   resolveChild: ManagedSerialResolveChild;
   resolveReuse?: ManagedSerialResolveReuse;
+  readModelFiles?: () => ModelFileChoices | undefined;
 }>;
 
 export function createManagedSerialSession(
@@ -72,6 +74,7 @@ export function createManagedSerialSession(
       startChild,
       resolveChild: bindings.resolveChild,
       resolveReuse: bindings.resolveReuse,
+      readModelFiles: bindings.readModelFiles,
     });
   }
 

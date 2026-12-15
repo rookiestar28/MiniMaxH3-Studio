@@ -5,9 +5,20 @@
 
 import { expect, test, type Page } from "@playwright/test";
 
-import { canonicalWorkspace, snapshot, surface } from "../helpers/nleCanonical";
+import {
+  canonicalWorkspace,
+  canonicalWorkspaceWithLauncherEvidence,
+  captureCanonicalLauncherFailure,
+  snapshot,
+  surface,
+} from "../helpers/nleCanonical";
 
 test.use({ viewport: { width: 1402, height: 868 }, deviceScaleFactor: 1 });
+
+test.afterEach(async ({ page }, testInfo) => {
+  if (testInfo.status !== testInfo.expectedStatus)
+    await captureCanonicalLauncherFailure(page);
+});
 
 const clipMenu = (page: Page) => page.getByRole("menu", { name: "Clip menu" });
 const trackMenu = (page: Page) =>
@@ -66,7 +77,7 @@ test.describe("M25-79 an outside press closes the timeline menus", () => {
         test(`${opener} closes on a ${button} press on ${where}`, async ({
           page,
         }) => {
-          await canonicalWorkspace(page);
+          await canonicalWorkspaceWithLauncherEvidence(page);
           await open(page);
           await expect(menu(page)).toBeVisible();
           const receipts = (await snapshot(page)).receipts;

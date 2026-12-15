@@ -1,3 +1,4 @@
+import { plainReason } from "../src/components/plainReasons";
 import {
   cleanup,
   fireEvent,
@@ -82,17 +83,64 @@ async function harness(locale: Locale = "en") {
   }
   render(<View />);
   await waitFor(() =>
-    expect((screen.getByRole("checkbox") as HTMLInputElement).checked).toBe(
-      true,
-    ),
+    expect((screen.getByRole("switch") as HTMLInputElement).checked).toBe(true),
   );
   return { session, calls };
 }
 
 describe("Settings recovery controls", () => {
+  it("toggles the recovery switch with Space", async () => {
+    await harness();
+    const toggle = screen.getByRole("switch", {
+      name: "Keep recovery metadata",
+    }) as HTMLInputElement;
+    toggle.focus();
+    await userEvent.keyboard(" ");
+    await waitFor(() => expect(toggle.checked).toBe(false));
+    await userEvent.keyboard(" ");
+    await waitFor(() => expect(toggle.checked).toBe(true));
+  });
+
+  it.each(["en", "zh-TW", "zh-CN"] as const)(
+    "%s renders both private storage refusals",
+    async (locale) => {
+      const { WorkspaceStateSection } = await section();
+      const client = createWorkspaceStateClient({
+        fetchApi: async () => {
+          throw new Error("unexpected request");
+        },
+      });
+      const session = createWorkspaceStateSession({
+        client,
+        changed: () => {},
+      });
+      const binding = { ...session.binding(), ensure: () => {} };
+      const view = render(
+        <WorkspaceStateSection locale={locale} binding={binding} />,
+      );
+      for (const error of [
+        "filesystem_unqualified",
+        "storage_unsafe",
+      ] as const) {
+        view.rerender(
+          <WorkspaceStateSection
+            locale={locale}
+            binding={{ ...binding, state: { ...binding.state, error } }}
+          />,
+        );
+        expect(screen.getByRole("status").textContent).toBe(
+          plainReason(locale, "recoveryStorage", error),
+        );
+        expect((screen.getByRole("switch") as HTMLInputElement).disabled).toBe(
+          true,
+        );
+      }
+    },
+  );
+
   it("synchronizes disable/re-enable, finite selection and explicit read-only restore", async () => {
     const { session, calls } = await harness();
-    const toggle = screen.getByRole("checkbox", {
+    const toggle = screen.getByRole("switch", {
       name: "Keep recovery metadata",
     });
     fireEvent.click(toggle);
@@ -137,7 +185,7 @@ describe("Settings recovery controls", () => {
     await user.keyboard("{Enter}");
     await user.click(screen.getByRole("button", { name: "Confirm clear" }));
     await waitFor(() =>
-      expect((screen.getByRole("checkbox") as HTMLInputElement).checked).toBe(
+      expect((screen.getByRole("switch") as HTMLInputElement).checked).toBe(
         false,
       ),
     );

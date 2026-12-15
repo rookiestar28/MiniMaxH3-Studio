@@ -49,8 +49,11 @@ When the canvas already contains nodes, App Mode asks you to choose:
 
 - **Replace canvas and start H3 App Mode** replaces that tab's graph with the official template.
 - **Connect and queue current canvas**, when available for a compatible H3 workflow, connects the
-  sidebar prompt to the selected H3 generation node and queues once. Existing models, LoRAs and
-  sampler settings remain in place.
+  sidebar prompt to the selected H3 generation node, applies explicit file choices from
+  [**Settings → Models**](../README.md#model-files) and queues once. Rows set to
+  **Automatic (official names)** keep the graph's own files. The graph's Lightning switch stays
+  where you set it. When Lightning runs with a chosen LoRA, it uses the value of **Steps for this
+  LoRA**.
 - **Keep canvas and exit H3 App Mode** leaves the canvas untouched and queues nothing.
 
 Connect changes the prompt connection and submits a run; Keep exits App Mode without those
@@ -74,7 +77,7 @@ is not a login system and does not separate people who can reach the same host.
   to the run, the workbench keeps a copy in a randomly named process folder under ComfyUI's private
   user data, outside the served input, output and temporary directories. The browser only receives
   short-lived handles, never file paths; these copies are not exposed through ComfyUI's ordinary
-  file-view routes. The live store allows at most 64 copies and 1 GiB with a seven-day expiry.
+  file-view routes. The live store allows at most 256 copies and 4 GiB with a seven-day expiry.
   Owner locks protect live folders. After a restart, the next generated-copy operation performs
   bounded cleanup only of recognizable dead-owner folders; unknown, linked or busy folders stay
   untouched. Copies can remain on disk until that cleanup, but old handles are invalid after
@@ -87,12 +90,16 @@ sensitive, and other custom nodes may save their own data.
 
 ## Optional durable storage
 
-Metadata, retained generated videos and editable draft recovery are independent settings and are
-all off by default. They require a qualified single-user Windows host on loopback with fixed local
-NTFS storage, no permissive CORS and no configured public-origin override. Remote/shared/proxied
-hosts and Linux durable storage are not qualified; Linux support is coming in an upcoming
-update. Changing the ordinary browser-origin setting does not grant access to private recovery
-routes.
+Metadata, verified-media retention and editable draft recovery are independent settings and are
+all off by default. They require a qualified single-user host reachable only through loopback,
+with CORS disabled and no configured public-origin override. Use fixed local NTFS storage on
+Windows. On Linux, the private ComfyUI user folder must pass ownership, permissions and
+filesystem checks on a writable local ext4, XFS, Btrfs or F2FS filesystem. The private routes
+enforce these checks independently of the ordinary browser-origin setting.
+
+Linux supports recovery metadata and editable Production drafts. The verified-media setting can
+enable a storage catalog on Linux. Adding a verified generated clip to the catalog requires the
+Windows media tools.
 
 Metadata excludes prompts and media. Retaining a video makes an explicit verified copy; it does
 not change the original ComfyUI output. Draft recovery includes private prompt/title text,
@@ -149,9 +156,13 @@ meet its requirements:
 - Credentials and permissions are kept in the host's memory only. They expire after 30 minutes
   without use or eight hours in total, and a ComfyUI restart discards them. The browser keeps only
   an opaque handle for the tab.
-- Each request has fixed limits on calls, time and size. A failure is reported as what it is
-  (cancelled, timed out, refused credential, quota, moderation, unsafe setup or connection
-  problem); requests are never retried behind your back or sent to another provider.
+- Each request has fixed limits on calls and size, and a request to a remote provider has a time
+  limit too. A prompt call to your own Ollama has no time limit, because loading and answering
+  depend on your machine: it ends when the model answers, when you cancel, or when Ollama stops
+  responding. A failure is reported as what it is (cancelled, timed out, refused credential,
+  quota, moderation, unsafe setup or connection problem). A request is never sent to another
+  provider. When a remote provider answers with an invalid-request error, the same provider is
+  asked once more with safe request settings.
 - Requests go only to the profile's approved destination over HTTPS (or to your own Ollama).
   Redirects are refused and addresses are checked before connecting.
 - A listed profile is not a promise that the service is up. Quota, cost, retention and model

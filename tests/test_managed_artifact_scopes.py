@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import os
+import signal
 import subprocess
 import sys
 import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
+from dataclasses import asdict, replace
 from pathlib import Path
 from queue import Queue
 from types import SimpleNamespace
@@ -19,11 +21,13 @@ from comfyui_h3_context.adapters import comfyui_sequence_coordinator as coordina
 from comfyui_h3_context.adapters import managed_artifact_scopes as scopes
 from comfyui_h3_context.adapters.media_runtime_resolution import private_layout
 from comfyui_h3_context.adapters.segment_artifact_store import (
+    SEGMENT_ARTIFACT_STORE_SCHEMA,
     ArtifactStoreError,
     PrivateSegmentArtifactStore,
     _write_new_file,
 )
 from comfyui_h3_context.core import private_storage_layout as layout
+from comfyui_h3_context.core.canonical import canonical_bytes
 
 _CHILD = """
 from pathlib import Path
@@ -52,7 +56,9 @@ else:
 
 
 @contextmanager
-def _child(root: Path, mode: str) -> Iterator[subprocess.Popen[str]]:
+def _child(
+    root: Path, mode: str, *, expected_returncode: int = 0
+) -> Iterator[subprocess.Popen[str]]:
     process = subprocess.Popen(
         [sys.executable, "-B", "-c", _CHILD, str(root), mode],
         cwd=Path(__file__).resolve().parents[1],
@@ -70,9 +76,13 @@ def _child(root: Path, mode: str) -> Iterator[subprocess.Popen[str]]:
         assert ready.get(timeout=15).strip() == "READY"
         yield process
     finally:
-        # End only this fixture's cooperative child; no production lease release seam.
-        output, errors = process.communicate(input="\n", timeout=15)
-        assert process.returncode == 0, (output, errors)
+        try:
+            output, errors = process.communicate(input="\n", timeout=15)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.communicate(timeout=5)
+            raise
+        assert process.returncode == expected_returncode, (output, errors)
 
 
 def _dead_scope(tmp_path: Path, name: str = "d" * 32) -> Path:
@@ -163,6 +173,35 @@ def test_scope_live_foreign_process_is_retained_then_dead_owner_is_reaped(tmp_pa
     assert report.removed_scopes == 1
     assert report.removed_files == 5
     assert not root.exists()
+
+
+def test_sweep_reaps_only_own_killed_child_scope(tmp_path: Path) -> None:
+    if sys.platform != "linux":
+        pytest.skip("native Linux SIGKILL lease release")
+    killed = -signal.SIGKILL
+    parent = tmp_path / "private/managed-artifacts"
+    terminated = parent / ("k" * 32)
+    sibling = parent / ("l" * 32)
+    foreign = parent / ("f" * 32)
+    with _child(sibling, "live") as untouched:
+        before = _snapshot(sibling)
+        foreign.mkdir(mode=0o700)
+        sentinel = foreign / "foreign.bin"
+        sentinel.write_bytes(b"foreign")
+        identity = (sentinel.stat().st_dev, sentinel.stat().st_ino)
+        with _child(terminated, "live", expected_returncode=killed) as owned:
+            report = scopes.sweep_managed_artifact_scopes(parent)
+            assert report.removed_scopes == 0 and report.busy_scopes == 2
+            owned.kill()
+            assert owned.wait(timeout=5) == killed
+
+        report = scopes.sweep_managed_artifact_scopes(parent)
+        assert report.removed_scopes == 1 and report.removed_files == 5
+        assert report.busy_scopes == 1
+        assert not terminated.exists()
+        assert untouched.poll() is None and _snapshot(sibling) == before
+        assert sentinel.read_bytes() == b"foreign"
+        assert (sentinel.stat().st_dev, sentinel.stat().st_ino) == identity
 
 
 def test_namespace_guard_held_by_foreign_process_blocks_admission(tmp_path: Path) -> None:
@@ -489,7 +528,8 @@ def test_first_use_failure_releases_only_unpublished_owner_and_retains_unknown_s
 
 def test_aggregate_scope_inventory_limit_refuses_before_deleting_any_data(tmp_path: Path) -> None:
     root = _dead_scope(tmp_path)
-    for index in range(124):
+    # With the dead scope's own five files this is one more than a scope may hold.
+    for index in range(scopes._POLICY.max_recovery_entries - 4):
         (root / "artifacts" / f"extra-{index}.bin").write_bytes(b"x")
     before = _snapshot(root)
     report = scopes.sweep_managed_artifact_scopes(root.parent)
@@ -521,6 +561,82 @@ def test_private_layout_reservations_are_disjoint_and_do_not_create_recovery_roo
     (durable / "foreign.bin").write_bytes(b"durable")
     assert scopes.sweep_managed_artifact_scopes(root.parent).removed_scopes == 1
     assert (durable / "foreign.bin").read_bytes() == b"durable"
+
+
+def _scope_of(root: Path, policy: Any, artifacts: int) -> Path:
+    """A dead process's scope under ``policy``, holding ``artifacts`` stored segments."""
+
+    marker = root / ".h3-segment-artifact-store-v1"
+    marker.write_bytes(
+        canonical_bytes({"schema": SEGMENT_ARTIFACT_STORE_SCHEMA, "policy": asdict(policy)})
+    )
+    for index in range(artifacts):
+        artifact_id = f"sha256-{index:064x}"
+        (root / "artifacts" / f"{artifact_id}.bin").write_bytes(b"segment")
+        (root / "receipts" / f"{artifact_id}.json").write_bytes(b"{}")
+    return marker
+
+
+def test_one_start_removes_a_full_scope(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    root = _dead_scope(tmp_path)
+    count = scopes._POLICY.max_entries
+    _scope_of(root, scopes._POLICY, count)
+    check = scopes._Budget.check
+    # Each seven-byte segment is charged as an equal share of a full store, so the byte limit is
+    # exercised without writing gigabytes.
+    share = scopes._POLICY.max_total_bytes // count
+
+    def charged(budget: Any, charge: int = 0) -> None:
+        check(budget, share if charge == len(b"segment") else charge)
+
+    monkeypatch.setattr(scopes._Budget, "check", charged)
+
+    report = scopes.sweep_managed_artifact_scopes(root.parent)
+
+    assert report.removed_scopes == 1
+    assert report.stop_reason == "complete"
+    assert report.work_bytes > scopes._POLICY.max_total_bytes
+    assert not root.exists()
+
+
+def test_a_scope_written_under_the_previous_policy_is_still_removed(tmp_path: Path) -> None:
+    root = _dead_scope(tmp_path)
+    _scope_of(root, scopes._PREVIOUS_POLICY, 2)
+
+    assert scopes.sweep_managed_artifact_scopes(root.parent).removed_scopes == 1
+    assert not root.exists()
+
+
+def test_a_scope_written_under_any_other_policy_is_kept(tmp_path: Path) -> None:
+    root = _dead_scope(tmp_path)
+    _scope_of(root, replace(scopes._PREVIOUS_POLICY, max_entries=63), 2)
+    before = _snapshot(root)
+
+    report = scopes.sweep_managed_artifact_scopes(root.parent)
+
+    assert report.removed_scopes == report.removed_files == 0
+    assert report.retained_scopes == 1
+    assert _snapshot(root) == before
+
+
+def test_the_coordinator_opens_its_store_under_the_scope_policy(tmp_path: Path) -> None:
+    opened: list[Any] = []
+
+    def factory(root: Path, *, policy: Any, clock_ms: Any) -> Any:
+        opened.append(policy)
+        return object()
+
+    registry = coordinator.SequenceCoordinatorRegistry.__new__(
+        coordinator.SequenceCoordinatorRegistry
+    )
+    registry._artifact_store = None
+    registry._artifact_store_init_lock = threading.Lock()
+    registry._private_root_factory = lambda: tmp_path
+    registry._artifact_store_factory = factory
+    registry._clock_ms = lambda: 100
+    registry._store()
+
+    assert opened == [scopes._POLICY]
 
 
 @pytest.mark.parametrize("placement", ["scope", "child", "private-prefix"])

@@ -53,6 +53,43 @@ def test_unreviewed_spawn_in_a_pinned_module_still_fails() -> None:
     )
 
 
+@pytest.mark.parametrize(
+    ("name", "expected_calls"),
+    [("adapters/media_subprocess.py", 2), ("adapters/posix_containment.py", 4)],
+)
+def test_posix_subprocess_shapes_require_exact_review(name: str, expected_calls: int) -> None:
+    source = (Path(__file__).resolve().parents[1] / "comfyui_h3_context" / name).read_text(
+        encoding="utf-8"
+    )
+    assert check_source(name, source) == []
+    tree = ast.parse(source)
+    calls = [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call)
+        and ast.unparse(node.func) in {"subprocess.Popen", "subprocess.run"}
+        and any(keyword.arg == "pass_fds" for keyword in node.keywords)
+    ]
+    assert len(calls) == expected_calls
+    for original in calls:
+        mutated = ast.parse(source)
+        call = next(
+            node
+            for node in ast.walk(mutated)
+            if isinstance(node, ast.Call) and node.lineno == original.lineno
+        )
+        keyword = next(keyword for keyword in call.keywords if keyword.arg == "pass_fds")
+        keyword.value = ast.Tuple(elts=[], ctx=ast.Load())
+        failures = check_source(name, ast.unparse(mutated))
+        assert len(failures) == 1 and "unreviewed subprocess shape" in failures[0]
+
+    installer = check_source(
+        name, source + "\nsubprocess.run(['python', '-m', 'pip', 'install', 'package'])\n"
+    )
+    assert any("unreviewed subprocess shape" in failure for failure in installer)
+    assert any("package installer subprocess" in failure for failure in installer)
+
+
 def test_call_shape_text_is_identical_on_every_supported_python() -> None:
     # The pins must read the same under the 3.10 CI and Registry interpreters and the 3.13 gate;
     # ast.dump does not (3.13 omits None and empty fields), so this golden text runs on both.

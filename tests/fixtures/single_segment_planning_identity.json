@@ -18,10 +18,10 @@
                     "proposal":  "sha256:e838ff764a54fe0b795161eaff53e2b4cd2eef9a93e70afaf4938c87bca3dbb1"
                 },
     "v1.ref2va":  {
-                      "admission":  "sha256:7a2c8b6010c13260df84c753351a3961297b477ba21df9acb038c9e2eaf794d9",
-                      "context":  "sha256:37031b2bec8982bf4b2c3e3d0d9c55ae1353334fbe98084ec647dd9e2f5539b1",
+                      "admission":  "sha256:49240c13ebb61ffe8dd30af21a9f6f32de5ecbf60ace9093d05d2d82691a4acd",
+                      "context":  "sha256:1d7231982279205fba87f9ceb6db87f2f49fddb1cce7e47e62350ffd9e5f73e2",
                       "prompt_sha256":  "sha256:a2cb61a927c9ab2c432ffb471e83dea61157019f61e8c85fbe3401a57ed91271",
-                      "proposal":  "sha256:7732d0e2a39d337fb838e0e50f8bbb6a8f1777f728f3cccb238a4ecfe4164c62"
+                      "proposal":  "sha256:91edde89d6f9b0d50444c9edc5ee2689ff8651bc4b4b088b7b321ceed5566bac"
                   },
     "v1.t2va":  {
                     "admission":  "sha256:c52b10b05220de910e042741d5024b86591d49fdecd9f6724364d4b1a504a114",
@@ -48,10 +48,10 @@
                     "proposal":  "sha256:8944b7d9392b8c7aafebf82c576a278edb98e759453a712682292f52918e824b"
                 },
     "v2.ref2va":  {
-                      "admission":  "sha256:0c2f72d4448b2e0093dd8ce6250f09b6a0b1db48b25b74f94e0cf442084193fb",
-                      "context":  "sha256:72ebce000d68638d78fc2e447735f45b46b0fed692091bcf9ecc9880862cbdaa",
-                      "prompt_sha256":  "sha256:cd929a56c979486f1c06744bb69098ab100cc7c3ad9463965a71d8579fba7245",
-                      "proposal":  "sha256:6556dbdf25269f994ed8cfa1a8474915019b6a35ee6e631c9199f7ee03765933"
+                      "admission":  "sha256:865d9a052dbd65c9c403c2f92c504375f577843a137d1437f7ccfe0da783bc1c",
+                      "context":  "sha256:99b99b2b2f4e769d8ec064952b055772edfe8ff2524b22e0b69918964d65e08c",
+                      "prompt_sha256":  "sha256:454ecc6786c3702d2142e3cb2145222f960307cb98720bc895d7193419a1ecfe",
+                      "proposal":  "sha256:a8fda4f009c6c6831e4eebf7a9b0af5e0a7be960621f510e729038d0d7e68a6e"
                   },
     "v2.t2va":  {
                     "admission":  "sha256:523b051afb36a3a8a1b11be0c752d71283c57f96ee0ec20bff77d41ea8af183d",

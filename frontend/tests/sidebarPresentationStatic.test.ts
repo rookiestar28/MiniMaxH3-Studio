@@ -22,6 +22,10 @@ const metadata = readFileSync(
   join(process.cwd(), "src/components/H3Sidebar.tsx"),
   "utf8",
 );
+const stages = readFileSync(
+  join(process.cwd(), "src/components/SidebarStages.tsx"),
+  "utf8",
+);
 const buildMetadata = readFileSync(
   join(process.cwd(), "src/buildMetadata.ts"),
   "utf8",
@@ -79,11 +83,17 @@ describe("H3 sidebar presentation static boundaries", () => {
       "--h3-stage-execute",
       "prefers-reduced-motion: reduce",
       "max-width: 320px",
-      "rgb(255 255 255 / 4%)",
-      "rgb(255 255 255 / 8%)",
     ]) {
       expect(css).toContain(token);
     }
+    //  (plan 7.2; 4.7 row 33): the GitHub link is a raised control on the shared face,
+    // its text in the raised accent ink, so it no longer draws the two white washes
+    // (4 % at rest, 8 % on hover) this list used to keep.
+    const github = css.match(/\.h3-context-github\s*\{([^}]*)\}/)?.[1];
+    expect(github).toMatch(
+      /background-image:\s*linear-gradient\(\s*180deg,\s*var\(--h3-face-top\),\s*var\(--h3-face-bottom\)\s*\)/,
+    );
+    expect(github).toContain("color: var(--h3-accent-ink-raised)");
   });
 
   it("uses the mounted sidebar inline size instead of viewport breakpoints", () => {
@@ -106,19 +116,122 @@ describe("H3 sidebar presentation static boundaries", () => {
     expect(css).not.toMatch(/\.sidebar-content-container\s*\{/);
   });
 
-  it("keeps both navigation strips as five unwrapped columns", () => {
+  //  C8 (owner approval of the boards, D4): the five stage keys give the first, longest
+  // name the widest column, and a name that does not fit breaks only at its slash. (board
+  // 03): the App Mode tabs are those same keys, with the number in the badge.
+  it("keeps the stage keys in one row of five, the App Mode tabs included, breaking only at the slash", () => {
     expect(css).toMatch(
-      /\.h3-stage-tabs\s*\{[^}]*grid-template-columns:\s*repeat\(5,\s*minmax\(0,\s*1fr\)\);/,
+      /\.h3-stage-tabs\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1\.4fr\)\s+repeat\(4,\s*minmax\(0,\s*1fr\)\);/,
     );
-    expect(css).toMatch(
-      /\.h3-app-mode-tabs\s*\{[^}]*grid-template-columns:\s*repeat\(5,\s*minmax\(0,\s*1fr\)\);/,
+    expect(metadata).toContain('className="h3-stage-tabs h3-app-mode-tabs"');
+    expect(metadata).toContain(
+      "className={`h3-stage-tab h3-stage-tab--${stage}`}",
     );
+    expect(css).not.toMatch(/\.h3-app-mode-tabs\s*\{/);
+    expect(css).not.toMatch(/\.h3-app-mode-tabs button/);
     expect(css).not.toMatch(
       /@container[^{}]*\{[\s\S]*?\.(?:h3-stage-tabs|h3-app-mode-tabs)\s*\{[^}]*grid-template-columns:/,
     );
-    expect(css).toMatch(/\.h3-stage-tab\s*\{[^}]*white-space:\s*nowrap;/);
+    expect(css).not.toMatch(/\.h3-stage-tab\s*\{[^}]*white-space:\s*nowrap;/);
+    expect(css).toMatch(/\.h3-stage-tab-part\s*\{[^}]*white-space:\s*nowrap;/);
+    expect(stages).toMatch(/className="h3-stage-tab-part"/);
+    expect(css).toMatch(/\.h3c \.h3-stage-tab\s*\{[^}]*min-height:\s*44px;/);
+    // At 480 px the five equal columns cannot hold the longest first part, so there alone a part
+    // may wrap inside itself; nowhere else.
+    const narrow = css.match(
+      /@container h3-sidebar \(max-width: 480px\) \{([\s\S]*?)\n\}/,
+    )?.[1];
+    expect(narrow).toMatch(
+      /\.h3-app-mode-tabs \.h3-stage-tab-part\s*\{[^}]*white-space:\s*normal;/,
+    );
+    expect(
+      css.match(/\.h3-app-mode-tabs \.h3-stage-tab-part\s*\{/g),
+    ).toHaveLength(1);
+    expect(stages).toMatch(/export function StageName\(/);
+    expect(metadata).toContain("<StageName name={text.stages[index]} />");
+  });
+
+  //  (REPLY-1755): the page-switch track holds as many keys as the registry has. Fixed
+  // three columns left two empty ones beside a lone Context key (run 3, the assisted harness).
+  //  (plan 7.3, boards 05 and 06): the function tabs are compact underline tabs from the
+  // row's left edge, on the page panel, with their 44 px targets.
+  //  (plan 7.4 and 5.3, REPLY-1761, board 07): each Settings section is a card on the group
+  // surface with the card radius, scoped to the page's own sections (the Production workbench keeps
+  // its media tools without one), and bordered in forced colours.
+  //  (plan 7.4; QUESTION-I539 F4, REPLY-1770): a settings row's control column has a fixed
+  // maximum, so every row's control column is the same width and a group's controls align.
+  //  (QUESTION-I539 F3): the GitHub link's themed face never fades, or a theme switch shows
+  // its ink on a mid-grey face; only its border eases, like the shared raised controls.
+  it("never fades the GitHub link's face", () => {
+    const link = css.match(/^\.h3-context-github\s*\{([^}]*)\}/m)?.[1];
+    expect(link).toMatch(/transition:\s*border-color var\(--st\) ease;/);
+    expect(link).not.toMatch(/transition:[^;]*background/);
+  });
+
+  it("gives every settings row the same control column", () => {
+    const row = css.match(/^\.h3s-r\s*\{([^}]*)\}/m)?.[1];
+    expect(row).toMatch(
+      /grid-template-columns:\s*minmax\(0,\s*1fr\)\s+minmax\(10rem,\s*16rem\);/,
+    );
+  });
+
+  it("draws each Settings section as a card on the group surface", () => {
+    const card = css.match(
+      /\.h3c \.h3s-p > :is\(\.h3s-mt, \.h3s-recovery, \.h3s-pv\) \{([^}]*)\}/,
+    )?.[1];
+    expect(card).toMatch(/border-radius:\s*var\(--h3-radius-panel\);/);
+    expect(card).toMatch(/background:\s*var\(--h3-surface-1\);/);
+    expect(css).toMatch(/--h3-radius-panel:\s*12px;/);
+    expect(
+      css.match(
+        /\.h3c \.h3s-p > :is\(\.h3s-mt, \.h3s-recovery, \.h3s-pv\) \{/g,
+      ),
+    ).toHaveLength(2);
     expect(css).toMatch(
-      /\.h3-app-mode-tabs button\s*\{[^}]*white-space:\s*nowrap;/,
+      /@media \(forced-colors: active\) \{[^@]*\.h3c \.h3s-p > :is\(\.h3s-mt, \.h3s-recovery, \.h3s-pv\) \{\s*border: 1px solid CanvasText;/,
+    );
+  });
+
+  it("draws the function tabs as compact underline tabs on the page ground plate", () => {
+    const row = css.match(/^\.h3-director-tabs\s*\{([^}]*)\}/m)?.[1];
+    expect(row).toMatch(/display:\s*flex;/);
+    expect(row).toMatch(/background:\s*var\(--h3-panel-0\);/);
+    expect(row).not.toMatch(/grid-template-columns/);
+    const tab = css.match(/^\.h3-director-tabs button\s*\{([^}]*)\}/m)?.[1];
+    expect(tab).toMatch(/flex:\s*0 0 auto;/);
+    expect(tab).toMatch(/min-width:\s*44px;/);
+    expect(tab).toMatch(/min-height:\s*44px;/);
+  });
+
+  it("sizes the page-switch track by its registered keys, not by a fixed three", () => {
+    const track = css.match(/^\.h3n\s*\{([^}]*)\}/m)?.[1];
+    expect(track).toBeDefined();
+    expect(track).toMatch(/grid-auto-flow:\s*column;/);
+    expect(track).toMatch(/grid-auto-columns:\s*minmax\(72px,\s*1fr\);/);
+    expect(track).not.toMatch(/grid-template-columns/);
+  });
+
+  //  (board 03; OWNER-356 replaces 's two lines): one bar, one row, in the order
+  // name, version, page switch, GitHub link.
+  it("puts the page switch in the title bar, between the version and the GitHub link", () => {
+    const header = metadata.match(
+      /<header className="h3-context-header">([\s\S]*?)<\/header>/,
+    )?.[1];
+    expect(header).toBeDefined();
+    const heading = header!.indexOf('className="h3-context-heading"');
+    const meta = header!.indexOf('className="h3-context-metadata"');
+    const nav = header!.indexOf('<nav className="h3n"');
+    const github = header!.indexOf('className="h3-context-github"');
+    expect(heading).toBeGreaterThan(-1);
+    expect(meta).toBeGreaterThan(heading);
+    expect(nav).toBeGreaterThan(meta);
+    expect(github).toBeGreaterThan(nav);
+    expect(css).not.toMatch(
+      /\.h3-context-metadata\s*\{[^}]*flex-basis:\s*100%;/,
+    );
+    expect(css).toMatch(/\.h3-context-metadata\s*\{[^}]*flex-wrap:\s*wrap;/);
+    expect(css).toMatch(
+      /\.h3-context-header > \.h3n\s*\{\s*margin-inline-start:\s*auto;/,
     );
   });
 
@@ -127,16 +240,28 @@ describe("H3 sidebar presentation static boundaries", () => {
     expect(metadata).not.toContain('className="h3-context-kicker"');
     const header = css.match(/\.h3-context-header\s*\{([^}]*)\}/)?.[1];
     expect(header).toContain("display: flex");
-    expect(header).toContain("padding: 12px 16px");
-    expect(header).toContain("border-bottom: 1px solid var(--h3-border)");
+    //  (board 03): the glass capsule holds one row of 48 px.
+    expect(header).toContain("padding: 0 8px 0 14px");
+    //  (changed assertion C11): no divider line; the capsule's edge is the glass edge and
+    // shadow, so content fades under the bar.
+    expect(header).not.toMatch(/(^|[;{\s])border(-bottom)?\s*:/);
+    expect(header).toContain(
+      "box-shadow: var(--h3-glass-edge), var(--h3-glass-shadow)",
+    );
     const title = css.match(/\.h3-context-header h2\s*\{([^}]*)\}/)?.[1];
-    expect(title).toMatch(/font:[\s\S]*14px\/1\.2 Arial/);
-    expect(title).toContain("font-weight: 700");
+    expect(title).toContain("font: var(--h3-t-title)");
+    expect(title).not.toMatch(/Arial/);
     expect(css).toMatch(
-      /\.h3-context-state-dot\s*\{[^}]*width:\s*10px;[^}]*height:\s*10px;[^}]*border-radius:\s*50%;/,
+      /\.h3-context-state-dot\s*\{[^}]*width:\s*8px;[^}]*height:\s*8px;[^}]*border-radius:\s*50%;/,
     );
     const task = css.match(/\.h3-app-mode-form\s*\{([^}]*)\}/)?.[1];
-    expect(task).toMatch(/border:\s*1px solid var\(--h3-section-border\)/);
+    //  (boards 02 to 08, changed assertion): the Task card is lifted by the card shadow on
+    // the base plate and draws no border; forced colours, which drop shadows, draw one back.
+    expect(task).toMatch(/box-shadow:\s*var\(--h3-card-shadow\)/);
+    expect(task).not.toMatch(/\bborder:\s*1px solid/);
+    expect(css).toMatch(
+      /@media \(forced-colors: active\) \{\s*\.h3c \.h3-status-card,\s*\.h3c \.h3-app-mode-form,[^{}]*\{\s*border:\s*1px solid CanvasText/,
+    );
     for (const selector of [
       ".h3-app-stage-panel",
       ".h3sp",
@@ -406,7 +531,7 @@ describe("H3 sidebar presentation static boundaries", () => {
     );
   });
 
-  it("requires matrix reset to restore the semantic Intent / Mode stage", () => {
+  it("requires matrix reset to restore the semantic Any good ideas? / Mode stage", () => {
     const resetStart = supportedHostShell.indexOf(
       "const resetLayoutMatrixPresentation = async (",
     );
@@ -418,7 +543,7 @@ describe("H3 sidebar presentation static boundaries", () => {
     expect(resetEnd).toBeGreaterThan(resetStart);
     const resetBody = supportedHostShell.slice(resetStart, resetEnd);
     expect(resetBody).toMatch(
-      /appModeContainer\.getByRole\(\s*"tab",\s*\{\s*name:\s*"Intent \/ Mode",?\s*\}\s*\)/,
+      /appModeContainer\.getByRole\(\s*"tab",\s*\{\s*name:\s*"Any good ideas\? \/ Mode",?\s*\}\s*\)/,
     );
     expect(resetBody).toContain("await intentModeTab.click();");
   });
@@ -635,7 +760,7 @@ describe("H3 sidebar presentation static boundaries", () => {
       ),
     );
     expect(supportedHostShell).toContain(
-      'getByRole("textbox", { name: "Intent" })',
+      'getByRole("textbox", { name: "Any good ideas?" })',
     );
   });
 

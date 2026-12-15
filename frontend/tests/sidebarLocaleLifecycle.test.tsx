@@ -63,7 +63,7 @@ describe("M17-00 live locale and view lifecycle", () => {
         locale="en"
       />,
     );
-    const intent = screen.getByRole("textbox", { name: "Intent" });
+    const intent = screen.getByRole("textbox", { name: "Any good ideas?" });
     fireEvent.change(intent, { target: { value: "Keep this private draft" } });
     intent.focus();
 
@@ -76,8 +76,11 @@ describe("M17-00 live locale and view lifecycle", () => {
     );
 
     expect(
-      (screen.getByRole("textbox", { name: "意图" }) as HTMLTextAreaElement)
-        .value,
+      (
+        screen.getByRole("textbox", {
+          name: "有什么好点子？",
+        }) as HTMLTextAreaElement
+      ).value,
     ).toBe("Keep this private draft");
     expect(
       screen.getByRole("button", { name: "启动 H3 App Mode" }),
@@ -115,7 +118,7 @@ describe("M17-00 live locale and view lifecycle", () => {
       onAppModeDraftChange: onDraftChange,
     });
     const first = render(<H3Sidebar {...props()} />);
-    fireEvent.change(screen.getByRole("textbox", { name: "Intent" }), {
+    fireEvent.change(screen.getByRole("textbox", { name: "Any good ideas?" }), {
       target: { value: "Persist across close" },
     });
     first.rerender(<H3Sidebar {...props()} />);
@@ -125,11 +128,16 @@ describe("M17-00 live locale and view lifecycle", () => {
     const second = render(<H3Sidebar {...props()} />);
     const media = screen.getByRole("tab", { name: "Media / Roles" });
     expect(media.getAttribute("aria-selected")).toBe("true");
-    fireEvent.click(screen.getByRole("tab", { name: "Intent / Mode" }));
+    fireEvent.click(
+      screen.getByRole("tab", { name: "Any good ideas? / Mode" }),
+    );
     second.rerender(<H3Sidebar {...props()} />);
     expect(
-      (screen.getByRole("textbox", { name: "Intent" }) as HTMLTextAreaElement)
-        .value,
+      (
+        screen.getByRole("textbox", {
+          name: "Any good ideas?",
+        }) as HTMLTextAreaElement
+      ).value,
     ).toBe("Persist across close");
   });
 

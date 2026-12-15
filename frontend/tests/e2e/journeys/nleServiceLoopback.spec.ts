@@ -688,7 +688,7 @@ test("long content becomes storyboard-aligned segments through the real planning
     await scriptBox.fill(
       [
         "[Shot 1] A blue sphere rolls into a plain room.",
-        "[Shot 2] At 00:08.000, the sphere stops beside a table.",
+        "[Shot 2] At 00:10.000, the sphere stops beside a table.",
         "[Shot 3] At 00:20.000, the sphere circles the table.",
         "[Shot 4] At 00:33.000, the sphere rests in a patch of light.",
         "[Shot 5] At 00:47.000, the sphere rolls out of the room.",
@@ -708,8 +708,8 @@ test("long content becomes storyboard-aligned segments through the real planning
         row.endMilliseconds,
       ]),
     ).toEqual([
-      [0, 8_000],
-      [8_000, 20_000],
+      [0, 10_000],
+      [10_000, 20_000],
       [20_000, 33_000],
       [33_000, 47_000],
       [47_000, 60_000],
@@ -730,7 +730,7 @@ test("long content becomes storyboard-aligned segments through the real planning
     const proposal = (await planning()).projection!.proposal!;
     expect(
       proposal.segments.map((segment) => segment.duration_seconds),
-    ).toEqual([8, 12, 13, 14, 13]);
+    ).toEqual([10, 10, 13, 14, 13]);
     expect(proposal.blocker_codes).toEqual([]);
     expect(proposal.importable).toBe(true);
     const beats = [

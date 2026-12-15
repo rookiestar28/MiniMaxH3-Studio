@@ -20,17 +20,19 @@ from __future__ import annotations
 import http.client
 import json
 import os
+import select
 import socket
 import ssl
 import subprocess
 import sys
+import threading
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import date
 from ipaddress import IPv4Address, IPv6Address, ip_address
 from math import isfinite
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 from ..core.contracts import ValidationSeverity
 from ..core.prompt_model_dialects import DialectResponseError, RequestOptions
@@ -85,6 +87,9 @@ from ..core.remote_provider_policy import (
     policy_for_profile,
     remote_provider_policies,
 )
+
+if TYPE_CHECKING:
+    from .prompt_model_residency import OllamaResidency
 
 MAX_PROMPT_MODEL_REQUEST_BYTES = 1_000_000
 MAX_PROMPT_MODEL_RESPONSE_BYTES = 4_000_000
@@ -280,8 +285,89 @@ def decode_bounded_json(raw: bytes) -> object:
         ) from exc
 
 
+# The Ollama family waits for a model without a duration limit (the long-call mode of
+# `LoopbackJsonExchange`). What replaces the limit is liveness: a user's cancel, polled every
+# `LONG_CALL_POLL_SECONDS`, and a probe that asks `/api/tags` every
+# `LIVENESS_PROBE_INTERVAL_SECONDS` and ends the call after `LIVENESS_PROBE_MISSES` unanswered
+# probes in a row. A probe's own bound
+# measures whether the server answers at all, never how fast a model runs. Module constants read at
+# call time, so a test can scale them.
+LONG_CALL_POLL_SECONDS = 0.1
+LONG_CALL_MAX_POLL_SECONDS = 1.0
+LIVENESS_PROBE_INTERVAL_SECONDS = 5.0
+LIVENESS_PROBE_TIMEOUT_SECONDS = 5.0
+LIVENESS_PROBE_MISSES = 3
+_OLLAMA_CHAT_PATH = "/api/chat"
+_OLLAMA_LIVENESS_PATH = "/api/tags"
+_UNANSWERED = frozenset(
+    {
+        PromptModelOutcomeId.TIMEOUT,
+        PromptModelOutcomeId.BACKEND_ABSENT,
+        PromptModelOutcomeId.TRANSPORT,
+    }
+)
+
+
+class _LivenessProbe:
+    """Asks the server whether it answers while another thread waits for a long call.
+
+    SECURITY/LIFECYCLE: this thread is started by the waiting call and stopped by it, in the same
+    `finally`. It carries no prompt text (a body-less GET to an allowlisted route) and is a daemon
+    only so that a wedged interpreter exit is never blocked by it; the owner of the call joins it.
+    """
+
+    __slots__ = ("_ask", "_stopped", "_misses", "_thread")
+
+    def __init__(self, ask: Callable[[threading.Event], object]) -> None:
+        self._ask = ask
+        self._stopped = threading.Event()
+        self._misses = 0
+        self._thread = threading.Thread(
+            target=self._run, name="prompt-model-liveness-probe", daemon=True
+        )
+
+    def start(self) -> None:
+        self._thread.start()
+
+    @property
+    def dead(self) -> bool:
+        return self._misses >= LIVENESS_PROBE_MISSES
+
+    @property
+    def alive(self) -> bool:
+        return self._thread.is_alive()
+
+    def stop(self) -> None:
+        self._stopped.set()
+        self._thread.join(timeout=LIVENESS_PROBE_TIMEOUT_SECONDS + 1.0)
+
+    def _run(self) -> None:
+        while not self._stopped.wait(LIVENESS_PROBE_INTERVAL_SECONDS):
+            try:
+                # The stop event also aborts a probe that is blocked on a silent server, so that
+                # stopping the probe never holds the call it served (see `_wait_for_bytes`).
+                self._ask(self._stopped)
+            except PromptModelTransportError as exc:
+                if self._stopped.is_set():
+                    return
+                # Only silence counts. An error status or a malformed list is an answer: the server
+                # is there, and what it said is not this probe's business.
+                self._misses = self._misses + 1 if exc.outcome_id in _UNANSWERED else 0
+            except Exception:  # noqa: BLE001, S112 - not a verdict about the server
+                continue
+            else:
+                self._misses = 0
+
+
 class LoopbackJsonExchange:
-    """One bounded JSON client for both local families, built from an admitted destination."""
+    """One bounded JSON client for both local families, built from an admitted destination.
+
+    With ``long_wait`` (the Ollama family's assisted draft only) a ``POST /api/chat`` that names no
+    duration is a *long call*: it connects and reads under the short probe bound, but waits for the
+    model with no overall limit, ending only by the user's cancel (``cancelled``) or by the liveness
+    probe. Every other request, including one that names a duration, keeps the ordinary ceiling.
+    The unload after a cancel relies on that: ``cancelled`` is consulted only in the long call.
+    """
 
     def __init__(
         self,
@@ -290,6 +376,8 @@ class LoopbackJsonExchange:
         timeout_seconds: float = 30.0,
         max_response_bytes: int = MAX_PROMPT_MODEL_RESPONSE_BYTES,
         address_resolver: Callable[[str], str] | None = None,
+        cancelled: Callable[[], bool] | None = None,
+        long_wait: bool = False,
     ) -> None:
         if not isinstance(destination, AdmittedDestination):
             raise PromptModelTransportError(PromptModelOutcomeId.TRANSPORT, "destination")
@@ -310,6 +398,14 @@ class LoopbackJsonExchange:
         self._timeout_seconds = _timeout(timeout_seconds, 30.0)
         self._max_response_bytes = max_response_bytes
         self._resolver = address_resolver
+        if type(long_wait) is not bool or (cancelled is not None and not callable(cancelled)):
+            raise PromptModelTransportError(PromptModelOutcomeId.TRANSPORT, "long_wait")
+        if long_wait and destination.family is not PromptModelFamily.OLLAMA:
+            # The wait loop and the probe are written for Ollama's whole-answer, non-streaming
+            # reply and its `/api/tags` route. Another family must not reach a call with no limit.
+            raise PromptModelTransportError(PromptModelOutcomeId.CAPABILITY_MISMATCH, "family")
+        self._cancelled = cancelled
+        self._long_wait = long_wait
 
     @property
     def destination(self) -> AdmittedDestination:
@@ -327,11 +423,36 @@ class LoopbackJsonExchange:
         *,
         timeout_seconds: float | None = None,
     ) -> Mapping[str, object]:
+        return self._request(method, path, payload, timeout_seconds=timeout_seconds, abort=None)
+
+    def _request(
+        self,
+        method: str,
+        path: str,
+        payload: Mapping[str, object] | None,
+        *,
+        timeout_seconds: float | None,
+        abort: threading.Event | None,
+    ) -> Mapping[str, object]:
         if method not in {"GET", "POST"} or path not in self._allowed_paths:
             raise PromptModelTransportError(PromptModelOutcomeId.TRANSPORT, "method_or_path")
-        request_timeout = min(
-            self._timeout_seconds, _timeout(timeout_seconds, self._timeout_seconds)
+        long_call = (
+            abort is None
+            and self._long_wait
+            and method == "POST"
+            and path == _OLLAMA_CHAT_PATH
+            and timeout_seconds is None
         )
+        if long_call:
+            # Connecting, sending and reading an answer that is already arriving are bounded by the
+            # probe bound; only the wait for the model itself has no limit (`_await_answer`).
+            request_timeout = _timeout(
+                LIVENESS_PROBE_TIMEOUT_SECONDS, LIVENESS_PROBE_TIMEOUT_SECONDS
+            )
+        else:
+            request_timeout = min(
+                self._timeout_seconds, _timeout(timeout_seconds, self._timeout_seconds)
+            )
 
         body: bytes | None = None
         if payload is not None:
@@ -371,6 +492,17 @@ class LoopbackJsonExchange:
                 body=body,
                 headers={"Accept": "application/json", "Content-Type": "application/json"},
             )
+            if long_call:
+                self._await_answer(connection)
+            elif abort is not None:
+                # Only the liveness probe passes an abort event. It waits in short slices and ends
+                # at once when its call stops it, instead of sitting out its whole bound.
+                self._wait_for_bytes(
+                    connection,
+                    deadline=time.monotonic() + request_timeout,
+                    stop=abort.is_set,
+                    dead=None,
+                )
             response = connection.getresponse()
             raw = response.read(self._max_response_bytes + 1)
             if len(raw) > self._max_response_bytes:
@@ -422,6 +554,64 @@ class LoopbackJsonExchange:
         raise PromptModelTransportError(
             PromptModelOutcomeId.TRANSPORT, "unexpected", unexpected_type=unexpected
         )
+
+    def _ask_liveness(self, stop: threading.Event) -> None:
+        """One body-less probe on its own connection, in the ordinary mode with the probe bound."""
+
+        self._request(
+            "GET",
+            _OLLAMA_LIVENESS_PATH,
+            None,
+            timeout_seconds=LIVENESS_PROBE_TIMEOUT_SECONDS,
+            abort=stop,
+        )
+
+    @staticmethod
+    def _wait_for_bytes(
+        connection: http.client.HTTPConnection,
+        *,
+        deadline: float | None,
+        stop: Callable[[], bool] | None,
+        dead: Callable[[], bool] | None,
+    ) -> None:
+        """Wait on the raw socket, in short slices, until bytes arrive or the wait is ended."""
+
+        sock = connection.sock
+        if sock is None:
+            raise PromptModelTransportError(PromptModelOutcomeId.TRANSPORT, "")
+        while True:
+            if stop is not None and stop():
+                raise PromptModelTransportError(PromptModelOutcomeId.CANCELLED, "")
+            if dead is not None and dead():
+                raise PromptModelTransportError(PromptModelOutcomeId.TIMEOUT, "")
+            if deadline is not None and time.monotonic() >= deadline:
+                raise PromptModelTransportError(PromptModelOutcomeId.TIMEOUT, "")
+            readable, _, _ = select.select(
+                [sock], [], [], min(LONG_CALL_POLL_SECONDS, LONG_CALL_MAX_POLL_SECONDS)
+            )
+            if readable:
+                return
+
+    def _await_answer(self, connection: http.client.HTTPConnection) -> None:
+        """Wait for the model: until an answer starts, the user cancels or the server is silent.
+
+        GUARD: the poll runs on the thread that waits, and the probe, which can block for its whole
+        bound against a hung server, runs on its own. Folding the probe into this loop would leave a
+        cancel waiting for the probe, which is the latency this loop exists to remove. The probe's
+        own request is abortable for the same reason: stopping it must not hold this call open.
+        """
+
+        probe = _LivenessProbe(self._ask_liveness)
+        probe.start()
+        try:
+            self._wait_for_bytes(
+                connection,
+                deadline=None,
+                stop=self._cancelled,
+                dead=lambda: probe.dead,
+            )
+        finally:
+            probe.stop()
 
 
 def resolve_exact_identity(model_id: str, exchange: object) -> tuple[ExactTagsRow, ShowIdentity]:
@@ -657,16 +847,22 @@ class _ActionExchange:
         state: PromptModelActionState,
         cancellation: Callable[[], bool] | None,
         timeout_seconds: float,
+        *,
+        bounded: bool = True,
     ) -> None:
         self._inner = inner
         self._state = state
         self._cancellation = cancellation
         self._timeout_seconds = timeout_seconds
+        # GUARD: only the Ollama assisted draft is unbounded. Every other family keeps the action
+        # deadline and the per-request clamp, which are a machine-speed guess that is acceptable
+        # for a hosted provider and wrong for a model on the user's own hardware.
+        self._bounded = bounded
 
     def check(self) -> None:
         if self._cancellation is not None and self._cancellation():
             raise PromptModelTransportError(PromptModelOutcomeId.CANCELLED)
-        if self._state.clock() - self._state.started >= ACTION_DEADLINE_SECONDS:
+        if self._bounded and self._state.clock() - self._state.started >= ACTION_DEADLINE_SECONDS:
             raise PromptModelTransportError(PromptModelOutcomeId.TIMEOUT)
 
     def request(
@@ -680,12 +876,17 @@ class _ActionExchange:
         self.check()
         if self._state.transmissions >= MAX_ACTION_TRANSMISSIONS:
             raise PromptModelTransportError(PromptModelOutcomeId.REQUEST_TOO_LARGE)
-        remaining = ACTION_DEADLINE_SECONDS - (self._state.clock() - self._state.started)
-        if remaining <= 0:
-            raise PromptModelTransportError(PromptModelOutcomeId.TIMEOUT)
-        timeout = min(self._timeout_seconds, remaining)
-        if timeout_seconds is not None:
-            timeout = min(timeout, timeout_seconds)
+        timeout: float | None
+        if self._bounded:
+            remaining = ACTION_DEADLINE_SECONDS - (self._state.clock() - self._state.started)
+            if remaining <= 0:
+                raise PromptModelTransportError(PromptModelOutcomeId.TIMEOUT)
+            timeout = min(self._timeout_seconds, remaining)
+            if timeout_seconds is not None:
+                timeout = min(timeout, timeout_seconds)
+        else:
+            # The caller's own value, or none: the exchange then waits by liveness, not by time.
+            timeout = timeout_seconds
         # CRITICAL: identity, downgrade and repair spend the same conservative budget. A failed
         # send may have left the process, so increment before delegation, never after success.
         self._state.transmissions += 1
@@ -702,8 +903,14 @@ def run_prompt_model_session(
     timeout_seconds: float | None = None,
     action_state: PromptModelActionState | None = None,
     options: RequestOptions | None = None,
+    residency: OllamaResidency | None = None,
 ) -> PromptModelSessionResult:
-    """Verify identity, admit, send, parse. Any refusal returns before a request is issued."""
+    """Verify identity, admit, send, parse. Any refusal returns before a request is issued.
+
+    ``residency`` is the Ollama assisted draft's lifecycle: with it the model is loaded once after
+    identity (see `OllamaResidency`), content calls keep it resident, and no duration limit of this
+    session applies. Every other caller passes ``None`` and keeps the bounded behaviour exactly.
+    """
 
     if not isinstance(request, PromptModelSessionRequest):
         raise PromptModelTransportError(PromptModelOutcomeId.TRANSPORT, "request")
@@ -717,8 +924,14 @@ def run_prompt_model_session(
     chosen_options = RequestOptions() if options is None else options
     if not isinstance(chosen_options, RequestOptions):
         raise PromptModelTransportError(PromptModelOutcomeId.TRANSPORT, "request_options")
+    if residency is not None:
+        if request.family is not PromptModelFamily.OLLAMA:
+            raise PromptModelTransportError(PromptModelOutcomeId.TRANSPORT, "residency")
+        chosen_options = replace(chosen_options, keep_alive_seconds=residency.keep_alive_seconds)
     if key in action_state.safe_preferences:
-        chosen_options = RequestOptions.safe()
+        chosen_options = replace(
+            RequestOptions.safe(), keep_alive_seconds=chosen_options.keep_alive_seconds
+        )
     chosen_options = options_for_metadata(request, chosen_options)
     if request.model is not None:
         decision = chosen_model_budget(request, chosen_options)
@@ -729,7 +942,9 @@ def run_prompt_model_session(
         exchange,
         action_state,
         cancellation,
+        # GUARD: for the Ollama assisted draft this value is not a duration (see `bounded`).
         _timeout(timeout_seconds, request.profile.request_timeout_seconds),
+        bounded=residency is None,
     )
 
     admission = admit_session_request(request)
@@ -783,6 +998,18 @@ def run_prompt_model_session(
         > request.profile.capabilities.max_request_bytes
     ):
         return _failure(PromptModelOutcomeId.REQUEST_TOO_LARGE, "")
+    if residency is not None:
+        # After identity and after the content payload was built and size-checked, so no load runs
+        # for an unverified model and the load asks for exactly this payload's context. The
+        # residency sends outside `_ActionExchange`: a control request is not a content call and
+        # must not spend `MAX_ACTION_TRANSMISSIONS`, which already counts the identity check.
+        try:
+            exchange.check()
+            residency.load(payload)
+        except PromptModelTransportError as exc:
+            return _failure(exc.outcome_id, "")
+        except PromptModelContractError as exc:
+            return _failure(PromptModelOutcomeId.MALFORMED_RESPONSE, str(exc))
     try:
         response = exchange.request("POST", path, payload, timeout_seconds=timeout_seconds)
     except PromptModelTransportError as exc:

@@ -57,7 +57,7 @@ from comfyui_h3_context.core.composition_contract import (
     public_snapshot_fingerprint,
 )
 
-WIDTH, HEIGHT, FRAMES = 640, 360, 48
+WIDTH, HEIGHT, FRAMES = 640, 360, 56
 
 Table = dict[str, dict[str, int]]
 
@@ -194,7 +194,10 @@ def counts(monkeypatch: pytest.MonkeyPatch) -> _Counts:
 def _encode_source(
     ffmpeg: Path, target: Path, *, width: int = WIDTH, height: int = HEIGHT, frames: int = FRAMES
 ) -> None:
-    """A source in the profile the Authoring facts probe admits as it is; two seconds by default."""
+    """A source in the profile the Authoring facts probe admits as it is.
+
+    By default 56 frames (2.33 seconds): a generated source holds a count a run can deliver.
+    """
 
     duration = str(frames / 24)
     subprocess.run(  # noqa: S603 -- the caller-supplied authorized executable, fixed argv

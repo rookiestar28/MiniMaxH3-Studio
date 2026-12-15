@@ -14,7 +14,7 @@ from typing import cast
 
 from .canonical import canonical_bytes, canonical_fingerprint
 from .context_reporting import ContextReport, ValidationStatus
-from .contracts import TaskMode
+from .contracts import AssetRole, TaskMode
 from .errors import NativeH3AdapterError
 from .native_h3 import (
     NativeH3Wiring,
@@ -25,12 +25,22 @@ from .production_storyboard import (
     MAX_PROMPT_LENGTH,
     ProductionPlanningContextV1,
     ProductionPlanningContextV2,
+    ProductionStoryboardError,
     ProposalBlockerCodeV1,
     ProposalSegmentV1,
     SegmentationProposalV1,
     SegmentationProposalV2,
+    SegmentationProposalV3,
+    degraded_cut_segment,
     fingerprint_prompt_text,
+    is_current_proposal,
     validate_current_segmentation_proposal,
+)
+from .reference_segment_execution import (
+    REFERENCE_CARD_ASSET,
+    REFERENCE_CHILD_PROFILE,
+    executed_segment,
+    runs_on_the_card,
 )
 from .segment_workspace import (
     AcceptedIntentAuthority,
@@ -41,12 +51,22 @@ from .segment_workspace import (
     derive_segment_manifests,
     revise_workspace,
 )
+from .sequence_continuation import (
+    CONTINUATION_ROUTE,
+    DEGRADED_JOIN_REASONS,
+    JOIN_CONTINUATION_V1,
+    trim_contract_fingerprint,
+)
 
 PRODUCTION_IMPORT_REQUEST_SCHEMA = "h3.context.production_import_request.v1"
+DEGRADED_JOIN_RECORD_SCHEMA = "h3.context.degraded_join_record.v1"
 SEGMENT_CONTEXT_MATERIALIZATION_RECEIPT_SCHEMA = (
     "h3.context.segment_context_materialization_receipt.v1"
 )
 PRODUCTION_CUT_BOUNDARY_RECEIPT_SCHEMA = "h3.context.production_cut_boundary_receipt.v1"
+PRODUCTION_CONTINUATION_BOUNDARY_RECEIPT_SCHEMA = (
+    "h3.context.production_continuation_boundary_receipt.v1"
+)
 PRODUCTION_AUTOMATIC_PLAN_AUTHORITY_SCHEMA = "h3.context.production_automatic_plan_authority.v1"
 PRODUCTION_AUTOMATIC_PLAN_AUTHORITY_V2_SCHEMA = "h3.context.production_automatic_plan_authority.v2"
 PRODUCTION_AUTOMATIC_PLAN_PROJECTION_SCHEMA = "h3.context.production_automatic_plan_projection.v1"
@@ -117,7 +137,7 @@ def is_production_proposal_importable(proposal: SegmentationProposalV2) -> bool:
 
     # IMPORTANT: new import authority requires the V2 semantic census. Accepting a structurally
     # valid V1 proposal here would silently mint current authority without semantic preservation.
-    if type(proposal) is not SegmentationProposalV2:
+    if not is_current_proposal(proposal):
         raise ProductionImportError("production_proposal_authority")
     return proposal.importable and (
         ProposalBlockerCodeV1.MANAGED_EXECUTION_UNSUPPORTED not in proposal.start_hold_codes
@@ -477,6 +497,148 @@ class ProductionCutBoundaryReceiptV1:
 
 
 @dataclass(frozen=True, slots=True)
+class ProductionContinuationBoundaryReceiptV1:
+    """A continuous join: the successor is pinned to its predecessor's shown end.
+
+    A sibling of the cut receipt and never a variant of it, so a cut receipt keeps its bytes and its
+    fingerprint. ``predecessor_artifact_required`` is always true here: a continuous successor
+    cannot be generated without the predecessor's retained pair. ``trim_receipt_fingerprint`` is
+    the fixed trim contract (``trim_contract_fingerprint``), because this receipt is written at
+    planning time, before any run has a trim receipt of its own.
+    """
+
+    predecessor_segment_id: str
+    successor_segment_id: str
+    boundary_milliseconds: int
+    trim_receipt_fingerprint: str
+    route: str = CONTINUATION_ROUTE
+    join_policy: str = JOIN_CONTINUATION_V1
+    predecessor_artifact_required: bool = True
+    schema: str = PRODUCTION_CONTINUATION_BOUNDARY_RECEIPT_SCHEMA
+
+    def __post_init__(self) -> None:
+        if self.schema != PRODUCTION_CONTINUATION_BOUNDARY_RECEIPT_SCHEMA:
+            raise ProductionImportError("production_continuation_receipt_schema")
+        _identifier(self.predecessor_segment_id, "production_continuation_predecessor")
+        _identifier(self.successor_segment_id, "production_continuation_successor")
+        _fingerprint(self.trim_receipt_fingerprint, "production_continuation_trim_receipt")
+        if (
+            self.predecessor_segment_id == self.successor_segment_id
+            or type(self.boundary_milliseconds) is not int
+            or not 4_000 <= self.boundary_milliseconds <= 56_000
+            or self.join_policy != JOIN_CONTINUATION_V1
+            or self.predecessor_artifact_required is not True
+            or self.route != CONTINUATION_ROUTE
+            or self.trim_receipt_fingerprint != trim_contract_fingerprint()
+        ):
+            raise ProductionImportError("production_continuation_receipt")
+
+    @property
+    def fingerprint(self) -> str:
+        return canonical_fingerprint(self.to_wire())
+
+    def to_wire(self) -> dict[str, object]:
+        return {
+            "schema": self.schema,
+            "predecessor_segment_id": self.predecessor_segment_id,
+            "successor_segment_id": self.successor_segment_id,
+            "boundary_milliseconds": self.boundary_milliseconds,
+            "join_policy": self.join_policy,
+            "predecessor_artifact_required": self.predecessor_artifact_required,
+            "route": self.route,
+            "trim_receipt_fingerprint": self.trim_receipt_fingerprint,
+        }
+
+    @classmethod
+    def from_wire(cls, value: object) -> ProductionContinuationBoundaryReceiptV1:
+        wire = _closed(
+            value,
+            frozenset(
+                {
+                    "schema",
+                    "predecessor_segment_id",
+                    "successor_segment_id",
+                    "boundary_milliseconds",
+                    "join_policy",
+                    "predecessor_artifact_required",
+                    "route",
+                    "trim_receipt_fingerprint",
+                }
+            ),
+            "production_continuation_receipt_wire",
+        )
+        return cls(
+            schema=cast(str, wire["schema"]),
+            predecessor_segment_id=cast(str, wire["predecessor_segment_id"]),
+            successor_segment_id=cast(str, wire["successor_segment_id"]),
+            boundary_milliseconds=cast(int, wire["boundary_milliseconds"]),
+            join_policy=cast(str, wire["join_policy"]),
+            predecessor_artifact_required=cast(bool, wire["predecessor_artifact_required"]),
+            route=cast(str, wire["route"]),
+            trim_receipt_fingerprint=cast(str, wire["trim_receipt_fingerprint"]),
+        )
+
+
+BoundaryReceipt = ProductionCutBoundaryReceiptV1 | ProductionContinuationBoundaryReceiptV1
+
+
+@dataclass(frozen=True, slots=True)
+class DegradedJoinRecordV1:
+    """The server's evidence that a joined segment ran as its cut (F18, C-2).
+
+    The degraded prepare writes it, from the cut it derived itself, with the workspace's retained
+    plan. The assembly binds a cut boundary receipt from it, in place of the plan's continuation
+    receipt, after deriving the record again from the proposal. It is never taken from a request.
+    """
+
+    segment_id: str
+    reason: str
+    cut_prompt_fingerprint: str
+    cut_frame_count: int
+    schema: str = DEGRADED_JOIN_RECORD_SCHEMA
+
+    def __post_init__(self) -> None:
+        if self.schema != DEGRADED_JOIN_RECORD_SCHEMA:
+            raise ProductionImportError("degraded_join_record_schema")
+        _identifier(self.segment_id, "degraded_join_segment")
+        _fingerprint(self.cut_prompt_fingerprint, "degraded_join_cut_prompt")
+        if (
+            self.reason not in DEGRADED_JOIN_REASONS
+            or type(self.cut_frame_count) is not int
+            or isinstance(self.cut_frame_count, bool)
+            or not 1 <= self.cut_frame_count <= 10_000
+        ):
+            raise ProductionImportError("degraded_join_record")
+
+    @property
+    def fingerprint(self) -> str:
+        return canonical_fingerprint(self.to_wire())
+
+    def to_wire(self) -> dict[str, object]:
+        return {
+            "schema": self.schema,
+            "segment_id": self.segment_id,
+            "reason": self.reason,
+            "cut_prompt_fingerprint": self.cut_prompt_fingerprint,
+            "cut_frame_count": self.cut_frame_count,
+        }
+
+
+_BOUNDARY_RECEIPT_TYPES = (ProductionCutBoundaryReceiptV1, ProductionContinuationBoundaryReceiptV1)
+
+
+def boundary_receipt_from_wire(value: object) -> BoundaryReceipt:
+    """Decode a boundary receipt by schema; an unknown schema is refused, never read as a cut."""
+
+    schema = value.get("schema") if type(value) is dict else None
+    if schema == PRODUCTION_CUT_BOUNDARY_RECEIPT_SCHEMA:
+        return ProductionCutBoundaryReceiptV1.from_wire(value)
+    if schema == PRODUCTION_CONTINUATION_BOUNDARY_RECEIPT_SCHEMA:
+        return ProductionContinuationBoundaryReceiptV1.from_wire(value)
+    raise ProductionImportError("production_boundary_receipt_schema")
+
+
+@dataclass(frozen=True, slots=True)
 class ProductionAutomaticPlanAuthorityV1:
     """Exact process-local approved proposal plus its content-free derived authorities."""
 
@@ -486,7 +648,7 @@ class ProductionAutomaticPlanAuthorityV1:
     source_request_fingerprint: str = ""
     source_profile_fingerprint: str = ""
     materialization_receipts: tuple[SegmentContextMaterializationReceiptV1, ...] = ()
-    cut_boundary_receipts: tuple[ProductionCutBoundaryReceiptV1, ...] = ()
+    cut_boundary_receipts: tuple[BoundaryReceipt, ...] = ()
     manifest_fingerprints: tuple[str, ...] = ()
     reconstruction_order: tuple[str, ...] = ()
     start_hold_codes: tuple[ProposalBlockerCodeV1, ...] = ()
@@ -500,7 +662,7 @@ class ProductionAutomaticPlanAuthorityV1:
             proposal_valid = _is_retained_legacy_proposal_valid(self.proposal)
         elif type(self) is ProductionAutomaticPlanAuthorityV2:
             expected_schema = PRODUCTION_AUTOMATIC_PLAN_AUTHORITY_V2_SCHEMA
-            proposal_valid = type(self.proposal) is SegmentationProposalV2 and (
+            proposal_valid = is_current_proposal(self.proposal) and (
                 is_production_proposal_importable(self.proposal)
             )
         else:
@@ -543,8 +705,14 @@ class ProductionAutomaticPlanAuthorityV1:
             (row.predecessor_segment_id, row.successor_segment_id, row.boundary_milliseconds)
             for row in self.cut_boundary_receipts
         )
-        if actual_cuts != expected_cuts or any(
-            type(row) is not ProductionCutBoundaryReceiptV1 for row in self.cut_boundary_receipts
+        if (
+            actual_cuts != expected_cuts
+            or any(type(row) not in _BOUNDARY_RECEIPT_TYPES for row in self.cut_boundary_receipts)
+            # CRITICAL: the receipt of each boundary must say what the proposal says. A cut receipt
+            # on a continuous segment would let it generate without its predecessor's pair, and a
+            # continuation receipt on a cut segment would demand a pair that never exists.
+            or tuple(row.join_policy for row in self.cut_boundary_receipts)
+            != tuple(segment.join_policy for segment in self.proposal.segments[1:])
         ):
             raise ProductionImportError("production_plan_cut_alignment")
         manifests = derive_segment_manifests(self.workspace)
@@ -560,12 +728,13 @@ class ProductionAutomaticPlanAuthorityV1:
             self.materialization_receipts,
             strict=True,
         ):
+            executed = executed_segment(self.proposal, proposal_row)
             if (
                 declaration.source_id != receipt.segment_context_authority_id
-                or declaration.task_mode is not proposal_row.task_mode
+                or declaration.task_mode is not executed.task_mode
                 or receipt.local_prompt_fingerprint
-                != fingerprint_prompt_text(proposal_row.local_prompt)
-                or declaration.reference_ids != proposal_row.asset_ids
+                != fingerprint_prompt_text(executed.local_prompt)
+                or declaration.reference_ids != executed.asset_ids
                 or declaration.duration.duration_milliseconds
                 != proposal_row.duration.requested_milliseconds
                 or declaration.accepted_intent_fingerprint != receipt.intent_graph_fingerprint
@@ -575,13 +744,8 @@ class ProductionAutomaticPlanAuthorityV1:
                 or declaration.native_binding_fingerprint != receipt.native_binding_fingerprint
                 or declaration.producer_settings_fingerprint
                 != receipt.producer_settings_fingerprint
-                or declaration.predecessor_segment_id is not None
-                or declaration.relation
-                is not (
-                    SegmentRelationKind.INDEPENDENT
-                    if proposal_row.ordinal == 1
-                    else SegmentRelationKind.CUT
-                )
+                or (declaration.relation, declaration.predecessor_segment_id)
+                != _declared_link(proposal_row)
             ):
                 raise ProductionImportError("production_plan_declaration_alignment")
         if len(self.private_wire_bytes()) > MAX_PRODUCTION_IMPORT_WIRE_BYTES:
@@ -632,6 +796,26 @@ class ProductionAutomaticPlanAuthorityV1:
         )
 
 
+def _declared_link(segment: ProposalSegmentV1) -> tuple[SegmentRelationKind, str | None]:
+    """The workspace relation and predecessor the importer declares for one proposal segment.
+
+    CRITICAL: this is the validator-side twin of the declaration built in
+    ``build_production_automatic_plan_authority``. A continuous join is the PREDECESSOR relation
+    with its predecessor id and a cut is CUT with none. The validator must accept exactly the
+    relation the importer declares for a join, and the two must change together: a validator that
+    expects only CUT raises ``production_plan_declaration_alignment`` on every joined import, which
+    surfaces as ``automatic_plan_rejected`` and stops a continuous-join sequence before it starts.
+    The first continuation commit shipped that mismatch because the builder never emitted a join
+    and no import fixture carried one.
+    """
+
+    if segment.ordinal == 1:
+        return SegmentRelationKind.INDEPENDENT, None
+    if segment.join_policy == JOIN_CONTINUATION_V1:
+        return SegmentRelationKind.PREDECESSOR, segment.predecessor_segment_id
+    return SegmentRelationKind.CUT, None
+
+
 @dataclass(frozen=True, slots=True)
 class ProductionAutomaticPlanAuthorityV2(ProductionAutomaticPlanAuthorityV1):
     """Current retained authority bound to a semantic-preserving V2 proposal."""
@@ -652,7 +836,7 @@ class ProductionAutomaticPlanProjectionV1:
     plan_fingerprint: str
     segment_ids: tuple[str, ...]
     materialization_receipt_fingerprints: tuple[str, ...]
-    cut_boundary_receipts: tuple[ProductionCutBoundaryReceiptV1, ...]
+    cut_boundary_receipts: tuple[BoundaryReceipt, ...]
     manifest_fingerprints: tuple[str, ...]
     reconstruction_order: tuple[str, ...]
     start_hold_codes: tuple[str, ...]
@@ -695,10 +879,7 @@ class ProductionAutomaticPlanProjectionV1:
         if (
             type(self.cut_boundary_receipts) is not tuple
             or len(self.cut_boundary_receipts) != len(self.segment_ids) - 1
-            or any(
-                type(row) is not ProductionCutBoundaryReceiptV1
-                for row in self.cut_boundary_receipts
-            )
+            or any(type(row) not in _BOUNDARY_RECEIPT_TYPES for row in self.cut_boundary_receipts)
         ):
             raise ProductionImportError("production_plan_projection_cuts")
         if type(self.start_hold_codes) is not tuple or len(self.start_hold_codes) != len(
@@ -772,14 +953,23 @@ def _derive_segment_context_materialization_receipt(
     proposal: SegmentationProposalV1 | SegmentationProposalV2,
     segment: ProposalSegmentV1,
     claim: SegmentContextMaterializationClaim,
+    *,
+    authority_segment: ProposalSegmentV1 | None = None,
 ) -> SegmentContextMaterializationReceiptV1:
-    """Validate one exact canonical Context result and derive its stable receipt."""
+    """Validate one exact canonical Context result and derive its stable receipt.
+
+    ``authority_segment`` is the proposal's own segment when ``segment`` is its degraded cut
+    (``degraded_cut_segment``), which is not itself a member of the proposal.
+    """
+
+    member = segment if authority_segment is None else authority_segment
 
     if (
         (type(planning_context), type(proposal))
         not in (
             (ProductionPlanningContextV1, SegmentationProposalV1),
             (ProductionPlanningContextV2, SegmentationProposalV2),
+            (ProductionPlanningContextV2, SegmentationProposalV3),
         )
         or type(segment) is not ProposalSegmentV1
         or type(claim) is not SegmentContextMaterializationClaim
@@ -789,20 +979,28 @@ def _derive_segment_context_materialization_receipt(
     if (
         proposal.planning_context_fingerprint != planning_context.fingerprint
         or proposal.duration_intent_fingerprint != planning_context.duration_intent_fingerprint
-        or not any(row is segment or row == segment for row in proposal.segments)
+        or not any(row is member or row == member for row in proposal.segments)
     ):
         raise ProductionImportError("segment_context_proposal_mismatch")
+    # From here the segment is the one that runs, which the receipt describes.
+    segment = executed_segment(proposal, segment)
     report = claim.report
     try:
         wiring = assert_native_h3_wiring_authority(claim.wiring, report)
     except NativeH3AdapterError as exc:
         raise ProductionImportError("segment_context_native_authority") from exc
     reference_ids = tuple(row.asset_id for row in report.request.reference_registry.assets)
-    expected_asset_roles = tuple(
-        (row.asset_id, row.role)
-        for row in planning_context.assets
-        if row.asset_id in segment.asset_ids
-    )
+    expected_asset_roles: tuple[tuple[str, AssetRole], ...]
+    if runs_on_the_card(proposal):
+        expected_asset_roles = ((REFERENCE_CARD_ASSET.asset_id, REFERENCE_CARD_ASSET.role),)
+        expected_profile_fingerprint = canonical_fingerprint(REFERENCE_CHILD_PROFILE.to_wire())
+    else:
+        expected_asset_roles = tuple(
+            (row.asset_id, row.role)
+            for row in planning_context.assets
+            if row.asset_id in segment.asset_ids
+        )
+        expected_profile_fingerprint = planning_context.source_profile_fingerprint
     actual_asset_roles = tuple(
         (row.asset_id, row.role) for row in report.request.reference_registry.assets
     )
@@ -823,7 +1021,7 @@ def _derive_segment_context_materialization_receipt(
         # roles, so a swapped role set can still produce valid native wiring while changing the
         # user-approved semantic assignment.
         or actual_asset_roles != expected_asset_roles
-        or profile_fingerprint != planning_context.source_profile_fingerprint
+        or profile_fingerprint != expected_profile_fingerprint
     ):
         raise ProductionImportError("segment_context_materialization_mismatch")
     intent_graph_fingerprint = canonical_fingerprint(report.plan.intent_graph.to_wire())
@@ -885,9 +1083,8 @@ def derive_segment_context_materialization_receipt(
 ) -> SegmentContextMaterializationReceiptV1:
     """Derive a receipt for a new semantic-preserving V2 import or rematerialization."""
 
-    if (
-        type(planning_context) is not ProductionPlanningContextV2
-        or type(proposal) is not SegmentationProposalV2
+    if type(planning_context) is not ProductionPlanningContextV2 or not is_current_proposal(
+        proposal
     ):
         raise ProductionImportError("segment_context_materialization_authority")
     # CRITICAL: exact V2 types do not prove that proposal semantics came from this context. Join
@@ -896,6 +1093,104 @@ def derive_segment_context_materialization_receipt(
     return _derive_segment_context_materialization_receipt(
         planning_context, proposal, segment, claim
     )
+
+
+def derive_degraded_cut_materialization_receipt(
+    planning_context: ProductionPlanningContextV2,
+    proposal: SegmentationProposalV2,
+    segment: ProposalSegmentV1,
+    claim: SegmentContextMaterializationClaim,
+) -> SegmentContextMaterializationReceiptV1:
+    """The receipt of a joined segment's degraded cut, derived from the proposal itself (F18).
+
+    The claim must hold exactly the cut that ``degraded_cut_segment`` derives: its prompt and its
+    cut length. The cut is derived here again, never accepted from the caller.
+    """
+
+    if (
+        type(planning_context) is not ProductionPlanningContextV2
+        or not is_current_proposal(proposal)
+        or type(segment) is not ProposalSegmentV1
+    ):
+        raise ProductionImportError("segment_context_materialization_authority")
+    validate_current_segmentation_proposal(planning_context, proposal)
+    if not any(row is segment or row == segment for row in proposal.segments):
+        raise ProductionImportError("segment_context_proposal_mismatch")
+    try:
+        cut = degraded_cut_segment(proposal, segment.segment_id)
+    except ProductionStoryboardError as exc:
+        raise ProductionImportError(str(exc)) from exc
+    return _derive_segment_context_materialization_receipt(
+        planning_context, proposal, cut, claim, authority_segment=segment
+    )
+
+
+def derive_degraded_join_record(
+    automatic_plan: ProductionAutomaticPlanAuthorityV2,
+    segment_id: str,
+    reason: str,
+) -> DegradedJoinRecordV1:
+    """The C-2 record the server makes for one degraded join, from the retained proposal alone."""
+
+    if type(automatic_plan) is not ProductionAutomaticPlanAuthorityV2:
+        raise ProductionImportError("degraded_join_authority")
+    try:
+        cut = degraded_cut_segment(automatic_plan.proposal, segment_id)
+    except ProductionStoryboardError as exc:
+        raise ProductionImportError(str(exc)) from exc
+    cut = executed_segment(automatic_plan.proposal, cut)
+    return DegradedJoinRecordV1(
+        segment_id=cut.segment_id,
+        reason=reason,
+        cut_prompt_fingerprint=fingerprint_prompt_text(cut.local_prompt),
+        cut_frame_count=cut.duration.frame_count,
+    )
+
+
+def effective_boundary_receipts(
+    automatic_plan: ProductionAutomaticPlanAuthorityV1 | ProductionAutomaticPlanAuthorityV2,
+    degraded_joins: tuple[DegradedJoinRecordV1, ...],
+) -> tuple[BoundaryReceipt, ...]:
+    """The plan's boundary receipts, with a cut receipt at every join that ran as its cut (C-2).
+
+    CRITICAL: a degraded boundary is a cut in every record the product keeps. Each record is derived
+    again from the retained proposal and must equal it; a forged record (another prompt, another
+    length, another reason set) and a record for a boundary that is not a continuous join are
+    refused, never reconciled. With no record, the plan's receipts are returned unchanged.
+    """
+
+    if type(degraded_joins) is not tuple or not all(
+        type(item) is DegradedJoinRecordV1 for item in degraded_joins
+    ):
+        raise ProductionImportError("degraded_join_record")
+    receipts = automatic_plan.cut_boundary_receipts
+    if not degraded_joins:
+        return receipts
+    if type(automatic_plan) is not ProductionAutomaticPlanAuthorityV2:
+        raise ProductionImportError("degraded_join_authority")
+    by_successor = {item.segment_id: item for item in degraded_joins}
+    if len(by_successor) != len(degraded_joins):
+        raise ProductionImportError("degraded_join_record_duplicate")
+    result: list[BoundaryReceipt] = []
+    for receipt in receipts:
+        record = by_successor.pop(receipt.successor_segment_id, None)
+        if record is None:
+            result.append(receipt)
+            continue
+        if type(receipt) is not ProductionContinuationBoundaryReceiptV1:
+            raise ProductionImportError("degraded_join_not_continuous")
+        if record != derive_degraded_join_record(automatic_plan, record.segment_id, record.reason):
+            raise ProductionImportError("degraded_join_record_mismatch")
+        result.append(
+            ProductionCutBoundaryReceiptV1(
+                predecessor_segment_id=receipt.predecessor_segment_id,
+                successor_segment_id=receipt.successor_segment_id,
+                boundary_milliseconds=receipt.boundary_milliseconds,
+            )
+        )
+    if by_successor:
+        raise ProductionImportError("degraded_join_not_continuous")
+    return tuple(result)
 
 
 def derive_legacy_segment_context_materialization_receipt(
@@ -929,7 +1224,7 @@ def build_production_automatic_plan_authority(
     if (
         type(workspace) is not MultiSegmentWorkspace
         or type(planning_context) is not ProductionPlanningContextV2
-        or type(proposal) is not SegmentationProposalV2
+        or not is_current_proposal(proposal)
     ):
         raise ProductionImportError("production_import_authority_type")
     # CRITICAL: a self-consistent proposal fingerprint cannot replace the current context-to-
@@ -948,6 +1243,9 @@ def build_production_automatic_plan_authority(
         or len(materialization_receipts) > MAX_PRODUCTION_IMPORT_RECEIPTS
     ):
         raise ProductionImportError("production_import_receipt_coverage")
+    # The workspace declares what runs, which for a ready film is not what the proposal's text
+    # segments say.
+    segments = tuple(executed_segment(proposal, row) for row in proposal.segments)
     declarations = tuple(
         SegmentDeclaration(
             segment_id=segment.segment_id,
@@ -955,10 +1253,20 @@ def build_production_automatic_plan_authority(
             source_id=receipt.segment_context_authority_id,
             reference_ids=segment.asset_ids,
             duration=SegmentDuration(segment.duration.requested_milliseconds),
+            # A continuous join is the existing PREDECESSOR relation with its predecessor id; a cut
+            # keeps CUT with none, so every cut proposal builds the workspace it always built.
             relation=(
-                SegmentRelationKind.INDEPENDENT if segment.ordinal == 1 else SegmentRelationKind.CUT
+                SegmentRelationKind.INDEPENDENT
+                if segment.ordinal == 1
+                else SegmentRelationKind.PREDECESSOR
+                if segment.join_policy == JOIN_CONTINUATION_V1
+                else SegmentRelationKind.CUT
             ),
-            predecessor_segment_id=None,
+            predecessor_segment_id=(
+                segment.predecessor_segment_id
+                if segment.join_policy == JOIN_CONTINUATION_V1
+                else None
+            ),
             accepted_intent_fingerprint=receipt.intent_graph_fingerprint,
             semantic_receipt_fingerprint=None,
             profile_fingerprint=receipt.profile_fingerprint,
@@ -966,7 +1274,7 @@ def build_production_automatic_plan_authority(
             native_binding_fingerprint=receipt.native_binding_fingerprint,
             producer_settings_fingerprint=receipt.producer_settings_fingerprint,
         )
-        for segment, receipt in zip(proposal.segments, materialization_receipts, strict=True)
+        for segment, receipt in zip(segments, materialization_receipts, strict=True)
     )
     if any(
         receipt.segment_id != segment.segment_id
@@ -979,7 +1287,7 @@ def build_production_automatic_plan_authority(
         or receipt.duration_milliseconds != segment.duration.requested_milliseconds
         or receipt.frame_count != segment.duration.frame_count
         or receipt.ordered_reference_ids != segment.asset_ids
-        for segment, receipt in zip(proposal.segments, materialization_receipts, strict=True)
+        for segment, receipt in zip(segments, materialization_receipts, strict=True)
     ):
         raise ProductionImportError("production_import_receipt_mismatch")
     try:
@@ -995,11 +1303,20 @@ def build_production_automatic_plan_authority(
         )
     except ValueError as exc:
         raise ProductionImportError("production_import_workspace_rejected") from exc
-    cuts = tuple(
-        ProductionCutBoundaryReceiptV1(
-            predecessor_segment_id=proposal.segments[index - 1].segment_id,
-            successor_segment_id=segment.segment_id,
-            boundary_milliseconds=segment.global_start_milliseconds,
+    cuts: tuple[BoundaryReceipt, ...] = tuple(
+        (
+            ProductionContinuationBoundaryReceiptV1(
+                predecessor_segment_id=proposal.segments[index - 1].segment_id,
+                successor_segment_id=segment.segment_id,
+                boundary_milliseconds=segment.global_start_milliseconds,
+                trim_receipt_fingerprint=trim_contract_fingerprint(),
+            )
+            if segment.join_policy == JOIN_CONTINUATION_V1
+            else ProductionCutBoundaryReceiptV1(
+                predecessor_segment_id=proposal.segments[index - 1].segment_id,
+                successor_segment_id=segment.segment_id,
+                boundary_milliseconds=segment.global_start_milliseconds,
+            )
         )
         for index, segment in enumerate(proposal.segments[1:], start=1)
     )
@@ -1059,25 +1376,34 @@ LegacyMaterializeSegmentContext = Callable[
 
 
 __all__ = [
+    "DEGRADED_JOIN_RECORD_SCHEMA",
+    "DegradedJoinRecordV1",
+    "derive_degraded_cut_materialization_receipt",
+    "derive_degraded_join_record",
+    "effective_boundary_receipts",
     "MAX_PRODUCTION_IMPORT_RECEIPTS",
     "MAX_PRODUCTION_IMPORT_WIRE_BYTES",
     "PRODUCTION_AUTOMATIC_PLAN_AUTHORITY_SCHEMA",
     "PRODUCTION_AUTOMATIC_PLAN_AUTHORITY_V2_SCHEMA",
     "PRODUCTION_AUTOMATIC_PLAN_PROJECTION_SCHEMA",
+    "PRODUCTION_CONTINUATION_BOUNDARY_RECEIPT_SCHEMA",
     "PRODUCTION_CUT_BOUNDARY_RECEIPT_SCHEMA",
     "PRODUCTION_IMPORT_REQUEST_SCHEMA",
     "SEGMENT_CONTEXT_MATERIALIZATION_RECEIPT_SCHEMA",
+    "BoundaryReceipt",
     "LegacyMaterializeSegmentContext",
     "MaterializeSegmentContext",
     "ProductionAutomaticPlanAuthorityV1",
     "ProductionAutomaticPlanAuthorityV2",
     "ProductionAutomaticPlanDispatchResultV1",
     "ProductionAutomaticPlanProjectionV1",
+    "ProductionContinuationBoundaryReceiptV1",
     "ProductionCutBoundaryReceiptV1",
     "ProductionImportError",
     "ProductionImportRequestV1",
     "SegmentContextMaterializationClaim",
     "SegmentContextMaterializationReceiptV1",
+    "boundary_receipt_from_wire",
     "build_production_automatic_plan_authority",
     "derive_legacy_segment_context_materialization_receipt",
     "derive_segment_context_materialization_receipt",

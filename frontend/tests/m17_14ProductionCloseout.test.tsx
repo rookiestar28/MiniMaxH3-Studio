@@ -337,7 +337,9 @@ describe("C07 exact copy, settings and preference matrix", () => {
       />,
     );
     // Context is current: its authoring control exists and the other pages' do not.
-    expect(screen.getByRole("textbox", { name: /intent/i })).toBeTruthy();
+    expect(
+      screen.getByRole("textbox", { name: /any good ideas\?/i }),
+    ).toBeTruthy();
     expect(screen.queryByRole("combobox", { name: "Language" })).toBeNull();
 
     rerender(
@@ -350,7 +352,9 @@ describe("C07 exact copy, settings and preference matrix", () => {
       />,
     );
     expect(screen.getByRole("combobox", { name: "Language" })).toBeTruthy();
-    expect(screen.queryByRole("textbox", { name: /intent/i })).toBeNull();
+    expect(
+      screen.queryByRole("textbox", { name: /any good ideas\?/i }),
+    ).toBeNull();
     expect(
       pageButtons(container).filter(
         (button) => button.getAttribute("aria-current") === "page",

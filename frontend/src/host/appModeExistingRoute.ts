@@ -6,8 +6,9 @@ import type { OfficialAssetResolution } from "./officialAssetResolution";
 import type { SpliceMediaIds } from "./templateMaterialization";
 import { matchesReferenceBindingIdentity } from "./referenceBindingIdentity";
 import { IMAGE_CROP_NODE_TYPE } from "./imageCropCapability";
-import type { PreparedSequenceMedia } from "./preparedSequenceMedia";
+import type { AnyPreparedSequenceMedia } from "./preparedSequenceMedia";
 import { matchesPreparedSequenceMedia } from "./preparedSequenceAdmission";
+import { sequenceClosingImage } from "./sequenceClosingGuide";
 import { isBoundedPrivateCanonicalPrompt } from "./privateCanonicalPrompt";
 import {
   cropEndpoint,
@@ -64,7 +65,7 @@ export function isCompatibleExistingPrompt(
   compiled: AppModeCompiledPrompt,
   route: CompiledPromptRoute = "materialize",
   existingSubject?: ExistingCompiledAdmission,
-  sequence?: PreparedSequenceMedia,
+  sequence?: AnyPreparedSequenceMedia,
 ): boolean {
   if (sequence !== undefined && route !== "prepared") return false;
   const nodes = compiledOutputNodes(compiled);
@@ -378,10 +379,12 @@ export function isCompatibleExistingPrompt(
     const taskMode = requestInputs.task_mode as AppModeTaskMode;
     const imageCount = byClass.get(loadImageNodeType)?.length ?? 0;
     const first = generationInputs.first_frame;
+    // CRITICAL: the pin is the same class as the closing guide (sequenceClosingGuide.ts).
     const last =
       sequence === undefined
         ? generationInputs.last_frame
-        : record(byClass.get("MiniMaxH3AddGuide")?.[0]?.inputs)?.image;
+        : sequenceClosingImage(byClass, typeById);
+    if (sequence !== undefined && last === null) return false;
     if (sequence !== undefined && generationInputs.last_frame !== undefined)
       return false;
     const validImage = (value: unknown): boolean =>
@@ -914,7 +917,8 @@ export function compiledPromptMatchesRequestedRoute(
   existingSubject?: ExistingCompiledAdmission,
   canonicalLowering?: ProductionCanonicalLowering,
   canvasOnly = false,
-  sequence?: PreparedSequenceMedia,
+  sequence?: AnyPreparedSequenceMedia,
+  pinned = false,
 ): boolean {
   if (sequence !== undefined && route !== "prepared") return false;
   const useExisting = route === "existing";
@@ -998,6 +1002,7 @@ export function compiledPromptMatchesRequestedRoute(
       materialized,
       inputs,
       sequence,
+      pinned,
     );
   const sourceId = (value: unknown): string | undefined =>
     isLink(value) ? String(value[0]) : undefined;

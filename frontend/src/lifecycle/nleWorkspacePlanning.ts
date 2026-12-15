@@ -7,18 +7,32 @@
 // Every step is one existing accepted planning action; nothing here decides segmentation,
 // qualifies readiness, starts a sequence or queues.
 
+import type { ManagedReadiness } from "../contracts/managedQualificationCodec";
 import {
+  DEFAULT_SEGMENT_JOINS,
   planningSelectors,
+  type PlanningProjection,
+  type SegmentJoins,
   type SegmentationPolicy,
 } from "../contracts/productionPlanningCodec";
+import { AUTOMATIC_MODEL_FILES } from "../host/modelFileSettings";
+import { GENERATION_STEPS_DEFAULT } from "../host/generationSteps";
+import {
+  pauseUnlessAborted,
+  queueReferenceStill,
+} from "../host/referenceStillPorts";
+import { REFERENCE_STILL_SAVE_NODE } from "../host/referenceStillRunner";
 import {
   clampTargetSeconds,
   initialNlePlanningState,
   initialNleReadinessState,
   planningIsStale,
+  type NlePlanningState,
   type NleWorkspaceState,
   type StoryboardShotDraft,
 } from "../state/nleWorkspaceState";
+import { wholeShotTooLong } from "../state/storyboardScript";
+import { createNleReferenceRoute } from "./nleReferenceRoute";
 import type { ShellRuntime } from "./shellSession";
 
 type ProductionProjection = Extract<
@@ -50,6 +64,32 @@ export function createNleWorkspacePlanning(core: NlePlanningSessionCore) {
     contextProjection,
   } = core;
   let planningAbort: AbortController | undefined;
+  const referenceRoute = createNleReferenceRoute({
+    probe: (input) => deps.appModeController.referenceRoute(input),
+    readSettings: () => ({
+      setting:
+        core.ctx.session.fastGenerationSettingsAdapter?.readSteps() ??
+        GENERATION_STEPS_DEFAULT,
+      modelFiles:
+        core.ctx.session.modelFileSettingsAdapter?.read() ??
+        AUTOMATIC_MODEL_FILES,
+    }),
+    send: (id, action, payload, signal) =>
+      deps.productionPlanningClient.send(id, action, payload, signal),
+    queue: (prompt) => queueReferenceStill(deps.api, prompt),
+    readOutput: (promptId, signal) =>
+      deps.comfyPromptHistoryClient.readSavedImage(
+        promptId,
+        REFERENCE_STILL_SAVE_NODE,
+        signal,
+      ),
+    wait: (signal) => pauseUnlessAborted(signal),
+    nextRequestId,
+  });
+
+  // The reviewed rows the server last admitted, or null when its last admission was the generated
+  // storyboard. A refused proposal is read against these, never against rows edited since.
+  let admittedTypedRows: readonly StoryboardShotDraft[] | null = null;
 
   /** The HTTP status of a planning refusal; refusals on this route carry no body. */
   function refusalStatus(error: unknown): unknown {
@@ -65,35 +105,74 @@ export function createNleWorkspacePlanning(core: NlePlanningSessionCore) {
     return { production, context };
   }
 
-  function nleSetTargetSeconds(value: number): void {
-    const planning = state().planning;
-    const targetSeconds = clampTargetSeconds(value);
-    if (targetSeconds === planning.targetSeconds) return;
-    // A material edit invalidates storyboard admission and proposal approval.
+  /**
+   * A material edit invalidates storyboard admission and proposal approval. The user's own inputs
+   * and the last continuation fact survive it; the per-boundary switches do not, because a new
+   * partition has other boundaries.
+   */
+  function resetPlanning(
+    planning: NlePlanningState,
+    edit: Partial<NlePlanningState>,
+  ): void {
     patch({
       planning: Object.freeze({
         ...initialNlePlanningState,
-        targetSeconds,
+        targetSeconds: planning.targetSeconds,
         policy: planning.policy,
         script: planning.script,
         storyboardRows: planning.storyboardRows,
+        segmentJoins: planning.segmentJoins ?? DEFAULT_SEGMENT_JOINS,
+        continuationUnavailable: planning.continuationUnavailable ?? null,
+        ...edit,
       }),
       readiness: initialNleReadinessState,
     });
   }
 
+  function nleSetTargetSeconds(value: number): void {
+    const planning = state().planning;
+    const targetSeconds = clampTargetSeconds(value);
+    if (targetSeconds === planning.targetSeconds) return;
+    resetPlanning(planning, { targetSeconds });
+  }
+
   function nleSetSegmentationPolicy(policy: SegmentationPolicy): void {
     const planning = state().planning;
     if (policy === planning.policy) return;
+    resetPlanning(planning, { policy });
+  }
+
+  /** The plan-level join setting; prepare binds it, so a change asks for a new prepare. */
+  function nleSetSegmentJoins(segmentJoins: SegmentJoins): void {
+    const planning = state().planning;
+    if (segmentJoins === (planning.segmentJoins ?? DEFAULT_SEGMENT_JOINS))
+      return;
+    // A host whose readiness found continuation missing is not offered the continuous setting.
+    if (
+      segmentJoins === "continuous" &&
+      (planning.continuationUnavailable ?? null) !== null
+    )
+      return;
+    resetPlanning(planning, { segmentJoins });
+  }
+
+  /**
+   * The continuation fact of a readiness report. Unavailable disables the continuous setting and
+   * sets the next prepare to cuts; available enables it again but never changes the selection, so
+   * a user who chose cuts keeps cuts.
+   */
+  function nleAdoptContinuationReadiness(result: ManagedReadiness): void {
+    const continuation = result.qualification?.continuation;
+    if (continuation === undefined) return;
+    const planning = state().planning;
     patch({
       planning: Object.freeze({
-        ...initialNlePlanningState,
-        targetSeconds: planning.targetSeconds,
-        policy,
-        script: planning.script,
-        storyboardRows: planning.storyboardRows,
+        ...planning,
+        continuationUnavailable: continuation.reason,
+        segmentJoins: continuation.available
+          ? (planning.segmentJoins ?? DEFAULT_SEGMENT_JOINS)
+          : "cuts",
       }),
-      readiness: initialNleReadinessState,
     });
   }
 
@@ -162,6 +241,7 @@ export function createNleWorkspacePlanning(core: NlePlanningSessionCore) {
       planning.projection?.workspace_handle === production.workspaceHandle
         ? planning.projection.planning_revision
         : 0;
+    const segmentJoins = planning.segmentJoins ?? DEFAULT_SEGMENT_JOINS;
     const prepare = (revision: number, signal: AbortSignal) =>
       deps.productionPlanningClient.send(
         nextRequestId("plan.prepare"),
@@ -176,6 +256,10 @@ export function createNleWorkspacePlanning(core: NlePlanningSessionCore) {
           expected_planning_revision: revision,
           target_seconds: planning.targetSeconds,
           policy: planning.policy,
+          // The default is sent as an absent member, so a default prepare keeps its bytes.
+          ...(segmentJoins === DEFAULT_SEGMENT_JOINS
+            ? {}
+            : { segment_joins: segmentJoins }),
         },
         signal,
       );
@@ -221,6 +305,12 @@ export function createNleWorkspacePlanning(core: NlePlanningSessionCore) {
         plan: null,
         boundWorkspaceFingerprint: production.workspaceFingerprint,
         storyboardReviewOpen: false,
+        // The setting follows the planning context the server bound.
+        segmentJoins:
+          value.schema === "h3.context.production_planning.projection.v1"
+            ? value.segment_joins
+            : segmentJoins,
+        cutBoundaries: Object.freeze([]),
       }),
     );
     patch({ readiness: initialNleReadinessState });
@@ -248,6 +338,7 @@ export function createNleWorkspacePlanning(core: NlePlanningSessionCore) {
             ? planning.status
             : "prepared",
         plan: null,
+        cutBoundaries: Object.freeze([]),
         // Rows are the answer to a refused generated storyboard; its guidance is then spent.
         error:
           planning.error === "planning_storyboard_unavailable"
@@ -319,15 +410,19 @@ export function createNleWorkspacePlanning(core: NlePlanningSessionCore) {
           });
         }
       },
-      (value) => ({
-        status: "admitted",
-        projection:
-          value.schema === "h3.context.production_planning.projection.v1"
-            ? value
-            : null,
-        plan: null,
-        storyboardReviewOpen: false,
-      }),
+      (value) => {
+        admittedTypedRows = userReviewed ? planning.storyboardRows : null;
+        return {
+          status: "admitted",
+          projection:
+            value.schema === "h3.context.production_planning.projection.v1"
+              ? value
+              : null,
+          plan: null,
+          storyboardReviewOpen: false,
+          cutBoundaries: Object.freeze([]),
+        };
+      },
     );
     // The script that replaces the refused storyboard is written in the review region.
     if (state().planning.error === "planning_storyboard_unavailable")
@@ -340,8 +435,12 @@ export function createNleWorkspacePlanning(core: NlePlanningSessionCore) {
     patch({ readiness: initialNleReadinessState });
   }
 
-  /** `propose`: request the immutable proposal for the admitted storyboard. */
-  async function nlePropose(): Promise<void> {
+  /**
+   * `propose`: request the immutable proposal for the admitted storyboard, with the continuous
+   * boundaries the user switched to cuts. The switches are kept only once the server accepted
+   * them, so a refused switch leaves the shown proposal and its switches as they were.
+   */
+  async function proposeWith(cutBoundaries: readonly number[]): Promise<void> {
     const planning = state().planning;
     const production = productionProjection();
     if (
@@ -352,31 +451,128 @@ export function createNleWorkspacePlanning(core: NlePlanningSessionCore) {
     )
       return;
     const projection = planning.projection;
+    const switched = Object.freeze([...cutBoundaries].sort((a, b) => a - b));
+    const asked = await referenceRoute.requestFor({
+      // What prepare bound, which is what the proposal is made for.
+      segmentJoins: projection.segment_joins,
+      continuationUnavailable: planning.continuationUnavailable ?? null,
+      // The Context the plan was prepared from; its mode is the mode of the plan's segments.
+      taskMode: contextProjection()?.task_mode ?? "",
+    });
+    let held = false;
     await planningStep(
       "proposing",
-      (signal) =>
-        deps.productionPlanningClient.send(
-          nextRequestId("plan.propose"),
-          "propose",
-          {
-            ...planningSelectors(projection),
-            admission_id: projection.admission_id,
-          },
-          signal,
-        ),
-      (value) => ({
-        status: "proposed",
-        projection:
+      async (signal) => {
+        const propose = (route: typeof asked.request) =>
+          deps.productionPlanningClient.send(
+            nextRequestId("plan.propose"),
+            "propose",
+            {
+              ...planningSelectors(projection),
+              admission_id: projection.admission_id,
+              ...(switched.length > 0
+                ? { cut_boundaries_milliseconds: switched }
+                : {}),
+              ...(route === undefined ? {} : { reference_route: route }),
+            },
+            signal,
+          );
+        try {
+          // GUARD: the route fallback below runs first and sits inside this try, so the refusal read
+          // by the whole-shot guard is always the final one. A 422 that the plan without the route
+          // clears was the route's refusal and is never reported as a shot that is too long. Every
+          // call in here is awaited: a returned promise leaves the try before it settles, so a
+          // refusal of the plan without the route would skip the guard and show the generic message.
+          if (asked.request === undefined) return await propose(undefined);
+          try {
+            return await propose(asked.request);
+          } catch (error) {
+            // The backend holds the route for a plan of one segment, or one whose prompts have no
+            // room for the reference sentence. The plan then runs as it did before the route.
+            if (refusalStatus(error) !== 422) throw error;
+            held = true;
+            return await propose(undefined);
+          }
+        } catch (error) {
+          // GUARD: the server refuses a plan with a bare 422 that names no reason. When the
+          // admitted reviewed rows hold a shot that must stay whole and is longer than one
+          // segment, that is the reason: say so and name the two ways out, instead of the
+          // generic refusal, which leaves the user guessing which row to change.
+          if (
+            refusalStatus(error) === 422 &&
+            admittedTypedRows !== null &&
+            wholeShotTooLong(admittedTypedRows, planning.policy)
+          )
+            throw Object.assign(new Error("whole shot too long"), {
+              code: "planning_whole_shot_too_long",
+              status: 422,
+            });
+          throw error;
+        }
+      },
+      (value) => {
+        const adopted =
           value.schema === "h3.context.production_planning.projection.v1"
             ? value
-            : null,
-        plan: null,
-      }),
+            : null;
+        // A plan of one segment has no join to run on the route, so it is told nothing of it.
+        const joined = (adopted?.proposal?.segments.length ?? 0) > 1;
+        return {
+          status: "proposed",
+          projection: adopted,
+          plan: null,
+          cutBoundaries: switched,
+          // GUARD: refusals carry no body, so the plan decides what a refusal meant. Only a
+          // text-only plan of two segments or more, with its joins on, was asked for a route the
+          // backend measures prompts for; every other refusal cause was ruled out before the
+          // request (cuts, one segment, a plan of frames or of the user's references). A held
+          // user-reference plan therefore says nothing of length, which it was never asked.
+          referenceRouteNotice: !joined
+            ? null
+            : (asked.notice ??
+              (held && asked.request?.origin === "text_only"
+                ? "reference_prompt_too_long"
+                : null)),
+        };
+      },
     );
     patch({ readiness: initialNleReadinessState });
   }
 
-  /** `import_plan`: explicit `Approve and import to Production`; causes zero queue calls. */
+  async function nlePropose(): Promise<void> {
+    await proposeWith(state().planning.cutBoundaries ?? []);
+  }
+
+  /**
+   * The per-boundary switch: a continuous boundary becomes a cut, and a boundary the user switched
+   * is restored, which lets the planner derive it again. A boundary the plan made a cut is not
+   * switchable, because the server joins only inside a shot.
+   */
+  async function nleSwitchJoinBoundary(milliseconds: number): Promise<void> {
+    const planning = state().planning;
+    const proposal = planning.projection?.proposal ?? null;
+    if (proposal === null) return;
+    const current = planning.cutBoundaries ?? [];
+    if (current.includes(milliseconds)) {
+      await proposeWith(current.filter((value) => value !== milliseconds));
+      return;
+    }
+    let start = 0;
+    const joined = proposal.segments.some((segment) => {
+      const match =
+        start === milliseconds && segment.join_policy === "continuation_v1";
+      start += segment.duration_seconds * 1000;
+      return match;
+    });
+    if (joined) await proposeWith([...current, milliseconds]);
+  }
+
+  /**
+   * `import_plan`: explicit `Approve and import to Production`. A plan whose reference picture is
+   * still pending makes that one picture first, and it is the only queue call this makes; any
+   * other plan causes none. The picture adopts as new revisions of the plan, and the plan on
+   * screen is always the newest revision the backend answered with.
+   */
   async function nleApproveAndImportPlan(): Promise<void> {
     const planning = state().planning;
     const production = productionProjection();
@@ -390,16 +586,51 @@ export function createNleWorkspacePlanning(core: NlePlanningSessionCore) {
     )
       return;
     const projection = planning.projection;
+    // The projection the import is made from: the proposal itself, or the one that adopted its card.
+    let imported = projection;
+    // IMPORTANT: hold the newest revision at once, not when the import succeeds. The still moved
+    // the plan on the backend, and an import that then fails (a dropped connection, a busy host)
+    // would otherwise leave the screen on the revision before it: the retry would begin a second
+    // still on a stale revision, be refused, and the plan would have to be made again. Not while
+    // the step is aborted, because a destroyed view must adopt nothing.
+    const hold = (
+      next: PlanningProjection | undefined,
+      signal: AbortSignal,
+    ) => {
+      if (next === undefined || signal.aborted) return;
+      imported = next;
+      patch({
+        planning: Object.freeze({ ...state().planning, projection: next }),
+      });
+    };
     await planningStep(
       "importing",
       async (signal) => {
+        if (proposal.execution?.card?.state === "pending") {
+          // IMPORTANT: the film runs on its card, so the card is made before the plan is imported;
+          // the adoption is one new revision of the proposal, and that revision is what imports.
+          const made = await referenceRoute.makeStill(projection, signal);
+          hold(
+            made.status === "cancelled" ? undefined : made.projection,
+            signal,
+          );
+          if (made.status === "cancelled")
+            throw Object.assign(new Error("reference still cancelled"), {
+              code: "reference_still_cancelled",
+            });
+          if (made.status === "failed")
+            throw Object.assign(new Error("reference still failed"), {
+              code: `reference_still_${made.reason}`,
+            });
+        }
         try {
           return await deps.productionPlanningClient.send(
             nextRequestId("plan.import"),
             "import_plan",
             {
-              ...planningSelectors(projection),
-              proposal_id: proposal.proposal_id,
+              ...planningSelectors(imported),
+              proposal_id:
+                imported.proposal?.proposal_id ?? proposal.proposal_id,
             },
             signal,
           );
@@ -420,6 +651,7 @@ export function createNleWorkspacePlanning(core: NlePlanningSessionCore) {
       },
       (value) => ({
         status: "imported",
+        projection: imported,
         plan:
           value.schema === "h3.context.production_automatic_plan_projection.v1"
             ? value
@@ -457,16 +689,7 @@ export function createNleWorkspacePlanning(core: NlePlanningSessionCore) {
         after.workspaceId === before.workspaceId)
     )
       return;
-    patch({
-      planning: Object.freeze({
-        ...initialNlePlanningState,
-        targetSeconds: planning.targetSeconds,
-        policy: planning.policy,
-        script: planning.script,
-        storyboardRows: planning.storyboardRows,
-      }),
-      readiness: initialNleReadinessState,
-    });
+    resetPlanning(planning, {});
   }
 
   /** View destroy: an in-flight planning step must not adopt into a destroyed view. */
@@ -476,15 +699,18 @@ export function createNleWorkspacePlanning(core: NlePlanningSessionCore) {
 
   return {
     nleAdmitStoryboard,
+    nleAdoptContinuationReadiness,
     nleApproveAndImportPlan,
     nleCreatePlannedProject,
     nleOpenStoryboardReview,
     nlePrepareContext,
     nlePropose,
+    nleSetSegmentJoins,
     nleSetSegmentationPolicy,
     nleSetStoryboardRows,
     nleSetTargetSeconds,
     nleSetPlanningScript,
+    nleSwitchJoinBoundary,
     abortAtViewDestroy,
   };
 }

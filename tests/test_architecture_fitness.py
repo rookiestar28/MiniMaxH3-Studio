@@ -113,8 +113,23 @@ def test_inventory_covers_both_stacks_and_the_shipped_entrypoint() -> None:
     # adapter plus the two seam instruments; inactive product routes do not remove their modules.
     # The shared native audio capacity adds one dependency-free policy owner.
     # Validation and assisted proposals share one pure literal-content predicate owner.
+    #  (2026-11-19) adds the reference baseline, reference structure and container owners.
+    # Linux descriptor pins, job containment and the isolated supervisor add three owners.
     #  (2026-11-24) adds the second production lineage's data tables as one pure data owner.
-    assert len([row for row in document["modules"] if row["language"] == "python"]) == 356
+    # Linux private storage adds three owners: the filesystem policy, the descriptor-pinned storage
+    # operations and the filesystem qualifier.
+    #  (2026-12-04) adds the continuation vocabulary core, the in-process tail store, the
+    # handle registry, the semantic host probe and the two public continuation nodes (five owners).
+    #  adds the assembly failure classifier, one adapter owner for the closed inner code.
+    #  adds the Ollama residency owner: the one place that loads and unloads a local model.
+    #  adds the draft structure check: the one place that asks whether a draft keeps its
+    # headings.
+    #  adds the film download's two owners: its authority (film_download_authority) and its
+    # route adapter (comfyui_film_download).
+    #  adds six Python owners for the text-only long film on the reference route: the pure
+    # still card, the route readiness reasons, the per-segment reference execution plan, the
+    # sequence execution descriptor, and the still operation and still store adapters.
+    assert len([row for row in document["modules"] if row["language"] == "python"]) == 381
     # /48 add the toolbar/decisions and Media/Text; adds filmstrip ownership;
     #  replaces one legacy Inspector module with separate tabs and timeline-menu owners;
     #  adds the monitor transform overlay and its pure gesture mapper; adds the
@@ -153,7 +168,33 @@ def test_inventory_covers_both_stacks_and_the_shipped_entrypoint() -> None:
     # The closing-guide namespace allocator is one pure host owner.
     # The sequence-template canvas selector is one pure host owner.
     # Compiled prompt proxy isolation adds one pure data-copy owner.
-    assert len([row for row in document["modules"] if row["language"] == "typescript"]) == 316
+    #  (2026-11-19) adds the visual recipe and the visual source capture host owners.
+    #  (2026-11-19) adds six frontend owners: the fast generation settings, the template
+    # acceleration locator, the per-family fast generation question, the canvas source listing, the
+    # App Mode admission reader and the managed Start's fast generation decision.
+    #  (2026-11-26) adds the named widget value writer, one pure host owner.
+    #  (2026-11-26) adds the host splitter rebase, one host owner.
+    #  (2026-12-04) moves the managed prepared-context schemas and types into one contract
+    # module, which keeps the child resolver within its enforced module budget.
+    #  (2026-12-05) adds two pure host owners for a continuous join: the private-graph splice
+    # and the compiled-prompt admission with the queue-envelope handle write.
+    #  (2026-12-05), section 3.5, adds the continuation lattice: one pure contract owner that
+    # the workbench codec and the managed child resolver both read, so the two ends cannot drift.
+    #  (2026-12-10) adds seven frontend owners: the model file settings, the chosen-file
+    # resolution and its readiness, the controller's and the shell's views of them, the Models
+    # settings section, and the editor's owner-renewal wiring, moved out so the workspace session
+    # is back within its enforced module budget.
+    #  (2026-12-11) adds two display owners for the proposed plan list: the split of a
+    # rendered prompt into its fields, and the labelled blocks that show them.
+    #  adds nine frontend owners: the route decision, the App Mode facts of the route, the
+    # route reason catalogue, the still graph, ports, runner and asset readers, the card binding,
+    # and the reader of a sequence child's closing guide.
+    #  (2026-12-12) adds one display owner: the text-surface pieces the sidebar and the clip
+    # editor share.
+    #  A1 adds one: the derivation and writer of a long film's per-segment seed.
+    #  adds host/productionFilmDownload.ts, the browser edge of the film download.
+    #  adds host/generationSteps.ts, the reader and writer of the step counts.
+    assert len([row for row in document["modules"] if row["language"] == "typescript"]) == 352
     assert document["entrypoints"] == [
         {
             "kind": "shipped_frontend_runtime",
@@ -217,7 +258,8 @@ def test_every_registered_http_route_has_mechanical_responsibility_ownership() -
     # Retained media adds separate finite-command and explicit-preview POST edges.
     # Editable draft recovery adds one finite, owner-qualified POST edge.
     # Operator perception exposes one finite GET readiness projection, without configuration writes.
-    assert len(routes) == 33
+    #  adds the film download's check (POST) and send (GET) routes.
+    assert len(routes) == 35
     assert [row for row in routes if row["module"].endswith("/comfyui_perception_status.py")] == [
         {
             "handler": "_status",

@@ -9,6 +9,7 @@ from typing import Protocol
 from ..core.generation_sequence import GenerationSequenceProjection
 from ..core.m26_assembly import M26AssemblyAuthorizationV1
 from ..core.production_import import (
+    BoundaryReceipt,
     ProductionAutomaticPlanAuthorityV1,
     ProductionAutomaticPlanAuthorityV2,
 )
@@ -78,6 +79,7 @@ class ProductionAssemblyExecutionService:
         clock_ms: Callable[[], int],
         cancellation: CancellationProbe,
         execute_factory: Callable[..., M26ProductionAssemblyExecution],
+        cut_boundary_receipts: tuple[BoundaryReceipt, ...] | None = None,
     ) -> M26ProductionAssemblyExecution:
         # IMPORTANT: pass the issued objects unchanged. Reminting/serializing breaks the
         # registry's identity-bound publication check even when fingerprints happen to match.
@@ -88,7 +90,13 @@ class ProductionAssemblyExecutionService:
             automatic_plan=automatic_plan,
             generation_sequence=generation_sequence,
             artifact_receipts=artifact_receipts,
-            cut_boundary_receipts=automatic_plan.cut_boundary_receipts,
+            # The receipts the authorization was minted with: the plan's, with the C-2 cut receipt
+            # at every degraded join (F18).
+            cut_boundary_receipts=(
+                automatic_plan.cut_boundary_receipts
+                if cut_boundary_receipts is None
+                else cut_boundary_receipts
+            ),
             clock_ms=clock_ms,
             cancellation=cancellation,
         )

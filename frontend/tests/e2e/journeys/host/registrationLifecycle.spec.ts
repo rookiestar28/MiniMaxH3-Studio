@@ -215,7 +215,7 @@ test("exact host registers, renders, updates, destroys, and stays network-local"
     .getByRole("button", { name: "Continue with native nodes" })
     .click();
   const nativeIntent = appModeContainer.getByRole("textbox", {
-    name: "Intent",
+    name: "Any good ideas?",
   });
   await nativeIntent.fill("M17 native preference remount draft");
   await nativeIntent.focus();
@@ -248,7 +248,7 @@ test("exact host registers, renders, updates, destroys, and stays network-local"
     tab.render(container);
   });
   await expect(
-    appModeContainer.getByRole("textbox", { name: "Intent" }),
+    appModeContainer.getByRole("textbox", { name: "Any good ideas?" }),
   ).toHaveValue("M17 native preference remount draft");
   await expect(
     appModeContainer.locator('[data-h3-focus-key="app-intent"]'),

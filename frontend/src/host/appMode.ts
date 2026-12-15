@@ -11,7 +11,10 @@ import {
 } from "./appModeCanvasPreparation";
 export { qualifyAppMode } from "./appModeQualification";
 
-import { createAppModeProfileAdmission } from "./appModeProfileAdmission";
+import { createAppModeCanvasSources } from "./appModeCanvasSources";
+import { createFastGenerationFamilyProbe } from "./appModeFastGenerationFamily";
+import { createReferenceRouteProbe } from "./appModeReferenceRoute";
+import { createAppModeModelFiles } from "./appModeModelFiles";
 import { H3_SHELL_MANIFEST, inspectH3GraphAdmission } from "./graphAdapter";
 import { readQueueMetadataCompatibleGraph } from "./graphSerialization";
 import { createPreparedSequenceGraphGuard } from "./preparedSequenceGraph";
@@ -26,7 +29,6 @@ import {
 } from "./ownedGraphIdentity";
 import {
   probeGraphToPrompt,
-  readNodeDefinitionRegistry,
   readVisibleGraph,
   serializeGraph,
 } from "./hostSeams";
@@ -37,8 +39,6 @@ import {
   probeQueueCallable,
 } from "./queueSeam";
 import {
-  admitCanvasForConnect,
-  type CanvasAdmission,
   MODE_TEMPLATE,
   rebindExistingContextAuthoring,
   spliceContextPipeline,
@@ -54,11 +54,7 @@ import {
   candidateRequiresHostLoadBeforeCompile,
   generationAdmissionRefusalReason,
 } from "./appModeAdmission";
-import {
-  compiledPromptMatchesVisibleGraph,
-  listAppModeImageSources,
-  listAppModeMediaSources,
-} from "./appModeCensus";
+import { compiledPromptMatchesVisibleGraph } from "./appModeCensus";
 import {
   anchorMissingReason,
   APP_MODE_TASK_MODES,
@@ -70,9 +66,7 @@ import {
   type AppModeCompiledPrompt,
   type AppModeDetachedGraphFactory,
   AppModeError,
-  type AppModeImageSource,
   type AppModeInputs,
-  type AppModeMediaSource,
   type AppModeProfileLoader,
   type ProductionCanonicalLowering,
   type AppModeStartOptions,
@@ -90,7 +84,6 @@ import {
   MILLISECONDS_PER_SECOND,
   normalizeAppModeCompiledPrompt,
   record,
-  recordManagedExecutionIdentity,
   snapshotGraph,
   TEMPLATE_UNAVAILABLE_REASON,
   throwIfCancelled,
@@ -108,7 +101,12 @@ import {
 import {
   buildManagedAppModePreparation,
   projectManagedExecutionPrompt,
+  recordManagedExecutionIdentity,
 } from "./appModeManagedPreparation";
+import {
+  continuationPromptAdmitted,
+  writeContinuationHandles,
+} from "./sequenceContinuationPrompt";
 import {
   type AppModeTemplateLoader,
   createDefaultTemplateLoader,
@@ -162,6 +160,8 @@ export {
   appModeArtifactPrefix,
   fingerprint,
   graphFingerprint,
+  graphProjectionIdentity,
+  graphStructureFingerprint,
   normalizeAppModeCompiledPrompt,
   referenceVideoSoundtrackOf,
   validateConnectInputs,
@@ -209,6 +209,7 @@ export { APP_MODE_MAX_TEMPLATE_BYTES } from "./appModeTemplateSources";
 export type { AppModeTemplateLoader } from "./appModeTemplateSources";
 export type { OwnedGraphConfigure } from "./canvasOwnedWrite";
 
+import type { FastGenerationOutcome } from "./templateAcceleration";
 export type { ReferenceVideoSoundtrack } from "./templateMaterialization";
 export { OFFICIAL_LENGTH_EXPRESSION } from "./templateMaterialization";
 
@@ -238,17 +239,12 @@ export function createAppModeController(
     options.createDetachedGraph ??
     ((serialized: unknown) => createHostDetachedGraph(app, serialized));
   const loadTemplate = options.loadTemplate ?? createDefaultTemplateLoader(api);
-  // IMPORTANT: read lazily. The extension module is evaluated before ComfyUI
-  // finishes registering every LiteGraph node class on the supported host.
-  const readNodeDefinitions =
-    options.readNodeDefinitions ?? readNodeDefinitionRegistry;
-  // Keep present-but-unready distinct from absent during extension setup.
-  const nodeDefinitionReadinessReached =
-    options.nodeDefinitionReadinessReached ?? (() => true);
   // The exact workflow object is the only durable in-session owner. Retaining
   // the write-time IDs here avoids rediscovering ownership from user topology.
   const ownedByWorkflow = new WeakMap<object, OwnedGraphReference>();
-  const admission = createAppModeProfileAdmission(api, options);
+  const hostFiles = createAppModeModelFiles(api, options);
+  const { readNodeDefinitions, nodeDefinitionReadinessReached } = hostFiles;
+  const { admission, turboLora } = hostFiles.views;
   const preparedCanvases = new WeakSet<object>();
   const cropSources = createImageCropSources({
     api,
@@ -263,7 +259,13 @@ export function createAppModeController(
         nodeDefinitionReadinessReached(),
       ),
     capability,
-    admission,
+    ...hostFiles.views,
+    fastGenerationFamily: createFastGenerationFamilyProbe({
+      admission,
+      turboLora,
+      loadTemplate,
+    }),
+    referenceRoute: createReferenceRouteProbe({ loadTemplate, ...hostFiles }),
     hasPreparedCanvas: () => {
       const workflow = readActiveWorkflow(app);
       return (
@@ -273,35 +275,7 @@ export function createAppModeController(
       );
     },
     activeWorkflow: () => readActiveWorkflow(app),
-    imageSources: (): AppModeImageSource[] => {
-      const visible = serializeGraph(app);
-      if (visible.status !== "ready") return [];
-      try {
-        return listAppModeImageSources(visible.value);
-      } catch {
-        return [];
-      }
-    },
-    //  D13: report anchors for designation; an unreadable canvas is tier C.
-    connectCandidates: (): CanvasAdmission => {
-      const empty = { tier: "unavailable" as const, anchors: [] };
-      const visible = serializeGraph(app);
-      if (visible.status !== "ready") return empty;
-      try {
-        return admitCanvasForConnect(record(visible.value) ?? {});
-      } catch {
-        return empty;
-      }
-    },
-    mediaSources: (): AppModeMediaSource[] => {
-      const visible = serializeGraph(app);
-      if (visible.status !== "ready") return [];
-      try {
-        return listAppModeMediaSources(visible.value);
-      } catch {
-        return [];
-      }
-    },
+    ...createAppModeCanvasSources(app),
     start: (inputs: AppModeInputs, options: AppModeStartOptions = {}) =>
       execute(inputs, options, false),
     prepareCanvas: (inputs: AppModeInputs, options: AppModeStartOptions = {}) =>
@@ -559,12 +533,14 @@ export function createAppModeController(
     }
     let expectedGraphFingerprint = beforeFingerprint;
     let materializedMedia: SpliceMediaIds | undefined;
+    let fastGenerationOutcome: FastGenerationOutcome | undefined;
     if (options.useExisting === true) {
       const resolved = resolveExistingRoute(
         serialized,
         inputs,
         signal,
         priorOwnedReference,
+        hostFiles.assets(options.modelFiles),
       );
       existingSubject = resolved.existingSubject;
       ownedReference = resolved.ownedReference;
@@ -578,13 +554,16 @@ export function createAppModeController(
         signal,
         artifactScope: options.artifactScope,
         loadTemplate,
-        readNodeDefinitions,
-        nodeDefinitionReadinessReached,
+        ...hostFiles.assets(options.modelFiles),
         admitted,
         preparedCanonicalPrompt: options.preparedCanonicalPrompt,
         canvasOnly,
         preparedSequenceMedia: options.preparedSequenceMedia,
+        preparedContinuation: options.preparedContinuation,
+        segmentSeedIndex: options.segmentSeedIndex,
+        fastGeneration: options.fastGeneration,
       });
+      fastGenerationOutcome = resolved.fastGeneration;
       ownedReference = resolved.ownedReference;
       materializedMedia = resolved.materializedMedia;
       candidateWorkflow = resolved.candidateWorkflow;
@@ -597,6 +576,7 @@ export function createAppModeController(
         inputs,
         signal,
         options.connectExisting?.anchorNodeId,
+        hostFiles.assets(options.modelFiles),
       );
       ownedReference = resolved.ownedReference;
       candidateWorkflow = resolved.candidateWorkflow;
@@ -633,6 +613,8 @@ export function createAppModeController(
             Number(ownedReference.anchorNodeId),
             materializedMedia!,
             inputs,
+            options.preparedSequenceMedia,
+            options.preparedContinuation?.join_policy === "continuation_v1",
           );
     if (candidateRequiresHostLoadBeforeCompile(candidateWorkflow)) {
       try {
@@ -749,9 +731,18 @@ export function createAppModeController(
               options.preparedCanonicalPrompt,
               canvasOnly,
               options.preparedSequenceMedia,
+              options.preparedContinuation?.join_policy === "continuation_v1",
             )
           ? "requested_route"
-          : undefined;
+          : !continuationPromptAdmitted(
+                compiled,
+                compiledRoute,
+                inputs.task_mode,
+                options.preparedContinuation,
+                options.preparedSequenceMedia?.sequenceTaskMode ?? "t2va",
+              )
+            ? "continuation"
+            : undefined;
     if (compileAdmission !== undefined) {
       await restoreOwnedGraph();
       const failure = compiledPromptAdmissionFailure(compiled, adopting);
@@ -852,6 +843,7 @@ export function createAppModeController(
           existingSubject,
           options.projectManagedExecution,
           sequenceSources,
+          options.preparedContinuation,
         );
         recordManagedExecutionIdentity(
           "preflight_projection",
@@ -886,6 +878,7 @@ export function createAppModeController(
           mediaCode === "sequence_media_unavailable"
         )
           throw sequenceMediaAppModeError(mediaCode, error);
+        AppModeError.throwIfFilmStorageFull(error);
         throw new AppModeError(
           "queue_failed",
           "the managed Context preparation could not be completed",
@@ -988,6 +981,9 @@ export function createAppModeController(
         ownedNodeIds: expectedOwnedGraph.nodeIds,
         ownedLinkIds: expectedOwnedGraph.linkIds,
         route: options.replaceExisting === true ? "replace" : "new",
+        ...(fastGenerationOutcome === undefined
+          ? {}
+          : { fastGeneration: fastGenerationOutcome }),
       };
     }
     let queueState: "not_invoked" | "invoked" | "accepted" = "not_invoked";
@@ -1040,6 +1036,8 @@ export function createAppModeController(
         "queue_envelope",
         fingerprint(queueEnvelope),
       );
+      // CRITICAL (F15): last write before the queue, on the private clone, after every fingerprint.
+      writeContinuationHandles(queueEnvelope, options.preparedContinuation);
       try {
         options.onQueueSeamObserved?.(queueObservation);
       } catch {
@@ -1104,6 +1102,9 @@ export function createAppModeController(
             : options.replaceExisting === true
               ? "replace"
               : "new",
+        ...(fastGenerationOutcome === undefined
+          ? {}
+          : { fastGeneration: fastGenerationOutcome }),
       };
       await managedAuthority?.onQueueAccepted(result);
       return result;

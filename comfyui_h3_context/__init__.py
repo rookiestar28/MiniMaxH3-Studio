@@ -21,6 +21,7 @@ from .adapters.comfyui_duration_resolution import (
     ensure_duration_resolution_route_registered,
 )
 from .adapters.comfyui_editor_recovery import ensure_editor_recovery_route_registered
+from .adapters.comfyui_film_download import ensure_film_download_route_registered
 from .adapters.comfyui_generation_profile import (
     ensure_generation_profile_route_registered,
 )
@@ -137,7 +138,7 @@ if os.environ.get("H3_CONTEXT_HOST_SEQUENCE_CONTINUATION_CANARY") == "1":
     NODE_CLASS_MAPPINGS = {**NODE_CLASS_MAPPINGS, **CANARY_NODES}
     NODE_DISPLAY_NAME_MAPPINGS = {**NODE_DISPLAY_NAME_MAPPINGS, **CANARY_DISPLAY_NAMES}
 
-__version__ = "1.4.6"
+__version__ = "1.4.8"
 WEB_DIRECTORY = "web"
 
 # CRITICAL: this bounded operator attempt runs after node registration. Its module owner survives
@@ -150,6 +151,7 @@ ensure_assisted_sidebar_route_registered()
 ensure_production_route_registered()
 ensure_production_planning_route_registered()
 ensure_media_preview_route_registered()
+ensure_film_download_route_registered()
 ensure_generation_profile_route_registered()
 ensure_authoring_route_registered()
 ensure_production_authoring_import_route_registered()

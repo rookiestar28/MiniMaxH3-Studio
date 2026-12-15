@@ -1648,3 +1648,71 @@ describe("M22-06 there is exactly one settings surface", () => {
     expect(onWrite).toHaveBeenCalledWith("zh-TW");
   });
 });
+
+describe("M21-22 the provider sub-sections are disclosure rows", () => {
+  const row = (container: HTMLElement, name: string) =>
+    container.querySelector(`.h3s-pv-${name} > details`) as HTMLDetailsElement;
+  const granted: ProviderSettingsProjection = Object.freeze({
+    ...REMOTE,
+    consent: Object.freeze({
+      profile_id: REMOTE_PROFILE.profile_id,
+      status: "granted",
+      network_permitted: true,
+      media_upload_consented: false,
+      revision: 1,
+      scope: "session_only",
+    }),
+    credential_present: true,
+    credential_last_four: "1234",
+  });
+
+  it("opens the rows whose step is pending", () => {
+    const { container } = renderSection(REMOTE);
+    expect(row(container, "disclosure").open).toBe(true);
+    expect(row(container, "credential").open).toBe(true);
+  });
+
+  it("starts them closed when nothing is pending", () => {
+    const { container } = renderSection(granted);
+    expect(row(container, "disclosure").open).toBe(false);
+    expect(row(container, "credential").open).toBe(false);
+    expect(row(container, "consent").open).toBe(false);
+  });
+
+  it("keeps an opened row open once its step completes", () => {
+    const { container, rerender } = renderSection(REMOTE);
+    rerender(
+      <ProviderSettingsSection
+        locale="en"
+        projection={{ ...granted, revision: REMOTE.revision + 1 }}
+        onIntent={() => undefined}
+      />,
+    );
+    expect(row(container, "disclosure").open).toBe(true);
+    expect(row(container, "credential").open).toBe(true);
+  });
+
+  it("opens a closed row before a remediation focuses its control", () => {
+    const failed = Object.freeze({
+      ...granted,
+      diagnostic: Object.freeze({
+        outcome_id: "prompt_model.authentication",
+        severity: "error",
+        remediation: "review_credential",
+        parameters: [] as const,
+      }),
+    });
+    const { container } = renderSection(failed);
+    expect(row(container, "credential").open).toBe(false);
+    fireEvent.click(
+      within(screen.getByRole("alert")).getByRole("button", {
+        name: providerCopy("en").remediation.review_credential,
+      }),
+    );
+    // jsdom focuses inside a closed disclosure; the browser does not, so the row is asserted.
+    expect(row(container, "credential").open).toBe(true);
+    expect(document.activeElement).toBe(
+      screen.getByLabelText(providerCopy("en").credential.label),
+    );
+  });
+});

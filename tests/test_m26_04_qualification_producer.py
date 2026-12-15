@@ -8,6 +8,7 @@ from native_source_doubles import composition_observation, observed_source
 from test_m26_03_planning_service import action, environment, prepared_proposal, selectors
 
 from comfyui_h3_context.adapters import composition_root
+from comfyui_h3_context.core.managed_sequence import GenerationAccelerationV1, GroupAccelerationV1
 from comfyui_h3_context.core.production_workbench import ProductionWorkbenchProjection
 from scripts.hc_09_host_seam_test_double import host_nodes_module
 
@@ -31,6 +32,23 @@ from scripts.hc_09_host_seam_test_double import host_nodes_module
         (scenario, support)
         for scenario in ("i2va", "l2va", "fl2va")
         for support in ("qualified", "guide_missing", "structure_changed")
+    ]
+    # Visual Ref2VA sets built by the public Registry node: one image, one video, or both.
+    + [
+        (scenario, support)
+        for scenario in ("visual_image", "visual_video", "visual_pair")
+        for support in ("qualified", "reference_missing", "reference_changed")
+    ]
+    # The qualified rows of one frame mode and one visual set, with one manual timing constraint
+    # on the plan: the check that names a hard-constrained segment precedes the mode branches.
+    + [(scenario, "qualified_constrained") for scenario in ("i2va", "visual_image")]
+    # The same two qualified rows with a declared subject (an explicit intent graph from the public
+    # node) and with one shot row long enough that its segment prompt is over the lowering's bound:
+    # each has its own reason, and neither tells the user to update ComfyUI.
+    + [
+        (scenario, f"qualified_{cause}")
+        for scenario in ("i2va", "visual_image")
+        for cause in ("subjects", "long")
     ],
 )
 def test_real_media_plans_do_not_claim_missing_managed_host_bindings(
@@ -38,6 +56,18 @@ def test_real_media_plans_do_not_claim_missing_managed_host_bindings(
 ) -> None:
     from dataclasses import replace
     from decimal import Decimal
+
+    from comfyui_h3_context.core.downstream_producer import build_manual_hard_constraints
+
+    cause = next(
+        (name for name in ("constrained", "subjects", "long") if frame_recipe.endswith(f"_{name}")),
+        "",
+    )
+    frame_recipe = frame_recipe.removesuffix(f"_{cause}") if cause else frame_recipe
+    constrained = cause == "constrained"
+    hard_constraints = (
+        build_manual_hard_constraints(timing_start="1.0", timing_end="3.0") if constrained else None
+    )
 
     from test_generation_profile import observation
     from test_native_h3_adapter import (
@@ -72,6 +102,7 @@ def test_real_media_plans_do_not_claim_missing_managed_host_bindings(
         2,
         metadata=MediaMetadata(duration_seconds=Decimal("5")),
     )
+    visual_sets = {"visual_image": (1, 0), "visual_video": (0, 1), "visual_pair": (1, 1)}
     if frame_recipe != "missing":
         from comfyui_h3_context.nodes import (
             H3ContextCompilerNode,
@@ -81,25 +112,50 @@ def test_real_media_plans_do_not_claim_missing_managed_host_bindings(
             H3ReferenceRegistryNode,
         )
 
-        roles = {
-            "i2va": (AssetRole.FIRST_FRAME,),
-            "l2va": (AssetRole.LAST_FRAME,),
-            "fl2va": (AssetRole.FIRST_FRAME, AssetRole.LAST_FRAME),
-        }[scenario]
-        references = H3ReferenceRegistryNode().build_registry(
-            **{role.value: object() for role in roles}
-        )[0]
-        expected_registry = build_reference_registry(
-            tuple(
-                ReferenceAsset(f"{role.value}_1", MediaKind.IMAGE, role, ordinal)
-                for ordinal, role in enumerate(roles, start=1)
+        if scenario in visual_sets:
+            images, videos = visual_sets[scenario]
+            references = H3ReferenceRegistryNode().build_registry(
+                images=[object() for _ in range(images)] or None,
+                videos=[object() for _ in range(videos)] or None,
+            )[0]
+            expected_registry = build_reference_registry(
+                tuple(
+                    ReferenceAsset(f"{kind}_1", MediaKind(kind), AssetRole.REFERENCE, ordinal)
+                    for ordinal, kind in enumerate(
+                        (["image"] * images) + (["video"] * videos), start=1
+                    )
+                )
             )
-        )
+        else:
+            roles = {
+                "i2va": (AssetRole.FIRST_FRAME,),
+                "l2va": (AssetRole.LAST_FRAME,),
+                "fl2va": (AssetRole.FIRST_FRAME, AssetRole.LAST_FRAME),
+            }[scenario]
+            references = H3ReferenceRegistryNode().build_registry(
+                **{role.value: object() for role in roles}
+            )[0]
+            expected_registry = build_reference_registry(
+                tuple(
+                    ReferenceAsset(f"{role.value}_1", MediaKind.IMAGE, role, ordinal)
+                    for ordinal, role in enumerate(roles, start=1)
+                )
+            )
         assert references == expected_registry
         request = H3ContextRequestNode().build_request(
-            scenario, "Preserve the exact declared intent.", duration_seconds=5.0
+            "ref2va" if scenario in visual_sets else scenario,
+            "Preserve the exact declared intent.",
+            duration_seconds=5.0,
+            hard_constraints=hard_constraints,
         )[0]
-        plan = H3ContextPlanNode().build_plan(request, references)[0]
+        intent_graph = None
+        if cause == "subjects":
+            from comfyui_h3_context.evidence_producer_nodes import H3IntentGraphProducerNode
+
+            intent_graph = H3IntentGraphProducerNode().produce(
+                request, references, subject_label="traveler"
+            )[0]
+        plan = H3ContextPlanNode().build_plan(request, references, intent_graph)[0]
         _, _, document = H3ContextCompilerNode().compile(plan)
         report = H3ContextValidatorNode().validate(plan, document)[1]
         assert report.request.reference_registry == expected_registry
@@ -155,7 +211,36 @@ def test_real_media_plans_do_not_claim_missing_managed_host_bindings(
 
     native_source = cast(NativeSourceObservation, observed_source())
     native_checks: list[tuple[object, bool]] = []
-    if frame_recipe != "missing":
+    if scenario in visual_sets:
+        from comfyui_h3_context.adapters import managed_mode_qualification
+        from comfyui_h3_context.core import native_reference_structure as reference_structure
+
+        # The loaded source keeps the audited baseline blob; only its reference verdict varies,
+        # so the named native fact is the sole difference from the qualified control.
+        native_source = replace(
+            native_source,
+            reference=None
+            if frame_recipe == "reference_missing"
+            else reference_structure.NativeReferenceStructureVerdict(
+                reference_structure.ReferenceStructureReason.CHANGED
+                if frame_recipe == "reference_changed"
+                else reference_structure.ReferenceStructureReason.ADMITTED,
+                "definition:MiniMaxH3ReferenceToVideo.execute"
+                if frame_recipe == "reference_changed"
+                else "admitted",
+                reference_structure.PRODUCTION_MANIFEST.fingerprint,
+            ),
+        )
+
+        def observed_reference_admission(verdict: object) -> bool:
+            admitted = reference_structure.is_production_admission(verdict)
+            native_checks.append((verdict, admitted))
+            return admitted
+
+        monkeypatch.setattr(
+            managed_mode_qualification, "is_reference_admission", observed_reference_admission
+        )
+    elif frame_recipe != "missing":
         from comfyui_h3_context.core.native_guide import (
             GUIDE_REQUIRED_INPUTS,
             NativeGuideCapability,
@@ -211,7 +296,16 @@ def test_real_media_plans_do_not_claim_missing_managed_host_bindings(
     # A single-frame source plans like every other media source: its alignment sentence is derived
     # per segment, so no semantic review stands between the proposal and the import. What must
     # still hold for it is the readiness outcome asserted below.
-    _, proposal = prepared_proposal(planning, prepare)
+    reviewed_rows = None
+    if cause == "long":
+        from comfyui_h3_context.core.production_storyboard import StoryboardShotV1
+
+        # 4,899 characters in one row: far over the bound once the heading and label are added.
+        reviewed_rows = (
+            StoryboardShotV1("reviewed_1", 1, 0, 10_000, " ".join(["sphere"] * 700)),
+            StoryboardShotV1("reviewed_2", 2, 10_000, 20_000, "The same sphere stops."),
+        )
+    _, proposal = prepared_proposal(planning, prepare, reviewed_rows=reviewed_rows)
     if scenario in ("i2va", "l2va"):
         modes = [row["task_mode"] for row in proposal["proposal"]["segments"]]
         assert modes == (["i2va", "t2va"] if scenario == "i2va" else ["t2va", "l2va"])
@@ -238,7 +332,21 @@ def test_real_media_plans_do_not_claim_missing_managed_host_bindings(
             "ready.media",
         )
     ).to_wire()
-    if frame_recipe == "qualified":
+    if constrained:
+        assert (result["status"], result["reason"]) == (
+            "held",
+            "qualification_segment_hard_constrained",
+        )
+        assert result["qualification"] is None and registry._current is None
+    elif cause:
+        assert (result["status"], result["reason"]) == (
+            "held",
+            "qualification_segment_intent_graph_subjects"
+            if cause == "subjects"
+            else "qualification_segment_prompt_too_long",
+        )
+        assert result["qualification"] is None and registry._current is None
+    elif frame_recipe == "qualified":
         assert result["status"] == "ready"
         assert result["qualification"] is not None and registry._current is not None
         assert registry._current.observed_at == 10 and registry._current.expires_at == 70
@@ -250,7 +358,17 @@ def test_real_media_plans_do_not_claim_missing_managed_host_bindings(
             "qualification_composition_unqualified",
         )
         assert result["qualification"] is None and registry._current is None
-        if frame_recipe != "missing":
+        if scenario in visual_sets:
+            # Same pin for the visual recipe: the public set qualifies in its control, and the
+            # reference verdict is read once, at the first segment, before anything is issued.
+            assert result["reason"] == "qualification_host_bindings_unavailable"
+            assert native_checks == [(native_source.reference, False)]
+            if frame_recipe == "reference_changed":
+                reference = cast(
+                    reference_structure.NativeReferenceStructureVerdict, native_source.reference
+                )
+                assert reference.reason is reference_structure.ReferenceStructureReason.CHANGED
+        elif frame_recipe != "missing":
             # Pin the actual capability branch: the public recipe is admissible in the
             # same-mode qualified control; only this named native fact differs here.
             assert result["reason"] == "qualification_host_bindings_unavailable"
@@ -436,6 +554,9 @@ def test_root_qualification_starts_real_parent_and_releases_actual_resources(
             generation_plan_fingerprint=authority.proposal.fingerprint,
             compiler_fingerprint=qualification.baseline.compiler_fingerprint,
             host_capability_fingerprint=qualification.baseline.host_capability_fingerprint,
+            generation_acceleration=GenerationAccelerationV1(
+                image_to_video=GroupAccelerationV1("lightning", 6)
+            ),
             explicit_intent="generate_approved_sequence",
         )
     )
@@ -578,10 +699,13 @@ def test_changed_evidence_cannot_be_consumed(monkeypatch: pytest.MonkeyPatch, ch
         assert registry.claim(ready["qualification_fingerprint"]) is None
         assert registry._current is None
     else:
-        baseline = qualification.baseline
+        # The producer issues V3, which holds V2's evidence in ``base``: the changed evidence is
+        # forged on ``base`` and re-wrapped, so each assertion below is as strong as before.
+        base = qualification.base
+        baseline = base.baseline
         if change == "receipt_order":
-            changed = replace(
-                qualification,
+            changed_base = replace(
+                base,
                 baseline=replace(
                     baseline,
                     qualified_materialization_receipts=tuple(
@@ -590,12 +714,13 @@ def test_changed_evidence_cannot_be_consumed(monkeypatch: pytest.MonkeyPatch, ch
                 ),
             )
         elif change == "plan":
-            changed = replace(qualification, production_plan_fingerprint="sha256:" + "0" * 64)
+            changed_base = replace(base, production_plan_fingerprint="sha256:" + "0" * 64)
         else:
-            changed = replace(
-                qualification,
+            changed_base = replace(
+                base,
                 baseline=replace(baseline, qualified_global_modes=(TaskMode.T2VA,)),
             )
+        changed = replace(qualification, base=changed_base)
         from comfyui_h3_context.adapters.comfyui_production_workspace import (
             ProductionWorkbenchError,
         )
@@ -828,6 +953,9 @@ def test_drift_after_real_resource_reservation_compensates_before_parent_commit(
             generation_plan_fingerprint="sha256:" + "0" * 64,
             compiler_fingerprint=qualification.baseline.compiler_fingerprint,
             host_capability_fingerprint=qualification.baseline.host_capability_fingerprint,
+            generation_acceleration=GenerationAccelerationV1(
+                image_to_video=GroupAccelerationV1("lightning", 6)
+            ),
             explicit_intent="generate_approved_sequence",
         )
     )

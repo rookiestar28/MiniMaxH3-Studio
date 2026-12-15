@@ -20,6 +20,12 @@ from .native_keyframe_structure import (
 from .native_keyframe_structure import (
     is_production_admission as is_keyframe_admission,
 )
+from .native_reference_structure import (
+    NativeReferenceStructureVerdict,
+)
+from .native_reference_structure import (
+    is_production_admission as is_reference_admission,
+)
 from .native_t2va_structure import (
     PRODUCTION_MANIFEST,
     NativeT2VAStructureVerdict,
@@ -41,6 +47,13 @@ class NativeSourceObservation:
     _origin: tuple[object, ...] = field(repr=False)
     keyframes: NativeKeyframeStructureVerdict | None = None
     guide: NativeGuideCapability | None = None
+    reference: NativeReferenceStructureVerdict | None = None
+
+
+# The only media kinds the visual reference scope may bind, and the native input each one
+# feeds. Audio never appears: the reference classifier audits the audio branches too, but
+# that audit must not authorize audio execution.
+_VISUAL_REFERENCE_INPUTS = {MediaKind.IMAGE: "ref_images", MediaKind.VIDEO: "ref_videos"}
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,6 +84,18 @@ class NativeSourceCompatibilityV2:
                 and wiring.task_mode is TaskMode.T2VA
                 and not wiring.bindings
             )
+        if self.scope == "structural_visual_reference":
+            # CRITICAL: images and videos only. An audio binding of any kind (including a video
+            # paired with audio) holds, whatever the reference verdict says about the source.
+            return (
+                wiring.task_mode is TaskMode.REF2VA
+                and bool(wiring.bindings)
+                and all(
+                    _VISUAL_REFERENCE_INPUTS.get(row.kind) == row.native_input
+                    for row in wiring.bindings
+                )
+                and is_reference_admission(source.reference)
+            )
         expected = {
             TaskMode.I2VA: frozenset({"first_frame"}),
             TaskMode.L2VA: frozenset({"last_frame"}),
@@ -89,11 +114,17 @@ class NativeSourceCompatibilityV2:
 
     @property
     def fingerprint(self) -> str:
-        verdict = (
-            cast(NativeKeyframeStructureVerdict, self._source.keyframes)
-            if self.scope == "structural_keyframe"
-            else self._source.structure
+        verdict: (
+            NativeT2VAStructureVerdict
+            | NativeKeyframeStructureVerdict
+            | NativeReferenceStructureVerdict
         )
+        if self.scope == "structural_keyframe":
+            verdict = cast(NativeKeyframeStructureVerdict, self._source.keyframes)
+        elif self.scope == "structural_visual_reference":
+            verdict = cast(NativeReferenceStructureVerdict, self._source.reference)
+        else:
+            verdict = self._source.structure
         wire = {
             "schema": "h3.native_source_compatibility.v2",
             "classifier_schema": verdict.classifier_schema,
@@ -115,11 +146,12 @@ def qualify_native_source_compatibility(
     """Mint a receipt for a structurally admitted non-baseline source; the baseline needs none."""
     if type(source) is not NativeSourceObservation or source.source_blob == NATIVE_H3_SOURCE_BLOB:
         return None
-    scope = (
-        "structural_keyframe"
-        if wiring.task_mode in {TaskMode.I2VA, TaskMode.L2VA, TaskMode.FL2VA}
-        else "structural_t2va_without_bindings"
-    )
+    if wiring.task_mode in {TaskMode.I2VA, TaskMode.L2VA, TaskMode.FL2VA}:
+        scope = "structural_keyframe"
+    elif wiring.task_mode is TaskMode.REF2VA:
+        scope = "structural_visual_reference"
+    else:
+        scope = "structural_t2va_without_bindings"
     receipt = NativeSourceCompatibilityV2(source, scope)
     return receipt if receipt.admits(source, wiring) else None
 

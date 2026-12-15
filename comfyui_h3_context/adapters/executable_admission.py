@@ -26,7 +26,7 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
-from ..core.safe_paths import UnsafePathError, validate_regular_file
+from ..core.safe_paths import UnsafePathError, _native_io_path, validate_regular_file
 from .segment_artifact_store import (
     ArtifactStoreError,
     _identity,
@@ -75,8 +75,11 @@ def windows_open_read_pin(path: Path) -> int:
     create_file.restype = ctypes.c_void_p
     # INTEGRITY: keep write/delete sharing denied through spawn/use; allowing either permits
     # concurrent replacement after hashing. Read/execute sharing remains allowed, not exclusive.
+    # CRITICAL: this pin opens staged media at the store's depth as well as executables;
+    # CreateFileW refuses a plain 260-character path when long paths are off (REPLY-1757's
+    # failure family). Hand it the syscall operand; the caller keeps the ordinary spelling.
     handle = create_file(
-        str(path),
+        str(_native_io_path(path)),
         0x80000000,
         0x00000001,
         None,
@@ -115,6 +118,12 @@ def executable_pin_scope() -> Iterator[None]:
     which the runtime manager performs before it detaches the old binding.
     """
 
+    if os.name == "posix":
+        from .posix_exec_pin import posix_pin_scope
+
+        with posix_pin_scope():
+            yield
+        return
     if getattr(_SCOPE, "pins", None) is not None:
         yield
         return
@@ -151,9 +160,23 @@ def pin_exact_executable(
     how the adapter keeps its own closed errors from being re-coded as a capability change.
     """
 
-    # CRITICAL: the current POSIX runner spawns by pathname, so a descriptor-only
-    # validation cannot guarantee the child executes the hashed file; fail closed until
-    # a true fd-based POSIX spawn path is implemented.
+    if os.name == "posix":
+        from .posix_exec_pin import PosixPinError, active_pin
+
+        # CRITICAL: this active same-thread pin must reach descriptor exec at the runner; hashing
+        # here then spawning the pathname would permit a substituted executable after admission.
+        try:
+            with active_pin(path, expected_sha256, charge=charge) as pin:
+                yield pin.identity
+        except ExecutableAdmissionError:
+            raise
+        except BaseException as exc:
+            if passthrough and isinstance(exc, passthrough):
+                raise
+            if isinstance(exc, (PosixPinError, OSError, RuntimeError)):
+                raise ExecutableAdmissionError("adapter_capability_changed") from exc
+            raise
+        return
     if os.name != "nt":
         raise ExecutableAdmissionError("adapter_unavailable")
     pins: dict[tuple[str, str], tuple[int, FileIdentity]] | None = getattr(_SCOPE, "pins", None)

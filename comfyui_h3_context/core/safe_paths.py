@@ -44,6 +44,25 @@ def _native_io_path(path: Path, *, force: bool = False) -> Path:
     return Path("\\\\?\\UNC\\" + value[2:] if value.startswith("\\\\") else "\\\\?\\" + value)
 
 
+def _logical_path(path: Path) -> Path:
+    """Return the ordinary spelling of a path that may carry the extended-length prefix.
+
+    CRITICAL: ``resolve()`` of an operand that went through ``_native_io_path`` can come back with
+    the ``\\\\?\\`` prefix. A caller that compares or stores that result against ordinary lexical
+    paths would reject its own long root (the assembly lease checks did,), or persist the
+    extended spelling and change logical identities. Strip it before comparing or keeping the value.
+    """
+
+    if os.name != "nt":
+        return path
+    value = str(path)
+    if value.startswith("\\\\?\\UNC\\"):
+        return Path("\\\\" + value[8:])
+    if len(value) >= 7 and value.startswith("\\\\?\\") and value[5:7] == ":\\":
+        return Path(value[4:])
+    return path
+
+
 def _absolute_lexical(path: Path) -> Path:
     if not isinstance(path, Path):
         raise UnsafePathError("path must be a pathlib.Path")

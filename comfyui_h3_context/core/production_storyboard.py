@@ -11,10 +11,11 @@ from dataclasses import dataclass, fields, replace
 from dataclasses import field as dataclass_field
 from decimal import Decimal
 from enum import Enum
-from typing import Any, cast, overload
+from types import MappingProxyType
+from typing import Any, Final, TypeGuard, cast, overload
 
 from .canonical import canonical_fingerprint
-from .contracts import AssetRole, TaskMode
+from .contracts import AssetRole, MediaKind, TaskMode
 from .errors import PromptRenderingError
 from .length import FPS
 from .native_mode_matrix import build_default_native_mode_matrix
@@ -22,6 +23,8 @@ from .production_duration import (
     MAX_H3_SEGMENT_SECONDS,
     MAX_PRODUCTION_DURATION_SECONDS,
     MAX_PRODUCTION_SEGMENTS,
+    ContinuousBoundaryRulesV1,
+    DurationPlanRefusalCodeV1,
     ProductionDurationError,
     ProductionDurationIntentV1,
     SegmentationPolicyV1,
@@ -48,6 +51,20 @@ from .production_semantics import (
     validate_semantic_references,
 )
 from .rendering import render_production_segment_prompt
+from .sequence_continuation import (
+    CONTINUOUS_TASK_MODES,
+    JOIN_CONTINUATION_V1,
+    JOIN_CUT,
+    MAX_PINNED_SHOWN_SECONDS,
+    PIN_FRAMES,
+    continuous_join_allowed,
+    lattice_generation_frames,
+)
+from .sequence_execution import (
+    ExecutionOriginV1,
+    SequenceExecutionDescriptorV1,
+    SequenceExecutionError,
+)
 
 PRODUCTION_PLANNING_CONTEXT_SCHEMA = "h3.context.production_planning_context.v1"
 PLANNING_ASSET_SCHEMA = "h3.context.production_planning_asset.v1"
@@ -57,12 +74,16 @@ STORYBOARD_ADMISSION_SCHEMA = "h3.context.storyboard_admission.v1"
 STORYBOARD_ADMISSION_REFUSAL_SCHEMA = "h3.context.storyboard_admission_refusal.v1"
 SHOT_MAPPING_SCHEMA = "h3.context.segment_shot_mapping.v1"
 PROPOSAL_SEGMENT_SCHEMA = "h3.context.segmentation_proposal_segment.v1"
+#: A continuous-join segment. A cut segment keeps ``PROPOSAL_SEGMENT_SCHEMA`` and its exact bytes.
+PROPOSAL_SEGMENT_CONTINUATION_SCHEMA = "h3.context.segmentation_proposal_segment.v2"
+MAX_CONTINUATION_PREDECESSOR_ARTIFACTS = 2
 SEGMENTATION_PROPOSAL_SCHEMA = "h3.context.segmentation_proposal.v1"
 SEGMENTATION_PROPOSAL_REFUSAL_SCHEMA = "h3.context.segmentation_proposal_refusal.v1"
 PROMPT_TEXT_FINGERPRINT_SCHEMA = "h3.context.prompt_text_fingerprint.v1"
 PRODUCTION_PLANNING_CONTEXT_V2_SCHEMA = "h3.context.production_planning_context.v2"
 STORYBOARD_ADMISSION_V2_SCHEMA = "h3.context.storyboard_admission.v2"
 SEGMENTATION_PROPOSAL_V2_SCHEMA = "h3.context.segmentation_proposal.v2"
+SEGMENTATION_PROPOSAL_V3_SCHEMA = "h3.context.segmentation_proposal.v3"
 
 MAX_STORYBOARD_SHOTS = 64
 MAX_TEXT_LENGTH = 8_192
@@ -113,12 +134,40 @@ class ProposalBlockerCodeV1(str, Enum):
     MANAGED_EXECUTION_QUALIFICATION_PENDING = "managed_execution_qualification_pending"
     MANAGED_EXECUTION_UNSUPPORTED = "managed_execution_unsupported"
     LOCAL_REFERENCE_UNAVAILABLE = "local_reference_unavailable"
+    SEQUENCE_REFERENCE_CAPACITY_EXCEEDED = "sequence_reference_capacity_exceeded"
+    # A continuous boundary whose 0.5 s on either side holds the start of a timed dialogue or
+    # exact-text event, in a plan that no partition with a quiet head and tail admits.
+    CONTINUATION_HEAD_NOT_QUIET = "continuation_head_not_quiet"
+    # A fixed segment length past the continued cap would start inside a shot (fixed 15 s).
+    FIXED_SEGMENT_TOO_LONG_TO_CONTINUE = "fixed_segment_too_long_to_continue"
+    # A joined segment holds a shot change whose generated time reaches its Context's declared
+    # end (F17), in a plan that no partition keeping every shot change inside its clip admits.
+    CONTINUATION_SHOT_CHANGE_TOO_LATE = "continuation_shot_change_too_late"
 
 
 class ManagedExecutionQualificationV1(str, Enum):
     PENDING = "pending"
     QUALIFIED = "qualified"
     UNSUPPORTED = "unsupported"
+
+
+class SegmentJoinSettingV1(str, Enum):
+    """The plan-level join setting: whether a boundary inside one shot may be continuous."""
+
+    CONTINUOUS = "continuous"
+    CUTS = "cuts"
+
+
+#: The default join (OWNER-185, confirmed by OWNER-192). It is one named value, so that
+#: "continuous by default" and "cuts by default, continuous opt-in" differ by this value, its
+#: copy and its tests, and nothing else. A context at the default omits the member.
+DEFAULT_SEGMENT_JOINS = SegmentJoinSettingV1.CONTINUOUS
+#: Shown time kept free of the start of a timed line on either side of a continuous boundary.
+CONTINUATION_QUIET_MILLISECONDS = 500
+#: The generated head a continuous join adds before the shown clip: the pin, 39 / 24 s.
+CONTINUATION_HEAD_MILLISECONDS = PIN_FRAMES * 1000 // FPS
+if PIN_FRAMES * 1000 % FPS:  # pragma: no cover - a pin of whole milliseconds is a contract
+    raise ProductionStoryboardError("continuation_head_milliseconds")
 
 
 class SegmentationProposalRefusalCodeV1(str, Enum):
@@ -547,6 +596,36 @@ def _validate_shot_references(
         raise ProductionStoryboardError("storyboard_reference_membership")
 
 
+def _exact_dialogue_blocks(text: str) -> tuple[str, ...]:
+    """The ``<d>...</d>`` blocks of one shot's own text, in reading order.
+
+    GUARD: the canonical parse and the user-reviewed typed route must read exact dialogue
+    through this one function. A typed shot that arrives with an empty ``exact_dialogue`` is
+    still a shot whose text carries its lines; if the typed route stops deriving them, the
+    shot is no longer a hard boundary, the search may cut it, and every segment that overlaps
+    it repeats all of its lines. Never give the typed route its own pattern or a looser rule.
+    """
+
+    return tuple(item.group(0) for item in _DIALOGUE.finditer(text))
+
+
+def _typed_shots_with_derived_dialogue(
+    shots: tuple[StoryboardShotV1, ...],
+) -> tuple[StoryboardShotV1, ...]:
+    """Give each typed shot the exact dialogue its own text carries, as a canonical shot has.
+
+    A non-empty ``exact_dialogue`` from the client is kept exactly as sent. A shot whose text
+    holds blocks and whose wire list is empty gets those blocks and becomes a hard boundary,
+    whatever the user's checkbox says; a shot without blocks is returned unchanged.
+    """
+
+    derived: list[StoryboardShotV1] = []
+    for shot in shots:
+        blocks = () if shot.exact_dialogue else _exact_dialogue_blocks(shot.text)
+        derived.append(replace(shot, exact_dialogue=blocks, hard_boundary=True) if blocks else shot)
+    return tuple(derived)
+
+
 def _parse_canonical_storyboard(
     text: str, target_milliseconds: int
 ) -> tuple[StoryboardShotV1, ...]:
@@ -592,7 +671,7 @@ def _parse_canonical_storyboard(
         if not content:
             raise ProductionStoryboardError("storyboard_unavailable")
         end = starts[index + 1] if index + 1 < len(starts) else target_milliseconds
-        dialogue = tuple(item.group(0) for item in _DIALOGUE.finditer(content))
+        dialogue = _exact_dialogue_blocks(content)
         rows.append(
             StoryboardShotV1(
                 shot_id=f"shot_{index + 1}",
@@ -1022,7 +1101,14 @@ class ProductionStoryboardAdmissionService:
                 return StoryboardAdmissionRefusalV1(
                     request.request_id, StoryboardAdmissionRefusalCodeV1.USER_REVIEW_REQUIRED
                 )
-            shots = request.typed_rows
+            try:
+                # The derived shots pass the same shot validation as a canonical shot; the
+                # request itself, and so its replay fingerprint, keeps the rows as sent.
+                shots = _typed_shots_with_derived_dialogue(request.typed_rows)
+            except ValueError:
+                return StoryboardAdmissionRefusalV1(
+                    request.request_id, StoryboardAdmissionRefusalCodeV1.STORYBOARD_UNAVAILABLE
+                )
             try:
                 _validate_coverage(shots, context.production_target_duration_seconds * 1000)
             except ProductionStoryboardError:
@@ -1185,8 +1271,12 @@ class ProposalSegmentV1:
     shot_mappings: tuple[SegmentShotMappingV1, ...]
     local_prompt: str
     predecessor_segment_id: str | None
-    join_policy: str = "cut"
+    join_policy: str = JOIN_CUT
     predecessor_artifact_ids: tuple[str, ...] = ()
+    #: A continuation segment is pinned to the end of its predecessor and trims the pin off its own
+    #: head; both are the fixed 39-frame window. A cut segment has neither.
+    pin_frames: int = 0
+    head_trim_frames: int = 0
 
     def __post_init__(self) -> None:
         _identifier(self.segment_id, "proposal_segment_id")
@@ -1232,10 +1322,40 @@ class ProposalSegmentV1:
         _text(self.local_prompt, "proposal_segment_local_prompt", MAX_PROMPT_LENGTH)
         if self.predecessor_segment_id is not None:
             _identifier(self.predecessor_segment_id, "proposal_segment_predecessor")
-        if self.join_policy != "cut" or self.predecessor_artifact_ids:
+        if self.join_policy == JOIN_CUT:
+            if self.predecessor_artifact_ids or self.pin_frames or self.head_trim_frames:
+                raise ProductionStoryboardError("proposal_segment_join_policy")
+        elif self.join_policy == JOIN_CONTINUATION_V1:
+            # A continuous join needs a predecessor to pin: the first segment is always a cut.
+            if (
+                self.ordinal < 2
+                or self.predecessor_segment_id is None
+                or self.pin_frames != PIN_FRAMES
+                or self.head_trim_frames != PIN_FRAMES
+                or type(self.predecessor_artifact_ids) is not tuple
+                or len(self.predecessor_artifact_ids) > MAX_CONTINUATION_PREDECESSOR_ARTIFACTS
+            ):
+                raise ProductionStoryboardError("proposal_segment_join_policy")
+            _identifiers(
+                self.predecessor_artifact_ids,
+                "proposal_segment_artifact_ids",
+                MAX_CONTINUATION_PREDECESSOR_ARTIFACTS,
+            )
+        else:
             raise ProductionStoryboardError("proposal_segment_join_policy")
 
     def to_wire(self) -> dict[str, object]:
+        wire = self._cut_shaped_wire()
+        if self.join_policy != JOIN_CONTINUATION_V1:
+            return wire
+        # A continuation segment is a new schema version with two more members; the cut wire above
+        # is untouched, so every cut proposal keeps its bytes and its fingerprint.
+        wire["schema"] = PROPOSAL_SEGMENT_CONTINUATION_SCHEMA
+        wire["pin_frames"] = self.pin_frames
+        wire["head_trim_frames"] = self.head_trim_frames
+        return wire
+
+    def _cut_shaped_wire(self) -> dict[str, object]:
         return {
             "schema": PROPOSAL_SEGMENT_SCHEMA,
             "segment_id": self.segment_id,
@@ -1273,9 +1393,22 @@ class ProposalSegmentV1:
                 "predecessor_artifact_ids",
             }
         )
-        wire = _closed_dict(value, "proposal_segment_wire", keys)
-        if wire["schema"] != PROPOSAL_SEGMENT_SCHEMA:
+        # CRITICAL: dispatch on the schema string before anything is read, and refuse a version this
+        # reader does not know. A continuation document must never be decoded as a cut (it would
+        # drop the pin and the trim silently), and a cut document must never carry a continuation
+        # policy under the cut schema.
+        continuation = (
+            type(value) is dict and value.get("schema") == PROPOSAL_SEGMENT_CONTINUATION_SCHEMA
+        )
+        wire = _closed_dict(
+            value,
+            "proposal_segment_wire",
+            keys | {"pin_frames", "head_trim_frames"} if continuation else keys,
+        )
+        if wire["schema"] != PROPOSAL_SEGMENT_SCHEMA and not continuation:
             raise ProductionStoryboardError("proposal_segment_schema")
+        if wire["join_policy"] != (JOIN_CONTINUATION_V1 if continuation else JOIN_CUT):
+            raise ProductionStoryboardError("proposal_segment_join_policy")
         assets = _wire_tuple(wire["asset_ids"], "proposal_segment_asset_ids_wire", 12)
         shots = _wire_tuple(
             wire["assigned_shot_ids"], "proposal_segment_shot_ids_wire", MAX_STORYBOARD_SHOTS
@@ -1284,7 +1417,9 @@ class ProposalSegmentV1:
             wire["shot_mappings"], "proposal_segment_shot_mappings_wire", MAX_STORYBOARD_SHOTS
         )
         artifacts = _wire_tuple(
-            wire["predecessor_artifact_ids"], "proposal_segment_artifact_ids_wire", 0
+            wire["predecessor_artifact_ids"],
+            "proposal_segment_artifact_ids_wire",
+            MAX_CONTINUATION_PREDECESSOR_ARTIFACTS if continuation else 0,
         )
         predecessor = wire["predecessor_segment_id"]
         if predecessor is not None and type(predecessor) is not str:
@@ -1303,8 +1438,10 @@ class ProposalSegmentV1:
             shot_mappings=tuple(SegmentShotMappingV1.from_wire(item) for item in mappings),
             local_prompt=cast(str, wire["local_prompt"]),
             predecessor_segment_id=predecessor,
-            join_policy=cast(str, wire["join_policy"]),
+            join_policy=wire["join_policy"],
             predecessor_artifact_ids=tuple(cast(tuple[str, ...], artifacts)),
+            pin_frames=cast(int, wire["pin_frames"]) if continuation else 0,
+            head_trim_frames=cast(int, wire["head_trim_frames"]) if continuation else 0,
         )
 
 
@@ -1342,6 +1479,12 @@ class SegmentationProposalV1:
             predecessor = None if index == 1 else self.segments[index - 2].segment_id
             if segment.ordinal != index or segment.predecessor_segment_id != predecessor:
                 raise ProductionStoryboardError("segmentation_proposal_segment_order")
+        # IMPORTANT: retained V1 work stays under its frozen cut-only contract. Only the current
+        # (V2) proposal may carry a continuous join, so a V1 document can never smuggle one in.
+        if type(self) is SegmentationProposalV1 and any(
+            segment.join_policy != JOIN_CUT for segment in self.segments
+        ):
+            raise ProductionStoryboardError("segmentation_proposal_segments")
         for values, field in (
             (self.blocker_codes, "segmentation_proposal_blockers"),
             (self.start_hold_codes, "segmentation_proposal_start_holds"),
@@ -1386,52 +1529,8 @@ class SegmentationProposalV1:
 
     @classmethod
     def from_wire(cls, value: object) -> SegmentationProposalV1:
-        keys = frozenset(
-            {
-                "schema",
-                "proposal_id",
-                "revision",
-                "planning_context_fingerprint",
-                "storyboard_admission_fingerprint",
-                "duration_intent_fingerprint",
-                "duration_plan",
-                "segments",
-                "blocker_codes",
-                "start_hold_codes",
-                "importable",
-                "startable",
-                "fingerprint",
-            }
-        )
-        wire = _closed_dict(value, "segmentation_proposal_wire", keys)
-        if wire["schema"] != SEGMENTATION_PROPOSAL_SCHEMA:
-            raise ProductionStoryboardError("segmentation_proposal_schema")
-        segments = _wire_tuple(wire["segments"], "segmentation_proposal_segments_wire")
-        blockers = _wire_tuple(wire["blocker_codes"], "segmentation_proposal_blockers_wire")
-        holds = _wire_tuple(wire["start_hold_codes"], "segmentation_proposal_holds_wire")
-        result = cls(
-            proposal_id=cast(str, wire["proposal_id"]),
-            revision=cast(int, wire["revision"]),
-            planning_context_fingerprint=cast(str, wire["planning_context_fingerprint"]),
-            storyboard_admission_fingerprint=cast(str, wire["storyboard_admission_fingerprint"]),
-            duration_intent_fingerprint=cast(str, wire["duration_intent_fingerprint"]),
-            duration_plan=SegmentDurationPlanV1.from_wire(wire["duration_plan"]),
-            segments=tuple(ProposalSegmentV1.from_wire(item) for item in segments),
-            blocker_codes=tuple(
-                cast(
-                    ProposalBlockerCodeV1,
-                    _enum(item, ProposalBlockerCodeV1, "segmentation_proposal_blocker"),
-                )
-                for item in blockers
-            ),
-            start_hold_codes=tuple(
-                cast(
-                    ProposalBlockerCodeV1,
-                    _enum(item, ProposalBlockerCodeV1, "segmentation_proposal_hold"),
-                )
-                for item in holds
-            ),
-        )
+        wire, values = _proposal_base_wire(value)
+        result = cls(**values)
         if wire["importable"] is not result.importable or wire["startable"] is not result.startable:
             raise ProductionStoryboardError("segmentation_proposal_capability_flags")
         if wire["fingerprint"] != result.fingerprint:
@@ -1491,6 +1590,57 @@ class SegmentationProposalRefusalV1:
         )
 
 
+def _local_task_mode(mode: TaskMode, ordinal: int, count: int) -> TaskMode:
+    """The local mode of segment ``ordinal`` of ``count`` in a plan of global ``mode``."""
+
+    if count == 1 or mode in (TaskMode.T2VA, TaskMode.REF2VA):
+        return mode
+    if ordinal == 1 and mode in (TaskMode.I2VA, TaskMode.FL2VA):
+        return TaskMode.I2VA
+    if ordinal == count and mode in (TaskMode.L2VA, TaskMode.FL2VA):
+        return TaskMode.L2VA
+    return TaskMode.T2VA
+
+
+#: The exact role set of a frame or text plan's media, as the request admits it
+#: (``official_context_ir._validate_mode_and_media``); a Ref2VA plan's roles are free.
+_PLAN_ROLES: Final = MappingProxyType(
+    {
+        TaskMode.T2VA: frozenset(),
+        TaskMode.I2VA: frozenset({AssetRole.FIRST_FRAME}),
+        TaskMode.L2VA: frozenset({AssetRole.LAST_FRAME}),
+        TaskMode.FL2VA: frozenset({AssetRole.FIRST_FRAME, AssetRole.LAST_FRAME}),
+    }
+)
+
+
+def _global_task_mode(
+    segments: tuple[ProposalSegmentV1, ...], roles: frozenset[AssetRole]
+) -> TaskMode | None:
+    """The global mode whose local shapes and media roles a proposal has, or None if none.
+
+    A proposal keeps its context's fingerprint, not the context. For two or more segments each
+    global mode has its own sequence of local shapes (``_local_task_mode``), and ``roles`` (the
+    plan's reference registry, as the proposal's semantic authority keeps it) must be that
+    mode's own; a single segment has no join to judge.
+
+    CRITICAL: the shapes alone are not enough. An L2VA plan whose last segment became local
+    T2VA has a T2VA plan's shapes; judged by shapes only, it would be admitted as a joined text
+    plan.
+    """
+
+    count = len(segments)
+    shapes = tuple(segment.task_mode for segment in segments)
+    matches = [
+        mode
+        for mode in TaskMode
+        if tuple(_local_task_mode(mode, ordinal, count) for ordinal in range(1, count + 1))
+        == shapes
+        and _PLAN_ROLES.get(mode, roles) == roles
+    ]
+    return matches[0] if len(matches) == 1 else None
+
+
 def _task_assets(
     context: ProductionPlanningContextV1, ordinal: int, count: int
 ) -> tuple[TaskMode, tuple[str, ...], bool]:
@@ -1510,22 +1660,13 @@ def _task_assets(
             TaskMode.REF2VA: bool(references),
         }[mode]
         return mode, references, required
-    if mode is TaskMode.T2VA:
+    local = _local_task_mode(mode, ordinal, count)
+    if local is TaskMode.T2VA:
         return TaskMode.T2VA, (), True
-    if mode is TaskMode.I2VA:
-        return (
-            (TaskMode.I2VA, first, len(first) == 1) if ordinal == 1 else (TaskMode.T2VA, (), True)
-        )
-    if mode is TaskMode.FL2VA:
-        if ordinal == 1:
-            return TaskMode.I2VA, first, len(first) == 1
-        if ordinal == count:
-            return TaskMode.L2VA, last, len(last) == 1
-        return TaskMode.T2VA, (), True
-    if mode is TaskMode.L2VA:
-        return (
-            (TaskMode.L2VA, last, len(last) == 1) if ordinal == count else (TaskMode.T2VA, (), True)
-        )
+    if local is TaskMode.I2VA:
+        return TaskMode.I2VA, first, len(first) == 1
+    if local is TaskMode.L2VA:
+        return TaskMode.L2VA, last, len(last) == 1
     # CRITICAL: frame roles anchor the whole video, not every cut. Keep ordinary references in
     # registry order; repeating a frame here makes later clips claim the same opening/closing.
     local_references = tuple(
@@ -1547,6 +1688,66 @@ def _clip_duration_seconds(allocation: SegmentDurationAllocationV1) -> Decimal:
     return Decimal(allocation.frame_count) / Decimal(FPS)
 
 
+def _continued_clip_duration_seconds(allocation: SegmentDurationAllocationV1) -> Decimal:
+    """The mark of a continuation segment: the clip it generates, its pin included (F6)."""
+
+    # GUARD: the same rule as the cut mark above, on the generated length. A continuation
+    # segment generates lattice(24 S + 39) frames and its Context reports that length, so the
+    # shown seconds' lattice length here would disagree with the clip by the whole pin.
+    generated = lattice_generation_frames(allocation.requested_seconds, pinned=True)
+    return Decimal(generated) / Decimal(FPS)
+
+
+def _continuous_joins_eligible(
+    context: ProductionPlanningContextV1, admission: ProductionStoryboardAdmissionV1
+) -> bool:
+    """Whether a boundary inside one shot may be continuous: V2, a table mode, joins continuous."""
+
+    return (
+        isinstance(context, ProductionPlanningContextV2)
+        and isinstance(admission, ProductionStoryboardAdmissionV2)
+        and context.global_task_mode in CONTINUOUS_TASK_MODES
+        and context.segment_joins is SegmentJoinSettingV1.CONTINUOUS
+    )
+
+
+def _continuous_boundary_rules(
+    shots: tuple[StoryboardShotV1, ...], authority: ProductionSemanticAuthorityV1
+) -> ContinuousBoundaryRulesV1:
+    """The per-boundary rules of F4, F7 and F17, derived from the storyboard alone.
+
+    A boundary at a shot change or at a required cut stays a cut (the planner's Q-1 ruling);
+    any other boundary falls inside one shot and is continuous. The quiet events are the
+    starts of the shots that carry dialogue or exact text and of the immutable timed spans.
+    Every shot start after the first is a shot change a joined segment must keep inside its
+    declared clip once the pin head shifts it (F17).
+    """
+
+    cuts = frozenset(shot.end_milliseconds for shot in shots[:-1]) | frozenset(
+        authority.required_cut_milliseconds
+    )
+    events = {
+        shot.start_milliseconds
+        for shot in shots
+        if shot.hard_boundary or shot.exact_dialogue or shot.visible_text
+    }
+    events.update(
+        span.start_milliseconds
+        for span in authority.timed_spans
+        if span.split_policy.value == "immutable"
+    )
+    return ContinuousBoundaryRulesV1(
+        cut_milliseconds=cuts,
+        max_continued_seconds=MAX_PINNED_SHOWN_SECONDS,
+        quiet_event_milliseconds=tuple(sorted(events)),
+        quiet_margin_milliseconds=CONTINUATION_QUIET_MILLISECONDS,
+        shot_start_milliseconds=tuple(
+            sorted({shot.start_milliseconds for shot in shots if shot.start_milliseconds > 0})
+        ),
+        head_frames=PIN_FRAMES,
+    )
+
+
 def _format_time(milliseconds: int) -> str:
     minutes, remainder = divmod(milliseconds, 60_000)
     seconds, millis = divmod(remainder, 1000)
@@ -1557,13 +1758,16 @@ def _render_local_prompt(
     context: ProductionPlanningContextV1,
     allocation: SegmentDurationAllocationV1,
     shots: tuple[StoryboardShotV1, ...],
+    join_policy: str = JOIN_CUT,
 ) -> tuple[str, tuple[SegmentShotMappingV1, ...]]:
     segment_start = allocation.requested_start_seconds * 1000
     segment_end = allocation.requested_end_seconds * 1000
+    # A cut segment's line is the literal ``join_policy: cut``, so cut prompts keep their bytes.
+    # The generated-timeline timecodes of a continuation segment (D-07) are the next item's work.
     lines = [
         f"production_segment: {allocation.ordinal}",
         f"global_span: {_format_time(segment_start)}-{_format_time(segment_end)}",
-        "join_policy: cut",
+        f"join_policy: {join_policy}",
     ]
     if context.subject_ids:
         lines.append("global_subject_ids: " + ", ".join(context.subject_ids))
@@ -1622,11 +1826,22 @@ def build_segmentation_proposal(
     admission: ProductionStoryboardAdmissionV1,
     *,
     native_modes: frozenset[TaskMode] | None = None,
+    cut_boundaries_milliseconds: frozenset[int] = frozenset(),
 ) -> SegmentationProposalV1 | SegmentationProposalRefusalV1:
-    """Create one deterministic immutable proposal, never executable work."""
+    """Create one deterministic immutable proposal, never executable work.
+
+    ``cut_boundaries_milliseconds`` is the user's per-boundary switch: each entry names a
+    boundary the plan derives as continuous and turns it into a cut. It never moves the
+    partition, and a cut boundary can never be switched to continuous.
+    """
 
     try:
-        return _build_segmentation_proposal(context, admission, native_modes=native_modes)
+        return _build_segmentation_proposal(
+            context,
+            admission,
+            native_modes=native_modes,
+            cut_boundaries_milliseconds=cut_boundaries_milliseconds,
+        )
     except (ProductionSemanticError, PromptRenderingError, ProductionDurationError):
         return SegmentationProposalRefusalV1(
             context.fingerprint,
@@ -1640,8 +1855,13 @@ def _build_segmentation_proposal(
     admission: ProductionStoryboardAdmissionV1,
     *,
     native_modes: frozenset[TaskMode] | None,
+    cut_boundaries_milliseconds: frozenset[int] = frozenset(),
 ) -> SegmentationProposalV1 | SegmentationProposalRefusalV1:
 
+    if type(cut_boundaries_milliseconds) is not frozenset or any(
+        type(value) is not int for value in cut_boundaries_milliseconds
+    ):
+        raise ProductionStoryboardError("proposal_cut_boundaries")
     if type(context) not in (ProductionPlanningContextV1, ProductionPlanningContextV2):
         raise ProductionStoryboardError("proposal_context")
     if type(admission) not in (ProductionStoryboardAdmissionV1, ProductionStoryboardAdmissionV2):
@@ -1716,7 +1936,39 @@ def _build_segmentation_proposal(
             required_cut_milliseconds=admission.semantic_authority.required_cut_milliseconds,
             forbidden_cut_intervals_milliseconds=tuple(sorted(forbidden)),
         )
-    duration_plan = solve_segment_duration_plan(intent, constraints=cut_constraints)
+    continuous_rules = (
+        _continuous_boundary_rules(admission.shots, admission.semantic_authority)
+        if _continuous_joins_eligible(context, admission)
+        and isinstance(admission, ProductionStoryboardAdmissionV2)
+        else None
+    )
+    duration_plan = solve_segment_duration_plan(
+        intent, constraints=cut_constraints, continuation=continuous_rules
+    )
+    if continuous_rules is not None and type(duration_plan) is SegmentDurationPlanRefusalV1:
+        # F7 and F17: the quiet head and tail, and every shot change inside a joined clip, are
+        # feasibility first. Only when no partition has them is the plan made with the cap
+        # alone, and the proposal then carries the blockers below (the user may switch the
+        # boundary to a cut, which clears both without a re-solve).
+        relaxed = solve_segment_duration_plan(
+            intent, constraints=cut_constraints, continuation=continuous_rules.cap_only()
+        )
+        if type(relaxed) is SegmentDurationPlanV1:
+            duration_plan = relaxed
+    fixed_too_long = False
+    if (
+        continuous_rules is not None
+        and type(duration_plan) is SegmentDurationPlanRefusalV1
+        and duration_plan.code is DurationPlanRefusalCodeV1.FIXED_SEGMENT_OUT_OF_DOMAIN
+    ):
+        # F8: a fixed length past the continued cap would start inside a shot (fixed 15 s).
+        # The base partition is kept with every boundary a cut and the proposal is blocked
+        # with the typed reason, so the user sees why and changes the length or the joins;
+        # nothing is ever joined or cut inside a shot silently. A refusal would reach the
+        # browser as a bare status, without its reason.
+        base_plan = solve_segment_duration_plan(intent, constraints=cut_constraints)
+        if type(base_plan) is SegmentDurationPlanV1:
+            duration_plan, continuous_rules, fixed_too_long = base_plan, None, True
     if type(duration_plan) is SegmentDurationPlanRefusalV1:
         return SegmentationProposalRefusalV1(
             context.fingerprint,
@@ -1741,6 +1993,23 @@ def _build_segmentation_proposal(
             admission.fingerprint,
             SegmentationProposalRefusalCodeV1.SEMANTIC_PRESERVATION_UNAVAILABLE,
         )
+    reference_kinds: dict[str, MediaKind] | None = None
+    if (
+        isinstance(context, ProductionPlanningContextV2)
+        and context.global_task_mode is TaskMode.REF2VA
+        and len(duration_plan.allocations) > 1
+    ):
+        # CRITICAL: only canonical definitions own media kinds; roles and ID prefixes cannot
+        # distinguish images from videos. Missing definitions must refuse, never undercount.
+        definitions = {
+            item.asset_id: item for item in context.semantic_authority.reference_definitions
+        }
+        if any(
+            item.asset_id not in definitions or definitions[item.asset_id].role is not item.role
+            for item in context.assets
+        ):
+            raise ProductionSemanticError("sequence_reference_kind_unavailable")
+        reference_kinds = {asset_id: item.kind for asset_id, item in definitions.items()}
     if native_modes is None:
         native_modes = frozenset(
             item.task_mode for item in build_default_native_mode_matrix().modes
@@ -1759,6 +2028,26 @@ def _build_segmentation_proposal(
         for shot in admission.shots
     ):
         blockers.append(ProposalBlockerCodeV1.HARD_CONTENT_CROSSES_BOUNDARY)
+    if fixed_too_long:
+        blockers.append(ProposalBlockerCodeV1.FIXED_SEGMENT_TOO_LONG_TO_CONTINUE)
+    continuous_boundaries: frozenset[int] = frozenset()
+    if continuous_rules is not None:
+        continuous_boundaries = frozenset(
+            boundary for boundary in boundaries if continuous_rules.is_continuous(boundary)
+        )
+    # The switch names boundaries of this very partition that derive continuous; anything else
+    # is a stale or forged request, and a cut boundary never becomes continuous.
+    if not cut_boundaries_milliseconds <= continuous_boundaries:
+        return SegmentationProposalRefusalV1(
+            context.fingerprint,
+            admission.fingerprint,
+            SegmentationProposalRefusalCodeV1.SOURCE_BINDING_STALE,
+        )
+    continuous_boundaries -= cut_boundaries_milliseconds
+    if continuous_rules is not None and any(
+        not continuous_rules.quiet_at(boundary) for boundary in continuous_boundaries
+    ):
+        blockers.append(ProposalBlockerCodeV1.CONTINUATION_HEAD_NOT_QUIET)
 
     segments: list[ProposalSegmentV1] = []
     semantic_slices: list[ProductionSemanticSliceV1] = []
@@ -1773,6 +2062,27 @@ def _build_segmentation_proposal(
         task_mode, asset_ids, assets_ready = _task_assets(
             context, allocation.ordinal, len(duration_plan.allocations)
         )
+        continued = start in continuous_boundaries and continuous_join_allowed(
+            context.global_task_mode,
+            allocation.ordinal,
+            len(duration_plan.allocations),
+            task_mode,
+        )
+        if (
+            continued
+            and continuous_rules is not None
+            and not continuous_rules.shot_changes_fit(start, end)
+            and ProposalBlockerCodeV1.CONTINUATION_SHOT_CHANGE_TOO_LATE not in blockers
+        ):
+            blockers.append(ProposalBlockerCodeV1.CONTINUATION_SHOT_CHANGE_TOO_LATE)
+        # IMPORTANT: count after frame ownership. Counting the parent union rejects the valid
+        # first/last/common-video set; filtering to capacity would silently drop required media.
+        if reference_kinds is not None and (
+            sum(reference_kinds[asset_id] is MediaKind.IMAGE for asset_id in asset_ids) > 1
+            or sum(reference_kinds[asset_id] is MediaKind.VIDEO for asset_id in asset_ids) > 1
+        ):
+            if ProposalBlockerCodeV1.SEQUENCE_REFERENCE_CAPACITY_EXCEEDED not in blockers:
+                blockers.append(ProposalBlockerCodeV1.SEQUENCE_REFERENCE_CAPACITY_EXCEEDED)
         # CRITICAL: global membership does not grant this cut's local mode access to an image.
         # Preserve the frozen mode/asset table and block the proposal instead of dropping a bind.
         referenced_assets = {asset for shot in assigned for asset in shot.asset_ids}
@@ -1819,18 +2129,24 @@ def _build_segmentation_proposal(
             )
             # IMPORTANT: bind identity to source inputs before slicing; the slice names this
             # segment, so hashing its rendered output here would create a circular identity.
-            segment_id = (
-                "segment_"
-                + canonical_fingerprint(
-                    {
-                        "context": context.fingerprint,
-                        "admission": admission.fingerprint,
-                        "allocation": allocation.to_wire(),
-                        "task_mode": task_mode.value,
-                        "asset_ids": list(asset_ids),
-                    }
-                )[7:31]
-            )
+            identity: dict[str, object] = {
+                "context": context.fingerprint,
+                "admission": admission.fingerprint,
+                "allocation": allocation.to_wire(),
+                "task_mode": task_mode.value,
+                "asset_ids": list(asset_ids),
+            }
+            if continued:
+                # CRITICAL (F5): a join change always changes the segment id, and a cut id keeps
+                # its bytes. A continuation segment renders a different prompt for the same
+                # inputs, so without these members one id would name a cut prompt and a
+                # continuation prompt; adding them to every segment would move every cut id.
+                identity.update(
+                    join_policy=JOIN_CONTINUATION_V1,
+                    pin_frames=PIN_FRAMES,
+                    head_trim_frames=PIN_FRAMES,
+                )
+            segment_id = "segment_" + canonical_fingerprint(identity)[7:31]
             semantic_slice = slice_production_semantics(
                 admission.semantic_authority,
                 segment_id=segment_id,
@@ -1858,9 +2174,16 @@ def _build_segmentation_proposal(
                     if task_mode is TaskMode.REF2VA
                     else "integrated_multimodal_description"
                 ),
-                clip_duration_seconds=_clip_duration_seconds(allocation),
+                clip_duration_seconds=(
+                    _continued_clip_duration_seconds(allocation)
+                    if continued
+                    else _clip_duration_seconds(allocation)
+                ),
                 hard_constraints=context.hard_constraints,
                 source_reference_definitions=admission.semantic_authority.reference_definitions,
+                # F6: a continuation segment's clocks are generated time, the shown time plus
+                # the pin; the mappings below keep the shown time for the dialogue checks.
+                head_offset_milliseconds=CONTINUATION_HEAD_MILLISECONDS if continued else 0,
             ).text
         else:
             local_prompt, mappings = _render_local_prompt(context, allocation, assigned)
@@ -1888,6 +2211,9 @@ def _build_segmentation_proposal(
                 shot_mappings=mappings,
                 local_prompt=local_prompt,
                 predecessor_segment_id=segments[-1].segment_id if segments else None,
+                join_policy=JOIN_CONTINUATION_V1 if continued else JOIN_CUT,
+                pin_frames=PIN_FRAMES if continued else 0,
+                head_trim_frames=PIN_FRAMES if continued else 0,
             )
         )
     holds: tuple[ProposalBlockerCodeV1, ...]
@@ -1905,17 +2231,19 @@ def _build_segmentation_proposal(
         "blockers": [item.value for item in blockers],
         "holds": [item.value for item in holds],
     }
-    proposal = SegmentationProposalV1(
-        proposal_id="proposal_" + canonical_fingerprint(proposal_material)[7:31],
-        revision=1,
-        planning_context_fingerprint=context.fingerprint,
-        storyboard_admission_fingerprint=admission.fingerprint,
-        duration_intent_fingerprint=context.duration_intent_fingerprint,
-        duration_plan=duration_plan,
-        segments=tuple(segments),
-        blocker_codes=tuple(blockers),
-        start_hold_codes=holds,
-    )
+    # IMPORTANT: a continuous join is never built into V1 (its frozen cut-only contract refuses
+    # one), so the members are gathered here and V2 is built from them directly.
+    proposal_values: dict[str, Any] = {
+        "proposal_id": "proposal_" + canonical_fingerprint(proposal_material)[7:31],
+        "revision": 1,
+        "planning_context_fingerprint": context.fingerprint,
+        "storyboard_admission_fingerprint": admission.fingerprint,
+        "duration_intent_fingerprint": context.duration_intent_fingerprint,
+        "duration_plan": duration_plan,
+        "segments": tuple(segments),
+        "blocker_codes": tuple(blockers),
+        "start_hold_codes": holds,
+    }
     if isinstance(admission, ProductionStoryboardAdmissionV2):
         try:
             census = assert_complete_semantic_census(
@@ -1930,7 +2258,7 @@ def _build_segmentation_proposal(
         if cut_constraints is None:  # pragma: no cover - current admission always sets constraints
             raise ProductionStoryboardError("proposal_cut_constraints_missing")
         return SegmentationProposalV2(
-            **_inherited_values(proposal),
+            **proposal_values,
             semantic_authority=admission.semantic_authority,
             semantic_slices=tuple(semantic_slices),
             semantic_census=census,
@@ -1938,7 +2266,65 @@ def _build_segmentation_proposal(
             source_shots=admission.shots,
             hard_constraints=context.hard_constraints,
         )
-    return proposal
+    return SegmentationProposalV1(**proposal_values)
+
+
+def _proposal_base_wire(value: object) -> tuple[dict[str, object], dict[str, Any]]:
+    """Read the closed V1-shaped proposal wire into its members, building no proposal.
+
+    CRITICAL: V1 keeps refusing a continuous join (retained V1 work stays under its frozen cut-only
+    contract), and a V2 proposal may carry one. The V2 reader must therefore never route through the
+    V1 class: it takes these members from here and builds V2 directly. Building V1 first made every
+    V2 proposal with a join unreadable from its own wire (``segmentation_proposal_segments``).
+    """
+
+    keys = frozenset(
+        {
+            "schema",
+            "proposal_id",
+            "revision",
+            "planning_context_fingerprint",
+            "storyboard_admission_fingerprint",
+            "duration_intent_fingerprint",
+            "duration_plan",
+            "segments",
+            "blocker_codes",
+            "start_hold_codes",
+            "importable",
+            "startable",
+            "fingerprint",
+        }
+    )
+    wire = _closed_dict(value, "segmentation_proposal_wire", keys)
+    if wire["schema"] != SEGMENTATION_PROPOSAL_SCHEMA:
+        raise ProductionStoryboardError("segmentation_proposal_schema")
+    segments = _wire_tuple(wire["segments"], "segmentation_proposal_segments_wire")
+    blockers = _wire_tuple(wire["blocker_codes"], "segmentation_proposal_blockers_wire")
+    holds = _wire_tuple(wire["start_hold_codes"], "segmentation_proposal_holds_wire")
+    values = dict(
+        proposal_id=cast(str, wire["proposal_id"]),
+        revision=cast(int, wire["revision"]),
+        planning_context_fingerprint=cast(str, wire["planning_context_fingerprint"]),
+        storyboard_admission_fingerprint=cast(str, wire["storyboard_admission_fingerprint"]),
+        duration_intent_fingerprint=cast(str, wire["duration_intent_fingerprint"]),
+        duration_plan=SegmentDurationPlanV1.from_wire(wire["duration_plan"]),
+        segments=tuple(ProposalSegmentV1.from_wire(item) for item in segments),
+        blocker_codes=tuple(
+            cast(
+                ProposalBlockerCodeV1,
+                _enum(item, ProposalBlockerCodeV1, "segmentation_proposal_blocker"),
+            )
+            for item in blockers
+        ),
+        start_hold_codes=tuple(
+            cast(
+                ProposalBlockerCodeV1,
+                _enum(item, ProposalBlockerCodeV1, "segmentation_proposal_hold"),
+            )
+            for item in holds
+        ),
+    )
+    return wire, values
 
 
 def _inherited_values(value: object) -> dict[str, Any]:
@@ -1970,10 +2356,16 @@ class ProductionPlanningContextV2(ProductionPlanningContextV1):
         default_factory=ProductionSemanticAuthorityV1, kw_only=True
     )
 
+    segment_joins: SegmentJoinSettingV1 = dataclass_field(
+        default=DEFAULT_SEGMENT_JOINS, kw_only=True
+    )
+
     def __post_init__(self) -> None:
         ProductionPlanningContextV1.__post_init__(self)
         if type(self.semantic_authority) is not ProductionSemanticAuthorityV1:
             raise ProductionStoryboardError("planning_semantic_authority")
+        if type(self.segment_joins) is not SegmentJoinSettingV1:
+            raise ProductionStoryboardError("planning_segment_joins")
         validate_semantic_references(
             self.semantic_authority,
             subject_ids=self.subject_ids,
@@ -2019,21 +2411,40 @@ class ProductionPlanningContextV2(ProductionPlanningContextV1):
         wire = ProductionPlanningContextV1.to_wire(self, include_fingerprint=False)
         wire["schema"] = PRODUCTION_PLANNING_CONTEXT_V2_SCHEMA
         wire["semantic_authority"] = self.semantic_authority.to_wire()
+        # IMPORTANT: the default join is omitted, so a context at the default (and every context
+        # stored before the setting existed) keeps its bytes, its fingerprint and the ids of its
+        # cut segments. A context set away from the default carries the member, which changes
+        # every V2 segment id of that context (the planner's Q-3 ruling).
+        if self.segment_joins is not DEFAULT_SEGMENT_JOINS:
+            wire["segment_joins"] = self.segment_joins.value
         if include_fingerprint:
             wire["fingerprint"] = self.fingerprint
         return wire
 
     @classmethod
     def from_wire(cls, value: object) -> ProductionPlanningContextV2:
+        joins_present = type(value) is dict and "segment_joins" in value
         wire, base = _read_versioned_base(
             value,
             PRODUCTION_PLANNING_CONTEXT_V2_SCHEMA,
             PRODUCTION_PLANNING_CONTEXT_SCHEMA,
-            frozenset({"semantic_authority"}),
+            frozenset({"semantic_authority", "segment_joins"})
+            if joins_present
+            else frozenset({"semantic_authority"}),
         )
+        segment_joins = DEFAULT_SEGMENT_JOINS
+        if joins_present:
+            try:
+                segment_joins = SegmentJoinSettingV1(wire["segment_joins"])
+            except (TypeError, ValueError) as exc:
+                raise ProductionStoryboardError("planning_segment_joins") from exc
+            # One byte form per value: a wire that spells the default is not canonical.
+            if segment_joins is DEFAULT_SEGMENT_JOINS:
+                raise ProductionStoryboardError("planning_segment_joins")
         result = cls(
             **_inherited_values(ProductionPlanningContextV1.from_wire(base)),
             semantic_authority=ProductionSemanticAuthorityV1.from_wire(wire["semantic_authority"]),
+            segment_joins=segment_joins,
         )
         if wire["fingerprint"] != result.fingerprint:
             raise ProductionStoryboardError("planning_semantic_fingerprint")
@@ -2122,10 +2533,54 @@ class SegmentationProposalV2(SegmentationProposalV1):
             self.semantic_authority.required_cut_milliseconds, tuple(sorted(forbidden))
         ):
             raise ProductionStoryboardError("proposal_semantic_constraint_alignment")
-        if (
-            solve_segment_duration_plan(self.duration_plan.intent, constraints=self.cut_constraints)
-            != self.duration_plan
+        rules = _continuous_boundary_rules(self.source_shots, self.semantic_authority)
+        joined = tuple(segment.join_policy == JOIN_CONTINUATION_V1 for segment in self.segments)
+        global_mode = _global_task_mode(
+            self.segments,
+            frozenset(item.role for item in self.semantic_authority.reference_definitions),
+        )
+        # F4: a continuous join lies inside one shot, never at a shot change or a required cut,
+        # and joins only a (global mode, position, local shape) of the one list of allowed joins;
+        # the user's switch only ever turns a continuous boundary into a cut.
+        if any(
+            flag
+            and (
+                global_mode is None
+                or not continuous_join_allowed(
+                    global_mode, segment.ordinal, len(self.segments), segment.task_mode
+                )
+                or not rules.is_continuous(segment.global_start_milliseconds)
+            )
+            for segment, flag in zip(self.segments, joined, strict=True)
         ):
+            raise ProductionStoryboardError("proposal_semantic_join_alignment")
+        # F17: a joined segment whose shifted shot change passes its declared end fails at
+        # import, so such a proposal must carry its blocker; it can never claim importable.
+        if (
+            any(
+                flag
+                and not rules.shot_changes_fit(
+                    segment.global_start_milliseconds, segment.global_end_milliseconds
+                )
+                for segment, flag in zip(self.segments, joined, strict=True)
+            )
+            and ProposalBlockerCodeV1.CONTINUATION_SHOT_CHANGE_TOO_LATE not in self.blocker_codes
+        ):
+            raise ProductionStoryboardError("proposal_semantic_join_shot_change")
+        # CRITICAL: the partition is the solver's for these constraints. A plan whose joins may be
+        # continuous is solved with the per-boundary rules (or, when no quiet, fitting partition
+        # exists, with the cap alone); every other plan, and every proposal stored before the rules
+        # existed, with none. A continuous join is only admitted on a rules partition.
+        intent = self.duration_plan.intent
+        partitions = [solve_segment_duration_plan(intent, constraints=self.cut_constraints)]
+        if global_mode in CONTINUOUS_TASK_MODES:
+            partitions += [
+                solve_segment_duration_plan(
+                    intent, constraints=self.cut_constraints, continuation=candidate
+                )
+                for candidate in (rules, rules.cap_only())
+            ]
+        if self.duration_plan not in partitions[1 if any(joined) else 0 :]:
             raise ProductionStoryboardError("proposal_semantic_partition_alignment")
         if type(self.semantic_slices) is not tuple or len(self.semantic_slices) != len(
             self.segments
@@ -2157,31 +2612,14 @@ class SegmentationProposalV2(SegmentationProposalV1):
                     != min(shot.end_milliseconds, segment.global_end_milliseconds)
                 ):
                     raise ProductionStoryboardError("proposal_semantic_shot_mapping")
-            rendered = render_production_segment_prompt(
+            rendered = _render_proposal_segment(
+                self,
+                segment,
                 semantic_slice,
-                tuple(
-                    ProductionLocalShotV1(
-                        mapping.local_shot_id,
-                        index,
-                        mapping.local_start_milliseconds,
-                        shot.text,
-                        shot.exact_dialogue,
-                        shot.visible_text,
-                    )
-                    for index, (shot, mapping) in enumerate(
-                        zip(assigned, segment.shot_mappings, strict=True), 1
-                    )
-                ),
-                section_heading=(
-                    "detailed_description"
-                    if segment.task_mode is TaskMode.REF2VA
-                    else "integrated_multimodal_description"
-                ),
-                clip_duration_seconds=_clip_duration_seconds(segment.duration),
-                hard_constraints=self.hard_constraints,
-                source_reference_definitions=self.semantic_authority.reference_definitions,
+                assigned,
+                continued=segment.join_policy == JOIN_CONTINUATION_V1,
             )
-            if rendered.text != segment.local_prompt:
+            if rendered != segment.local_prompt:
                 raise ProductionStoryboardError("proposal_semantic_render_mismatch")
         # CRITICAL: a self-consistent outer hash cannot prove that every source field survived.
         # Recompute the complete source-to-local census before allowing current proposal authority.
@@ -2224,8 +2662,9 @@ class SegmentationProposalV2(SegmentationProposalV1):
         slices = _wire_tuple(
             wire["semantic_slices"], "proposal_semantic_slices", MAX_PRODUCTION_SEGMENTS
         )
+        base_wire, base_values = _proposal_base_wire(base)
         result = cls(
-            **_inherited_values(SegmentationProposalV1.from_wire(base)),
+            **base_values,
             semantic_authority=ProductionSemanticAuthorityV1.from_wire(wire["semantic_authority"]),
             semantic_slices=tuple(ProductionSemanticSliceV1.from_wire(item) for item in slices),
             semantic_census=SemanticCensusV1.from_wire(wire["semantic_census"]),
@@ -2243,19 +2682,186 @@ class SegmentationProposalV2(SegmentationProposalV1):
                 )
             ),
         )
+        if (
+            base_wire["importable"] is not result.importable
+            or base_wire["startable"] is not result.startable
+        ):
+            raise ProductionStoryboardError("segmentation_proposal_capability_flags")
         if wire["fingerprint"] != result.fingerprint:
             raise ProductionStoryboardError("proposal_semantic_fingerprint")
         return result
+
+
+@dataclass(frozen=True, slots=True)
+class SegmentationProposalV3(SegmentationProposalV2):
+    """A current proposal that also says how it runs: the second version plus its descriptor.
+
+    The plan itself, its source, its segments and their task mode, is the second version's. Every
+    place that admits only that class therefore refuses this one until it is opened on purpose.
+    """
+
+    execution: SequenceExecutionDescriptorV1 = dataclass_field(kw_only=True)
+
+    def __post_init__(self) -> None:
+        SegmentationProposalV2.__post_init__(self)
+        if type(self.execution) is not SequenceExecutionDescriptorV1:
+            raise ProductionStoryboardError("proposal_execution")
+        text_only = self.execution.origin is ExecutionOriginV1.TEXT_ONLY
+        planned_as = TaskMode.T2VA if text_only else TaskMode.REF2VA
+        # CRITICAL: a text-only film makes its one reference, so it may hold none of the user's; a
+        # film with the user's references must hold them. Accepting a mismatch would run Ref2VA
+        # with an empty reference slot, or drop pictures the user connected.
+        if text_only == bool(self.semantic_authority.reference_definitions) or any(
+            segment.task_mode is not planned_as for segment in self.segments
+        ):
+            raise ProductionStoryboardError("proposal_execution_plan_mode")
+
+    @classmethod
+    def over(
+        cls, plan: SegmentationProposalV2, execution: SequenceExecutionDescriptorV1
+    ) -> SegmentationProposalV3:
+        """``plan``, unchanged, with ``execution``."""
+
+        if type(plan) is not SegmentationProposalV2:
+            raise ProductionStoryboardError("proposal_execution_plan")
+        return cls(**_inherited_values(plan), execution=execution)
+
+    def to_wire(self, *, include_fingerprint: bool = True) -> dict[str, object]:
+        wire = SegmentationProposalV2.to_wire(self, include_fingerprint=False)
+        wire["schema"] = SEGMENTATION_PROPOSAL_V3_SCHEMA
+        wire["execution"] = self.execution.to_wire()
+        if include_fingerprint:
+            wire["fingerprint"] = self.fingerprint
+        return wire
+
+    @classmethod
+    def from_wire(cls, value: object) -> SegmentationProposalV3:
+        wire, base = _read_versioned_base(
+            value,
+            SEGMENTATION_PROPOSAL_V3_SCHEMA,
+            SEGMENTATION_PROPOSAL_V2_SCHEMA,
+            frozenset({"execution"}),
+        )
+        plan = SegmentationProposalV2.from_wire(base)
+        try:
+            execution = SequenceExecutionDescriptorV1.from_wire(wire["execution"])
+        except SequenceExecutionError as error:
+            raise ProductionStoryboardError(error.code) from None
+        result = cls.over(plan, execution)
+        if wire["fingerprint"] != result.fingerprint:
+            raise ProductionStoryboardError("proposal_execution_fingerprint")
+        return result
+
+
+#: The proposal versions that carry current authority. Callers compare the exact class, so a later
+#: version is refused everywhere until it is added here on purpose.
+CURRENT_PROPOSAL_TYPES = (SegmentationProposalV2, SegmentationProposalV3)
+
+
+def is_current_proposal(value: object) -> TypeGuard[SegmentationProposalV2]:
+    """Whether ``value`` is exactly one of those versions."""
+
+    return type(value) in CURRENT_PROPOSAL_TYPES
+
+
+def _render_proposal_segment(
+    proposal: SegmentationProposalV2,
+    segment: ProposalSegmentV1,
+    semantic_slice: ProductionSemanticSliceV1,
+    assigned: tuple[Any, ...],
+    *,
+    continued: bool,
+) -> str:
+    """The prompt the proposal renders for one segment, as a continuation or as a cut.
+
+    The proposal's own validation renders every segment with its own join. The degraded cut of a
+    joined segment (``degraded_cut_segment``) renders the same segment with ``continued=False``. One
+    helper serves both, so the two renders can never drift apart.
+    """
+
+    rendered = render_production_segment_prompt(
+        semantic_slice,
+        tuple(
+            ProductionLocalShotV1(
+                mapping.local_shot_id,
+                index,
+                mapping.local_start_milliseconds,
+                shot.text,
+                shot.exact_dialogue,
+                shot.visible_text,
+            )
+            for index, (shot, mapping) in enumerate(
+                zip(assigned, segment.shot_mappings, strict=True), 1
+            )
+        ),
+        section_heading=(
+            "detailed_description"
+            if segment.task_mode is TaskMode.REF2VA
+            else "integrated_multimodal_description"
+        ),
+        clip_duration_seconds=(
+            _continued_clip_duration_seconds(segment.duration)
+            if continued
+            else _clip_duration_seconds(segment.duration)
+        ),
+        hard_constraints=proposal.hard_constraints,
+        source_reference_definitions=proposal.semantic_authority.reference_definitions,
+        head_offset_milliseconds=CONTINUATION_HEAD_MILLISECONDS if continued else 0,
+    )
+    return rendered.text
+
+
+def degraded_cut_segment(
+    proposal: SegmentationProposalV2,
+    segment_id: str,
+) -> ProposalSegmentV1:
+    """The cut that a joined segment runs as when its join degrades (F18, option (b)).
+
+    The prompt is the proposal's own render of that segment as a cut: events at shown time and the
+    mark of the shown clip. The segment is cut-shaped: no pin and no trim. Nothing is stored. The
+    cut is derived again from the retained, authorized proposal each time it is needed, and the
+    proposal itself is not changed.
+
+    CRITICAL: a continuation-rendered prompt never runs without its pin, because its events would
+    land 1.625 s late. A degraded slot must run exactly this cut, never the joined segment's
+    ``local_prompt``.
+    """
+
+    if not is_current_proposal(proposal):
+        raise ProductionStoryboardError("degraded_join_proposal")
+    rows = tuple(
+        (segment, semantic_slice)
+        for segment, semantic_slice in zip(proposal.segments, proposal.semantic_slices, strict=True)
+        if segment.segment_id == segment_id
+    )
+    if len(rows) != 1:
+        raise ProductionStoryboardError("degraded_join_segment_unavailable")
+    segment, semantic_slice = rows[0]
+    if segment.join_policy != JOIN_CONTINUATION_V1:
+        raise ProductionStoryboardError("degraded_join_not_continuous")
+    assigned = tuple(
+        shot
+        for shot in proposal.source_shots
+        if shot.start_milliseconds < segment.global_end_milliseconds
+        and shot.end_milliseconds > segment.global_start_milliseconds
+    )
+    return replace(
+        segment,
+        local_prompt=_render_proposal_segment(
+            proposal, segment, semantic_slice, assigned, continued=False
+        ),
+        join_policy=JOIN_CUT,
+        predecessor_artifact_ids=(),
+        pin_frames=0,
+        head_trim_frames=0,
+    )
 
 
 def validate_current_segmentation_proposal(
     context: ProductionPlanningContextV2, proposal: SegmentationProposalV2
 ) -> None:
     """Join current proposal content to retained context before any automatic import effect."""
-    if (
-        type(context) is not ProductionPlanningContextV2
-        or type(proposal) is not SegmentationProposalV2
-    ):
+    if type(context) is not ProductionPlanningContextV2 or not is_current_proposal(proposal):
         raise ProductionStoryboardError("current_proposal_version")
     if (
         proposal.planning_context_fingerprint != context.fingerprint
@@ -2282,10 +2888,18 @@ def validate_current_segmentation_proposal(
 
 
 __all__ = [
+    "CURRENT_PROPOSAL_TYPES",
+    "is_current_proposal",
+    "degraded_cut_segment",
     "validate_current_segmentation_proposal",
+    "CONTINUATION_HEAD_MILLISECONDS",
+    "CONTINUATION_QUIET_MILLISECONDS",
+    "DEFAULT_SEGMENT_JOINS",
+    "SegmentJoinSettingV1",
     "ProductionPlanningContextV2",
     "ProductionStoryboardAdmissionV2",
     "SegmentationProposalV2",
+    "SegmentationProposalV3",
     "MAX_SERVICE_ENTRIES",
     "MAX_STORYBOARD_SHOTS",
     "ManagedExecutionQualificationV1",

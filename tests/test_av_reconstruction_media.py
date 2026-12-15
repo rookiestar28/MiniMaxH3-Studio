@@ -3158,3 +3158,215 @@ def test_native_graphs_use_only_declared_filters_and_legacy_additions_are_pinned
         assert set().union(*legacy_graphs) - declared == LEGACY_GRAPH_FILTER_ADDITIONS
     finally:
         lease.release()
+
+
+def _all_transform_plan(count: int) -> AVReconstructionPlan:
+    """A plan of ``count`` segments that each need a video transform (24 fps into 30 fps)."""
+
+    kwargs = _plan_kwargs(count=count)
+    kwargs["media_descriptors"] = tuple(
+        replace(
+            item,
+            video=replace(item.video, frame_rate=AVRational(24, 1), decoded_frame_count=24),
+        )
+        for item in kwargs["media_descriptors"]
+    )
+    return build_av_reconstruction_plan(**kwargs)
+
+
+@pytest.mark.parametrize("missing_audio", (False, True))
+def test_execution_budget_counts_every_bounded_step_of_execute_plan(
+    monkeypatch: pytest.MonkeyPatch,
+    missing_audio: bool,
+) -> None:
+    from comfyui_h3_context.core.av_reconstruction import execution_budget_ms
+
+    # The transaction horizon is the budget; a step the budget does not count could let a valid
+    # execution outlive it and fail at commit again. Every runner launch and every source stream
+    # has its own qualified timeout, so the budget must count both, exactly.
+    payload = b"synthetic-private-segment"
+    plan, approval = _executable_plan(payload, missing_audio=missing_audio)
+    with tempfile.TemporaryDirectory() as temporary:
+        root = Path(temporary)
+        adapter, aggregate, derived = _prepared_adapter(
+            monkeypatch, root, missing_audio=missing_audio
+        )
+        fake_run = SubprocessMediaRunner.run
+        launches: list[str] = []
+
+        def counting_run(
+            self: SubprocessMediaRunner,
+            invocation: MediaProcessInvocation,
+            cancellation: object = None,
+        ) -> ProcessCapture:
+            launches.append(invocation.tool)
+            return fake_run(self, invocation, cancellation)  # type: ignore[arg-type]
+
+        monkeypatch.setattr(SubprocessMediaRunner, "run", counting_run)
+        source = _ReplaySource(payload)
+        adapter.execute_plan(
+            plan=plan,
+            approval=approval,
+            input_payloads=((plan.segments[0].segment_id, source),),
+            aggregate_output=aggregate,
+            derived_outputs=(() if derived is None else ((plan.segments[0].segment_id, derived),)),
+        )
+
+        steps = len(launches) + source.stream_calls
+        assert steps == (7 if missing_audio else 4)
+        assert execution_budget_ms(plan) == steps * qualified_av_limits().process_timeout_ms
+        aggregate.release()
+        if derived is not None:
+            derived.release()
+
+
+@pytest.mark.parametrize(
+    ("count", "transformed", "steps"),
+    ((1, False, 4), (5, False, 12), (15, False, 32), (1, True, 7), (5, True, 27), (15, True, 77)),
+)
+def test_execution_budget_follows_the_step_count(count: int, transformed: bool, steps: int) -> None:
+    from comfyui_h3_context.core.av_reconstruction import execution_budget_ms
+
+    plan = (
+        _all_transform_plan(count)
+        if transformed
+        else build_av_reconstruction_plan(**_plan_kwargs(count=count))
+    )
+    assert all(
+        (item.operations != (AVOperation.PASSTHROUGH,)) is transformed for item in plan.segments
+    )
+    assert execution_budget_ms(plan) == steps * qualified_av_limits().process_timeout_ms
+
+
+def test_execution_budget_reads_the_qualified_timeout_not_the_plan_limits() -> None:
+    from comfyui_h3_context.core.av_reconstruction import execution_budget_ms
+
+    # Every deadline execute_plan waits on reads qualified_av_limits(); a plan whose own limits
+    # carry a lower timeout must not shrink the horizon below those deadlines.
+    plan = _all_transform_plan(5)
+    expected = execution_budget_ms(plan)
+    object.__setattr__(plan, "limits", replace(plan.limits, process_timeout_ms=1_000))
+    assert plan.limits.process_timeout_ms == 1_000
+    assert execution_budget_ms(plan) == expected == 27 * 600_000
+
+
+@pytest.mark.parametrize(
+    ("count", "transformed"),
+    ((2, False), (5, False), (15, False), (2, True), (5, True), (15, True)),
+)
+def test_seamed_route_runs_no_more_steps_than_the_execution_budget(
+    monkeypatch: pytest.MonkeyPatch,
+    count: int,
+    transformed: bool,
+) -> None:
+    from test_av_seam_pipeline import _plan_from_inspected
+
+    from comfyui_h3_context.core.av_reconstruction import execution_budget_ms
+    from comfyui_h3_context.core.av_seam_policy import (
+        AVSeamOperation,
+        AVSeamSpec,
+        approve_av_seam_plan,
+        build_av_seam_plan,
+    )
+
+    # The seamed route opens its transaction with the base plan's budget, so its real steps must
+    # stay within it: per segment a stage stream and its probe, per transformed segment the
+    # transform and its probe (no rolling re-stream), then the seam aggregate and its probe.
+    payloads = tuple(f"synthetic-private-segment-{index}".encode() for index in range(count))
+    kwargs = _plan_kwargs(count=count)
+    receipts = tuple(
+        replace(
+            receipt,
+            output_fingerprint=_fp(payload),
+            byte_length=len(payload),
+            receipt_fingerprint=None,
+        )
+        for receipt, payload in zip(kwargs["artifact_receipts"], payloads, strict=True)
+    )
+    descriptors = tuple(
+        replace(
+            descriptor,
+            artifact_receipt_fingerprint=receipt.fingerprint,
+            artifact_output_fingerprint=receipt.output_fingerprint,
+            artifact_byte_length=receipt.byte_length,
+            video=(
+                replace(descriptor.video, frame_rate=AVRational(24, 1), decoded_frame_count=24)
+                if transformed
+                else descriptor.video
+            ),
+        )
+        for descriptor, receipt in zip(kwargs["media_descriptors"], receipts, strict=True)
+    )
+    plan, approval = _plan_from_inspected(receipts, descriptors)
+    assert all(
+        (item.operations != (AVOperation.PASSTHROUGH,)) is transformed for item in plan.segments
+    )
+    seam_plan = build_av_seam_plan(
+        base_plan=plan,
+        base_approval=approval,
+        seam_specs=tuple(
+            AVSeamSpec(operation=AVSeamOperation.DIRECT_JOIN) for _ in range(count - 1)
+        ),
+        planned_at_ms=320,
+    )
+    seam_approval = approve_av_seam_plan(
+        seam_plan, base_approval=approval, approved_at_ms=330, expires_at_ms=600
+    )
+    with tempfile.TemporaryDirectory() as temporary:
+        root = Path(temporary)
+        adapter, aggregate, _derived = _prepared_adapter(monkeypatch, root, missing_audio=False)
+        written: set[str] = set()
+        launches: list[str] = []
+
+        def counting_run(
+            _self: SubprocessMediaRunner,
+            invocation: MediaProcessInvocation,
+            cancellation: object = None,
+        ) -> ProcessCapture:
+            del cancellation
+            launches.append(invocation.tool)
+            if invocation.tool == "ffmpeg":
+                for lease in invocation.output_leases:
+                    lease.path.write_bytes(b"synthetic encoded output")
+                    written.add(str(lease.path))
+                return ProcessCapture(
+                    status=ProcessStatus.SUCCEEDED,
+                    exit_code=0,
+                    owned_output_bytes=len(b"synthetic encoded output"),
+                    artifacts=invocation.output_leases,
+                )
+            probed = " ".join(invocation.argv)
+            if str(aggregate.path) in probed:
+                seconds = seam_plan.total_output_frames // 30
+                duration = f"{seconds}.000000"
+                payload = _probe_payload(
+                    seconds=seconds,
+                    video_frame_count=seam_plan.total_output_frames,
+                    format_duration=duration,
+                    video_duration=duration,
+                    audio_duration=duration,
+                )
+            elif transformed and not any(path in probed for path in written):
+                payload = _probe_payload(frame_rate=24, video_frame_count=24)
+            else:
+                payload = _probe_payload()
+            return ProcessCapture(status=ProcessStatus.SUCCEEDED, stdout=payload, exit_code=0)
+
+        monkeypatch.setattr(SubprocessMediaRunner, "run", counting_run)
+        sources = tuple(_ReplaySource(payload) for payload in payloads)
+        adapter.execute_seam_plan(
+            plan=plan,
+            approval=approval,
+            seam_plan=seam_plan,
+            seam_approval=seam_approval,
+            input_payloads=tuple(
+                (segment.segment_id, source)
+                for segment, source in zip(plan.segments, sources, strict=True)
+            ),
+            aggregate_output=aggregate,
+        )
+        steps = len(launches) + sum(source.stream_calls for source in sources)
+        transforms = count if transformed else 0
+        assert steps == 2 * count + 2 * transforms + 2
+        assert steps * qualified_av_limits().process_timeout_ms <= execution_budget_ms(plan)
+        aggregate.release()

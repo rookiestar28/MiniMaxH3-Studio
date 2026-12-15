@@ -131,9 +131,10 @@ changing:
 - a script that writes a generated file (one with a `--write` option);
 - the set of tracked files a generator scans, for example by adding a module or a test.
 
-`scripts/derived_artifacts.py` declares every generator and the order in which they run. First
-stage new files with `git add`, because some generators ask Git which files exist. Then preview the
-regeneration and apply it:
+`scripts/derived_artifacts.py` declares every generator and the order in which they run. It works
+on the tree your next commit would carry, so new files that Git does not ignore need no `git add`;
+a tracked file you deleted must be staged as a deletion first, or the run refuses. Preview the
+regeneration, then apply it:
 
 ```powershell
 & .\.venv\Scripts\python.exe scripts/derived_artifacts.py dry-run
@@ -185,20 +186,20 @@ installing models, changing a running ComfyUI host or queueing generation.
 
 ## Verify distribution completeness
 
-`scripts/product_completeness.py --source-root <dir>` checks source-declared runtime and developer
-inputs and performs an isolated product import/resource smoke.
-`scripts/registry_payload.py --archive <zip>` audits the actual packed archive against the tracked
-source. `scripts/registry_policy_check.py <archive.zip or directory>` is an offline check that
+`scripts/product_completeness.py --source-root <dir>` performs an isolated product import/resource
+smoke on a source tree. `scripts/registry_payload.py --archive <zip>` audits the actual packed
+archive against the tracked source and requires every source-declared runtime and developer input to
+be present. `scripts/registry_policy_check.py <archive.zip or directory>` is an offline check that
 packaged runtime sources do not download, extract or install executables; it reads archive members
-in memory and runs none of them, and it checks the checkout when no path is given. Missing tests,
-fixtures, configurations, tooling or runtime resources fail these checks; private records and
-generated dependency/cache material stay excluded.
+in memory and runs none of them, and it checks the checkout when no path is given. A missing
+runtime resource fails the product smoke, and a missing source-declared runtime or developer input
+fails the archive audit; private records and generated dependency/cache material stay excluded.
 
 Build a Python source distribution from a Git checkout whose reviewed public inputs are tracked:
 
 ```powershell
 & .\.venv\Scripts\python.exe -m build --sdist
-& .\.venv\Scripts\python.exe scripts/sdist_payload.py --archive dist/minimax_h3_studio-1.4.6.tar.gz
+& .\.venv\Scripts\python.exe scripts/sdist_payload.py --archive dist/minimax_h3_studio-1.4.8.tar.gz
 ```
 
 The standard build backend copies public tracked files into a fresh temporary tree and respects

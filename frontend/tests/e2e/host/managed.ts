@@ -383,7 +383,7 @@ export async function appModeQueueDiagnostic(
         "[data-h3-generation-blocker]",
       );
       const errorText = container
-        ?.querySelector<HTMLElement>('[role="alert"] > p')
+        ?.querySelector<HTMLElement>('[role="alert"] > .h3-notice-body > p')
         ?.textContent?.trim();
       const knownErrors = {
         incompatible_seam:
@@ -679,7 +679,7 @@ export async function runRegistrationPhaseFour(
     };
   });
   await appModeContainer
-    .getByRole("textbox", { name: "Intent" })
+    .getByRole("textbox", { name: "Any good ideas?" })
     .fill("This request is cancelled before queueing.");
   await appModeContainer
     .getByRole("button", { name: "Start H3 App Mode" })
@@ -771,7 +771,7 @@ export async function runRegistrationPhaseFour(
       runtime.comfyAPI.api.api.queuePrompt = runtime.__h3OriginalQueuePrompt;
   });
   await appModeContainer
-    .getByRole("textbox", { name: "Intent" })
+    .getByRole("textbox", { name: "Any good ideas?" })
     .fill("A red kite crosses the sky while the camera follows its arc.");
   // prettier-ignore
   return { ...state, networkAfterLayoutFixturePrep, cancelAction, preCancellationGraph, cancellationReason, cancellationReceipt };

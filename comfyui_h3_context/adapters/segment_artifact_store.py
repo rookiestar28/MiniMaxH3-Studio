@@ -6,15 +6,17 @@ or result projections. Callers own the private root and pass it explicitly.
 
 from __future__ import annotations
 
+import errno
 import hashlib
 import json
 import os
 import re
 import stat
+import sys
 import threading
 import uuid
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager, suppress
 from dataclasses import dataclass, field, replace
 from enum import Enum
 from pathlib import Path
@@ -24,8 +26,8 @@ from ..core.canonical import canonical_bytes, canonical_fingerprint
 from ..core.safe_paths import (
     UnsafePathError,
     _native_io_path,
-    ensure_directory,
     validate_directory,
+    validate_path_components,
     validate_regular_file,
 )
 from ..core.segment_artifacts import (
@@ -39,6 +41,13 @@ from ..core.segment_artifacts import (
     decode_segment_artifact_receipt,
     fail_segment_artifact_receipt,
     redact_segment_artifact_fingerprint,
+)
+from .posix_storage_ops import (
+    PosixStorageOps,
+    ensure_storage_directory,
+    lock_storage_marker,
+    open_directory_chain,
+    require_volatile_storage,
 )
 
 SEGMENT_ARTIFACT_STORE_SCHEMA = "h3.context.segment_artifact_store.v1"
@@ -58,6 +67,7 @@ _ARTIFACT_FILE = re.compile(r"([A-Za-z0-9][A-Za-z0-9_.:-]{0,127})\.bin\Z")
 _RECEIPT_FILE = re.compile(r"([A-Za-z0-9][A-Za-z0-9_.:-]{0,127})\.json\Z")
 _PARTIAL_FILE = re.compile(r"([A-Za-z0-9][A-Za-z0-9_.:-]{0,127})\.partial\.json\Z")
 _TEMP_FILE = re.compile(r"[A-Za-z0-9_.:-]{1,220}\.tmp\Z")
+_PUBLISH_TEMP_FILE = re.compile(r"(?P<target>[A-Za-z0-9_.:-]+)\.[0-9a-f]{32}\.tmp\Z")
 _SHA256_FINGERPRINT = re.compile(r"sha256:[0-9a-f]{64}\Z")
 
 
@@ -77,8 +87,9 @@ _COORDINATORS: dict[str, _RootCoordination] = {}
 class ArtifactStoreError(RuntimeError):
     """A content-free private-store failure with a stable code."""
 
-    def __init__(self, code: str) -> None:
+    def __init__(self, code: str, *, reason: str | None = None) -> None:
         self.code = code
+        self.reason = reason
         super().__init__(code)
 
 
@@ -360,6 +371,13 @@ def _write_new_file(path: Path, payload: bytes) -> None:
 
 
 def _write_new_file_pinned(path: Path, payload: bytes) -> None:
+    if sys.platform == "linux":
+        try:
+            with _linux_storage_lease(path.parent) as operations:
+                operations.write_new(path.name, payload)
+        except OSError as exc:
+            raise ArtifactStoreError("store_write_failed") from exc
+        return
     try:
         parent = validate_directory(path.parent)
         parent_before = _native_io_path(parent).lstat()
@@ -442,6 +460,101 @@ def _write_new_file_pinned(path: Path, payload: bytes) -> None:
 _STREAM_CHUNK_BYTES = 1024 * 1024
 
 
+def _copy_file_stream(
+    reader: int, writer: int, maximum_bytes: int, should_cancel: Callable[[], bool] | None
+) -> tuple[int, str]:
+    digest = hashlib.sha256()
+    total = 0
+    remaining = maximum_bytes + 1
+    while remaining > 0:
+        if should_cancel is not None and should_cancel():
+            raise ArtifactStoreError("stream_cancelled")
+        chunk = os.read(reader, min(_STREAM_CHUNK_BYTES, remaining))
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > maximum_bytes:
+            raise ArtifactStoreError("unsafe_store_entry")
+        digest.update(chunk)
+        view = memoryview(chunk)
+        while view:
+            written = os.write(writer, view)
+            if written <= 0:
+                raise ArtifactStoreError("store_write_failed")
+            view = view[written:]
+        remaining -= len(chunk)
+    return total, "sha256:" + digest.hexdigest()
+
+
+def _copy_linux_regular_file(
+    source: Path,
+    destination: Path,
+    *,
+    maximum_bytes: int,
+    should_cancel: Callable[[], bool] | None,
+) -> tuple[int, str]:
+    if sys.platform != "linux":
+        raise ArtifactStoreError("store_unavailable")
+    try:
+        admitted, expected = validate_path_components(source)
+    except UnsafePathError as exc:
+        raise ArtifactStoreError("unsafe_store_entry") from exc
+    if (
+        not stat.S_ISREG(expected.st_mode)
+        or expected.st_nlink != 1
+        or not 0 < maximum_bytes
+        or expected.st_size > maximum_bytes
+    ):
+        raise ArtifactStoreError("unsafe_store_entry")
+    with ExitStack() as resources:
+        try:
+            source_parent = resources.enter_context(open_directory_chain(admitted.parent))[-1]
+            # O_NONBLOCK prevents a swapped FIFO from blocking the read before fstat can refuse it.
+            reader = os.open(
+                admitted.name,
+                os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK,
+                dir_fd=source_parent,
+            )
+            resources.callback(os.close, reader)
+            opened = os.fstat(reader)
+        except OSError as exc:
+            raise ArtifactStoreError("store_entry_unavailable") from exc
+        if (
+            not stat.S_ISREG(opened.st_mode)
+            or opened.st_nlink != 1
+            or _identity(opened) != _identity(expected)
+        ):
+            raise ArtifactStoreError("unsafe_store_entry")
+        operations = resources.enter_context(_linux_storage_lease(destination.parent))
+        try:
+            writer = operations.create(destination.name)
+            resources.callback(os.close, writer)
+            try:
+                copied = _copy_file_stream(reader, writer, maximum_bytes, should_cancel)
+                os.fsync(writer)
+                current = os.stat(admitted.name, dir_fd=source_parent, follow_symlinks=False)
+                reader_after = os.fstat(reader)
+                if (
+                    not stat.S_ISREG(current.st_mode)
+                    or current.st_nlink != 1
+                    or reader_after.st_nlink != 1
+                    or _identity(current) != _identity(opened)
+                    or _identity(reader_after) != _identity(opened)
+                ):
+                    raise ArtifactStoreError("unsafe_store_entry")
+                operations.verify_created(destination.name, writer)
+                return copied
+            except (OSError, ArtifactStoreError):
+                try:
+                    operations.unlink(destination.name, os.fstat(writer))
+                except OSError as exc:
+                    raise ArtifactStoreError("store_cleanup_failed") from exc
+                raise
+        except OSError as exc:
+            code = "unsafe_store_entry" if exc.errno == errno.ESTALE else "store_write_failed"
+            raise ArtifactStoreError(code) from exc
+
+
 def _copy_regular_file_into_new(
     source: Path,
     destination: Path,
@@ -472,6 +585,10 @@ def _copy_regular_file_into_new_pinned(
     the payload itself only ever exists one bounded chunk at a time.
     """
 
+    if sys.platform == "linux":
+        return _copy_linux_regular_file(
+            source, destination, maximum_bytes=maximum_bytes, should_cancel=should_cancel
+        )
     try:
         admitted = validate_regular_file(source, maximum_bytes=maximum_bytes)
         before = _native_io_path(admitted).lstat()
@@ -519,8 +636,7 @@ def _copy_regular_file_into_new_pinned(
             raise ArtifactStoreError("store_write_failed") from exc
         created_identity: tuple[int, int, int, int] | None = None
         failure: ArtifactStoreError | None = None
-        digest = hashlib.sha256()
-        total = 0
+        copied = (0, "")
         try:
             parent_opened = _native_io_path(validate_directory(parent)).lstat()
             writer_handle = os.fstat(writer)
@@ -535,24 +651,7 @@ def _copy_regular_file_into_new_pinned(
                 or _identity(writer_path) != created_identity
             ):
                 raise ArtifactStoreError("unsafe_store_entry")
-            remaining = maximum_bytes + 1
-            while remaining > 0:
-                if should_cancel is not None and should_cancel():
-                    raise ArtifactStoreError("stream_cancelled")
-                chunk = os.read(reader, min(_STREAM_CHUNK_BYTES, remaining))
-                if not chunk:
-                    break
-                total += len(chunk)
-                if total > maximum_bytes:
-                    raise ArtifactStoreError("unsafe_store_entry")
-                digest.update(chunk)
-                view = memoryview(chunk)
-                while view:
-                    written = os.write(writer, view)
-                    if written <= 0:
-                        raise ArtifactStoreError("store_write_failed")
-                    view = view[written:]
-                remaining -= len(chunk)
+            copied = _copy_file_stream(reader, writer, maximum_bytes, should_cancel)
             os.fsync(writer)
             reader_after = os.fstat(reader)
             source_after = _native_io_path(admitted).lstat()
@@ -565,7 +664,7 @@ def _copy_regular_file_into_new_pinned(
                 raise ArtifactStoreError("unsafe_store_entry")
             parent_after = _native_io_path(validate_directory(parent)).lstat()
             created = _native_io_path(
-                validate_regular_file(destination, maximum_bytes=max(total, 1))
+                validate_regular_file(destination, maximum_bytes=max(copied[0], 1))
             ).lstat()
             writer_after = os.fstat(writer)
             if (
@@ -598,7 +697,7 @@ def _copy_regular_file_into_new_pinned(
                 except ArtifactStoreError as cleanup_exc:
                     raise ArtifactStoreError("store_cleanup_failed") from cleanup_exc
             raise failure
-        return total, "sha256:" + digest.hexdigest()
+        return copied
     finally:
         os.close(reader)
 
@@ -871,6 +970,18 @@ def _safe_unlink_pinned(
     missing_ok: bool,
     maximum_links: int,
 ) -> bool:
+    if sys.platform == "linux":
+        try:
+            # Hold the same parent lease as the writer across both the check and delete.
+            # Re-resolving the pathname at unlink would admit a switched ancestor.
+            with _linux_storage_lease(path.parent) as operations:
+                removed = operations.remove_regular(path.name, max_links=maximum_links)
+        except OSError as exc:
+            code = "unsafe_store_entry" if exc.errno == errno.ESTALE else "store_cleanup_failed"
+            raise ArtifactStoreError(code) from exc
+        if not removed and not missing_ok:
+            raise ArtifactStoreError("store_entry_missing")
+        return removed
     try:
         validate_directory(path.parent)
     except UnsafePathError as exc:
@@ -900,6 +1011,145 @@ def _safe_unlink_pinned(
     except OSError as exc:
         raise ArtifactStoreError("store_cleanup_failed") from exc
     return True
+
+
+@contextmanager
+def _linux_storage_lease(parent: Path) -> Iterator[PosixStorageOps]:
+    with _linux_storage_leases(parent) as operations:
+        yield operations[parent]
+
+
+@contextmanager
+def _store_write_lease(marker: Path) -> Iterator[None]:
+    with ExitStack() as resources:
+        try:
+            resources.enter_context(lock_storage_marker(marker))
+        except OSError as exc:
+            raise ArtifactStoreError("unsafe_store_entry") from exc
+        yield
+
+
+@contextmanager
+def _linux_storage_leases(*parents: Path) -> Iterator[dict[Path, PosixStorageOps]]:
+    with ExitStack() as resources:
+        try:
+            admissions: dict[tuple[int, int], tuple[Path, Path]] = {}
+            for parent in dict.fromkeys(parents):
+                admitted, metadata = validate_path_components(parent)
+                identity = _directory_identity(metadata)
+                if identity in admissions:
+                    raise ArtifactStoreError("unsafe_store_entry")
+                admissions[identity] = (parent, admitted)
+            # Sort by identity so cross-directory publishers cannot deadlock by opening
+            # the same pair in opposite directions. Duplicate aliases cannot be locked twice.
+            operations = {
+                parent: resources.enter_context(
+                    PosixStorageOps.leased(admitted, expected_parent=identity)
+                )
+                for identity, (parent, admitted) in sorted(admissions.items())
+            }
+        except (UnsafePathError, OSError) as exc:
+            raise ArtifactStoreError("unsafe_store_entry") from exc
+        yield operations
+
+
+def _linux_publish_file(
+    temporary: Path, final: Path, payload: bytes, *, replace_state: bool = False
+) -> None:
+    with _linux_storage_leases(temporary.parent, final.parent) as operations:
+        source = operations[temporary.parent]
+        destination = operations[final.parent]
+        expected = source.write_new(temporary.name, payload)
+        try:
+            if replace_state:
+                source.replace_manifest(
+                    temporary.name,
+                    final.name,
+                    expected,
+                    destination=destination,
+                    target_max_bytes=1_024,
+                    target_required=True,
+                )
+            else:
+                source.publish_new(temporary.name, final.name, expected, destination=destination)
+        finally:
+            # On replacement the staging name was consumed. For a hard-link commit it
+            # remains our inode and must be removed without reopening either parent.
+            with suppress(FileNotFoundError):
+                source.unlink(temporary.name, expected, max_links=2)
+
+
+def _linux_recover_initial_publication(
+    marker: Path,
+    marker_payload: bytes,
+    state: Path,
+    state_payload: bytes,
+    allowed_names: set[str],
+) -> None:
+    with _linux_storage_lease(marker.parent) as directory:
+        try:
+            names = set(directory.names(len(allowed_names) + 1))
+            extras = names - allowed_names
+            if not extras:
+                return
+            if len(extras) != 1:
+                raise ArtifactStoreError("foreign_store_root")
+            staging = next(iter(extras))
+            match = _PUBLISH_TEMP_FILE.fullmatch(staging)
+            if match is None or match["target"] not in {marker.name, state.name}:
+                raise ArtifactStoreError("foreign_store_root")
+            target = match["target"]
+            if marker.name not in names or target not in names:
+                raise ArtifactStoreError("foreign_store_root", reason="unproven_initial_staging")
+
+            # A crash between link and unlink is recoverable only when the admitted
+            # names exhaust the owned inode's links. A staging name alone is no proof.
+            expected = directory.require_owned_payload(
+                marker.name, marker_payload, links=2 if target == marker.name else 1
+            )
+            if target == state.name:
+                expected = directory.require_owned_payload(state.name, state_payload, links=2)
+            candidate = directory.regular_entry(staging, expected, max_links=2)
+            if candidate.st_nlink != 2:
+                raise ArtifactStoreError("foreign_store_root")
+            directory.unlink(staging, expected, max_links=2)
+        except OSError as exc:
+            raise ArtifactStoreError("foreign_store_root") from exc
+
+
+def _linux_recovery_stage_entries(
+    staging: tuple[Path, ...], destinations: tuple[Path, ...]
+) -> dict[Path, os.stat_result]:
+    targets = {path.name: path for path in destinations}
+    admitted: dict[Path, os.stat_result] = {}
+    paired: set[Path] = set()
+    try:
+        for path in staging:
+            before = validate_regular_file(path).lstat()
+            admitted[path] = before
+            if before.st_nlink != 2:
+                continue
+            match = _PUBLISH_TEMP_FILE.fullmatch(path.name)
+            target_path = targets.get(match["target"]) if match is not None else None
+            if target_path is not None and target_path != path:
+                target = validate_regular_file(target_path).lstat()
+                # A crash may leave our publication's two names. Both links must be
+                # accounted for in this inventory before either namespace is changed.
+                if target.st_nlink == 2 and _identity(target) == _identity(before):
+                    paired.update((path, target_path))
+    except (OSError, UnsafePathError) as exc:
+        raise ArtifactStoreError("unsafe_recovery_entry") from exc
+    if any(metadata.st_nlink != 1 and path not in paired for path, metadata in admitted.items()):
+        raise ArtifactStoreError("unsafe_recovery_entry")
+    return admitted
+
+
+def _linux_recovery_unlink(path: Path, expected: os.stat_result) -> None:
+    try:
+        with _linux_storage_lease(path.parent) as directory:
+            directory.unlink(path.name, expected, max_links=expected.st_nlink)
+    except OSError as exc:
+        raise ArtifactStoreError("unsafe_recovery_entry") from exc
 
 
 def _windows_delete_exact(path: Path, *, expected: os.stat_result) -> None:
@@ -1149,21 +1399,38 @@ class PrivateSegmentArtifactStore:
 
     def _initialize(self, root: Path) -> None:
         try:
+            require_volatile_storage(root)
             metadata = _lstat_optional(root)
             if metadata is None:
-                admitted_root = ensure_directory(root)
+                admitted_root = ensure_storage_directory(root)
                 initial_entries: tuple[Path, ...] = ()
             else:
                 admitted_root = validate_directory(root)
                 initial_entries = self._bounded_entries(
                     admitted_root,
-                    maximum=len(_CHILD_NAMES) + 2 + int(self._owner_lock is not None),
+                    maximum=(
+                        len(_CHILD_NAMES)
+                        + 2
+                        + int(self._owner_lock is not None)
+                        + int(sys.platform == "linux")
+                    ),
                 )
         except (UnsafePathError, OSError, ArtifactStoreError) as exc:
             raise ArtifactStoreError("unsafe_store_root") from exc
         self._root = admitted_root
         self._marker = self._root / _MARKER_NAME
         self._state = self._root / _STATE_NAME
+        allowed_root_names = {_MARKER_NAME, _STATE_NAME, *_CHILD_NAMES}
+        if self._owner_lock is not None:
+            allowed_root_names.add(".owner.lock")
+        if sys.platform == "linux":
+            _linux_recover_initial_publication(
+                self._marker,
+                self._marker_payload(),
+                self._state,
+                self._state_payload(enabled=True),
+                allowed_root_names,
+            )
         marker_metadata = _lstat_optional(self._marker)
         if marker_metadata is None:
             permitted_initial = {".owner.lock"} if self._owner_lock is not None else set()
@@ -1175,9 +1442,6 @@ class PrivateSegmentArtifactStore:
                 parent=self._root,
             )
         self._validate_marker()
-        allowed_root_names = {_MARKER_NAME, _STATE_NAME, *_CHILD_NAMES}
-        if self._owner_lock is not None:
-            allowed_root_names.add(".owner.lock")
         try:
             if any(
                 entry.name not in allowed_root_names
@@ -1185,7 +1449,7 @@ class PrivateSegmentArtifactStore:
             ):
                 raise ArtifactStoreError("foreign_store_root")
             for name in _CHILD_NAMES:
-                ensure_directory(self._root / name)
+                ensure_storage_directory(self._root / name)
         except (UnsafePathError, OSError) as exc:
             raise ArtifactStoreError("unsafe_store_root") from exc
         self._artifacts = self._root / "artifacts"
@@ -1256,7 +1520,15 @@ class PrivateSegmentArtifactStore:
 
     def _persist_enabled(self, enabled: bool) -> None:
         temporary = self._staging / f"state.{uuid.uuid4().hex}.tmp"
-        _write_new_file(temporary, self._state_payload(enabled=enabled))
+        payload = self._state_payload(enabled=enabled)
+        if sys.platform == "linux":
+            try:
+                _linux_publish_file(temporary, self._state, payload, replace_state=True)
+            except OSError as exc:
+                raise ArtifactStoreError("store_state_write_failed") from exc
+            self._coordination.enabled = enabled
+            return
+        _write_new_file(temporary, payload)
         try:
             validate_regular_file(self._state, maximum_bytes=1_024)
             # CRITICAL: replace only this validated store-owned state file; never accept a path.
@@ -1277,6 +1549,16 @@ class PrivateSegmentArtifactStore:
         *,
         parent: Path,
     ) -> None:
+        if sys.platform == "linux":
+            temporary = parent / f"{final.name}.{uuid.uuid4().hex}.tmp"
+            try:
+                _linux_publish_file(temporary, final, payload)
+            except FileExistsError as exc:
+                raise ArtifactStoreError("duplicate_artifact") from exc
+            except OSError as exc:
+                code = "unsafe_store_entry" if exc.errno == errno.ESTALE else "store_publish_failed"
+                raise ArtifactStoreError(code) from exc
+            return
         try:
             admitted_parent = validate_directory(parent)
             admitted_final_parent = validate_directory(final.parent)
@@ -1378,6 +1660,8 @@ class PrivateSegmentArtifactStore:
         return self._staging / f"{_require_identifier(artifact_id, 'artifact_id')}.partial.json"
 
     def _require_enabled(self) -> None:
+        if sys.platform == "linux" and self._coordination.enabled:
+            self._coordination.enabled = self._read_state()
         if not self._coordination.enabled:
             raise ArtifactStoreError("store_disabled")
 
@@ -1536,7 +1820,7 @@ class PrivateSegmentArtifactStore:
             raise ArtifactStoreError("receipt_type")
         if receipt.state is not ArtifactLifecycleState.PARTIAL:
             raise ArtifactStoreError("receipt_not_partial")
-        with self._lock:
+        with self._lock, _store_write_lease(self._marker):
             self._require_enabled()
             now = self._now_ms()
             self._expire_capacity_reservations(now)
@@ -1656,7 +1940,7 @@ class PrivateSegmentArtifactStore:
         if not self._write_slots.acquire(blocking=False):
             raise ArtifactStoreError("write_concurrency_limit")
         try:
-            with self._lock:
+            with self._lock, _store_write_lease(self._marker):
                 self._require_enabled()
                 now = self._now_ms()
                 self._expire_capacity_reservations(now)
@@ -1722,7 +2006,7 @@ class PrivateSegmentArtifactStore:
             self._write_slots.release()
 
     def fail(self, receipt: SegmentArtifactReceipt, *, failure_code: str) -> SegmentArtifactReceipt:
-        with self._lock:
+        with self._lock, _store_write_lease(self._marker):
             self._require_enabled()
             partial = self._load_partial(receipt)
             failed = fail_segment_artifact_receipt(partial, failure_code=failure_code)
@@ -1953,7 +2237,7 @@ class PrivateSegmentArtifactStore:
         return tuple(entries)
 
     def recover(self) -> ArtifactRecoveryReport:
-        with self._lock:
+        with self._lock, _store_write_lease(self._marker):
             scanned = expired = orphans = invalid = staging = 0
             now = self._now_ms()
             # IMPORTANT: admit the aggregate inventory before deleting any entry.
@@ -1977,6 +2261,11 @@ class PrivateSegmentArtifactStore:
             for path in artifact_entries:
                 if _ARTIFACT_FILE.fullmatch(path.name) is None:
                     raise ArtifactStoreError("unsafe_recovery_entry")
+            staged: dict[Path, os.stat_result] = {}
+            if sys.platform == "linux":
+                staged = _linux_recovery_stage_entries(
+                    staging_entries, (*staging_entries, *receipt_entries, *artifact_entries)
+                )
             for path in staging_entries:
                 scanned += 1
                 if (
@@ -1984,7 +2273,10 @@ class PrivateSegmentArtifactStore:
                     and _TEMP_FILE.fullmatch(path.name) is None
                 ):
                     raise ArtifactStoreError("unsafe_recovery_entry")
-                _safe_unlink(path, missing_ok=False)
+                if sys.platform == "linux":
+                    _linux_recovery_unlink(path, staged[path])
+                else:
+                    _safe_unlink(path, missing_ok=False)
                 staging += 1
 
             known_receipts: set[str] = set()
@@ -2052,7 +2344,7 @@ class PrivateSegmentArtifactStore:
     def disable(self, *, purge: bool) -> ArtifactStoreDispositionReport:
         if type(purge) is not bool:
             raise ArtifactStoreError("store_disposition")
-        with self._lock:
+        with self._lock, _store_write_lease(self._marker):
             self._persist_enabled(False)
             if not purge:
                 return ArtifactStoreDispositionReport(False, True, 0)

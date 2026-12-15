@@ -104,9 +104,13 @@ class AssistedDraftModelBinding:
 
     model: DraftModel
     usage: Callable[[], AssistedDraftUsage]
+    #: Called once when the action ends, whatever way it ends (the Ollama draft unloads its model).
+    release: Callable[[], None] | None = None
 
     def __post_init__(self) -> None:
         if not callable(self.model) or not callable(self.usage):
+            _fail("assisted_model_binding")
+        if self.release is not None and not callable(self.release):
             _fail("assisted_model_binding")
 
 
@@ -332,18 +336,28 @@ def run_assisted_draft_orchestration(
     if not isinstance(binding, AssistedDraftModelBinding):
         _fail("assisted_model_binding")
 
-    result = run_assisted_draft(
-        plan=plan,
-        template=template,
-        guarantee=guarantee,
-        model=_CancellationBoundModel(binding.model, cancellation),
-        instruction=instruction,
-        evidence_fingerprint=evidence_fingerprint,
-    )
     try:
-        usage = binding.usage()
-    except Exception:
-        usage = None
+        result = run_assisted_draft(
+            plan=plan,
+            template=template,
+            guarantee=guarantee,
+            model=_CancellationBoundModel(binding.model, cancellation),
+            instruction=instruction,
+            evidence_fingerprint=evidence_fingerprint,
+        )
+        try:
+            usage = binding.usage()
+        except Exception:
+            usage = None
+    finally:
+        # CRITICAL: the one place every path out of a bound action passes, success, a typed failure,
+        # a cancel or an exception. A model left loaded after its action keeps the user's GPU memory
+        # until its keep-alive runs out. The release never raises and never changes the outcome.
+        if binding.release is not None:
+            try:
+                binding.release()
+            except Exception:  # noqa: S110, BLE001 - a failed unload cannot change the action
+                pass
     if not isinstance(usage, AssistedDraftUsage):
         return AssistedDraftExecutionResult(
             outcome=_closed_outcome(

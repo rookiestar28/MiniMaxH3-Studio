@@ -54,7 +54,7 @@ test("failed managed run copies a bounded redacted causal journal", async ({
   });
   await page.goto("/?mode=managed-diagnostics");
 
-  const intent = page.getByRole("textbox", { name: "Intent" });
+  const intent = page.getByRole("textbox", { name: "Any good ideas?" });
   const duration = page.getByRole("spinbutton", {
     name: "Clip duration (seconds)",
   });

@@ -1,0 +1,127 @@
+{
+  "schema": "test-fixture.assembly-seam-report-cut-base/1",
+  "subject": "FIXED_15, four segments, three cut seams",
+  "outer_plan_fingerprint": "sha256:975832ee014a41aabc370fb3ce30dd8fb12247c9af922e4ac946a717d42b8842",
+  "reconstruction_receipt_fingerprint": "sha256:4680169d71a94f9bd51c498984731a676bcc1e08055a0b3f0a4e5fb8a60a8351",
+  "reports": [
+    {
+      "measurements": [
+        {
+          "s1_milli": 3999,
+          "s2_micro": 15000,
+          "s5_milli": 1000,
+          "s6_milli": 1000,
+          "s9_centi_db": 0,
+          "s10_ms": 0
+        },
+        {
+          "s1_milli": 3999,
+          "s2_micro": 15001,
+          "s5_milli": 1000,
+          "s6_milli": 1000,
+          "s9_centi_db": 0,
+          "s10_ms": 0
+        },
+        {
+          "s1_milli": 4000,
+          "s2_micro": 0,
+          "s5_milli": 1000,
+          "s6_milli": 1000,
+          "s9_centi_db": 0,
+          "s10_ms": 0
+        }
+      ],
+      "labels": [
+        "smooth",
+        "visible_change",
+        "visible_change"
+      ],
+      "report_fingerprint": "sha256:e6a10fc89a4436f094dcf62557a7ced68e0f692dc6a31eb84f84915bc2842af2",
+      "wire": "{\"output_profile_id\":\"legacy_av_30fps_48khz_stereo\",\"reconstruction_receipt_fingerprint\":\"sha256:4680169d71a94f9bd51c498984731a676bcc1e08055a0b3f0a4e5fb8a60a8351\",\"report_fingerprint\":\"sha256:e6a10fc89a4436f094dcf62557a7ced68e0f692dc6a31eb84f84915bc2842af2\",\"schema\":\"h3.context.m26.production_seam_report.v1\",\"seams\":[{\"boundary_index\":0,\"boundary_policy\":\"cut\",\"label\":\"smooth\",\"measurement\":{\"s10_ms\":0,\"s1_milli\":3999,\"s2_micro\":15000,\"s5_milli\":1000,\"s6_milli\":1000,\"s9_centi_db\":0},\"output_frame\":450,\"predecessor_segment_id\":\"segment_8e839670acdde3dd1d83d40e\",\"successor_segment_id\":\"segment_846d527788f282f17e1f4918\",\"unmeasured_reason\":null},{\"boundary_index\":1,\"boundary_policy\":\"cut\",\"label\":\"visible_change\",\"measurement\":{\"s10_ms\":0,\"s1_milli\":3999,\"s2_micro\":15001,\"s5_milli\":1000,\"s6_milli\":1000,\"s9_centi_db\":0},\"output_frame\":900,\"predecessor_segment_id\":\"segment_846d527788f282f17e1f4918\",\"successor_segment_id\":\"segment_7ae318705b99b25098aa2b14\",\"unmeasured_reason\":null},{\"boundary_index\":2,\"boundary_policy\":\"cut\",\"label\":\"visible_change\",\"measurement\":{\"s10_ms\":0,\"s1_milli\":4000,\"s2_micro\":0,\"s5_milli\":1000,\"s6_milli\":1000,\"s9_centi_db\":0},\"output_frame\":1350,\"predecessor_segment_id\":\"segment_7ae318705b99b25098aa2b14\",\"successor_segment_id\":\"segment_c13ee0b612b01ca4fad8286a\",\"unmeasured_reason\":null}],\"smooth_s1_milli_below\":4000,\"smooth_s2_micro_at_most\":15000,\"workspace_fingerprint\":\"sha256:0bd71fbd3f28473b5d7c20e65ad370048e7e7f2c2e49f9a946147ad21afc029e\",\"workspace_id\":\"workspace_h4-CA872YJad3HEX7M1kPEmC\",\"workspace_revision\":2}"
+    },
+    {
+      "measurements": [
+        {
+          "s1_milli": 1000,
+          "s2_micro": 2000,
+          "s5_milli": 1000,
+          "s6_milli": 1000,
+          "s9_centi_db": 0,
+          "s10_ms": 0
+        },
+        {
+          "s1_milli": 1000,
+          "s2_micro": 2000,
+          "s5_milli": 1000,
+          "s6_milli": 1000,
+          "s9_centi_db": 0,
+          "s10_ms": 0
+        },
+        {
+          "s1_milli": 1000,
+          "s2_micro": 2000,
+          "s5_milli": 1000,
+          "s6_milli": 1000,
+          "s9_centi_db": 0,
+          "s10_ms": 0
+        }
+      ],
+      "labels": [
+        "smooth",
+        "smooth",
+        "smooth"
+      ],
+      "report_fingerprint": "sha256:f586166230ff14f1a8b717a07d5a3dc9877aed79b48199fbbcd7f56cfeab924c",
+      "wire": "{\"output_profile_id\":\"legacy_av_30fps_48khz_stereo\",\"reconstruction_receipt_fingerprint\":\"sha256:4680169d71a94f9bd51c498984731a676bcc1e08055a0b3f0a4e5fb8a60a8351\",\"report_fingerprint\":\"sha256:f586166230ff14f1a8b717a07d5a3dc9877aed79b48199fbbcd7f56cfeab924c\",\"schema\":\"h3.context.m26.production_seam_report.v1\",\"seams\":[{\"boundary_index\":0,\"boundary_policy\":\"cut\",\"label\":\"smooth\",\"measurement\":{\"s10_ms\":0,\"s1_milli\":1000,\"s2_micro\":2000,\"s5_milli\":1000,\"s6_milli\":1000,\"s9_centi_db\":0},\"output_frame\":450,\"predecessor_segment_id\":\"segment_8e839670acdde3dd1d83d40e\",\"successor_segment_id\":\"segment_846d527788f282f17e1f4918\",\"unmeasured_reason\":null},{\"boundary_index\":1,\"boundary_policy\":\"cut\",\"label\":\"smooth\",\"measurement\":{\"s10_ms\":0,\"s1_milli\":1000,\"s2_micro\":2000,\"s5_milli\":1000,\"s6_milli\":1000,\"s9_centi_db\":0},\"output_frame\":900,\"predecessor_segment_id\":\"segment_846d527788f282f17e1f4918\",\"successor_segment_id\":\"segment_7ae318705b99b25098aa2b14\",\"unmeasured_reason\":null},{\"boundary_index\":2,\"boundary_policy\":\"cut\",\"label\":\"smooth\",\"measurement\":{\"s10_ms\":0,\"s1_milli\":1000,\"s2_micro\":2000,\"s5_milli\":1000,\"s6_milli\":1000,\"s9_centi_db\":0},\"output_frame\":1350,\"predecessor_segment_id\":\"segment_7ae318705b99b25098aa2b14\",\"successor_segment_id\":\"segment_c13ee0b612b01ca4fad8286a\",\"unmeasured_reason\":null}],\"smooth_s1_milli_below\":4000,\"smooth_s2_micro_at_most\":15000,\"workspace_fingerprint\":\"sha256:0bd71fbd3f28473b5d7c20e65ad370048e7e7f2c2e49f9a946147ad21afc029e\",\"workspace_id\":\"workspace_h4-CA872YJad3HEX7M1kPEmC\",\"workspace_revision\":2}"
+    },
+    {
+      "measurements": [
+        {
+          "s1_milli": 0,
+          "s2_micro": 0,
+          "s5_milli": 1000,
+          "s6_milli": 1000,
+          "s9_centi_db": 0,
+          "s10_ms": 0
+        },
+        {
+          "s1_milli": 3999,
+          "s2_micro": 16912,
+          "s5_milli": 1000,
+          "s6_milli": 1000,
+          "s9_centi_db": 0,
+          "s10_ms": 0
+        },
+        {
+          "s1_milli": 1000000000,
+          "s2_micro": 1000000000,
+          "s5_milli": 1000,
+          "s6_milli": 1000,
+          "s9_centi_db": 0,
+          "s10_ms": 0
+        }
+      ],
+      "labels": [
+        "smooth",
+        "visible_change",
+        "visible_change"
+      ],
+      "report_fingerprint": "sha256:68ae264c34911d01c43b24d54f7c0557e9312346beb3a2f6fe7fd779ee82b587",
+      "wire": "{\"output_profile_id\":\"legacy_av_30fps_48khz_stereo\",\"reconstruction_receipt_fingerprint\":\"sha256:4680169d71a94f9bd51c498984731a676bcc1e08055a0b3f0a4e5fb8a60a8351\",\"report_fingerprint\":\"sha256:68ae264c34911d01c43b24d54f7c0557e9312346beb3a2f6fe7fd779ee82b587\",\"schema\":\"h3.context.m26.production_seam_report.v1\",\"seams\":[{\"boundary_index\":0,\"boundary_policy\":\"cut\",\"label\":\"smooth\",\"measurement\":{\"s10_ms\":0,\"s1_milli\":0,\"s2_micro\":0,\"s5_milli\":1000,\"s6_milli\":1000,\"s9_centi_db\":0},\"output_frame\":450,\"predecessor_segment_id\":\"segment_8e839670acdde3dd1d83d40e\",\"successor_segment_id\":\"segment_846d527788f282f17e1f4918\",\"unmeasured_reason\":null},{\"boundary_index\":1,\"boundary_policy\":\"cut\",\"label\":\"visible_change\",\"measurement\":{\"s10_ms\":0,\"s1_milli\":3999,\"s2_micro\":16912,\"s5_milli\":1000,\"s6_milli\":1000,\"s9_centi_db\":0},\"output_frame\":900,\"predecessor_segment_id\":\"segment_846d527788f282f17e1f4918\",\"successor_segment_id\":\"segment_7ae318705b99b25098aa2b14\",\"unmeasured_reason\":null},{\"boundary_index\":2,\"boundary_policy\":\"cut\",\"label\":\"visible_change\",\"measurement\":{\"s10_ms\":0,\"s1_milli\":1000000000,\"s2_micro\":1000000000,\"s5_milli\":1000,\"s6_milli\":1000,\"s9_centi_db\":0},\"output_frame\":1350,\"predecessor_segment_id\":\"segment_7ae318705b99b25098aa2b14\",\"successor_segment_id\":\"segment_c13ee0b612b01ca4fad8286a\",\"unmeasured_reason\":null}],\"smooth_s1_milli_below\":4000,\"smooth_s2_micro_at_most\":15000,\"workspace_fingerprint\":\"sha256:0bd71fbd3f28473b5d7c20e65ad370048e7e7f2c2e49f9a946147ad21afc029e\",\"workspace_id\":\"workspace_h4-CA872YJad3HEX7M1kPEmC\",\"workspace_revision\":2}"
+    },
+    {
+      "measurements": [
+        "decode_budget",
+        "decode_failed",
+        "metric_undefined"
+      ],
+      "labels": [
+        "unmeasured",
+        "unmeasured",
+        "unmeasured"
+      ],
+      "report_fingerprint": "sha256:7c2a7b69da2b13b8136a855271ad662581d26494126aa7a8745b46bad4ff314c",
+      "wire": "{\"output_profile_id\":\"legacy_av_30fps_48khz_stereo\",\"reconstruction_receipt_fingerprint\":\"sha256:4680169d71a94f9bd51c498984731a676bcc1e08055a0b3f0a4e5fb8a60a8351\",\"report_fingerprint\":\"sha256:7c2a7b69da2b13b8136a855271ad662581d26494126aa7a8745b46bad4ff314c\",\"schema\":\"h3.context.m26.production_seam_report.v1\",\"seams\":[{\"boundary_index\":0,\"boundary_policy\":\"cut\",\"label\":\"unmeasured\",\"measurement\":null,\"output_frame\":450,\"predecessor_segment_id\":\"segment_8e839670acdde3dd1d83d40e\",\"successor_segment_id\":\"segment_846d527788f282f17e1f4918\",\"unmeasured_reason\":\"decode_budget\"},{\"boundary_index\":1,\"boundary_policy\":\"cut\",\"label\":\"unmeasured\",\"measurement\":null,\"output_frame\":900,\"predecessor_segment_id\":\"segment_846d527788f282f17e1f4918\",\"successor_segment_id\":\"segment_7ae318705b99b25098aa2b14\",\"unmeasured_reason\":\"decode_failed\"},{\"boundary_index\":2,\"boundary_policy\":\"cut\",\"label\":\"unmeasured\",\"measurement\":null,\"output_frame\":1350,\"predecessor_segment_id\":\"segment_7ae318705b99b25098aa2b14\",\"successor_segment_id\":\"segment_c13ee0b612b01ca4fad8286a\",\"unmeasured_reason\":\"metric_undefined\"}],\"smooth_s1_milli_below\":4000,\"smooth_s2_micro_at_most\":15000,\"workspace_fingerprint\":\"sha256:0bd71fbd3f28473b5d7c20e65ad370048e7e7f2c2e49f9a946147ad21afc029e\",\"workspace_id\":\"workspace_h4-CA872YJad3HEX7M1kPEmC\",\"workspace_revision\":2}"
+    }
+  ]
+}

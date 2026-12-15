@@ -40,6 +40,7 @@ def environment(
     max_requests: int = 256,
     max_ledger: int = 256,
     constraints: HardConstraintSet | None = None,
+    intent_graph: Any = None,
 ) -> tuple[
     ProductionPlanningService,
     SidebarWorkspaceRegistry,
@@ -55,7 +56,9 @@ def environment(
         duration_seconds=10.0,
         hard_constraints=constraints if constraints is not None else HardConstraintSet(),
     )
-    plan = H3ContextPlanNode().build_plan(raw)[0]
+    # An explicit graph (the "H3 Intent Graph Producer" node's output) reaches the Plan node's own
+    # optional input; every other caller leaves it out and keeps the manual skeleton.
+    plan = H3ContextPlanNode().build_plan(raw, None, intent_graph)[0]
     _, _, document = H3ContextCompilerNode().compile(plan)
     report = H3ContextValidatorNode().validate(plan, document)[1]
     assert report.is_successful and report.validation.is_valid
@@ -172,6 +175,11 @@ def test_absence_only_constraint_cannot_cross_owned_source_or_automatic_authorit
 def test_dense_reviewed_storyboard_reaches_real_sixty_second_import(shot_count: int) -> None:
     service, sidebar, production, source, prepare, _clock = environment()
     prepare["target_seconds"] = 60
+    # Revision 5 of the continuous-joins plan: these storyboards change shot inside segments, so
+    # the default join would join those boundaries and block the plan (a shot change late in a
+    # joined clip). Cuts keep this test's premise, a dense cut plan; the default is covered in
+    # tests/test_continuous_join_planning.py.
+    prepare["segment_joins"] = "cuts"
     prepared: dict[str, Any] = service.dispatch(
         action("prepare_context", prepare, "prepare")
     ).to_wire()

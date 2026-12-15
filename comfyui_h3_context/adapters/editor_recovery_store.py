@@ -28,13 +28,13 @@ from ..core.project_document import closed, integer, project_bytes, rows
 from ..core.retained_assets import require_asset_id
 from ..core.safe_paths import (
     UnsafePathError,
-    ensure_directory,
     validate_directory,
     validate_regular_file,
 )
-from .durable_state_store import _delete, _exists, _read, _replace_manifest
+from .durable_state_store import _delete, _ensure_recovery_family, _exists, _read, _replace_manifest
 from .managed_artifact_scopes import _acquire_lock, _create_or_admit, _remove_empty_directory
 from .media_runtime_resolution import _link_free_existing_prefix
+from .posix_storage_ops import ensure_storage_directory
 from .segment_artifact_store import (
     ArtifactStoreError,
     _directory_identity,
@@ -142,6 +142,7 @@ class EditorRecoveryStore:
         clock_ms: Callable[[], int] = lambda: int(time.time() * 1000),
         limits: RecoveryStoreLimits | None = None,
         reference_sync: Callable[[str, tuple[str, ...]], None] | None = None,
+        prepare_opt_in: Callable[[], tuple[int, int] | None] | None = None,
     ) -> None:
         self.owner_id = require_owner(owner_id)
         if not isinstance(private_root, Path) or not private_root.is_absolute():
@@ -158,6 +159,7 @@ class EditorRecoveryStore:
         self.owner_directory = self.root / self.owner_id
         self.clock_ms, self.limits = clock_ms, limits or RecoveryStoreLimits()
         self.reference_sync = reference_sync
+        self._prepare_opt_in = prepare_opt_in
         self._lock = threading.RLock()
         self._lease: int | None = None
         self._owner_identity: tuple[int, int] | None = None
@@ -179,7 +181,10 @@ class EditorRecoveryStore:
                     yield False
                     return
                 if create:
-                    ensure_directory(self.root)
+                    try:
+                        _ensure_recovery_family(self.root, self.private_root, self._prepare_opt_in)
+                    except DurableStateError as error:
+                        raise EditorRecoveryError(str(error)) from None
                     _create_or_admit(self.root / _FAMILY, _FAMILY_BYTES)
                     _create_or_admit(self.root / _CATALOG, _CATALOG_BYTES)
                 with _validated_directories(self.private_root, self.root.parent, self.root):
@@ -196,7 +201,7 @@ class EditorRecoveryStore:
                             yield False
                             return
                         self._inventory()
-                        ensure_directory(self.owner_directory)
+                        ensure_storage_directory(self.owner_directory)
                     with _validated_directories(self.owner_directory):
                         identity = _directory_identity(self.owner_directory.lstat())
                         path, expected = self.owner_directory / _OWNER, _owner_bytes(self.owner_id)
@@ -566,7 +571,7 @@ class EditorRecoveryStore:
             ] + [row]
             intent = self._intent(project, prior_ids, ids, updated)
             self._reserve(len(payload) + len(intent) + len(project_bytes(updated)), project)
-            ensure_directory(self.owner_directory / project)
+            ensure_storage_directory(self.owner_directory / project)
             # CRITICAL: recoverable intent precedes pins; manifest ack follows closed data.
             _write_new_file(self.owner_directory / _INTENT, intent)
             self._sync(project, ids)

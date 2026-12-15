@@ -54,11 +54,13 @@ from comfyui_h3_context.core.production_semantics import (
     derive_production_semantic_authority,
 )
 from comfyui_h3_context.core.production_storyboard import (
+    DEFAULT_SEGMENT_JOINS,
     ProductionPlanningContextV2,
     ProductionStoryboardAdmissionRequestV1,
     ProductionStoryboardAdmissionService,
     ProductionStoryboardAdmissionV2,
     SegmentationProposalV2,
+    SegmentJoinSettingV1,
     StoryboardAdmissionRefusalCodeV1,
     StoryboardAdmissionRefusalV1,
     StoryboardShotV1,
@@ -104,6 +106,7 @@ def planning_context(
     report: ContextReport,
     target: int,
     policy: SegmentationPolicyV1 = SegmentationPolicyV1.AUTO_STORYBOARD,
+    segment_joins: SegmentJoinSettingV1 = DEFAULT_SEGMENT_JOINS,
 ) -> ProductionPlanningContextV2:
     snapshot = make_production_planning_source_snapshot(
         workspace_id="ws_" + "a" * 32,
@@ -116,6 +119,7 @@ def planning_context(
         planning_context_id="planning_" + "0" * 32,
         revision=1,
         duration_intent=ProductionDurationIntentV1(target_seconds=target, policy=policy),
+        segment_joins=segment_joins,
     )
 
 
@@ -236,7 +240,7 @@ def test_a_plain_source_is_planned_whatever_shape_its_shot_markers_have(intent: 
     assert refused.code is StoryboardAdmissionRefusalCodeV1.STORYBOARD_UNAVAILABLE
     admission = admit(context, rows=rows_at((8, 20), 30))
     assert isinstance(admission, ProductionStoryboardAdmissionV2)
-    assert durations(build_segmentation_proposal(context, admission)) == (8, 12, 10)
+    assert durations(build_segmentation_proposal(context, admission)) == (10, 10, 10)
 
 
 def test_forbidden_only_source_keeps_no_timed_description() -> None:
@@ -337,7 +341,7 @@ def test_reviewed_rows_own_every_segment_prompt_of_a_plain_source(intent: str) -
     admission = admit(context, rows=rows_at((8, 20, 33, 47), 60))
     assert isinstance(admission, ProductionStoryboardAdmissionV2)
     proposal = build_segmentation_proposal(context, admission)
-    assert durations(proposal) == (8, 12, 13, 14, 13)
+    assert durations(proposal) == (10, 10, 13, 14, 13)
     assert isinstance(proposal, SegmentationProposalV2)
     assert proposal.blocker_codes == ()
     for ordinal, segment in enumerate(proposal.segments, start=1):
@@ -490,7 +494,7 @@ def test_service_prepares_a_multi_shot_context_and_refuses_its_stretched_storybo
             "propose",
         )
     ).to_wire()
-    assert [row["duration_seconds"] for row in proposed["proposal"]["segments"]] == [8, 12, 10]
+    assert [row["duration_seconds"] for row in proposed["proposal"]["segments"]] == [10, 10, 10]
     imported: dict[str, Any] = service.dispatch(
         _action(
             "import_plan",
@@ -581,11 +585,16 @@ def _edited_context(
 
 
 @pytest.mark.parametrize(
-    ("constraints", "spans"),
-    [(None, ()), (DIALOGUE, ((0, 5_000), (5_000, 10_000), (10_000, 15_000)))],
+    ("constraints", "spans", "parts"),
+    [
+        (None, (), (10, 10, 10)),
+        (DIALOGUE, ((0, 5_000), (5_000, 10_000), (10_000, 15_000)), (9, 11, 10)),
+    ],
 )
 def test_a_prompt_rewritten_as_shots_is_planned(
-    constraints: HardConstraintSet | None, spans: tuple[tuple[int, int], ...]
+    constraints: HardConstraintSet | None,
+    spans: tuple[tuple[int, int], ...],
+    parts: tuple[int, ...],
 ) -> None:
     context = _edited_context(constraints, 30)
     assert (
@@ -597,7 +606,7 @@ def test_a_prompt_rewritten_as_shots_is_planned(
     )
     admission = admit(context, rows=rows_at((8, 20), 30))
     assert isinstance(admission, ProductionStoryboardAdmissionV2)
-    assert durations(build_segmentation_proposal(context, admission)) == (8, 12, 10)
+    assert durations(build_segmentation_proposal(context, admission)) == parts
 
 
 def _reference_report(intent: str) -> ContextReport:
@@ -628,10 +637,16 @@ def test_a_reference_context_is_planned_as_a_clip_and_as_a_longer_video(intent: 
     # Admission is not the outcome the user sees: the proposal is. Asserting only the admission
     # left a refused proposal for this exact path unnoticed.
     assert durations(build_segmentation_proposal(clip, generated)) == (15,)
-    longer = planning_context(report, 30)
+    # The subject here is reference capacity, so the plan keeps the cut layout it was written
+    # for; the default (joined) layout of the same input is pinned with the join tests.
+    longer = planning_context(report, 30, segment_joins=SegmentJoinSettingV1.CUTS)
     admission = admit(longer, rows=rows_at((8, 20), 30))
     assert isinstance(admission, ProductionStoryboardAdmissionV2)
     proposal = build_segmentation_proposal(longer, admission)
-    assert durations(proposal) == (8, 12, 10)
+    assert durations(proposal) == (15, 15)
     assert isinstance(proposal, SegmentationProposalV2)
     assert {segment.task_mode for segment in proposal.segments} == {TaskMode.REF2VA}
+    assert tuple(code.value for code in proposal.blocker_codes) == (
+        "sequence_reference_capacity_exceeded",
+    )
+    assert not proposal.importable

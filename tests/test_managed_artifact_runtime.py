@@ -290,6 +290,8 @@ class ManagedArtifactRuntimeTests(unittest.TestCase):
                 {
                     "format": "mp4",
                     "frame_count": 192,
+                    "generated_frames": 192,
+                    "head_trim_frames": 0,
                     "width": 512,
                     "height": 512,
                 },

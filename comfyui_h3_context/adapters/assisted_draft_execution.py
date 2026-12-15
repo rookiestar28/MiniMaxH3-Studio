@@ -36,6 +36,7 @@ from ..core.prompt_model_budget import (
     PromptModelWorkload,
     plan_prompt_model_request,
 )
+from ..core.prompt_model_dialects import RequestOptions
 from ..core.prompt_model_provider import (
     PromptModelFamily,
     PromptModelOutcome,
@@ -51,7 +52,9 @@ from ..core.prompt_model_session import (
 )
 from ..core.remote_provider_policy import policy_for_profile
 from .comfyui_provider_settings import ProviderSessionExecutionLease
+from .prompt_model_residency import OllamaResidency
 from .prompt_model_transport import (
+    MAX_TIMEOUT_SECONDS,
     LoopbackJsonExchange,
     PromptModelActionState,
     PromptModelSessionResult,
@@ -298,6 +301,7 @@ class _PromptModelDraft:
         "_started",
         "_action_state",
         "_system_instruction",
+        "_residency",
     )
 
     def __init__(
@@ -307,7 +311,9 @@ class _PromptModelDraft:
         exchange: _CountingExchange,
         *,
         refine: bool = False,
+        residency: OllamaResidency | None = None,
     ) -> None:
+        self._residency = residency
         self._lease = lease
         self._report = report
         self._exchange = exchange
@@ -393,8 +399,23 @@ class _PromptModelDraft:
                 request,
                 self._exchange,
                 cancellation=self._lease.cancelled,
-                timeout_seconds=snapshot.profile.request_timeout_seconds,
+                # GUARD: for the Ollama family `request_timeout_seconds` is not a duration. It stays
+                # in the profile (removing it is a contract change) but a local model's load and
+                # generation depend on this machine's disk, GPU and memory, so no value set on
+                # another machine may end a call. The loopback server family keeps it.
+                timeout_seconds=(
+                    None
+                    if self._residency is not None
+                    else snapshot.profile.request_timeout_seconds
+                ),
                 action_state=self._action_state,
+                residency=self._residency,
+                # GUARD (2026-12-12: think when the model declares it): this is the
+                # one place that asks for thinking. The value is only a request;
+                # `options_for_metadata` sends `think: true` solely for a model whose own metadata
+                # lists `thinking`, and every other model keeps today's request. Only the final
+                # content is read; the model's reasoning text is never stored, logged or shown.
+                options=RequestOptions(ollama_think_on=True),
             )
         if result.answer is None:
             raise DraftModelExecutionError(result.outcome)
@@ -417,7 +438,17 @@ class _PromptModelDraft:
 
 def _default_exchange(lease: ProviderSessionExecutionLease) -> object:
     snapshot = lease.snapshot
-    if snapshot.profile.family in {PromptModelFamily.OLLAMA, PromptModelFamily.LOOPBACK_SERVER}:
+    if snapshot.profile.family is PromptModelFamily.OLLAMA:
+        # GUARD: not `request_timeout_seconds` (see `_PromptModelDraft.__call__`). The ceiling here
+        # only bounds the ordinary requests (identity, the unload); a chat call names no duration
+        # and waits by liveness and the user's cancel in the exchange's long-call mode.
+        return LoopbackJsonExchange(
+            snapshot.destination,
+            timeout_seconds=MAX_TIMEOUT_SECONDS,
+            cancelled=lease.cancelled,
+            long_wait=True,
+        )
+    if snapshot.profile.family is PromptModelFamily.LOOPBACK_SERVER:
         return LoopbackJsonExchange(
             snapshot.destination,
             timeout_seconds=snapshot.profile.request_timeout_seconds,
@@ -458,8 +489,21 @@ def build_assisted_draft_binding(
     if not callable(factory):
         raise PromptModelTransportError(PromptModelOutcomeId.TRANSPORT, "factory")
     try:
-        exchange = _CountingExchange(factory(lease.snapshot), cancelled=lease.cancelled)
+        inner = factory(lease.snapshot)
+        exchange = _CountingExchange(inner, cancelled=lease.cancelled)
     except PromptModelTransportError as exc:
         raise DraftModelExecutionError(_failure(exc.outcome_id)) from None
-    model = _PromptModelDraft(lease, report, exchange, refine=refine)
-    return AssistedDraftModelBinding(model=model, usage=model.usage)
+    # The residency talks to the draft's own exchange, around the counting wrapper and its
+    # cancellation gate: a control request is not a content call, and the unload must still go out
+    # for an action that was cancelled.
+    residency = (
+        OllamaResidency(inner)
+        if lease.snapshot.profile.family is PromptModelFamily.OLLAMA
+        else None
+    )
+    model = _PromptModelDraft(lease, report, exchange, refine=refine, residency=residency)
+    return AssistedDraftModelBinding(
+        model=model,
+        usage=model.usage,
+        release=None if residency is None else residency.release,
+    )

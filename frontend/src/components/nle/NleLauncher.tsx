@@ -6,6 +6,7 @@
 import { useEffect, useId, useRef } from "react";
 import type { Locale } from "../../i18n/catalog";
 import type { NleSurfaceState } from "../../state/nleWorkspaceState";
+import { NleActionIcon } from "./NleIconActions";
 import { nleCopy } from "./nleCopy";
 import { focusOpenOverlay, returnFocusAfterClose } from "./NleOverlay";
 
@@ -67,6 +68,8 @@ export function NleLauncher({
     <div className="h3-nle-launcher">
       <button
         type="button"
+        data-variant="primary"
+        data-h3-plain
         data-h3-nle-entry="open"
         data-h3-focus-key="nle-open-overlay"
         aria-busy={busy || undefined}
@@ -81,6 +84,7 @@ export function NleLauncher({
         }}
       >
         {busy ? text.launcherBusy : text.launcher}
+        <NleActionIcon name="fullscreen" />
       </button>
       {unsupported ? fallback : null}
     </div>

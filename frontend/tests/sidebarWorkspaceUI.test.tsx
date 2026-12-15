@@ -8,6 +8,7 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { H3Sidebar } from "../src/components/H3Sidebar";
+import { sidebarCopy, SUPPORTED_LOCALES } from "../src/i18n/catalog";
 import type { SidebarWorkspaceState } from "../src/state/sidebarWorkspace";
 import {
   validProductShell,
@@ -36,7 +37,7 @@ describe("five-stage H3 sidebar workspace", () => {
     );
     const tabs = screen.getAllByRole("tab");
     expect(tabs.map((tab) => tab.getAttribute("aria-label"))).toEqual([
-      "Intent / Mode",
+      "Any good ideas? / Mode",
       "Media / Roles",
       "Understand / Plan",
       "Audit / Validate",
@@ -174,6 +175,40 @@ describe("five-stage H3 sidebar workspace", () => {
         prompt_text: "<Subject 1> alpha",
       },
     });
+  });
+
+  it("names each exact text kind for the user, never by its wire key", () => {
+    const exactText = [
+      { constraint_id: "a", kind: "dialogue", text: "one" },
+      { constraint_id: "b", kind: "lyrics", text: "two" },
+      { constraint_id: "c", kind: "visible_text", text: "three" },
+      { constraint_id: "d", kind: "toString", text: "four" },
+    ];
+    render(
+      <H3Sidebar
+        state={shellState}
+        workspaceState={{
+          status: "ready",
+          projection: { ...validSidebarWorkspace, exact_text: exactText },
+        }}
+        onWorkspaceAction={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole("tab", { name: "Audit / Validate" }));
+    const list = screen.getByRole("list", { name: "Exact text constraints" });
+    expect(
+      [...list.querySelectorAll("strong")].map((item) => item.textContent),
+    ).toEqual([
+      "Dialogue",
+      "Lyrics",
+      "On-screen text",
+      "Exact text constraints",
+    ]);
+  });
+
+  it("keeps the internal shell name out of the status copy in every locale", () => {
+    for (const locale of SUPPORTED_LOCALES)
+      expect(JSON.stringify(sidebarCopy(locale))).not.toMatch(/product shell/i);
   });
 
   it("retains the complete bounded candidate inventory in toolbar and select order", () => {
@@ -408,10 +443,12 @@ describe("five-stage H3 sidebar workspace", () => {
         locale="zh-TW"
       />,
     );
-    expect(screen.getByRole("tab", { name: "意圖／模式" })).toBeTruthy();
+    expect(
+      screen.getByRole("tab", { name: "有什麼好點子？／模式" }),
+    ).toBeTruthy();
     expect(screen.getByRole("status").textContent).toBe("就緒");
     expect(screen.getAllByText("完成")).toHaveLength(4);
-    fireEvent.click(screen.getByRole("tab", { name: "意圖／模式" }));
+    fireEvent.click(screen.getByRole("tab", { name: "有什麼好點子？／模式" }));
     expect(screen.getByText("模式已明確指定。")).toBeTruthy();
     expect(screen.getByText("模式能力")).toBeTruthy();
     fireEvent.click(screen.getByRole("tab", { name: "稽核／驗證" }));
@@ -580,7 +617,9 @@ describe("five-stage H3 sidebar workspace", () => {
         onWorkspaceAction={vi.fn()}
       />,
     );
-    fireEvent.click(screen.getByRole("tab", { name: "Intent / Mode" }));
+    fireEvent.click(
+      screen.getByRole("tab", { name: "Any good ideas? / Mode" }),
+    );
     expect(screen.getByText("available")).toBeTruthy();
     expect(screen.getByText("t2va, i2va, fl2va, l2va, ref2va")).toBeTruthy();
     expect(screen.getByText("STRING")).toBeTruthy();
@@ -707,5 +746,36 @@ describe("five-stage H3 sidebar workspace", () => {
     await Promise.resolve();
     expect(onAction).not.toHaveBeenCalled();
     expect(onFailure).not.toHaveBeenCalled();
+  });
+
+  it("draws one notice per diagnostic, toned by its severity", () => {
+    // A severity the backend does not admit is shown as a warning, never as information.
+    const diagnostics = ["info", "warning", "error", "fatal", "unlisted"].map(
+      (severity, index) => ({
+        code: `fixture.diagnostic_${index}`,
+        severity,
+        message: `Fixture ${severity} message`,
+      }),
+    );
+    render(
+      <H3Sidebar
+        state={shellState}
+        workspaceState={{
+          status: "ready",
+          projection: { ...validSidebarWorkspace, diagnostics },
+        }}
+        onWorkspaceAction={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole("tab", { name: "Audit / Validate" }));
+    const items = [...document.querySelectorAll(".h3-diagnostics > li")];
+    expect(
+      items.map((item) =>
+        item.querySelector(".h3-notice")?.getAttribute("data-tone"),
+      ),
+    ).toEqual(["info", "warn", "danger", "danger", "warn"]);
+    expect(items.map((item) => item.getAttribute("data-code"))).toEqual(
+      diagnostics.map((diagnostic) => diagnostic.code),
+    );
   });
 });

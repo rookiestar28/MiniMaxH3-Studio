@@ -184,7 +184,7 @@ export function cloneQueueEnvelope<T>(value: T): T | undefined {
     // CRITICAL: the envelope clone already failed; retrying output's structuredClone
     // could invoke a getter in this fallback instead of refusing its descriptor.
     // CRITICAL: rebuild in the source's own key order. The host returns
-    // `{ workflow, output }` (ComfyUI frontend 1.57.1 executionUtil.ts:206) and the
+    // `{ workflow, output }` (ComfyUI frontend executionUtil.ts:206, same in 1.57.1 to 1.61.7) and the
     // queue identity is order-sensitive JSON, so a literal `{ output, workflow }`
     // changes the fingerprint and refuses every cropped Start.
     const isolatedOutput = copyCompiledPromptData(output.value);

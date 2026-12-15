@@ -1122,3 +1122,265 @@ describe("sidebar host boundary", () => {
     host.disposeExtension();
   });
 });
+
+// A frontend from 1.61.6 keeps one graph per open workflow and swaps the root graph without
+// any event on the old graph's own `events`; the only signal is `litegraph:set-graph` on the
+// canvas element, which the host also sends when the user enters a subgraph.
+describe("sidebar host follows the active root graph", () => {
+  const GRAPH_EVENTS = ["change", "graphChanged", "configured"] as const;
+
+  function eventSource() {
+    const target = new EventTarget();
+    const active = new Map<string, Set<EventListener>>();
+    return {
+      addEventListener(type: string, listener: EventListener): void {
+        target.addEventListener(type, listener);
+        const set = active.get(type) ?? new Set<EventListener>();
+        set.add(listener);
+        active.set(type, set);
+      },
+      removeEventListener(type: string, listener: EventListener): void {
+        target.removeEventListener(type, listener);
+        active.get(type)?.delete(listener);
+      },
+      total: (): number =>
+        [...active.values()].reduce((sum, set) => sum + set.size, 0),
+      count: (type: string): number => active.get(type)?.size ?? 0,
+      fire: (type: string, detail?: unknown): void => {
+        target.dispatchEvent(new CustomEvent(type, { detail }));
+      },
+    };
+  }
+
+  function workflowGraph() {
+    return {
+      serialize: vi.fn(() => ({ nodes: [] })),
+      events: eventSource(),
+    };
+  }
+
+  type Shape = "current" | "legacy" | "no_canvas" | "inert_canvas";
+
+  function harness(shape: Shape) {
+    const rootA = workflowGraph();
+    const rootB = workflowGraph();
+    const subgraph = workflowGraph();
+    const state = { root: rootA };
+    const canvasSource = eventSource();
+    const queued: Array<() => void> = [];
+    const cancel = vi.fn();
+    const tabs: Array<{ id: string }> = [];
+    const extensionManager = {
+      registerSidebarTab: vi.fn((tab: { id: string }) => tabs.push(tab)),
+      unregisterSidebarTab: vi.fn((id: string) => {
+        const index = tabs.findIndex((tab) => tab.id === id);
+        if (index >= 0) tabs.splice(index, 1);
+      }),
+      getSidebarTabs: () => tabs,
+    };
+    const api = fixtureBackedSidebarApi({
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    });
+    const scheduleGraphRefresh = (callback: () => void) => {
+      queued.push(callback);
+      return cancel;
+    };
+    // The `get` accessors are written out per shape: a spread would read them once and freeze the root.
+    const dependencies =
+      shape === "current"
+        ? fixtureBackedSidebarDependencies({
+            app: {
+              get graph() {
+                return state.root;
+              },
+              get rootGraphOrUndefined() {
+                return state.root;
+              },
+              canvas: { canvas: canvasSource },
+              extensionManager,
+            },
+            api,
+            scheduleGraphRefresh,
+          })
+        : shape === "legacy"
+          ? fixtureBackedSidebarDependencies({
+              app: {
+                get graph() {
+                  return state.root;
+                },
+                canvas: { canvas: canvasSource },
+                extensionManager,
+              },
+              api,
+              scheduleGraphRefresh,
+            })
+          : shape === "inert_canvas"
+            ? fixtureBackedSidebarDependencies({
+                app: {
+                  get graph() {
+                    return state.root;
+                  },
+                  canvas: { canvas: {} },
+                  extensionManager,
+                },
+                api,
+                scheduleGraphRefresh,
+              })
+            : fixtureBackedSidebarDependencies({
+                app: {
+                  get graph() {
+                    return state.root;
+                  },
+                  extensionManager,
+                },
+                api,
+                scheduleGraphRefresh,
+              });
+    const host = createSidebarHost(dependencies);
+    const onGraph = vi.fn();
+    const registration = {
+      launcherCopy: () => ({ title: "H3 Context", tooltip: "Inspect" }),
+      mountView: vi.fn(),
+      unmountView: vi.fn(),
+      disposeExtension: vi.fn(),
+      onProjection: vi.fn(),
+      onGraph,
+    };
+    return {
+      host,
+      registration,
+      onGraph,
+      rootA,
+      rootB,
+      subgraph,
+      canvas: canvasSource,
+      queued,
+      flush: (): void => {
+        for (const callback of queued.splice(0)) callback();
+      },
+      /** What `activateRootGraph` does: the root graph changes, then the canvas announces it. */
+      swapRootTo: (next: typeof rootA): void => {
+        const previous = state.root;
+        state.root = next;
+        canvasSource.fire("litegraph:set-graph", {
+          newGraph: next,
+          oldGraph: previous,
+        });
+      },
+    };
+  }
+
+  it.each(["current", "legacy"] as const)(
+    "rebinds the graph listeners at once when the root graph is swapped (%s host)",
+    (shape) => {
+      const h = harness(shape);
+      h.host.register(h.registration);
+      expect(h.rootA.events.total()).toBe(GRAPH_EVENTS.length);
+      for (const type of GRAPH_EVENTS)
+        expect(h.rootA.events.count(type)).toBe(1);
+      expect(h.canvas.count("litegraph:set-graph")).toBe(1);
+      expect(h.rootA.serialize).toHaveBeenCalledTimes(1);
+
+      h.swapRootTo(h.rootB);
+
+      // The old workflow's listeners are gone, and the new workflow's are the only ones left.
+      expect(h.rootA.events.total()).toBe(0);
+      expect(h.rootB.events.total()).toBe(GRAPH_EVENTS.length);
+      expect(h.canvas.count("litegraph:set-graph")).toBe(1);
+      // The inspection follows the visible workflow without waiting for another hook.
+      expect(h.queued).toHaveLength(1);
+      h.flush();
+      expect(h.rootB.serialize).toHaveBeenCalledTimes(1);
+      expect(h.rootA.serialize).toHaveBeenCalledTimes(1);
+      expect(h.onGraph).toHaveBeenCalledTimes(2);
+      // Only the shown workflow's own events reach the sidebar.
+      h.rootA.events.fire("change");
+      expect(h.queued).toHaveLength(0);
+      h.rootB.events.fire("configured");
+      expect(h.queued).toHaveLength(1);
+      h.host.disposeExtension();
+    },
+  );
+
+  it("leaves the listeners on the root graph when the event comes from entering a subgraph", () => {
+    const h = harness("current");
+    h.host.register(h.registration);
+    const before = h.rootA.serialize.mock.calls.length;
+
+    // Entering a subgraph sends the same event, with the subgraph as `newGraph`, and the root
+    // graph the host reports does not change. Leaving it sends the event again.
+    h.canvas.fire("litegraph:set-graph", {
+      newGraph: h.subgraph,
+      oldGraph: h.rootA,
+    });
+    h.canvas.fire("litegraph:set-graph", {
+      newGraph: h.rootA,
+      oldGraph: h.subgraph,
+    });
+
+    expect(h.rootA.events.total()).toBe(GRAPH_EVENTS.length);
+    expect(h.subgraph.events.total()).toBe(0);
+    expect(h.queued).toHaveLength(0);
+    expect(h.rootA.serialize.mock.calls.length).toBe(before);
+    // The root graph's own events still reach the sidebar while the user is inside the subgraph.
+    h.rootA.events.fire("change");
+    expect(h.queued).toHaveLength(1);
+    h.host.disposeExtension();
+  });
+
+  it.each(["no_canvas", "inert_canvas"] as const)(
+    "keeps the single binding it always had without a usable canvas event (%s host)",
+    (shape) => {
+      const h = harness(shape);
+      h.host.register(h.registration);
+      expect(h.rootA.events.total()).toBe(GRAPH_EVENTS.length);
+      expect(h.canvas.total()).toBe(0);
+
+      // Nothing announces a swap here, so nothing moves: the listeners stay where setup put them.
+      h.swapRootTo(h.rootB);
+      expect(h.rootA.events.total()).toBe(GRAPH_EVENTS.length);
+      expect(h.rootB.events.total()).toBe(0);
+      expect(h.queued).toHaveLength(0);
+      h.rootA.events.fire("change");
+      expect(h.queued).toHaveLength(1);
+      h.host.disposeExtension();
+      expect(h.rootA.events.total()).toBe(0);
+    },
+  );
+
+  it("removes the swap listener and the current graph's listeners on teardown", () => {
+    const h = harness("current");
+    h.host.register(h.registration);
+    h.swapRootTo(h.rootB);
+    h.flush();
+
+    h.host.disposeExtension();
+    expect(h.canvas.total()).toBe(0);
+    expect(h.rootA.events.total()).toBe(0);
+    expect(h.rootB.events.total()).toBe(0);
+
+    // A late swap event reaches nothing: the sidebar binds no graph after it was destroyed.
+    h.swapRootTo(h.rootA);
+    expect(h.rootA.events.total()).toBe(0);
+    expect(h.queued).toHaveLength(0);
+  });
+
+  it("rolls back the swap listener and the graph listeners when setup fails after them", () => {
+    const h = harness("current");
+    h.onGraph.mockImplementationOnce(() => {
+      throw new Error("onGraph failed during setup");
+    });
+    expect(() => h.host.register(h.registration)).toThrow(
+      /onGraph failed during setup/,
+    );
+    expect(h.canvas.total()).toBe(0);
+    expect(h.rootA.events.total()).toBe(0);
+
+    // The failed attempt leaves nothing behind, so a clean retry binds exactly once.
+    h.host.register(h.registration);
+    expect(h.canvas.count("litegraph:set-graph")).toBe(1);
+    expect(h.rootA.events.total()).toBe(GRAPH_EVENTS.length);
+    h.host.disposeExtension();
+  });
+});

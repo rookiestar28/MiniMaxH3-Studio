@@ -247,7 +247,12 @@ describe("M25-21 Production workbench retention", () => {
     );
     expect(relationSelect().value).toBe("independent");
     expect(moveTarget(1).value).toBe("1");
-    expect(screen.getByText(NOTICE).getAttribute("role")).toBe("status");
+    // The notice carries the role on its plate; its words are inside.
+    const discarded = document.querySelector(
+      '[data-h3-retention-notice="production_workbench"]',
+    )!;
+    expect(discarded.getAttribute("role")).toBe("status");
+    expect(discarded.textContent).toBe(NOTICE);
     // The expansion is a view preference with no workspace authority; it survives.
     expect(authorityDetails().open).toBe(true);
     second.unmount();

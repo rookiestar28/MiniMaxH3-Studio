@@ -24,6 +24,7 @@ from typing import BinaryIO, Protocol, cast
 
 from comfyui_h3_context.core.errors import MediaProcessError
 from comfyui_h3_context.core.media_admission import MediaAllowlist, MediaLimits
+from comfyui_h3_context.core.safe_paths import _logical_path, _native_io_path
 
 MEDIA_PROCESS_SCHEMA = "h3.media.process.v1"
 OUTPUT_LEASE_SCHEMA = "h3.media.output_lease.v1"
@@ -56,9 +57,22 @@ class CancellationProbe(Protocol):
     def is_cancelled(self) -> bool: ...
 
 
+def _io(path: Path) -> Path:
+    """The syscall operand of one owned-output path; the lease keeps its ordinary spelling.
+
+    CRITICAL: without long paths a 248-character directory (or a 260-character file) fails with
+    FileNotFoundError, which is how the R-D hold of ended in `transaction_begin_failed`
+    (REPLY-1757, a 249-character transaction directory). Every raw call on a lease root, directory
+    or artifact goes through this helper. Never store or compare its result: it may carry the
+    extended prefix, and the lease identity checks below use the ordinary spelling.
+    """
+
+    return _native_io_path(path if path.is_absolute() else Path(os.path.abspath(path)))
+
+
 def _has_reparse_point(path: Path) -> bool:
     try:
-        attributes = getattr(path.lstat(), "st_file_attributes", 0)
+        attributes = getattr(_io(path).lstat(), "st_file_attributes", 0)
     except FileNotFoundError:
         return False
     except OSError:
@@ -72,15 +86,15 @@ def _same_path(left: Path, right: Path) -> bool:
 
 
 def _validate_owned_root(root: Path) -> Path:
-    if root.exists() and (root.is_symlink() or _has_reparse_point(root)):
-        raise MediaProcessError("owned output root must not be a symlink or reparse point")
     try:
-        root.mkdir(parents=True, exist_ok=True)
+        if _io(root).exists() and (_io(root).is_symlink() or _has_reparse_point(root)):
+            raise MediaProcessError("owned output root must not be a symlink or reparse point")
+        _io(root).mkdir(parents=True, exist_ok=True)
         lexical = Path(os.path.abspath(root))
-        resolved = root.resolve(strict=True)
-    except (OSError, RuntimeError) as exc:
+        resolved = _logical_path(_io(root).resolve(strict=True))
+    except (OSError, RuntimeError, ValueError) as exc:
         raise MediaProcessError("owned output root could not be prepared") from exc
-    if not root.is_dir() or not _same_path(lexical, resolved):
+    if not _io(root).is_dir() or not _same_path(lexical, resolved):
         raise MediaProcessError("owned output root must resolve without indirection")
     return resolved
 
@@ -106,7 +120,7 @@ class OwnedOutputLease:
     def __post_init__(self) -> None:
         if self._token is not _LEASE_TOKEN or self.schema != OUTPUT_LEASE_SCHEMA:
             raise MediaProcessError("output leases must be created by create_output_lease")
-        object.__setattr__(self, "_root", self._root.resolve(strict=True))
+        object.__setattr__(self, "_root", _logical_path(_io(self._root).resolve(strict=True)))
         object.__setattr__(self, "_path", Path(os.path.abspath(self._path)))
         self._validate_container()
 
@@ -129,17 +143,17 @@ class OwnedOutputLease:
     def _validate_container(self) -> None:
         try:
             directory = self.directory
-            resolved = directory.resolve(strict=True)
+            resolved = _logical_path(_io(directory).resolve(strict=True))
             if (
-                not directory.is_dir()
-                or directory.is_symlink()
+                not _io(directory).is_dir()
+                or _io(directory).is_symlink()
                 or _has_reparse_point(directory)
                 or not _same_path(resolved.parent, self.root)
                 or not _same_path(resolved, directory)
                 or not _same_path(self.path.parent, directory)
             ):
                 raise MediaProcessError("output lease escaped its owned root")
-        except (OSError, RuntimeError) as exc:
+        except (OSError, RuntimeError, ValueError) as exc:
             raise MediaProcessError("output lease container is invalid") from exc
 
     def validate_for_spawn(self) -> None:
@@ -147,7 +161,7 @@ class OwnedOutputLease:
             if self._released:
                 raise MediaProcessError("output lease has already been released")
             self._validate_container()
-            if self.path.exists() or self.path.is_symlink():
+            if _io(self.path).exists() or _io(self.path).is_symlink():
                 raise MediaProcessError("owned output path must not exist before process spawn")
 
     def inspect_artifact(self, limit: int) -> tuple[str, int]:
@@ -156,14 +170,14 @@ class OwnedOutputLease:
                 return "error", 0
             try:
                 self._validate_container()
-                if self.path.is_symlink() or _has_reparse_point(self.path):
+                if _io(self.path).is_symlink() or _has_reparse_point(self.path):
                     return "error", 0
-                if not self.path.exists():
+                if not _io(self.path).exists():
                     return "missing", 0
-                if not self.path.is_file():
+                if not _io(self.path).is_file():
                     return "error", 0
-                size = self.path.stat().st_size
-            except (OSError, RuntimeError, MediaProcessError):
+                size = _io(self.path).stat().st_size
+            except (OSError, RuntimeError, ValueError, MediaProcessError):
                 return "error", 0
             return ("overflow", size) if size > limit else ("ok", size)
 
@@ -174,20 +188,20 @@ class OwnedOutputLease:
             if self._released:
                 return
             self._validate_container()
-            if self.path.is_symlink() or _has_reparse_point(self.path):
+            if _io(self.path).is_symlink() or _has_reparse_point(self.path):
                 raise MediaProcessError("refusing to release an indirect output path")
-            if self.path.exists():
-                if not self.path.is_file():
+            if _io(self.path).exists():
+                if not _io(self.path).is_file():
                     raise MediaProcessError("refusing to release a non-file output")
-                self.path.unlink()
-            self.directory.rmdir()
+                _io(self.path).unlink()
+            _io(self.directory).rmdir()
             self._released = True
 
     def to_public_dict(self) -> dict[str, object]:
         return {
             "schema": self.schema,
             "released": self.released,
-            "artifact_present": self.path.is_file() if not self.released else False,
+            "artifact_present": _io(self.path).is_file() if not self.released else False,
         }
 
 
@@ -200,8 +214,11 @@ def create_output_lease(root: str | Path, *, suffix: str) -> OwnedOutputLease:
         raise MediaProcessError("owned output suffix is invalid")
     resolved_root = _validate_owned_root(Path(root))
     try:
-        directory = Path(tempfile.mkdtemp(prefix="h3-media-", dir=resolved_root))
-        directory.chmod(0o700)
+        # CRITICAL: mkdtemp joins its prefix to `dir` and calls mkdir on the plain spelling; hand it
+        # the syscall operand and map the result back to the ordinary spelling.
+        created = tempfile.mkdtemp(prefix="h3-media-", dir=str(_io(resolved_root)))
+        directory = resolved_root / Path(created).name
+        _io(directory).chmod(0o700)
     except OSError as exc:
         raise MediaProcessError("output lease could not be allocated") from exc
     return OwnedOutputLease(resolved_root, directory / f"artifact{suffix}", _token=_LEASE_TOKEN)
@@ -669,14 +686,50 @@ class SubprocessMediaRunner:
                             creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0),
                         )
                     else:
-                        process = subprocess.Popen(  # noqa: S603
-                            invocation.argv,
-                            stdin=subprocess.DEVNULL,
-                            stdout=subprocess.PIPE,
-                            stderr=subprocess.PIPE,
-                            shell=False,
-                            start_new_session=invocation.start_new_session,
+                        from .executable_admission import ExecutableAdmissionError
+                        from .posix_exec_pin import PosixPinError, active_spawn_pin
+
+                        try:
+                            pin = active_spawn_pin(invocation.argv[0])
+                        except (PosixPinError, OSError) as exc:
+                            raise ExecutableAdmissionError("adapter_capability_changed") from exc
+                        argv = (
+                            invocation.argv
+                            if pin is None
+                            else (pin.exec_path, *invocation.argv[1:])
                         )
+                        # CRITICAL: killpg(child.pid) owns only a child started in its own session.
+                        # The legacy opt-in hides D2; every POSIX media invocation must isolate.
+                        try:
+                            process = subprocess.Popen(  # noqa: S603
+                                argv,
+                                stdin=subprocess.DEVNULL,
+                                stdout=subprocess.PIPE,
+                                stderr=subprocess.PIPE,
+                                shell=False,
+                                start_new_session=True,
+                                close_fds=True,
+                                pass_fds=() if pin is None else (pin.fd,),
+                            )
+                        except PermissionError:
+                            if pin is None or pin.mode != "sealed_memfd":
+                                raise
+                            try:
+                                pin.fallback_after_denied_exec()
+                            except (PosixPinError, OSError) as exc:
+                                raise ExecutableAdmissionError(
+                                    "adapter_capability_changed"
+                                ) from exc
+                            process = subprocess.Popen(  # noqa: S603
+                                (pin.exec_path, *invocation.argv[1:]),
+                                stdin=subprocess.DEVNULL,
+                                stdout=subprocess.PIPE,
+                                stderr=subprocess.PIPE,
+                                shell=False,
+                                start_new_session=True,
+                                close_fds=True,
+                                pass_fds=(pin.fd,),
+                            )
                 except (OSError, ValueError):
                     status = ProcessStatus.SPAWN_FAILED
             if process is not None and (process.stdout is None or process.stderr is None):

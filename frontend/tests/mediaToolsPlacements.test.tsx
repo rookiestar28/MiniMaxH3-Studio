@@ -99,6 +99,8 @@ describe("Production import placement", () => {
         frame_count: 107,
         width: 864,
         height: 480,
+        generated_frames: 107,
+        head_trim_frames: 0,
       },
     };
     return decodeProductionWorkbenchProjection({

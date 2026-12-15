@@ -1,5 +1,5 @@
 {
-  "fingerprint": "sha256:3e47783ef8d4668270515b3b5d97176f6d297c64e0f59e96a928158c52ceca4f",
+  "fingerprint": "sha256:c480a66ea87e99793916d5b841212e2663aeb0095ccf1690e2a1a18c32bf59b5",
   "schema": "h3-context-cross-language-surface/1",
   "shapes": [
     {
@@ -187,6 +187,7 @@
         "remediation",
         "task_modes",
         "template_name",
+        "turbo_lora",
         "unsatisfied_slots"
       ]
     },
@@ -345,6 +346,19 @@
         "report_revision",
         "schema",
         "task_mode"
+      ]
+    },
+    {
+      "class_name": "ProductionDeliveredVideoProjection",
+      "export_name": "productionDeliveredVideoProjectionKeys",
+      "module_path": "comfyui_h3_context/core/production_workbench.py",
+      "required_keys": [
+        "format",
+        "frame_count",
+        "generated_frames",
+        "head_trim_frames",
+        "height",
+        "width"
       ]
     },
     {

@@ -1,0 +1,124 @@
+{
+  "legal": {
+    "text_only_pending": {
+      "schema": "h3.context.sequence_execution_descriptor.v1",
+      "execution_mode": "ref2va",
+      "origin": "text_only",
+      "card": {
+        "state": "pending",
+        "recipe_key": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "receipt_fingerprint": null
+      }
+    },
+    "text_only_ready": {
+      "schema": "h3.context.sequence_execution_descriptor.v1",
+      "execution_mode": "ref2va",
+      "origin": "text_only",
+      "card": {
+        "state": "ready",
+        "recipe_key": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "receipt_fingerprint": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+      }
+    },
+    "user_references": {
+      "schema": "h3.context.sequence_execution_descriptor.v1",
+      "execution_mode": "ref2va",
+      "origin": "user_references",
+      "card": null
+    }
+  },
+  "illegal": {
+    "text_only_without_a_card": {
+      "schema": "h3.context.sequence_execution_descriptor.v1",
+      "execution_mode": "ref2va",
+      "origin": "text_only",
+      "card": null
+    },
+    "user_references_with_a_card": {
+      "schema": "h3.context.sequence_execution_descriptor.v1",
+      "execution_mode": "ref2va",
+      "origin": "user_references",
+      "card": {
+        "state": "pending",
+        "recipe_key": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "receipt_fingerprint": null
+      }
+    },
+    "pending_with_a_receipt": {
+      "schema": "h3.context.sequence_execution_descriptor.v1",
+      "execution_mode": "ref2va",
+      "origin": "text_only",
+      "card": {
+        "state": "pending",
+        "recipe_key": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "receipt_fingerprint": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+      }
+    },
+    "ready_without_a_receipt": {
+      "schema": "h3.context.sequence_execution_descriptor.v1",
+      "execution_mode": "ref2va",
+      "origin": "text_only",
+      "card": {
+        "state": "ready",
+        "recipe_key": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "receipt_fingerprint": null
+      }
+    },
+    "unknown_state": {
+      "schema": "h3.context.sequence_execution_descriptor.v1",
+      "execution_mode": "ref2va",
+      "origin": "text_only",
+      "card": {
+        "state": "failed",
+        "recipe_key": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "receipt_fingerprint": null
+      }
+    },
+    "recipe_key_that_is_a_file_name": {
+      "schema": "h3.context.sequence_execution_descriptor.v1",
+      "execution_mode": "ref2va",
+      "origin": "text_only",
+      "card": {
+        "state": "pending",
+        "recipe_key": "model.safetensors",
+        "receipt_fingerprint": null
+      }
+    },
+    "card_with_an_extra_member": {
+      "schema": "h3.context.sequence_execution_descriptor.v1",
+      "execution_mode": "ref2va",
+      "origin": "text_only",
+      "card": {
+        "state": "pending",
+        "recipe_key": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "receipt_fingerprint": null,
+        "path": "still.png"
+      }
+    },
+    "unknown_origin": {
+      "schema": "h3.context.sequence_execution_descriptor.v1",
+      "execution_mode": "ref2va",
+      "origin": "frames",
+      "card": null
+    },
+    "another_execution_mode": {
+      "schema": "h3.context.sequence_execution_descriptor.v1",
+      "execution_mode": "t2va",
+      "origin": "user_references",
+      "card": null
+    },
+    "another_schema": {
+      "schema": "h3.context.sequence_execution_descriptor.v2",
+      "execution_mode": "ref2va",
+      "origin": "user_references",
+      "card": null
+    },
+    "extra_member": {
+      "schema": "h3.context.sequence_execution_descriptor.v1",
+      "execution_mode": "ref2va",
+      "origin": "user_references",
+      "card": null,
+      "steps": 8
+    }
+  }
+}

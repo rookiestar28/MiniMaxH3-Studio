@@ -3,18 +3,39 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass, replace
+from dataclasses import field as dataclass_field
 from enum import Enum
+from typing import TypeGuard
 
 from .canonical import binary64_token, canonical_bytes, canonical_fingerprint
 from .contracts import TaskMode
+from .generation_profile import TASK_MODE_FAMILY, ModeFamily
 from .guide_conformance import GuideReadiness
+from .sequence_continuation import (
+    CONTINUATION_ROUTE,
+    DEGRADED_JOIN_REASONS,
+    JOIN_CONTINUATION_V1,
+    JOIN_CUT,
+    MAX_PINNED_SHOWN_SECONDS,
+    MIN_SHOWN_SECONDS,
+    PIN_FRAMES,
+    ContinuationReadiness,
+    SequenceContinuationError,
+    lattice_generation_frames,
+)
 
 MANAGED_SEQUENCE_SCHEMA = "h3.context.managed_sequence.v1"
 MANAGED_SEQUENCE_AUTHORIZATION_SCHEMA = "h3.context.managed_sequence_authorization.v1"
 MANAGED_SEQUENCE_SEGMENT_AUTHORIZATION_SCHEMA = (
     "h3.context.managed_sequence_segment_authorization.v1"
 )
+#: A continuous-join segment. A cut segment keeps the v1 schema and its exact bytes.
+MANAGED_SEQUENCE_SEGMENT_AUTHORIZATION_CONTINUATION_SCHEMA = (
+    "h3.context.managed_sequence_segment_authorization.v2"
+)
+ELIGIBLE_SEGMENT_EXECUTION_CONTINUATION_SCHEMA = "h3.context.eligible_segment_execution.v2"
 MANAGED_MODE_QUALIFICATION_SCHEMA = "h3.context.managed_mode_qualification.v1"
 MANAGED_SEQUENCE_SLOT_SCHEMA = "h3.context.managed_sequence_slot.v1"
 ELIGIBLE_SEGMENT_EXECUTION_SCHEMA = "h3.context.eligible_segment_execution.v1"
@@ -25,6 +46,12 @@ SEQUENCE_CANVAS_AUTHORITY_SCHEMA = "h3.context.sequence_canvas_authority.v1"
 MANAGED_SEQUENCE_CURRENT_PROJECTION_SCHEMA = "h3.context.managed_sequence_projection.v1"
 
 MAX_MANAGED_SEQUENCE_SEGMENTS = 15
+# IMPORTANT: the closed range of a step count a sequence may be authorized with, on both the
+# Lightning and the standard path. The frontend's `GENERATION_STEPS_MIN`/`MAX` are the same 1..50;
+# a sequence the shell authorizes outside it is refused here, so a drift between the two ends fails
+# at authorize time and not as a prompt that a child cannot honor.
+GENERATION_STEPS_MIN = 1
+GENERATION_STEPS_MAX = 50
 MAX_SEQUENCE_RECOVERY_ACTIONS = 8
 MAX_COORDINATOR_RESPONSE_BYTES = 8 * 1024
 MAX_SEQUENCE_MEDIA_BINDINGS = 3
@@ -43,7 +70,9 @@ MANAGED_SEQUENCE_IDLE_SECONDS = 900.0
 MANAGED_SEQUENCE_ABSOLUTE_SECONDS = 24.0 * 60.0 * 60.0
 MANAGED_SEQUENCE_RECONCILIATION_GRACE_SECONDS = 300.0
 ARTIFACT_STORE_ENTRY_BYTES = 128 * 1024 * 1024
-ARTIFACT_STORE_TOTAL_BYTES = 1024 * 1024 * 1024
+# Per live process. From 8 segments on, a film reserves every segment's ceiling, so the total must
+# exceed one longest film's reservation by the films already stored.
+ARTIFACT_STORE_TOTAL_BYTES = 4 * 1024 * 1024 * 1024
 
 _IDENTIFIER = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}\Z")
 _FINGERPRINT = re.compile(r"sha256:[0-9a-f]{64}\Z")
@@ -133,11 +162,33 @@ class ManagedSequenceSegmentAuthorizationV1:
     profile_fingerprint: str
     capability_fingerprint: str
     predecessor_segment_id: str | None
+    #: The fingerprint of the boundary receipt in front of this segment: a cut receipt for a cut and
+    #: a continuation receipt for a continuous join. The name is the cut-v1 name and stays.
     predecessor_cut_receipt_fingerprint: str | None
     schema: str = MANAGED_SEQUENCE_SEGMENT_AUTHORIZATION_SCHEMA
+    join_policy: str = JOIN_CUT
+    pin_frames: int = 0
+    head_trim_frames: int = 0
 
     def __post_init__(self) -> None:
-        if self.schema != MANAGED_SEQUENCE_SEGMENT_AUTHORIZATION_SCHEMA:
+        continuation = self.join_policy == JOIN_CONTINUATION_V1
+        if continuation:
+            # The default schema is the cut one; a continuous join is the next version of it, so the
+            # constructor moves the default and refuses every other string.
+            if self.schema not in (
+                MANAGED_SEQUENCE_SEGMENT_AUTHORIZATION_SCHEMA,
+                MANAGED_SEQUENCE_SEGMENT_AUTHORIZATION_CONTINUATION_SCHEMA,
+            ):
+                raise ManagedSequenceError("segment_authorization_schema")
+            object.__setattr__(
+                self, "schema", MANAGED_SEQUENCE_SEGMENT_AUTHORIZATION_CONTINUATION_SCHEMA
+            )
+        elif (
+            self.schema != MANAGED_SEQUENCE_SEGMENT_AUTHORIZATION_SCHEMA
+            or self.join_policy != JOIN_CUT
+            or self.pin_frames != 0
+            or self.head_trim_frames != 0
+        ):
             raise ManagedSequenceError("segment_authorization_schema")
         _identifier(self.segment_id, "segment_id")
         if type(self.ordinal) is not int or not 1 <= self.ordinal <= MAX_MANAGED_SEQUENCE_SEGMENTS:
@@ -169,13 +220,55 @@ class ManagedSequenceSegmentAuthorizationV1:
                 self.predecessor_cut_receipt_fingerprint,
                 "predecessor_cut_receipt_fingerprint",
             )
+        if continuation:
+            # A continuous join needs a predecessor, the fixed pin and trim, and whole shown seconds
+            # the trained ceiling allows (the pinned ceiling is 13 s, not the cut ceiling of 15 s).
+            # IMPORTANT: ``frame_count`` stays what the segment's materialization receipt carries,
+            # the length a CUT of the shown duration would have, so the receipt, the Context report
+            # and every cut check keep their meaning. The length the model actually generates is
+            # derived from the shown seconds (``generated_frames``), never copied from here.
+            if (
+                self.predecessor_segment_id is None
+                or self.pin_frames != PIN_FRAMES
+                or self.head_trim_frames != PIN_FRAMES
+                or self.duration_milliseconds % 1000 != 0
+                or not MIN_SHOWN_SECONDS * 1000
+                <= self.duration_milliseconds
+                <= MAX_PINNED_SHOWN_SECONDS * 1000
+            ):
+                raise ManagedSequenceError("segment_continuation")
+            try:
+                lattice_generation_frames(self.duration_milliseconds // 1000, pinned=True)
+            except SequenceContinuationError as exc:
+                raise ManagedSequenceError("segment_continuation") from exc
+
+    @property
+    def generated_frames(self) -> int:
+        """``G``: the frames the model generates for this segment.
+
+        A cut segment generates exactly its receipt's ``frame_count`` (cut-v1 is unchanged); a
+        continuous join adds the pin to its target before the lattice aligns it.
+        """
+
+        if self.join_policy != JOIN_CONTINUATION_V1:
+            return self.frame_count
+        try:
+            return lattice_generation_frames(self.duration_milliseconds // 1000, pinned=True)
+        except SequenceContinuationError as exc:  # pragma: no cover - validated at construction
+            raise ManagedSequenceError("segment_continuation") from exc
+
+    @property
+    def expected_frames(self) -> int:
+        """What the coordinator expects the segment's artifact to hold: ``G - head_trim_frames``."""
+
+        return self.generated_frames - self.head_trim_frames
 
     @property
     def fingerprint(self) -> str:
         return canonical_fingerprint(self.to_wire())
 
     def to_wire(self) -> dict[str, object]:
-        return {
+        wire: dict[str, object] = {
             "schema": self.schema,
             "segment_id": self.segment_id,
             "ordinal": self.ordinal,
@@ -191,6 +284,88 @@ class ManagedSequenceSegmentAuthorizationV1:
             "predecessor_segment_id": self.predecessor_segment_id,
             "predecessor_cut_receipt_fingerprint": self.predecessor_cut_receipt_fingerprint,
         }
+        if self.join_policy == JOIN_CONTINUATION_V1:
+            # Added members only for a continuous join: a cut segment's bytes never move.
+            wire["join_policy"] = self.join_policy
+            wire["route"] = CONTINUATION_ROUTE
+            wire["pin_frames"] = self.pin_frames
+            wire["head_trim_frames"] = self.head_trim_frames
+        return wire
+
+
+@dataclass(frozen=True, slots=True)
+class GroupAccelerationV1:
+    """One model group's decision: Lightning at N steps, or the standard path at N steps."""
+
+    mode: str
+    steps: int
+
+    def __post_init__(self) -> None:
+        if (
+            self.mode not in ("lightning", "standard")
+            or type(self.steps) is not int
+            or not GENERATION_STEPS_MIN <= self.steps <= GENERATION_STEPS_MAX
+        ):
+            raise ManagedSequenceError("generation_acceleration")
+
+    @classmethod
+    def from_wire(cls, raw: object) -> GroupAccelerationV1:
+        if type(raw) is not dict or set(raw) != {"mode", "steps"} or type(raw["mode"]) is not str:
+            raise ManagedSequenceError("generation_acceleration")
+        return cls(raw["mode"], raw["steps"])
+
+    def to_wire(self) -> dict[str, object]:
+        return {"mode": self.mode, "steps": self.steps}
+
+
+@dataclass(frozen=True, slots=True)
+class GenerationAccelerationV1:
+    """How the children of one managed sequence are generated, one entry for each model group.
+
+    CRITICAL: this is decided once, at Start, from the user's settings and what the host can supply,
+    and it is fixed by the authorization. Children read their group's entry and never the live
+    settings, so changing a setting mid-run cannot make the segments of one group differ in steps or
+    in the model path, and a reattach finds the same values. Keep it a closed object with no file,
+    path or weight name: a fallback is the closed member `standard`, never a free-text reason.
+    """
+
+    image_to_video: GroupAccelerationV1 | None = None
+    reference_to_video: GroupAccelerationV1 | None = None
+
+    def __post_init__(self) -> None:
+        entries = (self.image_to_video, self.reference_to_video)
+        if all(entry is None for entry in entries) or any(
+            entry is not None and type(entry) is not GroupAccelerationV1 for entry in entries
+        ):
+            raise ManagedSequenceError("generation_acceleration")
+
+    @property
+    def groups(self) -> frozenset[ModeFamily]:
+        return frozenset(family for family in ModeFamily if getattr(self, family.value) is not None)
+
+    @classmethod
+    def from_wire(cls, raw: object) -> GenerationAccelerationV1:
+        """Decode the closed wire object; any other shape is refused whole."""
+
+        names = {family.value for family in ModeFamily}
+        if type(raw) is not dict or not raw or not set(raw) <= names:
+            raise ManagedSequenceError("generation_acceleration")
+        return cls(**{name: GroupAccelerationV1.from_wire(entry) for name, entry in raw.items()})
+
+    def to_wire(self) -> dict[str, object]:
+        # The enum's order, not the arrival order: the wire is inside the fingerprint.
+        wire: dict[str, object] = {}
+        for family in ModeFamily:
+            entry: GroupAccelerationV1 | None = getattr(self, family.value)
+            if entry is not None:
+                wire[family.value] = entry.to_wire()
+        return wire
+
+
+def mode_groups(task_modes: Iterable[TaskMode]) -> frozenset[ModeFamily]:
+    """The model groups that segments of ``task_modes`` run on."""
+
+    return frozenset(TASK_MODE_FAMILY[mode.value] for mode in task_modes)
 
 
 @dataclass(frozen=True, slots=True)
@@ -204,10 +379,14 @@ class ManagedSequenceAuthorizationV1:
     generation_plan_fingerprint: str
     compiler_fingerprint: str
     host_capability_fingerprint: str
+    generation_acceleration: GenerationAccelerationV1
     segments: tuple[ManagedSequenceSegmentAuthorizationV1, ...]
     max_concurrency: int = 1
     explicit_intent: str = "generate_approved_sequence"
     schema: str = MANAGED_SEQUENCE_AUTHORIZATION_SCHEMA
+    # A digest of the model files the user chose in the browser, or None when every file is
+    # automatic. It says whether two choices are equal and nothing else; the names never arrive.
+    asset_choice_fingerprint: str | None = dataclass_field(default=None, kw_only=True)
 
     def __post_init__(self) -> None:
         if self.schema != MANAGED_SEQUENCE_AUTHORIZATION_SCHEMA:
@@ -224,6 +403,10 @@ class ManagedSequenceAuthorizationV1:
             (self.host_capability_fingerprint, "host_capability_fingerprint"),
         ):
             _fingerprint(value, field)
+        if type(self.generation_acceleration) is not GenerationAccelerationV1:
+            raise ManagedSequenceError("generation_acceleration")
+        if self.asset_choice_fingerprint is not None:
+            _fingerprint(self.asset_choice_fingerprint, "asset_choice_fingerprint")
         if self.max_concurrency != 1:
             raise ManagedSequenceError("concurrency")
         if self.explicit_intent != "generate_approved_sequence":
@@ -237,12 +420,26 @@ class ManagedSequenceAuthorizationV1:
         ids = tuple(row.segment_id for row in self.segments)
         if len(ids) != len(set(ids)):
             raise ManagedSequenceError("segment_duplicate")
+        # CRITICAL: exactly the segments' groups. A missing one would be found only when that child
+        # is queued, after other children have run; an extra one is a decision nothing consumes.
+        planned_groups = mode_groups(row.task_mode for row in self.segments)
+        if self.generation_acceleration.groups != planned_groups:
+            raise ManagedSequenceError("generation_acceleration")
         for index, row in enumerate(self.segments):
             expected_predecessor = None if index == 0 else self.segments[index - 1].segment_id
             if row.ordinal != index + 1 or row.predecessor_segment_id != expected_predecessor:
                 raise ManagedSequenceError("segment_order")
             if row.capability_fingerprint != self.host_capability_fingerprint:
                 raise ManagedSequenceError("authorization_drift")
+            following = self.segments[index + 1] if index + 1 < len(self.segments) else None
+            if (
+                following is not None
+                and following.join_policy == JOIN_CONTINUATION_V1
+                and row.duration_milliseconds % 1000 != 0
+            ):
+                # The tail a successor consumes is the last 39 frames of whole shown seconds
+                # (``24 * S - 39``); a fractional predecessor has no such window.
+                raise ManagedSequenceError("segment_continuation")
         if len(canonical_bytes(self.to_wire())) > 262_144:
             raise ManagedSequenceError("authorization_size")
 
@@ -251,7 +448,7 @@ class ManagedSequenceAuthorizationV1:
         return canonical_fingerprint(self.to_wire())
 
     def to_wire(self) -> dict[str, object]:
-        return {
+        wire: dict[str, object] = {
             "schema": self.schema,
             "sequence_id": self.sequence_id,
             "workspace_id": self.workspace_id,
@@ -262,10 +459,15 @@ class ManagedSequenceAuthorizationV1:
             "generation_plan_fingerprint": self.generation_plan_fingerprint,
             "compiler_fingerprint": self.compiler_fingerprint,
             "host_capability_fingerprint": self.host_capability_fingerprint,
+            "generation_acceleration": self.generation_acceleration.to_wire(),
             "segments": [row.to_wire() for row in self.segments],
             "max_concurrency": self.max_concurrency,
             "explicit_intent": self.explicit_intent,
         }
+        # Absent, not null, when every file is automatic: such an authorization keeps its bytes.
+        if self.asset_choice_fingerprint is not None:
+            wire["asset_choice_fingerprint"] = self.asset_choice_fingerprint
+        return wire
 
 
 @dataclass(frozen=True, slots=True)
@@ -400,6 +602,100 @@ class ManagedModeQualificationV2:
         self.baseline.covers(authority, now=now)
         if self.production_plan_fingerprint != authority.production_plan_fingerprint:
             raise ManagedSequenceError("authorization_drift")
+
+
+MANAGED_MODE_QUALIFICATION_V3_SCHEMA = "h3.context.managed_mode_qualification.v3"
+
+
+@dataclass(frozen=True, slots=True)
+class ManagedModeQualificationV3:
+    """V2's exact evidence plus one observed continuation-readiness fact.
+
+    Every V2 member is read through ``base`` unchanged, so the five-mode coverage and the plan,
+    composition and asset checks mean exactly what ```` kept them meaning. The one new
+    member says whether a continuous join can run on this host.
+    """
+
+    base: ManagedModeQualificationV2
+    continuation: ContinuationReadiness
+    schema: str = MANAGED_MODE_QUALIFICATION_V3_SCHEMA
+
+    def __post_init__(self) -> None:
+        if (
+            type(self.base) is not ManagedModeQualificationV2
+            or type(self.continuation) is not ContinuationReadiness
+            or self.schema != MANAGED_MODE_QUALIFICATION_V3_SCHEMA
+        ):
+            raise ManagedSequenceError("qualification_schema")
+
+    @property
+    def baseline(self) -> ManagedModeQualificationV1:
+        return self.base.baseline
+
+    @property
+    def production_plan_fingerprint(self) -> str:
+        return self.base.production_plan_fingerprint
+
+    @property
+    def composition_fingerprints(self) -> tuple[str, ...]:
+        return self.base.composition_fingerprints
+
+    @property
+    def guide_readiness(self) -> tuple[GuideReadiness, ...]:
+        return self.base.guide_readiness
+
+    @property
+    def host_profile_fingerprint(self) -> str:
+        return self.base.host_profile_fingerprint
+
+    @property
+    def asset_resolution_fingerprint(self) -> str:
+        return self.base.asset_resolution_fingerprint
+
+    @property
+    def observed_at(self) -> float:
+        return self.base.observed_at
+
+    @property
+    def expires_at(self) -> float:
+        return self.base.expires_at
+
+    @property
+    def fingerprint(self) -> str:
+        return canonical_fingerprint(self.to_wire())
+
+    def to_wire(self) -> dict[str, object]:
+        # Flat: V2's members with this schema and one more, so a reader that knows V2 reads V3 by
+        # adding a member, never by learning a nesting.
+        return {
+            **self.base.to_wire(),
+            "schema": self.schema,
+            "continuation": self.continuation.to_wire(),
+        }
+
+    def covers(self, authority: ManagedSequenceAuthorizationV1, *, now: float) -> None:
+        self.base.covers(authority, now=now)
+        # CRITICAL: readiness refuses only a sequence that asks for a continuous join. A cut-only
+        # authorization is never refused because continuation is unavailable, so a host that lacks
+        # the capability keeps every behaviour it had before this version existed.
+        if not self.continuation.available and any(
+            row.join_policy == JOIN_CONTINUATION_V1 for row in authority.segments
+        ):
+            raise ManagedSequenceError("qualification_continuation_unavailable")
+
+
+ManagedQualification = (
+    ManagedModeQualificationV1 | ManagedModeQualificationV2 | ManagedModeQualificationV3
+)
+ManagedProducerQualification = ManagedModeQualificationV2 | ManagedModeQualificationV3
+#: The qualifications a producer issues. V1 is the legacy baseline with no producer behind it.
+PRODUCER_QUALIFICATION_TYPES = (ManagedModeQualificationV2, ManagedModeQualificationV3)
+
+
+def is_producer_qualification(value: object) -> TypeGuard[ManagedProducerQualification]:
+    """Exact-type test (never a subclass) that also narrows for the type checker."""
+
+    return type(value) in PRODUCER_QUALIFICATION_TYPES
 
 
 @dataclass(frozen=True, slots=True)
@@ -585,6 +881,9 @@ class SequenceSlotV1:
     queue_prompt_id: str | None = None
     artifact_receipt_fingerprint: str | None = None
     terminal_fingerprint: str | None = None
+    #: Set by a degraded prepare (F18) and kept to the slot's terminal state; a retry, which
+    #: rebuilds the slot for a new attempt, clears it. Absent, the wire is unchanged.
+    degraded_join_reason: str | None = None
     schema: str = MANAGED_SEQUENCE_SLOT_SCHEMA
 
     def __post_init__(self) -> None:
@@ -615,9 +914,14 @@ class SequenceSlotV1:
             raise ManagedSequenceError("invalid_child_run_handle")
         if self.queue_prompt_id is not None:
             _identifier(self.queue_prompt_id, "queue_prompt_id")
+        if (
+            self.degraded_join_reason is not None
+            and self.degraded_join_reason not in DEGRADED_JOIN_REASONS
+        ):
+            raise ManagedSequenceError("slot_degraded_join_reason")
 
     def to_wire(self) -> dict[str, object]:
-        return {
+        wire: dict[str, object] = {
             "schema": self.schema,
             "segment_id": self.segment_id,
             "ordinal": self.ordinal,
@@ -633,6 +937,11 @@ class SequenceSlotV1:
             "artifact_receipt_fingerprint": self.artifact_receipt_fingerprint,
             "terminal_fingerprint": self.terminal_fingerprint,
         }
+        # IMPORTANT: present only on a degraded slot, so every other slot keeps its bytes and its
+        # fingerprint (pinned by a test).
+        if self.degraded_join_reason is not None:
+            wire["degraded_join_reason"] = self.degraded_join_reason
+        return wire
 
 
 def _successful_slot(slot: SequenceSlotV1) -> bool:
@@ -655,9 +964,40 @@ class EligibleSegmentExecutionV1:
     request_id: str
     job_count: int = 1
     schema: str = ELIGIBLE_SEGMENT_EXECUTION_SCHEMA
+    join_policy: str = JOIN_CUT
+    pin_frames: int = 0
+    head_trim_frames: int = 0
+    #: F18: the server found the predecessor's tail expired or missing at this prepare, so the
+    #: slot runs as its cut. The join, pin and trim above stay the authorization's.
+    degraded_join_reason: str | None = None
 
     def __post_init__(self) -> None:
-        if self.schema != ELIGIBLE_SEGMENT_EXECUTION_SCHEMA or self.job_count != 1:
+        continuation = self.join_policy == JOIN_CONTINUATION_V1
+        if self.degraded_join_reason is not None and (
+            not continuation or self.degraded_join_reason not in DEGRADED_JOIN_REASONS
+        ):
+            raise ManagedSequenceError("eligible_execution_schema")
+        if continuation:
+            if (
+                self.schema
+                not in (
+                    ELIGIBLE_SEGMENT_EXECUTION_SCHEMA,
+                    ELIGIBLE_SEGMENT_EXECUTION_CONTINUATION_SCHEMA,
+                )
+                or self.job_count != 1
+                or self.pin_frames != PIN_FRAMES
+                or self.head_trim_frames != PIN_FRAMES
+                or self.predecessor_terminal_fingerprint is None
+            ):
+                raise ManagedSequenceError("eligible_execution_schema")
+            object.__setattr__(self, "schema", ELIGIBLE_SEGMENT_EXECUTION_CONTINUATION_SCHEMA)
+        elif (
+            self.schema != ELIGIBLE_SEGMENT_EXECUTION_SCHEMA
+            or self.job_count != 1
+            or self.join_policy != JOIN_CUT
+            or self.pin_frames != 0
+            or self.head_trim_frames != 0
+        ):
             raise ManagedSequenceError("eligible_execution_schema")
         _identifier(self.parent_sequence_id, "eligible_parent_sequence_id")
         _fingerprint(
@@ -684,9 +1024,14 @@ class EligibleSegmentExecutionV1:
         return canonical_fingerprint(self.to_wire())
 
     def to_wire(self) -> dict[str, object]:
-        # Deliberately no predecessor artifact locator, graph or media field. A predecessor proves
-        # serial eligibility only; making it a successor input would silently change cut-v1.
-        return {
+        # Deliberately no predecessor artifact locator, graph or media field. For cut-v1 a
+        # predecessor proves serial eligibility only; making it a successor input would silently
+        # change cut-v1. A continuous join is the one named exception, and it is still not an
+        # artifact field here: the pin travels in-graph through the continuation registry
+        # (``adapters/sequence_continuation_registry.py``), which holds the opaque handles, so no
+        # handle, path or media byte enters this fingerprint. Only the policy, route, pin and trim
+        # do, so a different join can never reuse another join's execution identity.
+        wire: dict[str, object] = {
             "schema": self.schema,
             "parent_sequence_id": self.parent_sequence_id,
             "parent_authorization_fingerprint": self.parent_authorization_fingerprint,
@@ -698,6 +1043,16 @@ class EligibleSegmentExecutionV1:
             "request_id": self.request_id,
             "job_count": self.job_count,
         }
+        if self.join_policy == JOIN_CONTINUATION_V1:
+            wire["join_policy"] = self.join_policy
+            wire["route"] = CONTINUATION_ROUTE
+            wire["pin_frames"] = self.pin_frames
+            wire["head_trim_frames"] = self.head_trim_frames
+            # IMPORTANT: absent from every execution that is not degraded, so their bytes and
+            # fingerprints are unchanged (pinned by a test).
+            if self.degraded_join_reason is not None:
+                wire["degraded_join_reason"] = self.degraded_join_reason
+        return wire
 
 
 @dataclass(frozen=True, slots=True)
@@ -841,7 +1196,7 @@ def authorize_managed_sequence(
 
 def start_managed_sequence(
     sequence: ManagedSequenceV1,
-    qualification: ManagedModeQualificationV1 | ManagedModeQualificationV2,
+    qualification: ManagedQualification,
     *,
     now: float,
 ) -> ManagedSequenceV1:
@@ -854,6 +1209,15 @@ def start_managed_sequence(
         raise ManagedSequenceError("sequence_already_started")
     now_value = _time(now, "start_time")
     qualification.covers(sequence.authorization, now=now_value)
+    # CRITICAL: a continuous join starts only under a qualification that carries the observed
+    # continuation fact. V1 and V2 never recorded one, so letting either "cover" a join would start
+    # a sequence whose nodes and handles may not exist on this host and fail it after generation
+    # time was spent. V3's own ``covers`` then refuses the join when that fact says unavailable.
+    # Cut-only sequences are untouched: they start under any version, exactly as before.
+    if type(qualification) is not ManagedModeQualificationV3 and any(
+        row.join_policy == JOIN_CONTINUATION_V1 for row in sequence.authorization.segments
+    ):
+        raise ManagedSequenceError("qualification_continuation_unavailable")
     absolute = now_value + MANAGED_SEQUENCE_ABSOLUTE_SECONDS
     rows = coordinator_ledger_rows(len(sequence.slots))
     per_artifact = min(
@@ -1128,6 +1492,7 @@ def prepare_sequence_child(
     materialization_receipt_fingerprint: str,
     predecessor_terminal_fingerprint: str | None,
     request_id: str,
+    degraded_join_reason: str | None = None,
 ) -> PreparedManagedSequenceChildV1:
     _require_revision(sequence, expected_revision)
     if sequence.state is not ManagedSequenceStateV1.ACTIVE or not sequence.client_attached:
@@ -1141,6 +1506,10 @@ def prepare_sequence_child(
     authority = sequence.authorization.segments[index]
     if materialization_receipt_fingerprint != authority.materialization_receipt_fingerprint:
         raise ManagedSequenceError("materialization_drift")
+    # F18: only a continuous join can degrade, and only the server's own handle store names the
+    # reason (the service observes it). The execution still names the authorized receipt.
+    if degraded_join_reason is not None and authority.join_policy != JOIN_CONTINUATION_V1:
+        raise ManagedSequenceError("degraded_join_not_continuous")
     if index == 0:
         if predecessor_terminal_fingerprint is not None:
             raise ManagedSequenceError("predecessor_evidence")
@@ -1164,11 +1533,18 @@ def prepare_sequence_child(
         materialization_receipt_fingerprint=materialization_receipt_fingerprint,
         predecessor_terminal_fingerprint=predecessor_terminal_fingerprint,
         request_id=request_id,
+        # The join is the authorization's, never the caller's: a request cannot turn a cut segment
+        # into a continuous one or the reverse.
+        join_policy=authority.join_policy,
+        pin_frames=authority.pin_frames,
+        head_trim_frames=authority.head_trim_frames,
+        degraded_join_reason=degraded_join_reason,
     )
     prepared_slot = replace(
         slot,
         state=SequenceSlotStateV1.PREPARED,
         eligible_execution_fingerprint=execution.fingerprint,
+        degraded_join_reason=degraded_join_reason,
     )
     prepared = _replace_slot(
         sequence,
@@ -2073,10 +2449,15 @@ __all__ = [
     "MANAGED_SEQUENCE_IDLE_SECONDS",
     "MANAGED_SEQUENCE_RECONCILIATION_GRACE_SECONDS",
     "MAX_MANAGED_SEQUENCE_SEGMENTS",
+    "PRODUCER_QUALIFICATION_TYPES",
+    "is_producer_qualification",
     "ArtifactCapacityReservationV1",
     "CoordinatorLedgerReservationV1",
     "EligibleSegmentExecutionV1",
     "ManagedModeQualificationV1",
+    "ManagedModeQualificationV3",
+    "ManagedProducerQualification",
+    "ManagedQualification",
     "ManagedSequenceAuthorizationV1",
     "ManagedSequenceCurrentProjectionV1",
     "ManagedSequenceError",

@@ -119,9 +119,13 @@ function preflight(): ManagedAppModePreflight {
 }
 
 describe("App Mode managed serial integration", () => {
-  it.each(["sequence_media_changed", "sequence_media_unavailable"] as const)(
-    "keeps %s transient while recording queue_failed in the journal",
-    async (code) => {
+  it.each([
+    ["sequence_media_changed", "compile_failed"],
+    ["sequence_media_unavailable", "compile_failed"],
+    ["film_storage_full", "film_storage_full"],
+  ] as const)(
+    "keeps %s out of the journal, which records queue_failed, and shows %s",
+    async (code, shown) => {
       const session = createShellSession();
       session.appModeAdmissions.set("i2va", { status: "admitted" });
       const lifecycle = createAppModeInterpreter({
@@ -165,6 +169,7 @@ describe("App Mode managed serial integration", () => {
           { replaceExisting: true, prepareManaged: vi.fn() },
         ),
       ).rejects.toMatchObject({ code });
+      expect(session.state).toMatchObject({ status: "error", code: shown });
       const entries = managedJournal
         .snapshot()
         .filter((entry) => entry.kind === "error" && entry.name === "app_mode");
@@ -359,6 +364,9 @@ describe("App Mode managed serial integration", () => {
             generation_plan_fingerprint: fingerprint("3"),
             compiler_fingerprint: fingerprint("4"),
             host_capability_fingerprint: fingerprint("5"),
+            generation_acceleration: {
+              image_to_video: { mode: "lightning" as const, steps: 6 },
+            },
             explicit_intent: "generate_approved_sequence",
           },
           qualificationFingerprint: fingerprint("6"),
@@ -375,6 +383,9 @@ describe("App Mode managed serial integration", () => {
             options: { useExisting: true },
             workflowAuthority,
             activeWorkflowFingerprint: fingerprint("7"),
+            generationAcceleration: {
+              image_to_video: { mode: "lightning" as const, steps: 6 },
+            },
             previousOwnedProjectionFingerprint: fingerprint("8"),
           }),
         },

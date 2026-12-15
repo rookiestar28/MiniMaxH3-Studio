@@ -42,7 +42,10 @@ import { createNleBinInsertChannel } from "../../runtime/nleBinInsertChannel";
 import { isNleSchedulerTraceEnabled } from "../../runtime/nleWaveformPainter";
 import type { PresentationMeasurement } from "../../runtime/visualCompositionSession";
 import { buildPublicAssetManifest } from "../../runtime/publicAssetManifest";
-import { saveIndicatorModel } from "../../runtime/nleSaveIndicator";
+import {
+  saveIndicatorModel,
+  type SaveIndicatorTone,
+} from "../../runtime/nleSaveIndicator";
 import { formatTimelineTimecode } from "../../runtime/timelineNavigation";
 import {
   NleActionIcon,
@@ -154,6 +157,14 @@ function EmptyV2TimelineHistory({
     </div>
   );
 }
+
+// The save state's glyph role, as the status chip's tone.
+const SAVE_CHIP = {
+  none: "idle",
+  busy: "info",
+  ok: "ok",
+  warning: "warn",
+} as const satisfies Record<SaveIndicatorTone, string>;
 
 function createPlayheadChannel() {
   let state: Readonly<{
@@ -742,7 +753,7 @@ export function NleWorkspace({
               onIntent={timelineIntent}
             />
           ) : (
-            <p className="h3-nle-note">{text.assets.empty}</p>
+            <p className="h3-nle-note h3-hint">{text.assets.empty}</p>
           )
         ) : (
           <div className="h3-nle-media-home">
@@ -790,7 +801,7 @@ export function NleWorkspace({
                     <div className="h3-nle-media-toolbar">{importControl}</div>
                   </div>
                 )}
-                <p className="h3-nle-note">{text.assets.empty}</p>
+                <p className="h3-nle-note h3-hint">{text.assets.empty}</p>
               </>
             )}
             {/* the bin-foot notice slot. The editor's Import renders its status and the
@@ -849,7 +860,11 @@ export function NleWorkspace({
           data-h3-nle-edit-capacity={authoringV2?.editCapacityFrames}
         >
           <p className="h3-nle-note" role="status">
-            {save.sentence}
+            {save.sentence === "" ? null : (
+              <span className="h3-nle-chip" data-tone={SAVE_CHIP[save.tone]}>
+                {save.sentence}
+              </span>
+            )}
           </p>
           {authoringV2 !== undefined ? (
             <>
@@ -861,13 +876,13 @@ export function NleWorkspace({
                   onIntent={timelineIntent}
                 />
               )}
-              <p className="h3-nle-note">{text.timeline.empty}</p>
+              <p className="h3-nle-note h3-hint">{text.timeline.empty}</p>
               <div
                 className="h3-nle-empty-origin"
                 data-h3-nle-empty-origin="0"
                 aria-label={formatTimelineTimecode(0, 24)}
               />
-              <p className="h3-nle-note">
+              <p className="h3-nle-note h3-hint">
                 {fill(text.summary.editCapacity, {
                   timecode: formatTimelineTimecode(
                     authoringV2.editCapacityFrames,
@@ -969,7 +984,7 @@ export function NleWorkspace({
               retention={binding.retention}
             />
           ) : (
-            <p className="h3-nle-note">{text.inspector.noSelection}</p>
+            <p className="h3-nle-note h3-hint">{text.inspector.noSelection}</p>
           )}
         </div>
       }

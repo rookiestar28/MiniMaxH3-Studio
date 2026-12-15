@@ -167,6 +167,7 @@ describe("M23-21 managed journal redaction contract", () => {
       hostFrontendVersion: "1.51.9",
       buildProvenance: {
         sourceCommit: "1".repeat(40),
+        sourceInputsSha256: `sha256:${"f".repeat(64)}`,
         bundleSha256: `sha256:${"e".repeat(64)}`,
         bundleMatchesRecord: true,
       },
@@ -186,6 +187,7 @@ describe("M23-21 managed journal redaction contract", () => {
     expect(payload).toContain("category=internal_failure");
     expect(payload).toContain("host_frontend=1.51.9");
     expect(payload).toContain(`build.commit=${"1".repeat(40)}`);
+    expect(payload).toContain(`build.sources=sha256:${"f".repeat(64)}`);
     expect(payload).toContain(`build.bundle=sha256:${"e".repeat(64)}`);
     expect(payload).toContain("build.bundle_matches_record=true");
   });

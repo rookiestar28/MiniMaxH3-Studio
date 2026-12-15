@@ -312,7 +312,7 @@ test("M23-39 accepted managed generation reports its real host execution failure
   });
 
   await container
-    .getByRole("textbox", { name: "Intent" })
+    .getByRole("textbox", { name: "Any good ideas?" })
     .fill("A fixed managed generation used only to classify a host terminal.");
   const submit = container.locator('[data-h3-focus-key="app-submit"]');
   await expect(submit).toBeEnabled({ timeout: 30_000 });
@@ -369,9 +369,9 @@ test("M23-39 accepted managed generation reports its real host execution failure
     1,
     { timeout: 60_000 },
   );
-  await expect(container.locator('[role="alert"] > p')).toHaveText(
-    "The H3 execution failed on the host.",
-  );
+  await expect(
+    container.locator('[role="alert"] > .h3-notice-body > p'),
+  ).toHaveText("The H3 execution failed on the host.");
   const visibleFailure = (await container.textContent()) ?? "";
   for (const forbidden of [
     "1/0",

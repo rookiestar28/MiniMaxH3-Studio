@@ -6,6 +6,9 @@ test("transaction truth remains interactive, localizable and stable across remou
   await page.goto("/");
   const region = page.getByRole("region", { name: "Generation transaction" });
   await expect(region).toBeVisible();
+  // Changed assertion (boards 03 and 04): the run record sits in a closed disclosure.
+  await expect(region.getByText("prepared")).toBeHidden();
+  await region.locator(".h3-transaction-record > summary").click();
   await expect(region.getByText("prepared")).toBeVisible();
   await expect(region.getByText("segment.1")).toBeVisible();
   await region.getByRole("button", { name: "Confirm native queue" }).click();
@@ -28,7 +31,7 @@ test("semantic proposal disclosure refetches and clears content on close", async
   page,
 }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "Understand intent" }).click();
+  await page.getByRole("button", { name: "Understand the idea" }).click();
   await expect(page.getByText("Synthetic morning scene")).toBeVisible();
   await expect(page.getByRole("button", { name: /edit/i })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /regenerate/i })).toHaveCount(
@@ -36,12 +39,12 @@ test("semantic proposal disclosure refetches and clears content on close", async
   );
   await page.getByRole("button", { name: "Accept proposal" }).click();
   await expect(page.getByText(/accepted/)).toBeVisible();
-  await page.getByRole("button", { name: "Close intent review" }).click();
+  await page.getByRole("button", { name: "Close idea review" }).click();
   await expect(page.getByText("Synthetic morning scene")).toHaveCount(0);
   await expect(
-    page.getByRole("button", { name: "Understand intent" }),
+    page.getByRole("button", { name: "Understand the idea" }),
   ).toBeFocused();
-  await page.getByRole("button", { name: "Understand intent" }).click();
+  await page.getByRole("button", { name: "Understand the idea" }).click();
   await expect(page.getByText("Synthetic morning scene")).toBeVisible();
   await expect(page.locator("#proposal-read-count")).toHaveText("2");
 });
@@ -51,7 +54,7 @@ test("semantic proposal clarification uses the exact admitted label", async ({
 }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Prepare clarification" }).click();
-  await page.getByRole("button", { name: "Understand intent" }).click();
+  await page.getByRole("button", { name: "Understand the idea" }).click();
   await expect(
     page.getByText("Confirm synthetic scene continuity"),
   ).toBeVisible();
@@ -69,7 +72,7 @@ test("semantic proposal reject and cancel are terminal single-attempt actions", 
   page,
 }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "Understand intent" }).click();
+  await page.getByRole("button", { name: "Understand the idea" }).click();
   await page.getByRole("button", { name: "Reject proposal" }).click();
   await expect(page.getByText(/rejected/)).toBeVisible();
   await expect(
@@ -77,7 +80,7 @@ test("semantic proposal reject and cancel are terminal single-attempt actions", 
   ).toHaveCount(0);
 
   await page.reload();
-  await page.getByRole("button", { name: "Understand intent" }).click();
+  await page.getByRole("button", { name: "Understand the idea" }).click();
   await page.getByRole("button", { name: "Cancel proposal" }).click();
   await expect(page.getByText(/cancelled/)).toBeVisible();
   await expect(page.locator("#proposal-action-count")).toHaveText("1");
@@ -88,7 +91,7 @@ test("semantic proposal failure is retryable and busy actions stay singular", as
 }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Fail next proposal read" }).click();
-  await page.getByRole("button", { name: "Understand intent" }).click();
+  await page.getByRole("button", { name: "Understand the idea" }).click();
   await expect(page.getByRole("alert")).toBeVisible();
   await page.getByRole("button", { name: "Read current proposal" }).click();
   await expect(page.getByText("Synthetic morning scene")).toBeVisible();
@@ -107,12 +110,12 @@ test("semantic proposal suppresses late results after close and cross-handle rep
 }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Delay proposal responses" }).click();
-  await page.getByRole("button", { name: "Understand intent" }).click();
-  await page.getByRole("button", { name: "Close intent review" }).click();
+  await page.getByRole("button", { name: "Understand the idea" }).click();
+  await page.getByRole("button", { name: "Close idea review" }).click();
   await page.waitForTimeout(400);
   await expect(page.getByText("Synthetic morning scene")).toHaveCount(0);
 
-  await page.getByRole("button", { name: "Understand intent" }).click();
+  await page.getByRole("button", { name: "Understand the idea" }).click();
   await page.getByRole("button", { name: "Switch proposal handle" }).click();
   await page.waitForTimeout(400);
   await expect(page.getByText("Synthetic morning scene")).toHaveCount(0);

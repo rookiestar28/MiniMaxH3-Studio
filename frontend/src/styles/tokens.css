@@ -39,13 +39,10 @@
   background: var(--h3-control);
   border: 1px solid var(--h3-border);
   border-radius: 4px;
-  min-height: 36px;
-}
-.h3c .h3-crop-dialog button:disabled {
-  color: var(--h3-text-dim);
+  min-height: 32px;
 }
 .h3c .h3-crop-dialog :is(button, select):focus-visible {
-  outline: 2px solid var(--h3-accent);
+  outline: 2px solid var(--h3-accent-ink);
   outline-offset: 2px;
 }
 .h3c .h3-crop-image {
@@ -73,7 +70,7 @@
 }
 .h3c .h3-crop-region:focus-visible,
 .h3c .h3-crop-handle:focus-visible {
-  outline: 2px solid var(--h3-accent);
+  outline: 2px solid var(--h3-accent-ink);
   outline-offset: 3px;
 }
 .h3c .h3-crop-region .h3-crop-handle {
@@ -141,13 +138,17 @@
   justify-items: center;
 }
 .h3c .h3-crop-row-action .h3-icon-row {
-  grid-template-columns: 44px;
+  flex-wrap: nowrap;
+}
+.h3c .h3-crop-row-action .h3-icon-row > *,
+.h3c .h3-reference-row .h3-icon-row > * {
+  flex: 0 0 44px;
 }
 .h3c .h3-reference-row[data-h3-has-crop] {
   grid-template-columns: auto minmax(0, 1fr) 200px;
 }
 .h3c .h3-reference-row[data-h3-has-crop] .h3-icon-row {
-  grid-template-columns: repeat(4, 44px);
+  flex-wrap: nowrap;
 }
 .h3c .h3-frame-source {
   display: grid;
@@ -157,6 +158,26 @@
 }
 .h3c .h3-frame-source label {
   min-width: 0;
+}
+/* Board 03: the crop key beside a field is the field's height. The wider pseudo-element keeps a
+   40 px block target around the 32 px face. Three classes, to outrank the icon key's 44 px. */
+.h3c .h3-frame-source .h3-icon-button {
+  position: relative;
+  block-size: var(--h3-control-height);
+  min-block-size: var(--h3-control-height);
+  min-inline-size: var(--h3-control-height);
+}
+.h3c .h3-frame-source .h3-icon-button::after {
+  content: "";
+  position: absolute;
+  inset-block: -4px;
+  inset-inline: 0;
+}
+.h3c .h3-frame-source .h3-crop-row-action .h3-icon-row > * {
+  flex-basis: var(--h3-control-height);
+}
+.h3c .h3-frame-source .h3-icon-slot {
+  block-size: var(--h3-control-height);
 }
 @media (forced-colors: active) {
   .h3c .h3-crop-region {
@@ -273,33 +294,41 @@
      boundary had to be drawn as a line. The replacement is wider and slightly
      cool, which is what lets elevation carry structure and lets the line tokens
      become quiet. Every pair below is audited in
-     tests/m21_03VisualSystem.test.ts against the surfaces it actually sits on. */
-  --h3-canvas: #0d0f13;
-  --h3-surface-1: #161a21;
-  --h3-surface-2: #1d222a;
-  --h3-surface-3: #232932;
+     tests/m21_03VisualSystem.test.ts against the surfaces it actually sits on.
+     The UI foundations moved the ladder to the neutral graphite of the approved
+     redesign boards; the steps between canvas, group and nested panel stay above
+     the audit's floor, and the raised faces carry the rest of the elevation. */
+  --h3-canvas: #17181b;
+  --h3-surface-1: #1f2024;
+  --h3-surface-2: #25262a;
+  --h3-surface-3: #2b2c31;
   /* A field is a recessed well, not a raised face. */
-  --h3-well: #090b0f;
+  --h3-well: #101114;
   /* IMPORTANT: theme wells hide title fills or black decorations. Keep preset previews
      on the same neutral backdrop in both themes so those styles remain visible. */
   --h3-preset-backdrop: #767676;
-  --h3-control: #1f242c;
+  /* The colour under a raised face; the face itself is the face tokens. */
+  --h3-control: #2a2b30;
   --h3-line-subtle: #242a33;
   --h3-line-strong: #363e4a;
-  /* Four text steps, not three. The rule that does the most work: a value
-     outranks its label, and an unknown value drops to --h3-text-dim so an
-     absent state recedes instead of competing with a real one. Every step
-     clears AA on every surface in this palette; the recession is a step down
-     the ramp, never a step below legibility. */
-  --h3-text-primary: #f2f5f9;
-  --h3-text-body: #d7dde6;
+  /* Three readable steps and a disabled step. The rule that does the most
+     work: a value outranks its label, and an unknown value drops to the
+     tertiary step (--h3-text-dim) so an absent state recedes instead of
+     competing with a real one. Body and muted are one secondary step under two
+     names. Every readable step clears AA on every surface in this palette; the
+     recession is a step down the ramp, never a step below legibility. Disabled
+     text sits only on the disabled face and is outside the AA audit, as a
+     disabled control is. */
+  --h3-text-primary: #f5f5f7;
+  --h3-text-body: #c3c6cf;
   /* The lower two steps are brighter than the section 3.4 candidates. Those
      were audited against the bare surfaces; the browser lane composites the
      real ancestor chain, and on a selected card -- whose background is the
      identity hue mixed into the surface -- #96a1b0 measured 4.39. The audit
      that composites wins over the audit that does not. */
-  --h3-text-muted: #aeb7c3;
-  --h3-text-dim: #9aa4b2;
+  --h3-text-muted: #c3c6cf;
+  --h3-text-dim: #9a9ea9;
+  --h3-text-disabled: #6f737d;
   /*  semantic roles. The accepted visual direction allows exactly one
      warm shell accent, so the red-orange signal keeps its two legitimate jobs:
      the Production page identity in the navigation, and destructive or failed
@@ -337,11 +366,23 @@
   --h3-text-title-accent: var(--h3-text-primary);
   --h3-text-description-strong: #e7ebf0;
   --h3-surface: var(--h3-canvas);
+  /* A card is lifted off the base plate by one hairline; the light theme uses board 02's three
+     faint shadows. No card draws a border. */
+  --h3-card-shadow: 0 0 0 1px var(--h3-panel-line);
+  --h3-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%239a9ea9' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   /* the extension owns a tint, not the host's sidebar ground. The root
      stays visibly translucent; text panels use the conservative dark-palette
      floor required by the black/white-backdrop contrast audit. */
   --h3-plate-alpha: 28%;
   --h3-panel-alpha: 98%;
+  /*  (plan revision 10, C12): the base plate, the canvas at the panel alpha. The Settings
+     page reads it so that its section cards (`--h3-surface-1`) show; on `--h3-panel-1` a card is
+     the plate's own colour. It keeps the panel alpha, so reduced transparency still makes it opaque. */
+  --h3-panel-0: color-mix(
+    in srgb,
+    var(--h3-canvas) var(--h3-panel-alpha),
+    transparent
+  );
   --h3-panel-1: color-mix(
     in srgb,
     var(--h3-surface-1) var(--h3-panel-alpha),
@@ -357,11 +398,41 @@
     var(--h3-surface-3) var(--h3-panel-alpha),
     transparent
   );
+  /*  (plan 8.2, 8.3): one glass material for the floating layer, read only through these
+     tokens. The fill follows the panels' alpha authority, so reduced transparency turns it opaque
+     by one value. 80% is plan 8.3's start value: the bar's primary and secondary text hold 4.5:1,
+     and its state dot 3:1, over a black and a white backdrop in both themes (the lowest passing
+     step is 0.79 in dark, 0.76 in light). Tertiary text would need about 0.91 and never sits on
+     the glass. `m21_03VisualSystem.test.ts` audits it: if the audit fails, the alpha rises; the
+     rule does not bend. */
+  --h3-glass-base: #222328;
+  --h3-glass-alpha: 80%;
+  --h3-glass-fill: color-mix(
+    in srgb,
+    var(--h3-glass-base) var(--h3-glass-alpha),
+    transparent
+  );
+  --h3-glass-filter: blur(24px) saturate(180%);
+  --h3-glass-edge:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.07);
+  --h3-glass-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
+  /* The bar's height, which keyboard focus clears (plan 8.2, A5). */
+  --h3-bar-height: 48px;
   --h3-text: var(--h3-text-primary);
   --h3-muted: var(--h3-text-muted);
   --h3-border: var(--h3-line-strong);
-  --h3-accent: var(--h3-page-outline-context);
-  --h3-accent-text: var(--h3-signal-ink);
+  /* The accent by role. The fill measures under 3:1 on the control and on
+     --h3-surface-3, so fills and shadows read --h3-accent while text and focus
+     rings read the ink; inside a raised control the ink is a step lighter,
+     because a face top is lighter than any surface. Text on an accent fill is
+     white. A danger button's text reads its own ink: the tone stays for chips
+     and status, where it clears AA, but measures 3.70 on the danger face. */
+  --h3-accent: #2468e8;
+  --h3-accent-text: #ffffff;
+  --h3-accent-ink: #6ea8ff;
+  --h3-accent-ink-raised: #8dbcff;
+  --h3-danger-ink: #ffa39e;
   /*  corrective, from the distinct review of 5156e41. This was
      `var(--error-text, #ff8585)`. On the pinned host `--error-text` is #ff4444
      and, like the other legacy host variables, does not change with the theme,
@@ -393,7 +464,10 @@
     var(--h3-line-subtle) 62%,
     transparent
   );
-  --h3-radius-panel: 0.5rem;
+  --h3-radius-panel: 12px;
+  --h3-readout-fill: var(--h3-surface-2);
+  --h3-readout-edge: var(--h3-line-subtle);
+  --h3-text-measure: 62ch;
   --ss: var(--h3-panel-2);
   --hv: color-mix(in srgb, var(--h3-accent) 14%, transparent);
   --h3-stage-intent: #b49aff;
@@ -402,26 +476,127 @@
   --h3-stage-audit: #ef8da9;
   --h3-stage-execute: #64d39a;
   --st: 160ms;
-  /*  type scale. Four sizes plus a deliberately quiet section label, so
-     content carries the weight instead of the headings. `--h3-t-sec-*` is split
-     into parts because `text-transform` and `letter-spacing` cannot travel in a
-     `font:` shorthand, and the CJK variant below has to override exactly those
-     two parts without restating the size. */
+  /* The type scale of the approved redesign boards, replacing 's: page
+     title 17/22, section title 14/20, body 13/18, labels and values 12/16 at
+     weight 500, supporting text and chips 11. Content carries the weight instead
+     of the headings, and a section label is quiet by weight and colour, not by
+     capitals: the 9.5px all-capitals label is retired. `--h3-t-sec-*` stays
+     split into parts because `text-transform` and `letter-spacing` cannot travel
+     in a `font:` shorthand; both parts are neutral in every script now. Nothing
+     sets text under 11px. */
   --h3-font: system-ui, sans-serif;
-  --h3-t-title: 640 13.5px/1.35 var(--h3-font);
-  --h3-t-body: 400 12px/1.5 var(--h3-font);
-  --h3-t-val: 500 11.5px/1.45 var(--h3-font);
-  --h3-t-meta: 400 10.5px/1.45 var(--h3-font);
-  --h3-t-sec: 700 9.5px/1.45 var(--h3-font);
-  --h3-t-sec-track: 0.11em;
-  --h3-t-sec-transform: uppercase;
-  /*  control material: one light source above. */
-  --h3-lift-top: rgba(255, 255, 255, 0.055);
-  --h3-lift-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
-  --h3-well-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.38);
-  --h3-control-height: 26px;
-  --h3-control-height-sm: 24px;
-  --h3-radius-control: 5px;
+  --h3-t-page: 600 17px/1.29 var(--h3-font);
+  --h3-t-title: 600 14px/1.43 var(--h3-font);
+  --h3-t-body: 400 13px/1.38 var(--h3-font);
+  --h3-t-val: 500 12px/1.33 var(--h3-font);
+  --h3-t-meta: 400 11px/1.27 var(--h3-font);
+  --h3-t-chip: 500 11px/1.27 var(--h3-font);
+  --h3-t-sec: 500 12px/1.33 var(--h3-font);
+  --h3-t-sec-track: 0;
+  --h3-t-sec-transform: none;
+  /* The raised material (UI foundations): one light source above. Every face is
+     one gradient from a top stop to a bottom stop and is opaque, so the contrast
+     audit measures its pairs without compositing. Its edge is the ring inside
+     --h3-lift-shadow, not a border. A variant (primary, danger, select, tile,
+     key) re-declares the face tokens on its own selector and the shared rules draw
+     it, so no variant paints a background of its own. The stops the boards do
+     not draw (light hover and pressed, the key hover and pressed faces) are
+     derived from the drawn ones. Every pair is audited in
+     tests/m21_03VisualSystem.test.ts. */
+  --h3-face-top: #3c3e45;
+  --h3-face-bottom: #2c2d32;
+  --h3-face-hover-top: #474950;
+  --h3-face-hover-bottom: #35373d;
+  --h3-face-pressed-top: #25262a;
+  --h3-face-pressed-bottom: #2c2d32;
+  --h3-face-disabled: #232428;
+  --h3-lift-top: rgba(255, 255, 255, 0.16);
+  --h3-lift-shadow:
+    inset 0 -1px 0 rgba(0, 0, 0, 0.28), 0 0 0 1px rgba(0, 0, 0, 0.5),
+    0 2px 4px rgba(0, 0, 0, 0.4);
+  --h3-press-shadow:
+    inset 0 2px 4px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(0, 0, 0, 0.5);
+  --h3-disabled-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
+  /* The select variant (OWNER-265): raised like a button, with less light and
+     shadow, so a dropdown reads apart from the buttons. Every stop and alpha
+     is under the button's, the ring is the button's, and every value is
+     derived: the boards draw the select with the button face. */
+  --h3-select-face-top: #34363c;
+  --h3-select-face-bottom: #2c2d32;
+  --h3-select-face-hover-top: #3d3f46;
+  --h3-select-face-hover-bottom: #34363c;
+  --h3-select-face-pressed-top: #28292d;
+  --h3-select-face-pressed-bottom: #2c2d32;
+  --h3-select-lift-top: rgba(255, 255, 255, 0.08);
+  --h3-select-shadow:
+    inset 0 -1px 0 rgba(0, 0, 0, 0.14), 0 0 0 1px rgba(0, 0, 0, 0.5),
+    0 1px 2px rgba(0, 0, 0, 0.2);
+  --h3-select-press-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(0, 0, 0, 0.5);
+  /* A field is a sunken well drawn by a one-pixel inner line. */
+  --h3-well-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+  /* The editor's dialog and popover keep the elevation they had; the lift
+     shadow above belongs to controls now. */
+  --h3-overlay-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+  --h3-primary-face-top: #2c6ceb;
+  --h3-primary-face-bottom: #1b52c9;
+  --h3-primary-face-hover-top: #2f6fed;
+  --h3-primary-face-hover-bottom: #1f58d0;
+  --h3-primary-face-pressed-top: #1848b5;
+  --h3-primary-face-pressed-bottom: #1d55cc;
+  --h3-primary-lift-top: rgba(255, 255, 255, 0.3);
+  --h3-primary-ring: #133f9e;
+  --h3-primary-shadow:
+    inset 0 -1px 0 rgba(0, 0, 0, 0.25), 0 0 0 1px var(--h3-primary-ring),
+    0 2px 5px rgba(16, 60, 160, 0.45);
+  /* The danger face is a dark tint of the tone, never the tone itself. */
+  --h3-danger-face-top: #5c2f31;
+  --h3-danger-face-bottom: #45262a;
+  --h3-danger-face-hover-top: #6a3538;
+  --h3-danger-face-hover-bottom: #4f2b2f;
+  --h3-danger-face-pressed-top: #3b2023;
+  --h3-danger-face-pressed-bottom: #45262a;
+  --h3-danger-lift-top: rgba(255, 160, 150, 0.2);
+  /* Resolved here, on the root, so the danger button's own --h3-lift-shadow can
+     read it without a cycle. */
+  --h3-danger-shadow: var(--h3-lift-shadow);
+  --h3-tile-face-top: #393b42;
+  --h3-tile-face-bottom: #2a2b30;
+  --h3-key-track: #0c0d0f;
+  --h3-key-track-shadow:
+    inset 0 1px 3px rgba(0, 0, 0, 0.7), 0 1px 0 rgba(255, 255, 255, 0.06);
+  /* No key stop is lighter than #3e3e43: on #3f3f44 the lowest stage hue
+     measures 4.49. */
+  --h3-key-face-top: #26272b;
+  --h3-key-face-bottom: #1e1f22;
+  --h3-key-face-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 0 0 1px rgba(0, 0, 0, 0.4);
+  --h3-key-face-hover-top: #303136;
+  --h3-key-face-hover-bottom: #26272b;
+  --h3-key-face-pressed-top: #1a1b1e;
+  --h3-key-face-pressed-bottom: #1e1f22;
+  --h3-key-selected-top: #52545d;
+  --h3-key-selected-bottom: #3c3e45;
+  --h3-key-selected-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 0 0 1px rgba(0, 0, 0, 0.5),
+    0 2px 4px rgba(0, 0, 0, 0.5);
+  /* Resolved here, on the root (in either theme, since both theme selectors
+     match this element), so a selected key's own --h3-press-shadow can put
+     its ring first and read the press shadow without a cycle. */
+  --h3-key-press-shadow: var(--h3-press-shadow);
+  --h3-switch-on-track-top: #1b52c9;
+  --h3-switch-on-track-bottom: #2c6ceb;
+  --h3-switch-on-knob-top: #ffffff;
+  --h3-switch-on-knob-bottom: #d9dce3;
+  --h3-switch-off-track: #131417;
+  --h3-switch-off-knob-top: #d4d7de;
+  --h3-switch-off-knob-bottom: #a9adb8;
+  --h3-control-height: 32px;
+  --h3-control-height-sm: 28px;
+  --h3-radius-control: 7px;
+  /* Tiles, between a control and a card; a padded surface's outer radius is its
+     inner radius plus the padding. */
+  --h3-radius-tile: 9px;
   /*  D-B2. One state-layer strength for every hover tint, so a hover
      never becomes a per-control invention. 10% sits inside the 8-14% band the
      existing `--hv` already uses. */
@@ -458,29 +633,42 @@
    is `var(--p-primary-color, #d5a24b)`, whose shape is pinned by the accepted
     contract in tests/m17_00Static.test.ts. It has no consumer anywhere in
    this stylesheet, so it cannot affect a rendered colour; folding it away belongs
-   to whichever item owns that contract, not here. */
+   to whichever item owns that contract, not here.
+
+   The variable is an older-host path: a frontend up to 1.57.1 defines it through its
+   PrimeVue theme, while 1.59.11 and 1.61.7 ship no PrimeVue and define nothing under
+   that name, so on them the `#d5a24b` fallback is the value in force. */
 :root:not([data-theme]) .h3c[data-h3-host-theme="light"]:not([data-theme]),
 .h3c[data-theme="light"],
 :root[data-theme="light"] .h3c,
 .light-theme .h3c {
-  --h3-canvas: #eceff4;
-  --h3-surface-1: #f4f6f9;
-  --h3-surface-2: #ffffff;
-  --h3-surface-3: #e4e8ee;
-  --h3-well: #f7f9fb;
+  --h3-canvas: #f5f5f7;
+  --h3-card-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.06), 0 1px 2px -1px rgba(0, 0, 0, 0.06),
+    0 2px 4px rgba(0, 0, 0, 0.04);
+  --h3-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23555962' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --h3-surface-1: #ffffff;
+  --h3-surface-2: #f5f5f7;
+  --h3-surface-3: #e6e7ec;
+  --h3-well: #ffffff;
   --h3-preset-backdrop: #767676;
   /* the shipped grey control fill (#d6dae0) made every field read as
-     disabled in light mode. A field here is white with a border. */
-  --h3-control: #ffffff;
+     disabled in light mode. A field here is the white well with its inner line;
+     the control colour is only what lies under a raised face. */
+  --h3-control: #ececf0;
   --h3-line-subtle: #dfe4ea;
   --h3-line-strong: #c4cbd5;
-  --h3-text-primary: #0b0f14;
-  --h3-text-body: #2b323b;
+  --h3-text-primary: #1d1d1f;
+  --h3-text-body: #4a4d55;
   /* Darkened for the same reason the dark ramp was brightened: the composited
      browser audit measured #525b68 at 4.23 where the bare-surface audit read
      6.87. */
-  --h3-text-muted: #464e5a;
-  --h3-text-dim: #525b68;
+  --h3-text-muted: #4a4d55;
+  --h3-text-dim: #555962;
+  --h3-text-disabled: #a0a3ab;
+  --h3-accent-ink: #1a56c4;
+  --h3-accent-ink-raised: #1a56c4;
+  --h3-danger-ink: #b3211f;
   --h3-signal-orange: #b72a0d;
   --h3-signal-ink: #ffffff;
   --h3-page-outline-context: #3157b8;
@@ -502,9 +690,77 @@
      floor at 90.23% on surface 3; 91% is the smallest whole-number authority
      that clears every text step. */
   --h3-panel-alpha: 91%;
-  --h3-lift-top: rgba(255, 255, 255, 0.9);
-  --h3-lift-shadow: 0 1px 2px rgba(11, 15, 20, 0.14);
-  --h3-well-shadow: inset 0 1px 2px rgba(11, 15, 20, 0.1);
+  /*  (D14): the light glass edge and shadow are derived; the boards draw neither.
+     IMPORTANT: this block must not redeclare --h3-glass-alpha or --h3-glass-filter. Every
+     selector here outranks the `.h3c` of the reduced-transparency media rule, so a value
+     declared here would survive reduced transparency (the light panels' alpha already does). */
+  --h3-glass-base: #fafafc;
+  --h3-glass-edge:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9), inset 0 0 0 1px rgba(0, 0, 0, 0.06);
+  --h3-glass-shadow: 0 10px 24px rgba(0, 0, 0, 0.12);
+  --h3-face-top: #ffffff;
+  --h3-face-bottom: #eceef2;
+  --h3-face-hover-top: #ffffff;
+  --h3-face-hover-bottom: #e4e6eb;
+  --h3-face-pressed-top: #e1e3e9;
+  --h3-face-pressed-bottom: #eceef2;
+  --h3-face-disabled: #ececf0;
+  --h3-lift-top: #ffffff;
+  --h3-lift-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.14), 0 1px 2px rgba(0, 0, 0, 0.16),
+    0 2px 4px rgba(0, 0, 0, 0.06);
+  --h3-press-shadow:
+    inset 0 1px 3px rgba(0, 0, 0, 0.18), 0 0 0 1px rgba(0, 0, 0, 0.14);
+  --h3-disabled-shadow: 0 0 0 1px rgba(0, 0, 0, 0.06);
+  --h3-select-face-top: #fbfbfc;
+  --h3-select-face-bottom: #f1f2f5;
+  --h3-select-face-hover-top: #ffffff;
+  --h3-select-face-hover-bottom: #e9ebef;
+  --h3-select-face-pressed-top: #e7e9ee;
+  --h3-select-face-pressed-bottom: #eef0f3;
+  --h3-select-lift-top: rgba(255, 255, 255, 0.6);
+  --h3-select-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.14), 0 1px 2px rgba(0, 0, 0, 0.08);
+  --h3-select-press-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.1), 0 0 0 1px rgba(0, 0, 0, 0.14);
+  --h3-well-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.16);
+  --h3-overlay-shadow: 0 1px 2px rgba(11, 15, 20, 0.14);
+  --h3-primary-lift-top: rgba(255, 255, 255, 0.35);
+  --h3-primary-ring: #164ab8;
+  --h3-primary-shadow:
+    0 0 0 1px var(--h3-primary-ring), 0 2px 4px rgba(27, 82, 201, 0.35);
+  --h3-danger-face-top: #fff6f5;
+  --h3-danger-face-bottom: #fbe3e1;
+  --h3-danger-face-hover-top: #ffffff;
+  --h3-danger-face-hover-bottom: #f8d8d5;
+  --h3-danger-face-pressed-top: #f6d2cf;
+  --h3-danger-face-pressed-bottom: #fbe3e1;
+  --h3-danger-lift-top: #ffffff;
+  --h3-danger-shadow:
+    0 0 0 1px rgba(179, 33, 31, 0.28), 0 1px 2px rgba(120, 20, 20, 0.16);
+  --h3-tile-face-top: #ffffff;
+  --h3-tile-face-bottom: #eceef2;
+  --h3-key-track: #d9dbe1;
+  --h3-key-track-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.2), 0 1px 0 #fff;
+  /* No key stop is darker than #e1e3e9, where the lowest stage hue measures
+     4.502. */
+  --h3-key-face-top: #eceef2;
+  --h3-key-face-bottom: #e1e3e9;
+  --h3-key-face-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 0 0 1px rgba(0, 0, 0, 0.08);
+  --h3-key-face-hover-top: #f5f6f8;
+  --h3-key-face-hover-bottom: #eceef2;
+  --h3-key-face-pressed-top: #e1e3e9;
+  --h3-key-face-pressed-bottom: #eceef2;
+  --h3-key-selected-top: #ffffff;
+  --h3-key-selected-bottom: #f1f2f5;
+  --h3-key-selected-shadow:
+    inset 0 1px 0 #fff, 0 0 0 1px rgba(0, 0, 0, 0.14),
+    0 2px 4px rgba(0, 0, 0, 0.18);
+  --h3-switch-on-knob-bottom: #e6e8ed;
+  --h3-switch-off-track: #d9dbe1;
+  --h3-switch-off-knob-top: #ffffff;
+  --h3-switch-off-knob-bottom: #e6e8ed;
   /* these six were never overridden here because the light palette
      never activated, so they were inherited from the dark block and had never
      been contrast-audited on a light surface. Measured against the darkest
@@ -528,33 +784,60 @@
   --h3-stage-execute: #177444;
   --dg: #a32307;
 }
+/*  (plan 7.2): the page switch ends line 1 of the title bar, a segmented control in a
+   recessed track. The track is 34 px; each key's 44 px box overhangs it by 5 px above and below,
+   inside the 48 px line, so the grid row and the line keep their heights. */
+/* The keys are auto-placed columns, not a fixed three: the registry can hold fewer pages (it
+   unregisters, and a sidebar without one shows Context alone), and a fixed count left an empty
+   track beside a lone key (L8, run 3). The track is sized by its content, so equal 1fr columns
+   stay equal to the widest key. */
 .h3n {
-  display: flex;
-  gap: 0.375rem;
-  margin: 0 0 0.75rem;
-  border-bottom: 1px solid var(--h3-border);
-  padding: 0 0 0.5rem;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(72px, 1fr);
+  gap: 2px;
+  margin: 0;
+  border-radius: calc(var(--h3-radius-control) + 3px);
+  padding: 0 3px;
+  background: var(--h3-key-track);
+  box-shadow: var(--h3-key-track-shadow);
 }
 /* IMPORTANT: the page buttons, the two function tabs and the editor launcher are the controls of
    the frozen UI invariant rows, whose touch-target floor is 44 x 44 CSS px; the hardening
-   accessibility cases measure their rendered boxes. Do not lower them to tighten the header. */
+   accessibility cases measure their rendered boxes. Do not lower them to tighten the header.
+    (D6): a page key draws a 28 px face inside that box, on its ::before, so the key is
+   `data-h3-plain`. The shared raised rule would paint the whole 44 px box, and its inset
+   shadows and the selected ring would follow the box, not the face. The editor launcher does
+   the same with a 38 px face (see its own rule). */
 .h3n button {
-  border: 1px solid var(--h3-border);
-  border-radius: var(--h3-radius-control);
-  flex: 0 0 92px;
-  width: 92px;
+  position: relative;
+  isolation: isolate;
   min-width: 72px;
   min-height: 44px;
-  padding: 0.375rem 0.625rem;
-  color: var(--h3-muted);
-  background: color-mix(in srgb, var(--h3-control) 88%, transparent);
-  font: inherit;
-  font-size: 0.75rem;
-  letter-spacing: 0.04em;
+  margin-block: -5px;
+  border: 0;
+  padding: 0 12px;
+  color: var(--h3-text-body);
+  background: none;
+  font: var(--h3-t-val);
+  white-space: nowrap;
   cursor: pointer;
 }
-.h3n button[data-page-id="settings"] {
-  margin-inline-start: auto;
+.h3n button::before {
+  content: "";
+  position: absolute;
+  inset: 8px 0;
+  z-index: -1;
+  border-radius: var(--h3-radius-control);
+  background-color: var(--h3-face-bottom);
+  background-image: linear-gradient(
+    180deg,
+    var(--h3-face-top),
+    var(--h3-face-bottom)
+  );
+  box-shadow:
+    inset 0 1px 0 var(--h3-lift-top),
+    var(--h3-lift-shadow);
 }
 .h3n button[data-page-id="context"] {
   --po: var(--h3-page-outline-context);
@@ -566,7 +849,7 @@
   --po: var(--h3-page-outline-settings);
 }
 .h3n button:focus-visible {
-  outline: 2px solid var(--h3-accent);
+  outline: 2px solid var(--h3-accent-ink);
   outline-offset: 2px;
 }
 .h3-director {
@@ -574,28 +857,44 @@
   gap: 0.75rem;
   min-width: 0;
 }
+/*  (plan 7.3): underline tabs, flat like a list row (plan 5.5), so the
+   buttons are `data-h3-plain`. The selected tab has primary text and a 2 px
+   underline in the accent ink; the 44 px targets stay.
+   IMPORTANT: the row sits outside every page plate, so it carries the page ground's plate itself
+   (: copy never takes the unknown host ground; boards 05 and 06 draw the tabs on that ground,
+   with no card surface behind them). Without a plate the unselected label is the body ink on
+   whatever the host paints, which measured unreadable on the harness's grey (L8, run 3). Flat does
+   not mean transparent.
+   The tabs are compact and start at the row's left edge, as boards 05 and 06 draw them (L8,
+   retake 3); the hairline spans the row. A tablist is not a row of buttons (7.5), so L4's
+   edge rule does not apply to it. */
 .h3-director-tabs {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.375rem;
-  padding: 0.375rem;
-  border: 1px solid var(--h3-line-subtle);
-  border-radius: var(--h3-radius-panel);
-  background: var(--h3-panel-2);
+  display: flex;
+  gap: 20px;
+  border-bottom: 1px solid var(--h3-line-subtle);
+  background: var(--h3-panel-0);
 }
 .h3-director-tabs button {
-  min-width: 0;
+  flex: 0 0 auto;
+  min-width: 44px;
   min-height: 44px;
-  border: 1px solid var(--h3-control-border);
-  border-radius: var(--h3-radius-control);
-  padding: 0.375rem 0.625rem;
-  color: var(--h3-text);
-  background: var(--h3-control);
-  font: inherit;
+  border: 0;
+  border-radius: 0;
+  padding: 0.375rem 0;
+  color: var(--h3-text-body);
+  background: none;
+  box-shadow: inset 0 -2px 0 transparent;
+  font: var(--h3-t-sec);
+  cursor: pointer;
 }
 .h3-director-tabs button[aria-selected="true"] {
-  border-color: var(--h3-page-outline-production);
-  box-shadow: inset 0 -2px 0 var(--h3-page-outline-production);
+  color: var(--h3-text-primary);
+  box-shadow: inset 0 -2px 0 var(--h3-accent-ink);
+}
+@media (hover: hover) {
+  .h3-director-tabs button:not([aria-selected="true"]):hover {
+    color: var(--h3-text-primary);
+  }
 }
 .h3-director-tabs button:focus-visible {
   outline: 2px solid var(--h3-page-outline-production);
@@ -609,43 +908,69 @@
 .h3c *::after {
   box-sizing: border-box;
 }
-/* IMPORTANT ( B3-D61): the header wraps. `.h3-context-heading` is `flex: 1 1 auto` with no
-   `min-width: 0`, so when the loaded provenance metadata leaves it less inline space than its
-   title needs, the title overflows its own box and runs under the metadata instead of the row
-   reflowing. Wrapping moves the metadata to its own line at constrained widths and changes
-   nothing where both fit. */
+/*  (board 03; replaces 's two lines): the bar is one row of 48 px: dot, name,
+   version, then the page switch and the GitHub link at the right. Where the sidebar is too narrow
+   for the row, the switch and the link take a second line at the right, before anything
+   overflows. */
 .h3-context-header {
+  /*  (plan 8.2): the bar floats as a glass capsule that content scrolls under. It sticks to
+     the host's scrolling ancestor: `.h3c` sets no overflow, and nothing is written to a host
+     element. If a host ancestor clips its overflow, that ancestor scrolls the bar with the content,
+     as the solid bar did. The capsule sits 8 px in from the sidebar's edges, so the margins are the
+     root's padding less 8 px. Its stacking level stays below the floating surfaces (10), so a hover
+     description that opens over the bar is drawn on top of it. */
+  position: sticky;
+  top: 8px;
+  z-index: 5;
   display: flex;
   flex-wrap: wrap;
-  justify-content: space-between;
+  justify-content: flex-start;
   align-items: center;
-  gap: 12px;
-  margin: -1rem -1rem 0.75rem;
-  border-bottom: 1px solid var(--h3-border);
-  padding: 12px 16px;
-  background: var(--h3-panel-1);
+  gap: 0 10px;
+  margin: calc(8px - 1rem) calc(8px - 1rem) 0.75rem;
+  border-radius: 16px;
+  padding: 0 8px 0 14px;
+  background: var(--h3-glass-fill);
+  -webkit-backdrop-filter: var(--h3-glass-filter);
+  backdrop-filter: var(--h3-glass-filter);
+  box-shadow: var(--h3-glass-edge), var(--h3-glass-shadow);
+}
+/*  (plan 8.2, A5): an element focused by keyboard scrolls clear of the sticky bar. Only the
+   sidebar's root has the bar. The clip editor and the crop dialog portal into their own `.h3c`
+   roots, which carry no `data-shell-status`, so this must not match there. */
+.h3c[data-shell-status]
+  :is(a[href], button, input, select, textarea, summary, [tabindex]) {
+  scroll-margin-top: calc(var(--h3-bar-height) + 16px);
+}
+.h3-context-header > .h3n {
+  margin-inline-start: auto;
 }
 .h3-context-heading {
   display: flex;
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   min-width: 0;
+  min-height: 48px;
 }
 .h3-context-body,
 .h3p,
-.h3s-p,
 .h3a {
   /* page-level copy must never inherit the unknown host ground through
-     the translucent plate; nested cards may establish a stronger panel. */
-  background: var(--h3-panel-1);
+     the translucent plate; nested cards may establish a stronger panel.
+     IMPORTANT (, boards 02 to 08): the plate is the base plate, or the cards on it
+     (`--h3-surface-1`) are the plate's own colour and vanish. */
+  background: var(--h3-panel-0);
+}
+/* IMPORTANT (, C12): the Settings plate is the base plate, not `--h3-panel-1`, or its
+   section cards (`--h3-surface-1`) vanish into it. Still translucent like its siblings, and
+   still never the bare host ground. */
+.h3s-p {
+  background: var(--h3-panel-0);
 }
 .h3-context-header h2 {
   margin: 0;
-  font:
-    700 14px/1.2 Arial,
-    sans-serif;
-  font-weight: 700;
+  font: var(--h3-t-title);
   color: var(--h3-text-title-accent);
   white-space: nowrap;
 }
@@ -656,15 +981,14 @@
   text-shadow: none;
 }
 .h3ds {
-  color: var(--h3-text-description-strong);
-  font-weight: 500;
+  color: var(--h3-text-dim);
   opacity: 1;
   text-shadow: none;
 }
 .h3-context-state-dot {
-  flex: 0 0 10px;
-  width: 10px;
-  height: 10px;
+  flex: 0 0 8px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
   background: var(--h3-stage-execute);
 }
@@ -679,20 +1003,31 @@
    intrinsic width no longer fits the inline space left by the header's padding and the title beside
    it. With `flex: 0 0 auto` plus `white-space: nowrap` on the container it could do neither and
    overflowed the panel. Keep `nowrap` on the individual tokens so a digest never breaks mid-string;
-   never move it back onto the container. */
+   never move it back onto the container.
+   it sits beside the name; the digests are hidden from view but stay in it, positioned at
+   its start so that they never measure outside it. */
 .h3-context-metadata {
+  position: relative;
   display: flex;
   flex: 0 1 auto;
   flex-wrap: wrap;
-  justify-content: flex-end;
+  justify-content: flex-start;
   align-items: center;
   gap: 8px;
   min-width: 0;
-  color: var(--h3-muted);
-  font:
-    12px/1.25 Arial,
-    sans-serif;
-  text-align: right;
+  min-height: 28px;
+  color: var(--h3-text-body);
+  font: var(--h3-t-meta);
+  text-align: start;
+}
+.h3c .h3-visually-hidden {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 .h3-context-version,
 .h3-context-build-revision,
@@ -702,78 +1037,110 @@
 }
 .h3-context-github {
   display: inline-flex;
+  flex: 0 0 auto;
   align-items: center;
   gap: 6px;
   max-width: 320px;
-  border: 1px solid var(--h3-border);
+  height: 32px;
+  border: 1px solid transparent;
   /*  D-B3: this is a link the user clicks, so it takes the control shape.
      The pill is reserved for badges, which is what makes a pill mean "not a
-     control" anywhere in the panel. */
+     control" anywhere in the panel. (board 03): it is a 32 px raised
+     control with the shared face and lift, its text in the raised accent ink. */
   border-radius: var(--h3-radius-control);
-  padding: 4px 8px;
-  color: var(--h3-text);
-  background: rgb(255 255 255 / 4%);
+  padding: 0 12px;
+  font: var(--h3-t-val);
+  color: var(--h3-accent-ink-raised);
+  background-color: var(--h3-face-bottom);
+  background-image: linear-gradient(
+    180deg,
+    var(--h3-face-top),
+    var(--h3-face-bottom)
+  );
+  box-shadow:
+    inset 0 1px 0 var(--h3-lift-top),
+    var(--h3-lift-shadow);
   white-space: nowrap;
   text-decoration: none;
-  transition:
-    background-color var(--st) ease,
-    border-color var(--st) ease;
+  /* IMPORTANT (QUESTION-I539 F3, probe of 2026-12-09): no background-color transition. The face
+     differs by theme and the text colour snaps, so a fading face put the light ink on a mid-grey
+     face for 160 ms after a theme switch (1.22:1, measured at 44 ms). Shared raised controls carry
+     no transition either; only the border eases. */
+  transition: border-color var(--st) ease;
 }
-.h3-context-github:hover {
-  background: rgb(255 255 255 / 8%);
+.h3-context-github svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 .h3-context-github:focus-visible {
-  outline: 2px solid var(--h3-accent);
+  outline: 2px solid var(--h3-accent-ink);
   outline-offset: 2px;
 }
-.h3-context-status {
-  display: block;
-  margin: 0 0 0.25rem;
-  color: var(--h3-muted);
-  font-size: 0.75rem;
-  font-weight: 600;
+/*  (boards 03 and 04): the status card. The chip takes the shared chip's tone. */
+.h3c .h3-status-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 12px;
+  border-radius: var(--h3-radius-panel);
+  padding: 12px 16px;
+  background: var(--h3-surface-1);
+  box-shadow: var(--h3-card-shadow);
 }
-.h3-context-status--interactive,
-.h3-context-status--projected {
-  color: var(--h3-stage-execute);
+/* Board 04: with a prepared workspace below, the state is a bare row above the stage keys. */
+.h3c .h3-status-card[data-status="projected"] {
+  padding: 0;
+  background: none;
+  box-shadow: none;
 }
-.h3-context-status--working {
-  color: var(--h3-stage-understand);
+.h3c .h3-status-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
 }
-.h3-context-status--error {
-  color: var(--dg);
+.h3c .h3-status-head > .h3-status-sentence {
+  flex: 1 1 12rem;
+  margin: 0;
 }
-.h3-context-error {
-  border-left: 2px solid var(--dg);
-  padding-left: 0.625rem;
-  color: var(--dg);
+.h3c .h3-status-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-inline-start: auto;
 }
-.h3-context-stages {
-  display: grid;
-  gap: 0.375rem;
-  padding-left: 1.5rem;
+/* Board 01's light button: the shared face with the accent ink; a class, not a fourth role. */
+.h3c .h3-status-actions .h3-status-copy {
+  color: var(--h3-accent-ink-raised);
 }
-.h3-context-stage-item {
-  border-left: 2px solid var(--sa, var(--h3-border));
-  padding-left: 0.625rem;
+.h3c .h3-status-note {
+  margin: 0;
 }
-.h3-context-stage-item--intent {
-  --sa: var(--h3-stage-intent);
+.h3c .h3-transaction-record {
+  margin-top: 8px;
+  border-radius: var(--h3-radius-control);
+  padding: 8px 12px;
+  background: var(--h3-surface-2);
+  overflow-wrap: anywhere;
 }
-.h3-context-stage-item--media {
-  --sa: var(--h3-stage-media);
+.h3c .h3-transaction-record > summary {
+  cursor: pointer;
 }
-.h3-context-stage-item--understand {
-  --sa: var(--h3-stage-understand);
-}
-.h3-context-stage-item--audit {
-  --sa: var(--h3-stage-audit);
-}
-.h3-context-stage-item--execute {
-  --sa: var(--h3-stage-execute);
-}
-.h3c[data-shell-status="error"] .h3-context-stage-item {
-  --sa: var(--dg);
+@media (forced-colors: active) {
+  .h3c .h3-status-card,
+  .h3c .h3-app-mode-form,
+  .h3c .h3sp,
+  .h3c .h3-context-actions,
+  .h3c .h3-transaction-record {
+    border: 1px solid CanvasText;
+  }
 }
 .h3-context-summary {
   display: grid;
@@ -782,19 +1149,6 @@
   border-radius: var(--h3-radius-panel);
   padding: 0.75rem;
   background: var(--h3-panel-1);
-}
-/* The setup-return action reads as part of the projection card it edits. */
-.h3-setup-return {
-  margin-top: 0;
-  border: 1px solid var(--h3-panel-line);
-  border-top: 0;
-  border-radius: 0 0 var(--h3-radius-panel) var(--h3-radius-panel);
-  padding: 0.625rem 0.75rem;
-  background: var(--h3-panel-2);
-}
-.h3-context-summary:has(+ .h3-setup-return) {
-  border-bottom-right-radius: 0;
-  border-bottom-left-radius: 0;
 }
 .h3-context-summary div {
   display: grid;
@@ -809,12 +1163,20 @@
   margin: 0;
   overflow-wrap: anywhere;
 }
+/*  (plan 7.3, D4): five keys in a recessed track. The first, longest name takes the widest
+   column, and a name breaks only at its slash. At the 704 px floor the first key leaves about
+   130 px for its text, the others about 82 px; the longest parts measure 98 px ("Any good
+   ideas? /") and 72 px ("Understand /") in Semibold 12 px. Do not move this rule into a
+   container query: the strip stays one row of these five columns at every width. */
 .h3-stage-tabs {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 0.25rem;
+  grid-template-columns: minmax(0, 1.4fr) repeat(4, minmax(0, 1fr));
+  gap: 4px;
   margin: 0.875rem 0;
-  padding-bottom: 0.25rem;
+  border-radius: 12px;
+  padding: 4px;
+  background: var(--h3-key-track);
+  box-shadow: var(--h3-key-track-shadow);
 }
 .h3-stage-tab,
 .h3-context-actions button,
@@ -831,11 +1193,16 @@
 }
 .h3-stage-tab {
   display: grid;
+  grid-template-columns: 18px minmax(0, max-content);
+  grid-template-rows: auto auto;
+  justify-content: center;
+  align-content: center;
+  align-items: center;
   min-width: 0;
-  min-height: 3.25rem;
-  gap: 0.125rem;
+  gap: 0 6px;
   border: 0;
-  white-space: nowrap;
+  padding: 4px 6px;
+  font: var(--h3-t-val);
   transition:
     border-color var(--st) ease,
     background-color var(--st) ease,
@@ -860,22 +1227,48 @@
 .h3-stage-tab--error {
   --sa: var(--dg);
 }
+/* The number badge (plan 7.3): the number and a 1.5 px ring in the stage hue on the key face;
+   selected, the hue fills it and the number takes the signal ink. Each part of a name keeps one
+   line; the break opportunity between the parts is the `<wbr>` after the slash. */
+.h3-stage-badge {
+  grid-row: 1 / 3;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  color: var(--sa);
+  box-shadow: inset 0 0 0 1.5px var(--sa);
+  font: 600 11px/1 var(--h3-font);
+}
+.h3-stage-tab[aria-selected="true"] > .h3-stage-badge {
+  background: var(--sa);
+  color: var(--h3-signal-ink);
+  box-shadow: none;
+}
+.h3-stage-tab-part {
+  white-space: nowrap;
+}
 .h3-stage-tab small {
+  grid-column: 2;
   color: var(--h3-muted);
-  font-size: 0.6875rem;
-  text-transform: uppercase;
+  font: var(--h3-t-meta);
 }
 .h3-stage-tab--blocked small {
   color: var(--dg);
 }
+/* IMPORTANT: the App Mode form's actions are matched by element, not one by one. Without the form
+   selector below every one of its buttons falls back to the browser's own ring, which is too faint
+   against the card. */
 .h3-stage-tab:focus-visible,
+.h3-app-mode-form button:focus-visible,
 .h3-context-actions button:focus-visible,
 .h3-audit-editor button:focus-visible,
 .h3-import-button:focus-within,
 .h3c input:focus-visible,
 .h3c select:focus-visible,
 .h3c textarea:focus-visible {
-  outline: 2px solid var(--h3-accent);
+  outline: 2px solid var(--h3-accent-ink);
   outline-offset: 2px;
 }
 .h3sp {
@@ -915,29 +1308,152 @@
   padding: 0;
   list-style: none;
 }
-.h3-audit-list li,
-.h3-diagnostics li {
+.h3-audit-list li {
   display: grid;
   gap: 0.125rem;
-  border-left: 2px solid var(--h3-border);
-  padding-left: 0.625rem;
   overflow-wrap: anywhere;
-}
-.h3-audit-list small,
-.h3-audit-list span {
-  color: var(--h3-muted);
 }
 .h3-audit-editor {
   display: grid;
   gap: 0.5rem;
 }
+/*  (boards 03 and 04): the Context page's sections are cards told apart by their fill. The
+   Task form keeps the one drawn boundary, so the panel around it steps out of the way. */
+.h3c .h3sp,
+.h3c .h3-context-actions {
+  border-radius: var(--h3-radius-panel);
+  padding: 16px;
+}
+.h3c .h3sp,
+.h3c .h3-context-actions {
+  background: var(--h3-surface-1);
+  box-shadow: var(--h3-card-shadow);
+}
+.h3c .h3-app-stage-panel:has(> .h3-app-mode-form) {
+  padding: 0;
+  background: none;
+}
+.h3c .h3-app-mode-task-header {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+.h3c .h3sp > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+.h3c .h3sp > header > p {
+  margin: 0;
+}
+/* Board 04's card head: the stage name is the card title, its summary a body line under it, and the
+   guide state a dim meta label beside the chip. */
+.h3c .h3sp > header .h3-context-kicker {
+  font: var(--h3-t-title);
+  color: var(--h3-text-primary);
+  letter-spacing: 0;
+  text-transform: none;
+}
+.h3c .h3sp > header .h3-context-kicker + p {
+  margin-top: 4px;
+  font: var(--h3-t-body);
+  color: var(--h3-text-muted);
+}
+.h3c .h3sp > header > .h3-meta {
+  color: var(--h3-text-dim);
+}
+.h3c .h3sp > header > .h3-meta > strong {
+  font-weight: 400;
+}
+/* Board 04: the prompt is drawn in the mono face at the value size, 148 px high, with the well's
+   one quiet line. IMPORTANT: the field rule `.h3c :is(input…, textarea)` counts (0,3,1), so the
+   textarea is named by type and class here (0,4,1); a weaker selector gives it the body face and
+   paints its own text over the highlight. The overlay and the textarea must keep identical
+   metrics, and the overlay stands above the textarea's opaque well. */
+.h3c .h3-audit-editor .h3-prompt > :is(pre.h3-prompt-o, textarea.h3-prompt-i) {
+  border-color: transparent;
+  border-radius: 9px;
+  padding: 9px 11px;
+  font: var(--h3-t-val);
+  font-weight: 400;
+  line-height: 18px;
+  font-family:
+    ui-monospace, "Cascadia Mono", "Consolas", "Microsoft JhengHei UI",
+    monospace;
+  scrollbar-gutter: stable;
+}
+.h3c .h3-audit-editor .h3-prompt > pre.h3-prompt-o {
+  position: relative;
+  z-index: 1;
+  color: var(--h3-text-muted);
+}
+.h3c .h3-audit-editor .h3-prompt > textarea.h3-prompt-i {
+  min-block-size: 148px;
+}
+/* IMPORTANT: this transparent ink, and the overlay's z-index above, are what make the highlight
+   visible; without either, the textarea's own opaque box covers the overlay (it did from the day
+   the overlay was added). Do not add the prompt back under the shared field selector's colour, and
+   do not shorten these selectors to `.h3-prompt-i`: (0,1,0) loses to the field rule's (0,3,1).
+   Only outside forced colours: there the overlay is hidden and the textarea must paint itself. */
+@media (forced-colors: none) {
+  .h3c .h3-audit-editor .h3-prompt > textarea.h3-prompt-i {
+    color: transparent;
+  }
+}
+.h3c .h3-prompt-view-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+/* Board 04: the reader switch stands on the label's line, so this row takes only its width. */
+.h3c .h3-prompt-view-head > .h3-button-row {
+  flex: 0 1 auto;
+  margin-inline-start: auto;
+}
+.h3c .h3-revision-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+}
+.h3c .h3-revision-row > .h3-field-row {
+  flex: 1 1 16rem;
+  padding-block: 0;
+}
+.h3c .h3-revision-row > .h3-button-row {
+  flex: 0 0 auto;
+}
+.h3c .h3-audit-heading {
+  margin: 0;
+  font: var(--h3-t-val);
+  font-weight: 600;
+}
+.h3c .h3-audit-editor > .h3-audit-heading {
+  border-top: 1px solid var(--h3-line-subtle);
+  padding-top: 12px;
+}
+.h3c .h3-context-actions {
+  display: grid;
+  gap: 12px;
+}
+/* one rule for the face of a field. This block keeps only the size every field shares; the
+   well rule (`A surface you type into`, below) draws the face of every input and textarea it
+   covers, and it always won over this block's old border, radius, colour, background and font, so
+   nothing computed changed. IMPORTANT: the checkbox and the radio are the two inputs that well
+   rule excludes, so they keep their old face here, under `:where()` so the block's specificity,
+   (0,1,1), and with it every rule that beats or loses to it, stays exactly as it was. */
 .h3c input,
 .h3c textarea {
   width: 100%;
   min-width: 0;
+  padding: 0.5rem;
+}
+.h3c input:where([type="checkbox"], [type="radio"]) {
   border: 1px solid var(--h3-border);
   border-radius: 0.375rem;
-  padding: 0.5rem;
   color: var(--h3-text);
   background: var(--h3-control);
   font: inherit;
@@ -964,7 +1480,7 @@
   scrollbar-gutter: stable;
 }
 .h3-reference-toolbar:focus-visible {
-  outline: 2px solid var(--h3-accent);
+  outline: 2px solid var(--h3-accent-ink);
   outline-offset: 2px;
 }
 .h3-reference-chip {
@@ -986,7 +1502,7 @@
   color: var(--h3-muted);
 }
 .h3-reference-chip:hover:not(:disabled) {
-  border-color: var(--h3-accent);
+  border-color: var(--h3-accent-ink);
   background: var(--hv);
 }
 .h3-reference-picker select {
@@ -1032,10 +1548,6 @@
 .h3-reference-combobox [role="option"]:hover {
   background: var(--hv);
 }
-.h3-proposal {
-  border-left: 2px solid var(--h3-accent);
-  padding-left: 0.625rem;
-}
 .h3-context-actions {
   display: flex;
   flex-wrap: wrap;
@@ -1058,6 +1570,55 @@
   height: 1px;
   opacity: 0;
 }
+/*  (plan 7.4): the four workspace actions are one row of icon tiles across the block, with
+   the status line under it. The import tile is a label around the file input, so it takes the
+   tile face here: the shared raised rule draws buttons and selects only. */
+.h3-context-actions > .h3-icon-group {
+  flex: 1 1 100%;
+}
+.h3c label.h3-icon-button {
+  border: 1px solid transparent;
+  background-color: var(--h3-face-bottom);
+  background-image: linear-gradient(
+    180deg,
+    var(--h3-face-top),
+    var(--h3-face-bottom)
+  );
+  box-shadow:
+    inset 0 1px 0 var(--h3-lift-top),
+    var(--h3-lift-shadow);
+}
+/* The input is the one source of the tile's state: the label carries no ARIA state of its own. */
+.h3c label.h3-icon-button:not(:has(input:disabled)) {
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .h3c label.h3-icon-button:not(:has(input:disabled)):not(:active):hover {
+    background-color: var(--h3-face-hover-bottom);
+    background-image: linear-gradient(
+      180deg,
+      var(--h3-face-hover-top),
+      var(--h3-face-hover-bottom)
+    );
+  }
+}
+.h3c label.h3-icon-button:not(:has(input:disabled)):active {
+  background-color: var(--h3-face-pressed-bottom);
+  background-image: linear-gradient(
+    180deg,
+    var(--h3-face-pressed-top),
+    var(--h3-face-pressed-bottom)
+  );
+  box-shadow: var(--h3-press-shadow);
+}
+.h3c .h3-icon-text {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 .h3-context-actions p {
   flex-basis: 100%;
   margin: 0;
@@ -1072,10 +1633,10 @@
   display: grid;
   gap: 0.75rem;
   min-width: 0;
-  border: 1px solid var(--h3-section-border);
-  border-radius: 0.5rem;
-  padding: 0.875rem;
-  background: var(--ss);
+  border-radius: var(--h3-radius-panel);
+  padding: 16px;
+  background: var(--h3-surface-1);
+  box-shadow: var(--h3-card-shadow);
 }
 .h3-app-mode-task-header {
   display: flex;
@@ -1088,8 +1649,6 @@
 .h3-app-mode-task-header strong {
   color: var(--h3-text);
   font-size: 0.875rem;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
 }
 .h3-app-mode-task-header span {
   color: var(--h3-muted);
@@ -1102,11 +1661,8 @@
   min-width: 0;
 }
 .h3-app-mode-form label > span {
-  color: var(--h3-muted);
-  font-size: 0.75rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  color: var(--h3-text-body);
+  font: 500 13px/1.38 var(--h3-font);
 }
 .h3-app-mode-form :is(select, input, textarea) {
   width: 100%;
@@ -1123,25 +1679,11 @@
   min-height: 10rem;
   resize: vertical;
 }
-.h3-app-mode-form :is(select, input, textarea):disabled {
+/* A disabled select is a raised control and takes the shared disabled face; only
+   the fields dim. */
+.h3-app-mode-form :is(input, textarea):disabled {
   cursor: not-allowed;
   opacity: 0.6;
-}
-.h3-app-mode-connect-guidance {
-  margin: 0;
-  border-left: 2px solid var(--h3-divider);
-  padding-left: 0.625rem;
-  color: var(--h3-muted);
-  font-size: 0.75rem;
-  overflow-wrap: anywhere;
-}
-.h3-app-mode-source-blocker {
-  margin: 0;
-  border-left: 2px solid var(--dg);
-  padding-left: 0.625rem;
-  color: var(--dg);
-  font-size: 0.75rem;
-  overflow-wrap: anywhere;
 }
 .h3-reference-source-fieldset {
   display: grid;
@@ -1176,10 +1718,10 @@
   gap: 0.5rem;
   min-width: 0;
 }
-/* IMPORTANT: reserve three 44 px actions and two 8 px gaps. The shared five-column
-   auto-fill grid otherwise wraps Remove onto a second row at the sidebar floor. */
+/* IMPORTANT: reserve three 44 px actions and two 8 px gaps, on one line. A wrapping row of
+   growing tiles otherwise wraps Remove onto a second row at the sidebar floor. */
 .h3c .h3-reference-row .h3-icon-row {
-  grid-template-columns: repeat(3, 44px);
+  flex-wrap: nowrap;
 }
 .h3-reference-labels {
   display: flex;
@@ -1204,67 +1746,77 @@
   align-items: center;
   gap: 0.5rem;
 }
-.h3-reference-counter,
-.h3-reference-guidance {
-  margin: 0;
-  color: var(--h3-muted);
-  font-size: 0.75rem;
-}
 @media (forced-colors: active) {
   .h3-reference-label {
     border-color: CanvasText;
   }
-  .h3-reference-counter,
-  .h3-reference-guidance {
-    color: CanvasText;
-  }
 }
 .h3-app-mode-actions {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
   gap: 0.5rem;
   min-width: 0;
+}
+.h3c .h3-app-mode-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-top: 1px solid var(--h3-line-subtle);
+  padding-top: 12px;
+}
+.h3c .h3-app-mode-footer-text {
+  min-width: 0;
+}
+.h3c .h3-app-mode-footer-text > p {
+  margin: 0;
+}
+.h3c .h3-app-mode-footer-text > [data-h3-fast-generation] {
+  color: var(--h3-text-dim);
+  font: var(--h3-t-meta);
+}
+.h3c .h3-app-mode-footer > button {
+  flex: none;
+}
+/*  (board 03): form rows, a label column and the control over the rest. */
+.h3c .h3-form-rows {
+  gap: 8px;
+}
+.h3c .h3-form-rows .h3-field-row {
+  display: grid;
+  grid-template-columns: 148px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding-block: 0;
+}
+.h3c .h3-form-rows .h3-field-row[data-h3-row="stack"] {
+  align-items: start;
+}
+.h3c .h3-form-rows .h3-field-row > input[type="number"] {
+  inline-size: 72px;
+}
+.h3c .h3-form-rows textarea {
+  min-height: 112px;
+}
+.h3c .h3-form-rows .h3-frame-source {
+  align-items: center;
+}
+.h3c .h3-duration-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.h3c .h3-duration-row > .h3-field-row {
+  grid-template-columns: 148px 72px;
+}
+.h3c .h3-duration-row > p {
+  margin: 0;
+  color: var(--h3-muted);
 }
 .h3-app-mode-actions button {
   flex: 1 1 12rem;
   min-width: 0;
-}
-.h3-app-mode-tabs {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 0.35rem;
-  min-width: 0;
-}
-.h3-app-mode-tabs button {
-  min-width: 0;
-  border: 0;
-  border-radius: var(--h3-radius-control);
-  padding: 0.45rem 0.35rem;
-  color: var(--h3-muted);
-  background: var(--h3-control);
-  white-space: nowrap;
-  font: inherit;
-  font-size: 0.7rem;
-  text-align: left;
-}
-.h3-app-mode-tabs button[data-stage="intent"] {
-  --sa: var(--h3-stage-intent);
-}
-.h3-app-mode-tabs button[data-stage="media"] {
-  --sa: var(--h3-stage-media);
-}
-.h3-app-mode-tabs button[data-stage="understand"] {
-  --sa: var(--h3-stage-understand);
-}
-.h3-app-mode-tabs button[data-stage="audit"] {
-  --sa: var(--h3-stage-audit);
-}
-.h3-app-mode-tabs button[data-stage="execute"] {
-  --sa: var(--h3-stage-execute);
-}
-.h3-app-mode-tabs button:focus-visible {
-  outline: 2px solid var(--h3-accent);
-  outline-offset: 2px;
 }
 .h3-app-stage-panel {
   min-width: 0;
@@ -1282,19 +1834,10 @@
   color: var(--h3-muted);
   overflow-wrap: anywhere;
 }
+/*  (plan 7.5): the stage action sits in a button row, centred; it no longer starts at the
+   left of the panel. */
 .h3-app-stage-panel-content button {
-  justify-self: start;
   max-width: 100%;
-}
-.h3-app-mode-status,
-.h3-context-workspace-notice {
-  margin: 0;
-  color: var(--h3-muted);
-  overflow-wrap: anywhere;
-}
-.h3-context-capability {
-  margin: 0;
-  color: var(--h3-muted);
 }
 .h3-app-mode-stages {
   display: grid;
@@ -1310,21 +1853,6 @@
   background: var(--h3-control);
   overflow-wrap: anywhere;
 }
-.h3-app-stage-card--intent {
-  --sa: var(--h3-stage-intent);
-}
-.h3-app-stage-card--media {
-  --sa: var(--h3-stage-media);
-}
-.h3-app-stage-card--understand {
-  --sa: var(--h3-stage-understand);
-}
-.h3-app-stage-card--audit {
-  --sa: var(--h3-stage-audit);
-}
-.h3-app-stage-card--execute {
-  --sa: var(--h3-stage-execute);
-}
 .h3-app-stage-card header {
   display: flex;
   align-items: baseline;
@@ -1335,11 +1863,6 @@
   margin: 0;
   font-size: 0.8rem;
   overflow-wrap: anywhere;
-}
-.h3-app-stage-number {
-  flex: 0 0 auto;
-  color: var(--sa, var(--h3-accent));
-  font-weight: 700;
 }
 .h3-app-stage-card p,
 .h3-app-stage-card small {
@@ -1363,7 +1886,6 @@
   color: var(--sa, var(--h3-text));
   font-size: 0.6875rem;
   font-weight: 700;
-  text-transform: uppercase;
 }
 .h3-semantic-review {
   display: grid;
@@ -1426,7 +1948,7 @@
 .h3p select,
 .h3p input:not([type="checkbox"]):not([type="radio"]),
 .h3s-p select {
-  min-height: 36px;
+  min-height: 32px;
   border: 1px solid var(--h3-line-strong);
   border-radius: var(--h3-radius-control);
   padding: 0.375rem 0.625rem;
@@ -1463,7 +1985,6 @@
 }
 .h3p button:disabled {
   cursor: not-allowed;
-  opacity: 0.5;
 }
 .h3p button:focus-visible,
 .h3p select:focus-visible,
@@ -1487,12 +2008,12 @@
   gap: 5px;
   min-width: 0;
   border-radius: 999px;
-  padding: 1px 8px 1px 6px;
+  padding: 0 8px 0 6px;
   color: var(--h3-tone-idle);
   background: color-mix(in srgb, var(--h3-tone-idle) 14%, transparent);
-  font-size: 0.6875rem;
-  font-weight: 600;
-  line-height: 1.5;
+  /* Board chip `.c`: the chip face, 20px high. */
+  font: var(--h3-t-chip);
+  line-height: 20px;
   /*  D7: state labels are a fixed vocabulary, so `anywhere` was wrong
      here — it let "Independent" break to "Independ"/"ent". `break-word` still
      breaks a single token that genuinely cannot fit, which keeps the raw-code
@@ -1551,13 +2072,20 @@
   gap: 6px;
   margin: 8px 0 0;
   border: 1px solid var(--h3-tone-danger);
-  border-inline-start-width: 3px;
   border-radius: var(--h3-radius-panel);
   padding: 8px 10px;
   /* An opaque surface, not a tint: the chips inside already carry a danger tint
      of their own, and stacking a second one under them pushed their text to
-     4.35 in the composited browser audit. The edge carries the alarm. */
-  background: var(--h3-surface-1);
+     4.35 in the composited browser audit. The edge carries the alarm, all
+     round: a thicker start edge is the side-rule form that the text-surface
+     boards never use.
+     IMPORTANT: the danger chip's text sits on a 15 % tint of itself over this
+     surface, and that composite must hold 4.5:1. The canvas gives 4.892 in dark
+     and 5.343 in light. `--h3-surface-1` no longer holds it: the lighter dark
+     group surface of the UI foundations (#1f2024) gives 4.456 (QUESTION-I516).
+     Do not move the banner back to a surface without the composite row in
+     m21_03VisualSystem.test.ts passing. */
+  background: var(--h3-canvas);
   list-style: none;
 }
 /* AC--02: five label rows become five marks in fixed order. Colour alone
@@ -1617,10 +2145,6 @@
   padding: 12px;
   background: var(--h3-panel-1);
 }
-.h3p-l > section:nth-child(3),
-.h3p-l > section:nth-child(4) {
-  background: var(--h3-panel-2);
-}
 .h3p-s,
 .h3p-t,
 .h3p-l ul,
@@ -1664,9 +2188,14 @@
   background: var(--h3-panel-2);
   overflow-wrap: anywhere;
 }
+.h3p-pr > li[data-proposal-state="unavailable"],
+.h3p-pr > li[data-proposal-state="stale"] {
+  border-left-color: var(--h3-line-subtle);
+}
+/* OWNER-360: the action-row keys take board 05's height, the same as the Context page's. */
 .h3p-pr button,
 .h3p-a button {
-  min-height: 44px;
+  min-height: var(--h3-control-height);
 }
 /*  D7: the segment card is its own query container. The state grid used
    to switch to two columns on a `h3-sidebar` query, but a card is narrower than
@@ -1701,11 +2230,13 @@
 /* AC--01. Set membership and the single edit target are different things
    and are shown differently: the checkbox states membership, this outline plus
    the visible "Editing" badge state the target. The badge carries the meaning;
-   the outline only reinforces it, so nothing is signalled by colour alone. */
+   the outline only reinforces it, so nothing is signalled by colour alone.
+    (plan 7.6): the outline is the accent ring of a selected key, the same 1.5 px of accent
+   ink, so the one card being edited reads like the one key that is on. */
 .h3p-s > li[data-edit-target] {
-  border-color: var(--h3-edit-target);
-  border-left-color: var(--h3-edit-target);
-  box-shadow: inset 0 0 0 1px var(--h3-edit-target);
+  border-color: var(--h3-accent-ink);
+  border-left-color: var(--h3-accent-ink);
+  box-shadow: inset 0 0 0 1.5px var(--h3-accent-ink);
 }
 .h3p-et {
   border: 1px solid var(--h3-edit-target);
@@ -1792,16 +2323,35 @@
   align-items: center;
   gap: 8px;
 }
-/*  order 5: the list actions are one row. They stay three named groups,
-   because the names are what a screen-reader user navigates by; what changes is
-   that the groups flow inline instead of stacking into three bands of buttons.
-   `display: contents` would have dropped the groups from the accessible tree,
-   so the row is built from the groups rather than around them. */
-.h3p-l .h3p-a {
-  flex: 1 1 auto;
+/* each action group is stacked under its own heading, one row per group, as the
+   accepted board 05 draws it. This replaces order 5, where the groups flowed inline in one
+   row. A group stays a named `role="group"` (its name is the visible heading), and
+   `display: contents` is still not used: it would drop the group from the accessible tree.
+   The heading column is the one token `--h3p-heading-col`, so the four headings, which are
+   interleaved with other content and cannot share a grid, still start on one x. */
+/* The heading column: 7.5rem holds the longest English heading at 11 px (about 111 px);
+   the zh override below uses 6rem, the 96 px of board 05, for 12 px Han headings. */
+.h3c {
+  --h3p-heading-col: 7.5rem;
 }
-.h3p-l > section > .h3p-a + .h3p-a {
-  margin-block-start: 0;
+.h3p-gr {
+  display: grid;
+  grid-template-columns: var(--h3p-heading-col) minmax(0, 1fr);
+  gap: 8px 12px;
+  align-items: start;
+  margin-top: 8px;
+}
+.h3p-gh {
+  display: flex;
+  align-items: center;
+  min-block-size: var(--h3-control-height);
+  font: var(--h3-t-meta);
+  color: var(--h3-text-muted);
+  overflow-wrap: anywhere;
+}
+/* The wrapper carries the spacing; the group inside it sits flush. */
+.h3p-gr > :is(.h3p-a, .h3p-r, .h3p-dz) {
+  margin-top: 0;
 }
 .h3p-m {
   grid-column: 1 / -1;
@@ -1877,12 +2427,6 @@
   color: var(--h3-text-muted);
   font-size: 0.75rem;
 }
-.h3p-bl {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  min-width: 0;
-}
 .h3p-au {
   margin-top: 8px;
 }
@@ -1927,7 +2471,12 @@
   min-height: 44px;
   gap: 4px;
 }
+/* A tile is a raised control with the tile face: it re-declares the face and
+   the radius it reads, and the shared rules draw it. */
 .h3p-t > li > button {
+  --h3-face-top: var(--h3-tile-face-top);
+  --h3-face-bottom: var(--h3-tile-face-bottom);
+  --h3-radius-control: var(--h3-radius-tile);
   display: grid;
   align-content: center;
   gap: 2px;
@@ -1937,7 +2486,6 @@
   border-bottom: 3px solid var(--tone, var(--h3-line-subtle));
   border-radius: var(--h3-radius-control);
   padding: 6px 8px;
-  background: var(--h3-surface-3);
   text-align: start;
   touch-action: none;
 }
@@ -1999,14 +2547,188 @@
   gap: 12px;
   width: 100%;
 }
+/*  (plan 7.4): the setting rows are a grouped list. A row is a label, an optional
+   description under it and one control at the right; adjacent rows join into one rounded group with
+   a hairline between them. Nothing in a row moves in the DOM, and the `data-setting-id` order
+   stays. IMPORTANT (QUESTION-I539 F4): the control column has a fixed maximum, not `auto`. A
+   fixed-maximum track grows to its maximum before the label's fr track takes the rest, so every
+   row's control column is the same width and the controls of a group align; with `auto` each row
+   sized its own column from its content, and the provider and model selects drifted apart. */
 .h3s-r {
   display: grid;
-  grid-template-columns: minmax(8rem, 1fr) minmax(10rem, 2fr);
+  grid-template-columns: minmax(0, 1fr) minmax(10rem, 16rem);
   align-items: center;
-  gap: 8px;
+  gap: 4px 12px;
   border: 1px solid var(--h3-line-strong);
-  padding: 12px;
+  padding: 10px 12px;
   background: var(--h3-panel-2);
+}
+.h3s-r:not(.h3s-r + .h3s-r) {
+  border-start-start-radius: var(--h3-radius-panel);
+  border-start-end-radius: var(--h3-radius-panel);
+}
+.h3s-r:not(:has(+ .h3s-r)) {
+  border-end-start-radius: var(--h3-radius-panel);
+  border-end-end-radius: var(--h3-radius-panel);
+}
+.h3s-r + .h3s-r {
+  border-top: 0;
+}
+/* The Models group: a model file name is long and its version is at the end, so the select takes
+   the row's width instead of the shared control column. */
+.h3s-models h3 {
+  margin: 16px 0 4px;
+  font: var(--h3-t-title);
+}
+.h3s-models h4 {
+  margin: 12px 0 4px;
+  font: var(--h3-t-body);
+  font-weight: 600;
+}
+.h3s-models > .h3ds {
+  margin: 0 0 4px;
+}
+.h3s-models .h3s-r {
+  grid-template-columns: minmax(8rem, 11rem) minmax(0, 1fr);
+}
+.h3s-models .h3s-r select {
+  width: 100%;
+  min-width: 0;
+}
+.h3s-models .h3s-r select[aria-invalid="true"] {
+  border-color: var(--h3-tone-warn);
+}
+.h3s-model-warn {
+  grid-column: 1 / -1;
+  color: var(--h3-tone-warn);
+}
+/* A switch row: the label spans the row with its switch at the end, the description under it. */
+.h3s-r > .h3s-recovery-toggle {
+  grid-column: 1 / -1;
+  justify-content: space-between;
+}
+.h3s-r > .h3s-recovery-toggle > input {
+  order: 1;
+}
+.h3s-r > .h3ds {
+  grid-column: 1 / -1;
+}
+/*  (plan 7.4, 5.5), widened by : a checkbox that has `role="switch"` is drawn as a
+   switch, a recessed track and a lit knob, 34 x 18 like the editor's. The label is its target.
+   Element, name and state are unchanged.
+   IMPORTANT: this rule must out-rank four fixed-size rules on the checkbox. `.h3c .h3s-recovery-toggle
+   input[type="checkbox"]` (16 px), `.h3c .h3-project-recovery-toggle input` (16 px) and
+   `.h3-nle-form label > input[type="checkbox"]` (20 px) would otherwise squeeze the track back into
+   a square. The fourth, in nleWorkspace.css, is `.h3c .h3-nle-dialog .h3-nle-property-body > label >
+   input`: it gives every input of a property body a 30 px minimum height, a 1 px border, a well
+   background and a 5 px radius, and it is what the editor's text-style switches meet. Without the
+   `.h3-nle-property-body > label` scope below they stayed 200 x 30 inputs, and the CSS-text pin
+   passed while nothing rendered. `:is()` takes its most specific argument, so the specificity here
+   is (0,4,2) against their (0,3,1), (0,2,1), (0,2,2) and (0,3,2). Do not lower it, and do not drop
+   a scope from the list without moving that switch to another scope: a switch outside the list
+   silently loses its look. The forced-colors twin below lists the same scopes, and a test pins both. */
+.h3c
+  :is(
+    .h3s-r,
+    .h3s-recovery-toggle,
+    .h3-project-recovery-toggle,
+    .h3-nle-form label,
+    .h3-nle-property-body > label
+  )
+  input[type="checkbox"][role="switch"] {
+  appearance: none;
+  position: relative;
+  flex: 0 0 34px;
+  width: 34px;
+  height: 18px;
+  /* The property-body rule's 30 px floor and 1 px line would otherwise keep the track tall and
+     move the knob; the other scopes set neither, so clearing them there changes nothing. */
+  min-height: 0;
+  border: 0;
+  margin: 0;
+  border-radius: 9px;
+  background: var(--h3-switch-off-track);
+  box-shadow: var(--h3-key-track-shadow);
+  cursor: pointer;
+}
+.h3c
+  :is(
+    .h3s-r,
+    .h3s-recovery-toggle,
+    .h3-project-recovery-toggle,
+    .h3-nle-form label,
+    .h3-nle-property-body > label
+  )
+  input[type="checkbox"][role="switch"]::before {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background-image: linear-gradient(
+    180deg,
+    var(--h3-switch-off-knob-top),
+    var(--h3-switch-off-knob-bottom)
+  );
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+  transition: transform 120ms ease;
+}
+.h3c
+  :is(
+    .h3s-r,
+    .h3s-recovery-toggle,
+    .h3-project-recovery-toggle,
+    .h3-nle-form label,
+    .h3-nle-property-body > label
+  )
+  input[type="checkbox"][role="switch"]:checked {
+  background-image: linear-gradient(
+    180deg,
+    var(--h3-switch-on-track-top),
+    var(--h3-switch-on-track-bottom)
+  );
+}
+.h3c
+  :is(
+    .h3s-r,
+    .h3s-recovery-toggle,
+    .h3-project-recovery-toggle,
+    .h3-nle-form label,
+    .h3-nle-property-body > label
+  )
+  input[type="checkbox"][role="switch"]:checked::before {
+  transform: translateX(16px);
+  background-image: linear-gradient(
+    180deg,
+    var(--h3-switch-on-knob-top),
+    var(--h3-switch-on-knob-bottom)
+  );
+}
+.h3c
+  :is(
+    .h3s-r,
+    .h3s-recovery-toggle,
+    .h3-project-recovery-toggle,
+    .h3-nle-form label,
+    .h3-nle-property-body > label
+  )
+  input[type="checkbox"][role="switch"]:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+.h3c
+  :is(
+    .h3s-r,
+    .h3s-recovery-toggle,
+    .h3-project-recovery-toggle,
+    .h3-nle-form label,
+    .h3-nle-property-body > label
+  )
+  input[type="checkbox"][role="switch"]:focus-visible {
+  outline: 2px solid var(--h3-accent-ink);
+  outline-offset: 2px;
 }
 
 .h3s-recovery {
@@ -2039,10 +2761,10 @@
   margin: 0;
   padding: 0;
 }
+/*  C7: the recovery tiles follow the icon-row rule: as many equal columns as tiles, up to
+   five, edge to edge; six wrap to five and one. */
 .h3s-recovery-actions .h3-icon-button {
-  flex: 0 0 36px;
-  width: 36px;
-  height: 36px;
+  flex: 1 1 max(44px, calc((100% - 4 * 8px) / 5 - 1px));
 }
 .h3s-recovery [aria-disabled="true"] {
   opacity: 0.55;
@@ -2083,12 +2805,39 @@
   .h3c {
     padding: 0.75rem;
   }
-  .h3-context-header {
-    margin: -0.75rem -0.75rem 0.75rem;
+  /* A model file row stacks its select under the label. */
+  .h3s-models .h3s-r {
+    grid-template-columns: 1fr;
   }
+  .h3-context-header {
+    margin: calc(8px - 0.75rem) calc(8px - 0.75rem) 0.75rem;
+  }
+  /*  (L5): at 480 px a key's text column is narrow, so the badge stacks above the name and
+     the name is 11 px. With 2px sides a key after the first leaves about 72 px (the first is 1.4
+     columns, so wider). Its widest Semibold part is at most 66 px in the Windows system face, and
+     "Understand /" is 71.3 px in the Linux one, which the 68.6 px left by 4px sides overflowed. */
   .h3-stage-tab {
     min-height: 0;
-    grid-template-columns: 1fr auto;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: start;
+    /* 2px at the sides: a wider system face needs the room for "Understand /" in a key. */
+    padding: 6px 2px;
+  }
+  .h3-stage-badge {
+    grid-row: auto;
+  }
+  .h3-stage-tab > span {
+    font-size: 11px;
+  }
+  .h3-stage-tab small {
+    grid-column: 1;
+  }
+  /* REPLY-1755 under L5: the App Mode tabs are five equal columns (C8), so at 480 px each leaves
+     about 79 px for text, less than "1. 有什麼好點子？/" (about 94 px) or "3. Understand /" (85).
+     Only here may a part also wrap at its own spaces and between CJK characters; above 480 px a
+     name still breaks at its slash only. */
+  .h3-app-mode-tabs .h3-stage-tab-part {
+    white-space: normal;
   }
   .h3-context-summary div {
     grid-template-columns: 1fr;
@@ -2115,6 +2864,10 @@
     flex-basis: 56px;
     min-width: 56px;
   }
+  .h3c .h3-form-rows .h3-field-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
 }
 /*  D7: two columns only once the card itself can hold them. The widest
    segment-card state label ("Full recompute required") measures 140px, and a
@@ -2135,6 +2888,13 @@
 @container h3-sidebar (min-width: 560px) and (max-width: 640px) {
   .h3-app-mode-stages {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+/* Below this width the bar's second line holds the page switch and the link. */
+@container h3-sidebar (max-width: 600px) {
+  .h3c[data-shell-status]
+    :is(a[href], button, input, select, textarea, summary, [tabindex]) {
+    scroll-margin-top: calc(var(--h3-bar-height) + 44px + 16px);
   }
 }
 /*  AC-01: a 704px-wide, 950px-tall panel is a column, not a grid. The
@@ -2161,7 +2921,7 @@
   background: #000;
 }
 .h3c .h3p-vo,
-.h3c .h3p-v > button {
+.h3c .h3p-v > .h3-button-row > button {
   min-height: 44px;
 }
 .h3c .h3p-vo {
@@ -2249,8 +3009,9 @@
 .h3c li {
   font: var(--h3-t-body);
 }
-/* Section labels are deliberately quiet: 9.5px Latin capitals read as a label
-   without competing with the values under them. */
+/* Section labels are quiet by weight and colour, not by capitals: 12px at
+   weight 500 in the secondary step reads as a label without competing with the
+   values under it. */
 .h3p-k,
 .h3-sec {
   font: var(--h3-t-sec);
@@ -2276,32 +3037,46 @@
 .h3p-kv dd[data-known="false"] {
   color: var(--h3-text-dim);
 }
+.h3c .h3p-kv {
+  border-color: var(--h3-readout-edge);
+  border-radius: 8px;
+  background: var(--h3-readout-edge);
+}
+.h3c .h3p-kv > div {
+  background: var(--h3-readout-fill);
+}
 
-/* The CJK variant. The Latin ramp does not transfer: `text-transform:
-   uppercase` is a no-op on Han glyphs, so the size cue would vanish with
-   nothing replacing it; `.11em` tracking reads as broken spacing rather than as
-   a label; and 9.5px Han glyphs sit below comfortable legibility where 9.5px
-   Latin capitals do not. Line-height also has to loosen, because most real
-   strings here are mixed Han/Latin runs. The floors below were chosen against
+/* The CJK variant. Han glyphs need more room than Latin at the same size: the
+   supporting and chip sizes rise to 12px, where 11px Han strokes close up, and
+   the leading loosens, because most real strings here are mixed Han/Latin
+   runs. The label parts restate the Latin values: no transform, no tracking,
+   which read as broken spacing on Han. The floors below were chosen against
    rendered zh-TW and zh-CN text at 704px, not inherited from the Latin audit. */
 .h3c:lang(zh),
 .h3c :lang(zh) {
   --h3-font:
     system-ui, "Noto Sans TC", "Noto Sans SC", "Microsoft JhengHei",
     "Microsoft YaHei", sans-serif;
-  --h3-t-title: 640 14px/1.55 var(--h3-font);
-  --h3-t-body: 400 12.5px/1.7 var(--h3-font);
-  --h3-t-val: 500 12.5px/1.6 var(--h3-font);
-  --h3-t-meta: 400 12px/1.6 var(--h3-font);
-  --h3-t-sec: 700 11.5px/1.6 var(--h3-font);
+  --h3-t-page: 600 17px/1.41 var(--h3-font);
+  --h3-t-title: 600 14px/1.57 var(--h3-font);
+  --h3-t-body: 400 13px/1.54 var(--h3-font);
+  --h3-t-val: 500 12px/1.5 var(--h3-font);
+  --h3-t-meta: 400 12px/1.5 var(--h3-font);
+  --h3-t-chip: 500 12px/1.33 var(--h3-font);
+  --h3-t-sec: 500 12px/1.5 var(--h3-font);
   --h3-t-sec-track: 0;
   --h3-t-sec-transform: none;
 }
+.h3c:lang(zh) {
+  --h3p-heading-col: 6rem;
+}
 
 /* Control material: a single light source above, applied in one order --
-   gradient face, darker bottom border, inset top highlight, short drop shadow.
-   `:active` removes the highlight, inverts the shadow and moves the face down
-   one pixel, so the control physically depresses. */
+   gradient face, inset top highlight, then the ring and drop shadow of
+   --h3-lift-shadow. The border is transparent, so the edge is never drawn
+   twice, and forced colours, which drop box-shadow, still draw a border.
+   `:active` shows the pressed face, sinks the shadow inward and moves the face
+   down one pixel, so the control physically depresses. */
 /* The default height is declared through `:where()`, which contributes no
    specificity, so a control that has already been given a larger target -- the
    44px page tabs, the 44px Production action buttons -- keeps it. A blanket
@@ -2309,18 +3084,22 @@
 .h3c :where(button, select) {
   min-block-size: var(--h3-control-height);
 }
+/* IMPORTANT: no specificity at all, so every variant and state rule wins. Without it a button with
+   no colour rule takes the browser's `buttontext`, black on the dark face under a light scheme. */
+:where(.h3c button, .h3c select) {
+  color: var(--h3-text);
+}
 .h3c :is(button, select):not([data-h3-plain]) {
-  border: 1px solid var(--h3-control-border);
-  border-block-end-color: var(--h3-line-strong);
+  border: 1px solid transparent;
   border-radius: var(--h3-radius-control);
   /* The colour is set as well as the gradient: a face with only a
      `background-image` reports its ancestor's `background-color` to any
      compositing contrast check, and the browser lane measures exactly that. */
-  background-color: var(--h3-control);
+  background-color: var(--h3-face-bottom);
   background-image: linear-gradient(
     180deg,
-    color-mix(in srgb, var(--h3-control) 88%, var(--h3-text-primary) 4%),
-    var(--h3-control)
+    var(--h3-face-top),
+    var(--h3-face-bottom)
   );
   box-shadow:
     inset 0 1px 0 var(--h3-lift-top),
@@ -2330,12 +3109,15 @@
 .h3c :is(button, select):not([data-h3-plain]):not(:disabled) {
   cursor: pointer;
 }
-.h3c :is(button, select):not([data-h3-plain]):disabled {
-  cursor: not-allowed;
-}
 .h3c :is(button, select):not([data-h3-plain]):active:not(:disabled) {
   transform: translateY(1px);
-  box-shadow: var(--h3-well-shadow);
+  background-color: var(--h3-face-pressed-bottom);
+  background-image: linear-gradient(
+    180deg,
+    var(--h3-face-pressed-top),
+    var(--h3-face-pressed-bottom)
+  );
+  box-shadow: var(--h3-press-shadow);
 }
 /*  control state. Declared here on purpose.
 
@@ -2347,76 +3129,140 @@
 .h3c .h3n button {
   --sel: var(--po, var(--h3-accent));
 }
-.h3c .h3-stage-tab,
-.h3c .h3-app-mode-tabs button {
+.h3c .h3-stage-tab {
   --sel: var(--sa, var(--h3-accent));
+  /* IMPORTANT: keep this at two classes. The shared floor `.h3c :where(button, select)` comes later
+     than a one-class rule and would shrink the keys to 32 px (visualEvidence: 41.9 px). */
+  min-height: 44px;
+}
+/*  (plan 5.5, 7.3): a segmented key, page key or stage key, re-declares
+   all six face tokens from the key family, so it never falls back to the
+   neutral faces: a stage badge's number on the neutral hover top measures
+   3.85. The key's shadow carries its own top light. */
+.h3c .h3n button,
+.h3c .h3-stage-tab {
+  --h3-face-top: var(--h3-key-face-top);
+  --h3-face-bottom: var(--h3-key-face-bottom);
+  --h3-face-hover-top: var(--h3-key-face-hover-top);
+  --h3-face-hover-bottom: var(--h3-key-face-hover-bottom);
+  --h3-face-pressed-top: var(--h3-key-face-pressed-top);
+  --h3-face-pressed-bottom: var(--h3-key-face-pressed-bottom);
+  --h3-lift-top: transparent;
+  --h3-lift-shadow: var(--h3-key-face-shadow);
+  color: var(--h3-text-body);
+}
+/* The page key is plain (its face is the 28 px ::before), so it takes the
+   shared hover and pressed faces here, from the same tokens. */
+@media (hover: hover) {
+  .h3c .h3n button:not([aria-current="page"]):not(:active):hover::before {
+    background-color: var(--h3-face-hover-bottom);
+    background-image: linear-gradient(
+      180deg,
+      var(--h3-face-hover-top),
+      var(--h3-face-hover-bottom)
+    );
+  }
+}
+.h3c .h3n button:active::before {
+  background-color: var(--h3-face-pressed-bottom);
+  background-image: linear-gradient(
+    180deg,
+    var(--h3-face-pressed-top),
+    var(--h3-face-pressed-bottom)
+  );
+  box-shadow: var(--h3-press-shadow);
 }
 .h3c button[data-variant="danger"] {
   --sel: var(--h3-tone-danger);
 }
-/* Hover is a state layer of the control's own role hue, never a new hue, and
-   never the only affordance: the border steps with it so the state survives
-   forced-colors, and the focus-visible ring is untouched.
+/* Hover lights the face: the hover stops replace the rest stops, and the
+   border steps by the control's own role hue at the state-layer strength, so
+   the state never rests on the face alone and survives forced colours, where
+   the border is the only edge left. It is never a new hue and never the only
+   affordance, and the focus-visible ring is untouched. It applies only where
+   the pointer can hover, so a tap never leaves a lit face behind.
 
    CRITICAL: the selected states are excluded by selector, not left to
-   specificity. `:hover:not(:disabled)` adds two pseudo-classes, so this rule
-   scores (0,4,1) and would otherwise beat the (0,3,1) selected rule below and
-   repaint a selected tab as a 10% tint the moment the pointer rested on it --
-   which is what a click leaves behind. A hover state belongs to a control the
-   user has not already chosen. */
-.h3c
-  :is(button, select):not([data-h3-plain]):not([aria-current="page"]):not(
-    [aria-selected="true"]
-  ):hover:not(:disabled) {
-  background-color: color-mix(
-    in srgb,
-    var(--sel, var(--h3-accent)) var(--h3-state-hover),
-    var(--h3-control)
-  );
-  border-color: color-mix(
-    in srgb,
-    var(--sel, var(--h3-accent)) 45%,
-    var(--h3-control-border)
-  );
+   specificity. `:hover:not(:disabled)` adds pseudo-classes, so this rule
+   outranks the (0,3,1) selected rule below and would otherwise repaint a
+   selected tab as a hover face the moment the pointer rested on it -- which is
+   what a click leaves behind. A hover state belongs to a control the user has
+   not already chosen.
+
+   IMPORTANT: a pressed control takes the pressed face, and a mouse press is
+   also a hover. This rule outranks the (0,4,1) `:active` rule above, so it
+   excludes a held control by selector; without `:not(:active)` a pressed
+   button or select keeps the hover face under the press shadow and the
+   pressed face never shows with a mouse (QUESTION-I509). Do not remove the
+   exclusion as redundant, and do not move the pressed background into this
+   rule: either one brings the defect back. */
+@media (hover: hover) {
+  .h3c
+    :is(button, select):not([data-h3-plain]):not([aria-current="page"]):not(
+      [aria-selected="true"]
+    ):not(:active):hover:not(:disabled) {
+    background-color: var(--h3-face-hover-bottom);
+    background-image: linear-gradient(
+      180deg,
+      var(--h3-face-hover-top),
+      var(--h3-face-hover-bottom)
+    );
+    border-color: color-mix(
+      in srgb,
+      var(--sel, var(--h3-accent)) var(--h3-state-hover),
+      transparent
+    );
+  }
 }
-/* Selected is a saturated fill of the hue the control already owns (D-B1) with
-   the ink each palette reserves for saturated fills (D-B5). Every pair is
-   recomputed by the contrast audit; none of them is assumed. The raised face
-   stays the material -- the fill sits on it, it does not replace it. */
+/*  C6 (plan 7.3, R-4, D11): a selected page key or stage key is the
+   selected key face with a 1.5 px ring in the accent ink, never a hue fill;
+   the face alone measures 1.40 against a resting key in dark. The rule only
+   re-declares tokens, so the shared rule paints it (the page key's ::before
+   reads the same tokens). Hover skips it by selector. A held selected key
+   takes the key's pressed face, and keeps the ring first in its press shadow.
+   Every text on it is primary, its status sub-label included. */
 .h3c .h3n button[aria-current="page"],
-.h3c .h3-stage-tab[aria-selected="true"],
-.h3c .h3-app-mode-tabs button[aria-selected="true"] {
-  border-color: var(--sel);
-  background-color: var(--sel);
-  background-image: none;
-  color: var(--h3-signal-ink);
-  font-weight: 700;
-  box-shadow:
-    inset 0 1px 0 var(--h3-lift-top),
-    var(--h3-lift-shadow);
+.h3c .h3-stage-tab[aria-selected="true"] {
+  --h3-face-top: var(--h3-key-selected-top);
+  --h3-face-bottom: var(--h3-key-selected-bottom);
+  --h3-lift-shadow:
+    inset 0 0 0 1.5px var(--h3-accent-ink), var(--h3-key-selected-shadow);
+  --h3-press-shadow:
+    inset 0 0 0 1.5px var(--h3-accent-ink), var(--h3-key-press-shadow);
+  color: var(--h3-text-primary);
+  font-weight: 600;
 }
 .h3c .h3n button[aria-current="page"] small,
-.h3c .h3-stage-tab[aria-selected="true"] small,
-.h3c .h3-app-mode-tabs button[aria-selected="true"] small {
-  color: var(--h3-signal-ink);
+.h3c .h3-stage-tab[aria-selected="true"] small {
+  color: var(--h3-text-primary);
 }
-/* The link takes its hover from the same state layer as every control. */
-.h3c .h3-context-github:hover {
-  background-color: color-mix(
-    in srgb,
-    var(--h3-accent) var(--h3-state-hover),
-    var(--h3-control)
-  );
-  border-color: color-mix(
-    in srgb,
-    var(--h3-accent) 45%,
-    var(--h3-control-border)
-  );
+/* The link takes its hover from the same state layer as every control; its
+   edge reads the ink, since the fill measures under 3:1 on the control.
+   it rests on the raised face, so its hover lights the hover face. */
+@media (hover: hover) {
+  .h3c .h3-context-github:hover {
+    background-color: color-mix(
+      in srgb,
+      var(--h3-accent) var(--h3-state-hover),
+      var(--h3-control)
+    );
+    background-image: linear-gradient(
+      180deg,
+      var(--h3-face-hover-top),
+      var(--h3-face-hover-bottom)
+    );
+    border-color: color-mix(
+      in srgb,
+      var(--h3-accent-ink) 45%,
+      var(--h3-control-border)
+    );
+  }
 }
 /* A surface you type into must not read as a raised face. */
 .h3c :is(input:not([type="checkbox"]):not([type="radio"]), textarea) {
-  border: 1px solid var(--h3-line-strong);
-  border-block-start-color: var(--h3-line-strong);
+  /* Board 01: the well's edge is its one inner line. The transparent border keeps the field's
+     size and gives forced colours an edge. */
+  border: 1px solid transparent;
   border-radius: var(--h3-radius-control);
   background: var(--h3-well);
   background-image: none;
@@ -2424,23 +3270,122 @@
   color: var(--h3-text-primary);
   font: var(--h3-t-body);
 }
-/* Exactly three button roles. A destructive control is tinted, never filled. */
+/* IMPORTANT ( F6, a regression of 3bbbe680f): the shared control floor is
+   for single-line inputs only. `:is()` takes the specificity of its most specific
+   argument, so a floor on the well rule above reached `textarea` at (0,3,1) and
+   beat `.h3c textarea` and `.h3-app-mode-form textarea` (0,1,1): the idea box fell
+   to 54 px against its 160 px floor (duration.spec.ts). Element-specific height
+   floors must outrank any shared floor; never add `textarea` back here, and never
+   put a block-size floor on the well rule. */
+.h3c input:not([type="checkbox"]):not([type="radio"]) {
+  min-block-size: var(--h3-control-height);
+}
+/* Exactly three button roles. A variant re-declares the face tokens, its lift
+   and its text, and the shared rules above draw it; it paints no background
+   and no border of its own, because its edge is the ring of its shadow. A
+   destructive control is tinted, never filled. */
 .h3c button[data-variant="danger"]:not([data-h3-plain]) {
-  border-color: var(--h3-tone-danger);
-  /* Tinted, never filled: the face stays the neutral control material so a
+  /* Tinted, never filled: the danger face is a dark tint, never the tone, so a
      destructive control reads as available rather than as already firing. */
-  background-image: none;
-  color: var(--h3-tone-danger);
+  --h3-face-top: var(--h3-danger-face-top);
+  --h3-face-bottom: var(--h3-danger-face-bottom);
+  --h3-face-hover-top: var(--h3-danger-face-hover-top);
+  --h3-face-hover-bottom: var(--h3-danger-face-hover-bottom);
+  --h3-face-pressed-top: var(--h3-danger-face-pressed-top);
+  --h3-face-pressed-bottom: var(--h3-danger-face-pressed-bottom);
+  --h3-lift-top: var(--h3-danger-lift-top);
+  --h3-lift-shadow: var(--h3-danger-shadow);
+  color: var(--h3-danger-ink);
 }
 .h3c button[data-variant="primary"]:not([data-h3-plain]) {
-  border-color: var(--h3-accent);
-  background-color: var(--h3-accent);
+  --h3-face-top: var(--h3-primary-face-top);
+  --h3-face-bottom: var(--h3-primary-face-bottom);
+  --h3-face-hover-top: var(--h3-primary-face-hover-top);
+  --h3-face-hover-bottom: var(--h3-primary-face-hover-bottom);
+  --h3-face-pressed-top: var(--h3-primary-face-pressed-top);
+  --h3-face-pressed-bottom: var(--h3-primary-face-pressed-bottom);
+  --h3-lift-top: var(--h3-primary-lift-top);
+  --h3-lift-shadow: var(--h3-primary-shadow);
   color: var(--h3-accent-text);
-  background-image: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--h3-accent) 92%, #ffffff),
-    var(--h3-accent)
-  );
+}
+/* A dropdown is raised like a button with less depth (OWNER-265): it takes the
+   select family through the same face tokens. Its text colour is set here
+   because the native chevron is drawn in it; a select whose own rules set no
+   colour would keep the browser's. The disabled block below outranks this rule
+   ((0,3,1) against (0,2,1)), so a disabled select takes the disabled face. */
+.h3c select:not([data-h3-plain]) {
+  --h3-face-top: var(--h3-select-face-top);
+  --h3-face-bottom: var(--h3-select-face-bottom);
+  --h3-face-hover-top: var(--h3-select-face-hover-top);
+  --h3-face-hover-bottom: var(--h3-select-face-hover-bottom);
+  --h3-face-pressed-top: var(--h3-select-face-pressed-top);
+  --h3-face-pressed-bottom: var(--h3-select-face-pressed-bottom);
+  --h3-lift-top: var(--h3-select-lift-top);
+  --h3-lift-shadow: var(--h3-select-shadow);
+  --h3-press-shadow: var(--h3-select-press-shadow);
+  color: var(--h3-text-primary);
+}
+/* IMPORTANT: disabled ties the primary and danger variants above at (0,3,1),
+   so it must stay after them in the sheet. Moved above them, a disabled primary or danger button would
+   keep its variant's text colour on the disabled face. */
+.h3c :is(button, select):not([data-h3-plain]):disabled {
+  cursor: not-allowed;
+  background: var(--h3-face-disabled);
+  color: var(--h3-text-disabled);
+  box-shadow: var(--h3-disabled-shadow);
+}
+/* Board 03's thin chevron on the select's own face (OWNER-265 keeps the face). The glyph is a
+   second background layer, so it is listed for every face state. IMPORTANT: these selectors must
+   stay after the shared face rules they tie, and forced colours, which drop background images,
+   take the native arrow back. */
+.h3c select:not([data-h3-plain]):not([multiple]):not([size]) {
+  appearance: none;
+  padding-inline-end: 30px;
+  background-repeat: no-repeat, repeat;
+  background-position:
+    right 10px center,
+    0 0;
+  background-size:
+    10px 6px,
+    auto;
+  background-image:
+    var(--h3-chevron),
+    linear-gradient(180deg, var(--h3-face-top), var(--h3-face-bottom));
+}
+@media (hover: hover) {
+  .h3c
+    select:not([data-h3-plain]):not([multiple]):not([size]):not(
+      :active
+    ):hover:not(:disabled) {
+    background-image:
+      var(--h3-chevron),
+      linear-gradient(
+        180deg,
+        var(--h3-face-hover-top),
+        var(--h3-face-hover-bottom)
+      );
+  }
+}
+.h3c
+  select:not([data-h3-plain]):not([multiple]):not([size]):active:not(
+    :disabled
+  ) {
+  background-image:
+    var(--h3-chevron),
+    linear-gradient(
+      180deg,
+      var(--h3-face-pressed-top),
+      var(--h3-face-pressed-bottom)
+    );
+}
+.h3c select:not([data-h3-plain]):not([multiple]):not([size]):disabled {
+  background-image: var(--h3-chevron);
+}
+@media (forced-colors: active) {
+  .h3c select:not([data-h3-plain]):not([multiple]):not([size]) {
+    appearance: auto;
+    background-image: none;
+  }
 }
 /*  AC-08: the prompt highlight.
 
@@ -2496,7 +3441,7 @@
   color: var(--h3-tone-info);
 }
 .h3-prompt-o [data-grammar="reference"] {
-  color: var(--h3-accent);
+  color: var(--h3-accent-ink);
 }
 .h3-prompt-o [data-grammar="dialogue"] {
   color: var(--h3-tone-warn);
@@ -2515,8 +3460,8 @@
   }
 }
 /*  AC-10: the one notice surface. A transient notice reads as a passing
-   report; a must-read one is bordered and carries its own dismissal, because it
-   is not finished until the user says so. */
+   report; a must-read one is the tinted warning plate and carries its own
+   dismissal, because it is not finished until the user says so. */
 .h3-notices {
   display: grid;
   gap: 6px;
@@ -2534,12 +3479,13 @@
   font: var(--h3-t-body);
   color: var(--h3-text-body);
 }
+/* The plate inside is the whole drawing of a must-read notice. */
 .h3-notices > li[data-tier="must_read"] {
-  border: 1px solid var(--h3-line-strong);
-  border-inline-start: 3px solid var(--h3-tone-warn);
+  display: block;
+  padding: 0;
+  background: none;
 }
-.h3-notices > li > button {
-  margin-inline-start: auto;
+.h3-notices button {
   border: 1px solid var(--h3-line-strong);
   border-radius: var(--h3-radius-control);
   padding: 2px 8px;
@@ -2587,15 +3533,53 @@
   .h3-semantic-review fieldset,
   .h3c select,
   .h3c input,
-  .h3c textarea {
+  .h3c textarea,
+  .h3c label.h3-icon-button {
     border-color: ButtonText;
+  }
+  /* a page key's face is its ::before, which this mode would repaint in
+     Canvas over the selected key's Highlight. Here the key's own box carries
+     the state instead. */
+  .h3n button::before {
+    content: none;
+  }
+  .h3n button {
+    border: 1px solid ButtonText;
+  }
+  /* A drawn switch keeps no state here; the native checkbox draws it. */
+  .h3c
+    :is(
+      .h3s-r,
+      .h3s-recovery-toggle,
+      .h3-project-recovery-toggle,
+      .h3-nle-form label,
+      .h3-nle-property-body > label
+    )
+    input[type="checkbox"][role="switch"] {
+    appearance: auto;
+    width: 16px;
+    height: 16px;
+  }
+  .h3c
+    :is(
+      .h3s-r,
+      .h3s-recovery-toggle,
+      .h3-project-recovery-toggle,
+      .h3-nle-form label,
+      .h3-nle-property-body > label
+    )
+    input[type="checkbox"][role="switch"]::before {
+    content: none;
+  }
+  /* The underline is a box-shadow, which this mode drops. */
+  .h3-director-tabs button[aria-selected="true"] {
+    border-bottom: 2px solid Highlight;
   }
   /*  brought the stage and App Mode tabs into the same selected state, so
      they join this rule rather than getting a later one that would silently
      shadow it. */
   .h3n button[aria-current="page"],
-  .h3-stage-tab[aria-selected="true"],
-  .h3-app-mode-tabs button[aria-selected="true"] {
+  .h3-stage-tab[aria-selected="true"] {
     border: 2px solid Highlight;
     color: HighlightText;
     background: Highlight;
@@ -2603,8 +3587,7 @@
     font-weight: 700;
   }
   .h3n button[aria-current="page"] small,
-  .h3-stage-tab[aria-selected="true"] small,
-  .h3-app-mode-tabs button[aria-selected="true"] small {
+  .h3-stage-tab[aria-selected="true"] small {
     color: HighlightText;
   }
   .h3ta,
@@ -2643,16 +3626,30 @@
     border: 1px solid CanvasText;
     background: Canvas;
   }
+  /*  (plan 8.2, A3): forced colours draw the glass bar as a system surface with a visible
+     edge. A backdrop filter would only smear the system colours behind it. The floating surfaces
+     take the same form in the forced-colours block after their glass rule. */
+  .h3-context-header {
+    border: 1px solid CanvasText;
+    background: Canvas;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow: none;
+  }
 }
 @media (prefers-reduced-transparency: reduce) {
   .h3c {
     --h3-plate-alpha: 100%;
     --h3-panel-alpha: 100%;
+    --h3-glass-alpha: 100%;
+    --h3-glass-filter: none;
   }
 }
 .h3c.h3-reduced-transparency {
   --h3-plate-alpha: 100%;
   --h3-panel-alpha: 100%;
+  --h3-glass-alpha: 100%;
+  --h3-glass-filter: none;
 }
 
 /* The preview monitor remains shared by the accepted NLE monitor recovery path after the retired
@@ -2693,6 +3690,7 @@
    mode. Selection is handled with the other system-colour rules above. */
 @media (forced-colors: active) {
   .h3c :is(button, select):not([data-h3-plain]):hover:not(:disabled),
+  .h3c .h3n button:hover,
   .h3c .h3-context-github:hover {
     border-color: Highlight;
   }
@@ -2713,12 +3711,23 @@
   border-block-start: 1px solid var(--h3-line-subtle);
   min-width: 0;
 }
+/*  (plan 7.4 and 5.3, REPLY-1761): on the Settings page each section is a card, the group
+   role `--h3-surface-1` with the card radius, as board 07 draws it; the card replaces the hairline
+   that separated the sections. Only the page's own sections: `MediaToolsCard` keeps `h3s-mt` where
+   the Production workbench shows it, so the rule is scoped to direct children of `.h3s-p`. */
+.h3c .h3s-p > :is(.h3s-mt, .h3s-recovery, .h3s-pv) {
+  margin-block-start: 12px;
+  border: 0;
+  border-radius: var(--h3-radius-panel);
+  padding: 16px;
+  background: var(--h3-surface-1);
+}
 .h3s-pv button,
 .h3s-pv select,
 .h3s-pv input,
 .h3s-mt button,
 .h3s-mt input {
-  min-height: 36px;
+  min-height: 32px;
   border: 1px solid var(--h3-line-strong);
   border-radius: var(--h3-radius-control);
   padding: 0.375rem 0.625rem;
@@ -2832,10 +3841,7 @@
   overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
 }
-.h3s-pv-diagnostic,
-.h3s-pv-rejection,
-.h3s-mt-notice,
-.h3s-mt-rejection {
+.h3s-mt-notice {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
@@ -2888,7 +3894,6 @@
   outline-offset: 2px;
 }
 .h3-nle-launcher button:disabled {
-  color: var(--h3-text-dim);
   cursor: not-allowed;
 }
 .h3-nle-fallback p,
@@ -2912,43 +3917,415 @@
 .h3c [data-h3-nle-planning-status] .h3-nle-storyboard:empty {
   display: none;
 }
-.h3c .h3-plan-fields {
+/* The text-surface rules. Four roles, told apart by direction and not by brightness: a
+   recessed well is typed into, a raised face is chosen or pressed, an inset plate is read, and no
+   box at all explains. The surface steps are only 1.05 to 1.16 apart, so no role relies on a fill
+   alone: each pairs its fill with a label, a hairline or a shape. The plan list lives here and not
+   in the editor's sheet, which reaches the page only while the clip editor is open. */
+.h3c .h3-text-heading {
+  margin: 0;
+  color: var(--h3-text-primary);
+  font: var(--h3-t-title);
+}
+.h3c .h3-hint {
+  max-inline-size: var(--h3-text-measure);
+  margin: 0;
+  color: var(--h3-text-dim);
+  font: 400 12px/1.4 var(--h3-font);
+}
+.h3c .h3-text-section {
   display: grid;
   gap: 8px;
+  padding-block-start: 16px;
+  border-block-start: 1px solid var(--h3-readout-edge);
 }
-.h3c .h3-plan-field {
+.h3c .h3-text {
+  max-inline-size: var(--h3-text-measure);
+  margin: 0;
+  color: var(--h3-text-body);
+  font: var(--h3-t-body);
+}
+/* A group of field rows on one plate, a hairline between rows. A row puts its label left and its
+   control right while both fit, and stacks them when they do not; a long field stacks its label
+   above. A hint belongs to the row above it, so no rule divides the two. */
+.h3c .h3-field-group {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(7rem, 12rem);
+  gap: 0;
+  padding: 4px 12px;
+  border: 1px solid var(--h3-readout-edge);
+  border-radius: var(--h3-radius-panel);
+  background: var(--h3-surface-1);
+}
+.h3c .h3-field-row {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding-block: 8px;
+  color: var(--h3-text-body);
+}
+.h3c .h3-field-row > span {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  font: 500 13px/1.38 var(--h3-font);
+}
+.h3c .h3-field-row > :is(select, input:not([type="checkbox"])) {
+  flex: 0 1 12rem;
+  min-inline-size: 0;
+}
+/* A number field is only as wide as its number. */
+.h3c .h3-field-row > input[type="number"] {
+  flex: none;
+  inline-size: 7.5rem;
+}
+/* IMPORTANT: in a column, `flex-basis` sizes the height; without this reset a stacked field would
+   take the row's 12rem as its height. */
+.h3c .h3-field-row[data-h3-row="stack"] {
+  flex-direction: column;
+  align-items: stretch;
+}
+.h3c .h3-field-row[data-h3-row="stack"] > :is(select, input, textarea) {
+  flex: none;
+  inline-size: 100%;
+}
+.h3c .h3-field-group > * + .h3-field-row,
+.h3c .h3-field-group > .h3-nle-form-row,
+.h3c .h3-field-group .h3-nle-form-row > * + .h3-field-row {
+  border-block-start: 1px solid var(--h3-readout-edge);
+}
+.h3c .h3-field-group > .h3-hint {
+  max-inline-size: none;
+  padding-block-end: 8px;
+}
+.h3c .h3-field-group .h3-nle-form-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+}
+/* A lone button among fields is centred at its natural width (the row rule below). */
+.h3c .h3-field-group .h3-nle-form-row > button {
+  justify-self: center;
+  margin-block: 8px;
+}
+.h3c [data-h3-nle-planning-status] .h3-nle-storyboard {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* The inset plate for a value the product shows back: label above, value below. */
+.h3c .h3-readout {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--h3-readout-edge);
+  border-radius: 8px;
+  background: var(--h3-readout-fill);
+}
+/* IMPORTANT: these backdrops are level 2, so the plate's own level-2 fill is a 1.00 step there and a
+   value reads as prose. They take level 3. Not level 1, which is the light theme's input well, and
+   not a new --h3-readout-fill: the clip editor shares that token. */
+.h3c :is(.h3-app-mode-form, .h3sp, .h3-nle-media-tools) .h3-readout,
+.h3c .h3p-l > section:is(:nth-child(3), :nth-child(4)) .h3p-kv > div {
+  background: var(--h3-surface-3);
+}
+.h3c .h3-readout > strong,
+.h3c .h3-readout [data-h3-nle-prompt-block] > strong,
+.h3c .h3-readout-label {
+  color: var(--h3-text-dim);
+  font: var(--h3-t-chip);
+}
+.h3c .h3-readout small,
+.h3c .h3-readout-value {
+  color: var(--h3-text-body);
+  font: 400 12.5px/1.5 var(--h3-font);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.h3c .h3-readout [data-h3-nle-prompt-block] {
+  display: grid;
+  justify-items: start;
+  gap: 2px;
+}
+.h3c .h3-readout [data-h3-nle-prompt-block] + [data-h3-nle-prompt-block] {
+  margin-block-start: 8px;
+}
+.h3c .h3-readout-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+/* Four lines, then the toggle. The whole text stays in the document either way. */
+.h3c .h3-clamp[data-h3-clamp="closed"] {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+}
+.h3c .h3-clamp[data-h3-clamp="open"] {
+  display: block;
+}
+/* A text-style disclosure: 32 px face, a 44 px hit box, and no animation. */
+.h3c .h3-disclosure {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 4px;
+  min-block-size: 32px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--h3-accent-ink);
+  font: var(--h3-t-val);
+  cursor: pointer;
+}
+.h3c .h3-disclosure::after {
+  position: absolute;
+  inset: -6px;
+  content: "";
+}
+.h3c .h3-disclosure:focus-visible {
+  outline: 2px solid var(--h3-accent-ink);
+  outline-offset: 2px;
+}
+.h3c .h3-disclosure svg,
+.h3c .h3-notice-mark,
+.h3c .h3-join-mark {
+  flex: none;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+@media (hover: hover) {
+  .h3c .h3-disclosure:hover {
+    text-decoration: underline;
+  }
+}
+/* The one tinted plate, for what the person must act on or know. A twelfth of the tone over the
+   card, a 28 % edge, and a mark whose shape differs by tone. */
+.h3c .h3-notice {
+  --h3-notice-tint: color-mix(
+    in srgb,
+    var(--h3-notice-tone) 12%,
+    var(--h3-surface-1)
+  );
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--h3-notice-tone) 28%, transparent);
+  border-radius: 8px;
+  background: var(--h3-notice-tint);
+  color: var(--h3-text-body);
+  font: 400 12.5px/1.5 var(--h3-font);
+}
+.h3c .h3-notice[data-tone="ok"] {
+  --h3-notice-tone: var(--h3-tone-ok);
+}
+.h3c .h3-notice[data-tone="info"] {
+  --h3-notice-tone: var(--h3-tone-info);
+}
+.h3c .h3-notice[data-tone="warn"] {
+  --h3-notice-tone: var(--h3-tone-warn);
+}
+.h3c .h3-notice[data-tone="danger"] {
+  --h3-notice-tone: var(--h3-tone-danger);
+}
+.h3c .h3-notice-mark {
+  margin-block-start: 1px;
+  color: var(--h3-notice-tone);
+}
+.h3c .h3-notice-body {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.h3c .h3-notice-body > strong {
+  color: var(--h3-text-primary);
+}
+.h3c .h3-notice-body ul {
+  margin: 4px 0 0;
+  padding-inline-start: 1.1em;
+}
+/* IMPORTANT: the body takes a zero basis so that it can never wrap below its mark. The media tools
+   card's refusal carries a layout rule of the clip editor that lets its children wrap; with a
+   content basis a long sentence would drop under the icon there. */
+.h3c .h3-notice-body {
+  flex: 1 1 0;
+}
+/* A notice holds its messages as paragraphs, because readers select them, and its actions after
+   them. */
+.h3c .h3-notice-body > p {
+  margin: 0;
+}
+.h3c .h3-notice-body > p + p {
+  margin-block-start: 4px;
+}
+.h3c .h3-notice-body > button,
+.h3c .h3-notice-body > .h3-button-row {
+  margin-block-start: 8px;
+}
+.h3c .h3-notice-body > button {
+  display: block;
+  /* Rule 7: a notice's one action sits at the right. */
+  margin-inline-start: auto;
+}
+/* A value the browser draws inline becomes a plate of its own width; a command or a digest is set
+   in mono and breaks anywhere, because it has no words to break between. */
+.h3c output.h3-readout {
+  display: inline-block;
+}
+.h3c code.h3-readout {
+  display: block;
+  margin-block-start: 4px;
+  color: var(--h3-text-body);
+  font:
+    400 12px/1.5 ui-monospace,
+    "Cascadia Mono",
+    "Consolas",
+    monospace;
+  overflow-wrap: anywhere;
+}
+/* , rebuilt: the proposed plan list. Each segment is a card and each join is a strip between
+   two cards, holding the button that switches that join. The strip is a presentational item of the
+   same list, so the list still counts one item per segment. */
+.h3c [data-h3-nle-region="proposal"] {
+  display: grid;
   gap: 12px;
+  padding-block-start: 16px;
+  border-block-start: 1px solid var(--h3-readout-edge);
+}
+.h3c .h3-seg-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.h3c .h3-seg-card {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  font-size: 12px;
+  border: 1px solid var(--h3-readout-edge);
+  border-radius: var(--h3-radius-panel);
+  background: var(--h3-surface-1);
+}
+.h3c .h3-seg-title {
+  color: var(--h3-text-primary);
+  font: var(--h3-t-title);
+}
+/* A nested plate is drawn by its fill alone: a box inside a box reads as busy. The border stays,
+   transparent, so a forced-colors page still draws an edge. */
+.h3c .h3-seg-card .h3-readout {
+  border-color: transparent;
+}
+.h3c .h3-seg-join {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-block-size: 44px;
+  padding-inline: 12px;
+  color: var(--h3-text-dim);
+  background:
+    linear-gradient(var(--h3-readout-edge), var(--h3-readout-edge)) 20px 0 / 1px
+      calc(50% - 10px) no-repeat,
+    linear-gradient(var(--h3-readout-edge), var(--h3-readout-edge)) 20px 100% /
+      1px calc(50% - 10px) no-repeat;
+}
+.h3c .h3-seg-join small {
+  flex: 1 1 10rem;
+  min-inline-size: 0;
+  color: var(--h3-text-dim);
+  font: 400 12px/1.4 var(--h3-font);
+}
+.h3c .h3-seg-join button {
+  position: relative;
+  margin-inline-start: auto;
+}
+/* A 32 px face with a 44 px hit box. IMPORTANT: the inset is measured from the padding box, and
+   this button keeps its 1 px border, so it takes -7 px, not the -6 px of the borderless
+   disclosure toggle; -6 px gives a 42 px target. */
+.h3c .h3-seg-join button::after {
+  position: absolute;
+  inset: -7px -1px;
+  content: "";
+}
+@media (forced-colors: active) {
+  .h3c .h3-notice,
+  .h3c .h3-seg-card {
+    border-color: CanvasText;
+  }
 }
 .h3c .h3-icon-group {
   position: relative;
   min-inline-size: 0;
 }
-/* IMPORTANT: every group in a section shares one set of equal columns, sized for its widest group
-   (five planning actions), so tiles line up across rows and shorter rows start at the left on the
-   same lines. `auto-fill` keeps the empty tracks that `auto-fit` would collapse and stretch a
-   two-action row across the whole width. The 1px slack keeps five columns from rounding down to
-   four; below five 44 px columns the tiles wrap instead of overflowing. */
+/* IMPORTANT ( C7; the rule of 2026-12-08, which replaces the shared five columns of
+   2026-09-17): a row of tiles reaches both edges. A row has as many equal columns as tiles, up to
+   five; a block with more wraps at five, and its last row stretches the same way. Each slot grows
+   from a fifth of the row less the gaps, so five fill a row and fewer share it equally; the 1 px
+   of slack keeps five from wrapping to four on rounding, and below five 44 px tiles the tiles
+   wrap instead of overflowing. Do not return to a shared column grid: it left a shorter row's
+   slack on the right. A tile beside a field or a label is a mixed row and keeps 44 px (below). */
 .h3c .h3-icon-row {
-  --h3-icon-columns: 5;
-  display: grid;
-  grid-template-columns: repeat(
-    auto-fill,
-    minmax(
-      max(
-        44px,
-        calc(
-          (100% - (var(--h3-icon-columns) - 1) * 8px) / var(--h3-icon-columns) -
-            1px
-        )
-      ),
-      1fr
-    )
-  );
+  display: flex;
+  flex-wrap: wrap;
   align-items: stretch;
   gap: 8px;
+}
+.h3c .h3-icon-row > * {
+  flex: 1 1 max(44px, calc((100% - 4 * 8px) / 5 - 1px));
+}
+/* IMPORTANT ( rule 7; OWNER-356, which replaces the centring rule of 2026-12-08): a single
+   button sits at the right, at its natural width; two or more share one row at equal widths, across
+   the container; no button is centred. A primary action takes data-variant="primary", its companion
+   stays secondary. A label never wraps inside its button: when the row cannot hold every label, the
+   buttons take lines of their own, each across its line (a lone button wraps only a label longer
+   than the whole row, rather than overflow it), and a group whose English labels do not fit one row
+   at 704 px is made icon tiles instead. The class goes on a container that holds only the buttons;
+   where they sat among text or fields, they are wrapped in one, so the text keeps its place. An
+   empty row (every button conditional and absent) takes no space and no gap. */
+/* IMPORTANT: the keys of a row share one top and one height on any face. Keep `align-items: stretch`
+   here: older row classes (.h3p-a) set `center`, which drops a one-line key below the top of a key
+   whose label wrapped. */
+.h3c .h3-button-row {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  align-items: stretch;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 0;
+}
+/* A group inside a row (the release confirmation) takes its own line under the row's buttons. */
+.h3c .h3-button-row > [role="group"] {
+  flex: 1 1 100%;
+}
+.h3c .h3-button-row:empty {
+  display: none;
+}
+/* IMPORTANT: labels wrap. With `nowrap`, a label wider than the equal share keeps its own width (the
+   flex item's automatic minimum), and the row's keys stop matching on a wider system font. The
+   minimum is still the longest word, so a row of many keys is not crushed. */
+.h3c .h3-button-row > button {
+  flex: 1 1 0;
+  max-width: 100%;
+  margin: 0;
+  white-space: normal;
+  text-align: center;
+}
+.h3c .h3-button-row > button:only-child {
+  flex: 0 1 auto;
+  white-space: normal;
 }
 .h3c .h3-icon-slot {
   display: flex;
@@ -2961,9 +4338,39 @@
 .h3c .h3-icon-slot:has(> .h3-icon-button:disabled) {
   cursor: not-allowed;
 }
-/* The readiness status fills the rest of its row, from the column after its action to the edge. */
+/* Board 01's disabled tile: a flat face with its ring, so the tile keeps its shape while the
+   glyph keeps its hue, dimmed (QUESTION-I513). The face is drawn by the slot, because the
+   button's own opacity would dim it away with the glyph. */
+.h3c .h3-icon-slot:has(> .h3-icon-button:disabled),
+.h3c .h3-icon-slot:has(> .h3-icon-button[aria-disabled="true"]) {
+  border-radius: var(--h3-radius-tile);
+  background: var(--h3-face-disabled);
+  box-shadow: var(--h3-disabled-shadow);
+}
+.h3c .h3-icon-slot > button.h3-icon-button:disabled,
+.h3c .h3-icon-slot > button.h3-icon-button[aria-disabled="true"],
+.h3c
+  .h3-icon-slot
+  > button.h3-icon-button[aria-disabled="true"]:not(:active):hover:not(
+    :disabled
+  ) {
+  background: transparent;
+  box-shadow: none;
+}
+.h3c .h3-icon-slot > button.h3-icon-button[aria-disabled="true"] {
+  cursor: not-allowed;
+}
+/* A key that stays focusable while unavailable, and a file key over a disabled input, look the same
+   as a disabled one. */
+.h3c .h3-icon-button[aria-disabled="true"],
+.h3c label.h3-icon-button:has(input:disabled) {
+  color: var(--h3-text-disabled);
+  opacity: 1;
+}
+/* The readiness status fills the rest of its row, from the column after its action to the edge:
+   four fifths of the row and their three gaps. */
 .h3c .h3-icon-row > .h3-nle-chip {
-  grid-column: 2 / -1;
+  flex: 4 1 calc((100% - 4 * 8px) * 4 / 5 + 3 * 8px);
   align-self: stretch;
   padding-inline: 12px;
   border-radius: var(--h3-radius-control);
@@ -2979,11 +4386,14 @@
   min-inline-size: 44px;
   min-block-size: 44px;
   padding: 0;
-  border: 1px solid
-    color-mix(in srgb, var(--h3-icon-hue) 55%, var(--h3-line-strong));
+  /* The tile face with the neutral hover and pressed faces; the hue is the
+     icon's, a non-text mark, and the pressed underline below. The shared rule
+     outranks this one, so the face and radius travel as tokens. */
+  --h3-face-top: var(--h3-tile-face-top);
+  --h3-face-bottom: var(--h3-tile-face-bottom);
+  --h3-radius-control: var(--h3-radius-tile);
   border-radius: var(--h3-radius-control);
   color: var(--h3-icon-hue);
-  background: color-mix(in srgb, var(--h3-icon-hue) 14%, var(--h3-control));
 }
 .h3c .h3-icon-button[data-hue="understand"] {
   --h3-icon-hue: var(--h3-stage-understand);
@@ -3000,9 +4410,6 @@
 .h3c .h3-icon-button[data-hue="ok"] {
   --h3-icon-hue: var(--h3-tone-ok);
 }
-.h3c .h3-icon-button:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--h3-icon-hue) 26%, var(--h3-control));
-}
 .h3c .h3-icon-button[aria-pressed="true"] {
   box-shadow: inset 0 -3px 0 var(--h3-icon-hue);
 }
@@ -3013,10 +4420,15 @@
 /* IMPORTANT: the hover description of an unavailable action is owned by the slot around the
    button, never by the disabled button, because engines differ on whether a disabled control
    dispatches pointer events. `pointer-events: none` makes the slot the hit target in every engine;
-   moving the hover handler onto the button silences exactly the actions that need explaining. */
-.h3c .h3-icon-button:disabled {
+   moving the hover handler onto the button silences exactly the actions that need explaining.
+   IMPORTANT: an unavailable key draws the boards' grey glyph (`--h3-text-disabled`) at opacity 1,
+   never its hue (board 03 `.b:disabled`; REPLY-2176). Do not restore `color: var(--h3-icon-hue)`
+   here: a dimmed hue reads as an available key of another colour. This rule ties the shared
+   disabled block through `button` and comes later in the sheet; `--h3-icon-hue` stays assigned. */
+.h3c button.h3-icon-button:disabled {
   cursor: not-allowed;
-  opacity: 0.5;
+  color: var(--h3-text-disabled);
+  opacity: 1;
   pointer-events: none;
 }
 /* IMPORTANT: the description overlays the space above its group and never enters the flow. In the
@@ -3065,17 +4477,30 @@
 .h3c .h3-icon-tip[hidden] {
   display: none;
 }
+/*  (plan 8.1, 8.2, A4): the sidebar's own floating surfaces, an icon group's hover
+   description and the reference list, take the one glass material. Only the sidebar's root
+   (`[data-shell-status]`) matches. The clip editor portals into its own `.h3c` root, and its hover
+   descriptions and project menu stay solid (plan 4.6, 8.1). No glass surface contains another: the
+   bar holds no icon group and no list, and in the sidebar the project controls render inline,
+   never as the floating menu. */
+.h3c[data-shell-status]
+  :is(.h3-icon-tip, .h3-reference-combobox [role="listbox"]) {
+  background: var(--h3-glass-fill);
+  -webkit-backdrop-filter: var(--h3-glass-filter);
+  backdrop-filter: var(--h3-glass-filter);
+  box-shadow: var(--h3-glass-edge), var(--h3-glass-shadow);
+}
 /* The readiness chip beside the toolbar. The overlay keeps its own copy of these values in
    nleWorkspace.css because not every overlay harness page loads this sheet. */
 .h3c .h3-nle-chip {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 1px 8px 1px 6px;
+  padding: 0 8px 0 6px;
   color: var(--h3-tone-idle);
-  font-size: 0.6875rem;
-  font-weight: 600;
-  line-height: 1.5;
+  /* Board chip `.c`: the chip face, 20px high. */
+  font: var(--h3-t-chip);
+  line-height: 20px;
   background: color-mix(in srgb, var(--h3-tone-idle) 14%, transparent);
   border-radius: 999px;
 }
@@ -3099,9 +4524,10 @@
   color: var(--h3-tone-warn);
   background: color-mix(in srgb, var(--h3-tone-warn) 14%, transparent);
 }
+/* IMPORTANT: this copy outranks nleWorkspace.css's chip rules; change both shares together. */
 .h3c .h3-nle-chip[data-tone="danger"] {
   color: var(--h3-tone-danger);
-  background: color-mix(in srgb, var(--h3-tone-danger) 15%, transparent);
+  background: color-mix(in srgb, var(--h3-tone-danger) 14%, transparent);
 }
 @media (forced-colors: active) {
   .h3c .h3-icon-button {
@@ -3112,8 +4538,1064 @@
   .h3c .h3-icon-button[aria-pressed="true"] {
     outline: 2px solid Highlight;
   }
-  .h3c .h3-icon-button:disabled {
+  /* The same selector as the hue rule above, later, so the system colour wins here. */
+  .h3c button.h3-icon-button:disabled {
     border-color: GrayText;
     color: GrayText;
   }
+  /* The Settings cards lose their surface here; a border keeps the sections apart. */
+  .h3c .h3s-p > :is(.h3s-mt, .h3s-recovery, .h3s-pv) {
+    border: 1px solid CanvasText;
+  }
+  /* IMPORTANT (, A3): the same selector as the glass rule for the floating surfaces above,
+     and later, so the system surface wins. Moved into the earlier forced-colours block, it ties on
+     specificity and loses to the glass rule, and the hover description keeps its filter. */
+  .h3c[data-shell-status]
+    :is(.h3-icon-tip, .h3-reference-combobox [role="listbox"]) {
+    border: 1px solid CanvasText;
+    background: Canvas;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow: none;
+  }
+}
+
+/* ---- P4: the editor's sidebar part (board 06) ---- */
+.h3c .h3-nle-open,
+.h3c .h3-nle-summary {
+  margin-bottom: 12px;
+  border: 0;
+  border-radius: var(--h3-radius-panel);
+  padding: 16px;
+  background: var(--h3-surface-1);
+  box-shadow: 0 0 0 1px var(--h3-panel-line);
+}
+.h3c .h3-nle-summary {
+  gap: 10px;
+}
+.h3c .h3-nle-open {
+  display: flex;
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.h3c .h3-nle-open-text {
+  display: grid;
+  flex: 1 1 14rem;
+  gap: 4px;
+  min-width: 0;
+}
+.h3c .h3-nle-open-text > h3 {
+  margin: 0;
+  line-height: 18px;
+  color: var(--h3-text-primary);
+  font-size: 0.8125rem;
+}
+.h3c .h3-nle-open-text > p {
+  margin: 0;
+  line-height: 16px;
+  color: var(--h3-text-dim);
+  font-size: 0.75rem;
+}
+.h3c .h3-nle-open > .h3-nle-launcher {
+  margin: 0 0 0 auto;
+  border: 0;
+  padding: 0;
+  background: none;
+}
+/* IMPORTANT ( touch floor, by the D6 technique): the editor launcher is a 44 px box and
+   the board's 38 px face is drawn inside it, on its ::before. The button is `data-h3-plain`, so the
+   shared raised rules do not paint the whole box; every state of the primary face is therefore
+   declared here. The negative block margin keeps the card at the board's height. Lowering the box
+   to the face fails the hardening accessibility cases (38 against a floor of 44). */
+.h3c .h3-nle-open > .h3-nle-launcher > button {
+  display: inline-flex;
+  position: relative;
+  isolation: isolate;
+  min-height: 44px;
+  margin-block: -3px;
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  padding-inline: 17px;
+  background: none;
+  color: var(--h3-accent-text);
+  /* Weight 500, as the board draws it: the shared raised rule's `font` shorthand, later in the
+     sheet, has always overridden the primary rule's 700 here. */
+  font: var(--h3-t-val);
+  cursor: pointer;
+}
+.h3c .h3-nle-open > .h3-nle-launcher > button::before {
+  content: "";
+  position: absolute;
+  inset: 3px 0;
+  z-index: -1;
+  border: 1px solid transparent;
+  border-radius: var(--h3-radius-control);
+  background-color: var(--h3-primary-face-bottom);
+  background-image: linear-gradient(
+    180deg,
+    var(--h3-primary-face-top),
+    var(--h3-primary-face-bottom)
+  );
+  box-shadow:
+    inset 0 1px 0 var(--h3-primary-lift-top),
+    var(--h3-primary-shadow);
+}
+/* The ring sits on the box edge, from 1 px inside to 1 px outside: 2 px off the drawn face above and
+   below, and over the face's outer 1 px at the sides. */
+.h3c .h3-nle-open > .h3-nle-launcher > button:focus-visible {
+  outline-offset: -1px;
+}
+@media (hover: hover) {
+  .h3c
+    .h3-nle-open
+    > .h3-nle-launcher
+    > button:not(:active):hover:not(:disabled)::before {
+    border-color: color-mix(
+      in srgb,
+      var(--h3-accent) var(--h3-state-hover),
+      transparent
+    );
+    background-color: var(--h3-primary-face-hover-bottom);
+    background-image: linear-gradient(
+      180deg,
+      var(--h3-primary-face-hover-top),
+      var(--h3-primary-face-hover-bottom)
+    );
+  }
+}
+.h3c .h3-nle-open > .h3-nle-launcher > button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+.h3c .h3-nle-open > .h3-nle-launcher > button:active:not(:disabled)::before {
+  background-color: var(--h3-primary-face-pressed-bottom);
+  background-image: linear-gradient(
+    180deg,
+    var(--h3-primary-face-pressed-top),
+    var(--h3-primary-face-pressed-bottom)
+  );
+  box-shadow: var(--h3-press-shadow);
+}
+.h3c .h3-nle-open > .h3-nle-launcher > button:disabled {
+  color: var(--h3-text-disabled);
+  cursor: not-allowed;
+}
+.h3c .h3-nle-open > .h3-nle-launcher > button:disabled::before {
+  background: var(--h3-face-disabled);
+  box-shadow: var(--h3-disabled-shadow);
+}
+@media (prefers-reduced-motion: reduce) {
+  .h3c .h3-nle-open > .h3-nle-launcher > button:active:not(:disabled) {
+    transform: none;
+  }
+}
+/* As the page keys do: forced colours drop the shadows and repaint the pseudo-element, so the box
+   itself carries the edge there. */
+@media (forced-colors: active) {
+  .h3c .h3-nle-open > .h3-nle-launcher > button::before {
+    content: none;
+  }
+  .h3c .h3-nle-open > .h3-nle-launcher > button {
+    border: 1px solid ButtonText;
+  }
+  .h3c .h3-nle-open > .h3-nle-launcher > button:hover:not(:disabled) {
+    border-color: Highlight;
+  }
+}
+.h3c .h3-nle-open > .h3-nle-launcher > button > svg {
+  inline-size: 16px;
+  block-size: 16px;
+}
+/* The project's title is a form row, and what the file holds reads on one line after the file's state. */
+.h3c .h3-nle-summary .h3-project-file {
+  display: grid;
+  grid-template-columns: fit-content(50%) minmax(0, 1fr);
+  gap: 10px 0;
+  padding: 3px 0 0;
+}
+.h3c .h3-nle-summary .h3-project-file > * {
+  grid-column: 1 / -1;
+}
+.h3c .h3-nle-summary .h3-project-file > .h3-field-row[data-h3-row="stack"] {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 2px;
+  padding: 0;
+}
+.h3c
+  .h3-nle-summary
+  .h3-project-file
+  > .h3-field-row[data-h3-row="stack"]
+  > input {
+  flex: 0 1 15rem;
+  min-height: 32px;
+  padding-block: 5px;
+}
+.h3c .h3-nle-summary .h3-project-file > p {
+  grid-row: 3;
+  align-self: start;
+  margin: 0;
+}
+.h3c .h3-nle-summary .h3-project-file > p.h3-meta {
+  grid-column: 2;
+}
+.h3c .h3-nle-summary .h3-project-file > p[data-h3-project-status] {
+  grid-column: 1;
+}
+.h3c .h3-nle-summary .h3-project-file > p[data-h3-project-status]::after {
+  content: attr(data-h3-stop);
+}
+/* A full-width stop brings its own space; a Latin one does not. */
+.h3c:lang(en) .h3-nle-summary .h3-project-file > p.h3-meta {
+  padding-inline-start: 0.3em;
+}
+.h3c .h3-nle-revision {
+  display: grid;
+  border-top: 1px solid
+    color-mix(in srgb, var(--h3-control-border) 18%, transparent);
+  padding-top: 12px;
+}
+.h3c .h3-nle-revision > p {
+  margin: 0;
+  line-height: 18px;
+}
+.h3c .h3-nle-revision > p[role="status"] {
+  color: var(--h3-text-primary);
+  font-weight: 600;
+}
+
+/* ------------------------------------------------------------------------
+    P3: the Settings page as board 07 draws it. Page-scoped under `.h3s-p`; the shared
+   primitives (the button row, the switch, the chip, the icon button) keep their own rules.
+   ------------------------------------------------------------------------ */
+.h3c .h3s-p > h2 {
+  margin: 0 0 4px;
+  font: var(--h3-t-page);
+}
+.h3c .h3s-p > .h3ds {
+  margin: 0;
+  font: var(--h3-t-meta);
+}
+/* One card for each group, 16px apart. */
+.h3c .h3s-p > :is(.h3s-general, .h3s-models) {
+  border-radius: var(--h3-radius-panel);
+  background: var(--h3-surface-1);
+}
+.h3c .h3s-p > :is(.h3s-general, .h3s-mt, .h3s-recovery, .h3s-pv, .h3s-models) {
+  margin-block-start: 16px;
+  box-shadow: 0 0 0 1px var(--h3-line-subtle);
+}
+.h3c .h3s-p > .h3s-mt,
+.h3c .h3s-p > .h3s-recovery,
+.h3c .h3s-p > .h3s-pv {
+  gap: 12px;
+}
+.h3c .h3s-p > .h3s-models {
+  padding: 16px;
+}
+.h3c .h3s-p > .h3s-models > h3 {
+  margin-block-start: 0;
+}
+/* The general card: rows parted by a hairline, without boxes of their own. */
+.h3c .h3s-general > .h3s-r {
+  min-height: 44px;
+  border: 0;
+  border-radius: 0;
+  padding: 8px 16px;
+  background: transparent;
+}
+.h3c .h3s-general > .h3s-r + .h3s-r {
+  border-block-start: 1px solid var(--h3-line-subtle);
+}
+.h3c .h3s-general select {
+  justify-self: end;
+  width: 13.75rem;
+  max-width: 100%;
+}
+.h3c .h3s-general select#h3-fast-generation-steps {
+  width: 6rem;
+}
+.h3c .h3s-general > .h3s-setting {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.h3c .h3s-setting-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+/* A card's title line: the title, then its status chip or its one icon action at the right. */
+.h3c .h3s-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.h3c .h3s-p .h3s-head > h3 {
+  flex: 1 1 auto;
+  margin: 0;
+}
+.h3c .h3s-p :is(.h3s-head, .h3s-mt-heading) > h3,
+.h3c .h3s-p > .h3s-recovery h3 {
+  font: var(--h3-t-title);
+}
+.h3c .h3s-p :is(.h3s-head, .h3s-mt-status, .h3s-rows) .h3-nle-chip {
+  margin: 0;
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+}
+.h3c .h3s-p :is(.h3s-head, .h3s-mt-heading) > .h3-icon-button {
+  flex: 0 0 32px;
+  inline-size: 32px;
+  block-size: 32px;
+  min-inline-size: 32px;
+  min-block-size: 32px;
+}
+/* A card's one-line explanation sits under its title. */
+.h3c .h3s-p > :is(.h3s-mt, .h3s-pv) > .h3ds {
+  margin: -8px 0 0;
+  font: var(--h3-t-meta);
+}
+/* Media tools: the state chip at the left, Check again at the right. */
+.h3c .h3s-p .h3s-mt-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.h3c .h3s-p .h3s-mt-status > .h3s-mt-state {
+  display: flex;
+  flex: 1 1 12rem;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+.h3c .h3s-p .h3s-mt-status > .h3-button-row {
+  flex: 0 0 auto;
+  margin-inline-start: auto;
+}
+/* A row inside a card: the label, then its control, with no box of its own. */
+.h3c .h3s-p :is(.h3s-recovery, .h3s-pv) .h3s-r {
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  background: transparent;
+}
+.h3c .h3s-p .h3s-recovery > .h3s-recovery-toggle {
+  justify-content: space-between;
+  min-height: 32px;
+}
+.h3c .h3s-p .h3s-recovery > .h3s-recovery-toggle > input {
+  order: 1;
+}
+.h3c .h3s-p .h3-retained-inventory {
+  gap: 8px;
+}
+.h3c .h3s-p .h3-retained-inventory > p {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+/* The record actions: one row of equal tiles, however many the section has. */
+.h3c .h3s-p .h3s-recovery-actions {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+.h3c .h3s-p .h3-icon-button[data-hue="danger"] {
+  --h3-icon-hue: var(--h3-tone-danger);
+}
+/* A list inside a card: read-only status rows and the provider's disclosure rows. */
+.h3c .h3s-p .h3s-rows {
+  display: grid;
+  min-width: 0;
+  border-radius: var(--h3-radius-tile);
+  background: var(--h3-surface-2);
+}
+.h3c .h3s-p .h3s-rows:empty {
+  display: none;
+}
+.h3c .h3s-p .h3s-rows > section {
+  display: block;
+  min-width: 0;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+}
+.h3c .h3s-p .h3s-rows > :not(:first-child) {
+  border-block-start: 1px solid var(--h3-line-subtle);
+}
+.h3c .h3s-p .h3s-pv .h3s-rows > .h3s-r {
+  min-height: 36px;
+  padding: 0 12px;
+}
+.h3c .h3s-p .h3s-rows > .h3s-r > .h3-nle-chip {
+  justify-self: end;
+}
+.h3c .h3s-p .h3s-rows > p {
+  margin: 0;
+  padding: 10px 12px;
+}
+.h3c .h3s-p .h3s-rows details {
+  min-width: 0;
+}
+.h3c .h3s-p .h3s-rows details > summary {
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 12px;
+  font: var(--h3-t-val);
+  list-style: none;
+}
+.h3c .h3s-p .h3s-rows details > summary::-webkit-details-marker {
+  display: none;
+}
+.h3c .h3s-p .h3s-rows details > summary::after {
+  content: "";
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border: solid var(--h3-text-dim);
+  border-width: 1.5px 1.5px 0 0;
+  transform: rotate(45deg);
+}
+.h3c .h3s-p .h3s-rows details[open] > summary::after {
+  transform: rotate(135deg);
+}
+.h3c .h3s-p .h3s-rows details > summary > h4 {
+  margin: 0;
+  color: var(--h3-text-primary);
+  font: inherit;
+}
+.h3c .h3s-p .h3s-rows details > :not(summary) {
+  margin: 0;
+  padding: 0 12px 12px;
+}
+.h3c .h3s-p .h3s-rows .h3s-pv-body {
+  display: grid;
+  gap: 6px;
+}
+.h3c .h3s-p .h3s-rows .h3s-pv-body p {
+  margin: 0;
+}
+/* The provider's readiness chip is drawn from an attribute, so the words are in the page once. */
+.h3c .h3s-pv-chip::after {
+  content: attr(data-label);
+}
+.h3c .h3s-pv-state {
+  position: relative;
+  margin: 0;
+}
+.h3c .h3s-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+@media (forced-colors: active) {
+  .h3c .h3s-p > :is(.h3s-general, .h3s-models),
+  .h3c .h3s-p .h3s-rows {
+    border: 1px solid CanvasText;
+  }
+}
+/* Board 07: "Advanced" is a quiet disclosure with a leading chevron. */
+.h3c .h3s-p .h3s-mt-advanced > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  list-style: none;
+}
+.h3c .h3s-p .h3s-mt-advanced > summary::-webkit-details-marker {
+  display: none;
+}
+.h3c .h3s-p .h3s-mt-advanced > summary::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border: solid currentColor;
+  border-width: 1.5px 1.5px 0 0;
+  transform: rotate(45deg);
+}
+.h3c .h3s-p .h3s-mt-advanced[open] > summary::before {
+  transform: rotate(135deg);
+}
+
+/*  A5: the Audit stage as board 04 draws it. Every rule here is scoped to that stage. */
+.h3c .h3-audit-editor .h3-reference-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+/* IMPORTANT: two whole chip rows, then scroll. The height is 2 chips, 1 gap and the focus-ring
+   padding; a taller chip (the shared control height) cuts the second row in half. */
+.h3c .h3-audit-editor .h3-reference-toolbar {
+  flex: 0 1 auto;
+  gap: 8px;
+  max-width: 100%;
+  max-height: 68px;
+  margin: -2px;
+  border: 0;
+  padding: 2px;
+  scrollbar-gutter: auto;
+}
+.h3c .h3-audit-editor .h3-reference-chip {
+  min-block-size: 28px;
+  padding: 0 10px;
+  --h3-face-top: color-mix(
+    in srgb,
+    var(--h3-tone-info) 20%,
+    var(--h3-tile-face-top)
+  );
+  --h3-face-bottom: color-mix(
+    in srgb,
+    var(--h3-tone-info) 14%,
+    var(--h3-tile-face-bottom)
+  );
+  --h3-radius-control: 14px;
+  color: var(--h3-accent-ink);
+}
+.h3c .h3-audit-editor .h3-reference-picker select {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+/* The wrapper of the rows under the prompt has no gap, so each row carries the board's 8 px. */
+.h3c .h3-audit-editor .h3-reference-picker,
+.h3c .h3-audit-editor .h3-reference-combobox,
+.h3c .h3-audit-editor .h3-revision-row {
+  position: relative;
+  margin-block-start: 8px;
+}
+.h3c .h3-audit-editor .h3-revision-row {
+  align-items: center;
+}
+/* Board 04 has no heading over the reference rows. The `@` field keeps its name for assistive
+   technology, and its placeholder says what it is for. */
+.h3c .h3-audit-editor .h3-reference-combobox > label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.h3c .h3-audit-editor .h3-prompt-view-head > .h3-button-row {
+  flex: 0 0 auto;
+}
+.h3c .h3-audit-editor .h3-prompt-view-actions > button,
+.h3c .h3-assisted-review > .h3-button-row > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.h3c .h3-audit-editor .h3-prompt-view-actions > button {
+  color: var(--h3-accent-ink);
+}
+.h3c .h3-assisted-review [data-h3-nle-icon="sparkle"] {
+  color: var(--h3-stage-understand);
+}
+.h3c .h3-assisted-review [data-h3-nle-icon="chevron"] {
+  color: var(--h3-muted);
+}
+.h3c .h3-audit-clear,
+.h3c #h3-expectation-audio {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.h3c .h3-audit-clear > svg,
+.h3c #h3-expectation-audio > svg {
+  flex: 0 0 auto;
+  margin-block-start: 1px;
+}
+.h3c .h3-audit-clear > svg {
+  color: var(--h3-tone-ok);
+}
+.h3c .h3-audit-clear {
+  margin: 0;
+}
+
+/* Board 01: a one-line control on the Context page is 32 px. 5 px above and below gives it with
+   either line height (18 px Latin, 20 px Han) and the shared floor holds the 32. Stage keys, icon
+   keys and reference chips keep their own sizes. */
+.h3c
+  .h3-context-body
+  :is(
+    select:not([multiple]):not([size]),
+    input:not([type="checkbox"]):not([type="radio"]),
+    button:not(.h3-stage-tab):not(.h3-icon-button):not(.h3-reference-chip)
+  ) {
+  padding-block: 5px;
+}
+/* Board 04: the audio notice is a small muted line under the stage. */
+.h3c #h3-expectation-audio {
+  font: var(--h3-t-meta);
+  color: var(--h3-text-dim);
+}
+/* Board 03: the delivered length, the fast-generation line and the task's step name are dim
+   hints; the crop key beside a source is the information blue. */
+.h3c .h3-context-body .h3-duration-row .h3-readout-value,
+.h3c .h3-context-body .h3-app-mode-footer-text > p + p {
+  font: var(--h3-t-meta);
+  color: var(--h3-text-dim);
+}
+.h3c .h3-context-body .h3-app-mode-task-header span {
+  color: var(--h3-text-dim);
+}
+.h3c .h3-frame-source .h3-icon-button {
+  --h3-icon-hue: var(--h3-tone-info);
+}
+
+/*  P2: the Production page follows board 05. Every rule here starts at the page (`.h3p`).
+   IMPORTANT: every card on this page takes the level-1 fill, as the board draws them; the run plate
+   stays at surface 3, so it is still a step off its card. */
+.h3c .h3p {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 16px;
+}
+.h3c .h3p-i {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  border-bottom: 0;
+  padding: 0;
+}
+.h3c .h3p-head,
+.h3c .h3p-sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.h3c .h3p-head h2 {
+  margin: 0;
+  font: var(--h3-t-page);
+}
+.h3c .h3p-head > button {
+  margin-inline-start: auto;
+}
+.h3c .h3p-sub .h3p-meter {
+  flex: 0 0 120px;
+  margin-inline-start: auto;
+}
+.h3c .h3p-bb,
+.h3c .h3p-l {
+  margin-block: 0;
+}
+.h3c .h3p-l {
+  gap: 16px;
+}
+.h3c .h3p-card,
+.h3c .h3p > section[data-h3-nle-planning-status],
+.h3c .h3p-l > section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+  border: 1px solid var(--h3-panel-line);
+  border-radius: var(--h3-radius-panel);
+  padding: 16px;
+  background: var(--h3-panel-1);
+}
+.h3c .h3p-card > h3,
+.h3c .h3p > section > h4,
+.h3c .h3p-l h3,
+.h3c .h3p-l > section > p {
+  margin-block: 0;
+}
+.h3c .h3p-l > section > h3 + .h3ds,
+.h3c .h3p-l > section > .h3p-ph + .h3ds {
+  margin-top: -10px;
+}
+/* The project file card: the name beside its field, the recovery controls below the file's. */
+.h3c .h3p-card .h3-project-file {
+  padding-block: 0;
+}
+.h3c .h3p-card .h3-project-file > label {
+  grid-template-columns: minmax(0, 1fr) 240px;
+  gap: 12px;
+  align-items: center;
+}
+.h3c .h3p-card .h3-project-file p:not(.h3-nle-chip) {
+  font: var(--h3-t-meta);
+  color: var(--h3-text-muted);
+}
+/* Overview: one key per segment, its number, length and job dot on one line, play beside it. */
+.h3c .h3p-t > li {
+  flex-direction: row;
+  gap: 2px;
+}
+.h3c .h3p-t > li:has(> .h3p-tp) {
+  gap: 0;
+  flex-basis: 128px;
+  min-width: 128px;
+  border-radius: var(--h3-radius-tile);
+}
+/* Board 05: a tile with a preview is one split key, the play half behind a hairline. */
+.h3c .h3p-t > li:has(> .h3p-tp) > .h3p-ts {
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+.h3c .h3p-t > li > .h3p-tp {
+  flex-basis: 36px;
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+  position: relative;
+}
+.h3c .h3p-t > li > .h3p-tp::before {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 1px;
+  background: var(--h3-line-subtle);
+  content: "";
+}
+/* The pressed ring goes round both halves. It is drawn inside the tile, since the track scrolls
+   and would clip an outer one. The button keeps its own outline while it has keyboard focus, or
+   the focus ring would be lost with the pressed one. */
+.h3c .h3p-t > li:has(> .h3p-tp) {
+  position: relative;
+}
+.h3c .h3p-t > li:has(> .h3p-ts[aria-pressed="true"]):has(> .h3p-tp)::after {
+  position: absolute;
+  inset: 0;
+  border: 1.5px solid var(--h3-accent-ink);
+  border-radius: var(--h3-radius-tile);
+  content: "";
+  pointer-events: none;
+}
+.h3c
+  .h3p-t
+  > li:has(> .h3p-tp)
+  > .h3p-ts[aria-pressed="true"]:not(:focus-visible) {
+  outline: 0;
+}
+.h3c .h3p-t > li:has(> .h3p-ts[aria-pressed="true"]) > .h3p-tp {
+  background: color-mix(
+    in srgb,
+    var(--h3-page-outline-context) 16%,
+    var(--h3-surface-3)
+  );
+}
+.h3c .h3p-t > li > .h3p-ts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  min-height: 48px;
+}
+.h3c .h3p-t > li > .h3p-ts::after {
+  content: "";
+  flex: 0 0 6px;
+  height: 6px;
+  margin-inline-start: auto;
+  border-radius: 50%;
+  background: var(--tone, var(--h3-tone-idle));
+}
+/* A segment row: name, mode and length at the left; its five marks and play at the right.
+   IMPORTANT: the list is a height-capped scrolling grid. Without content-sized rows the wrapping
+   rows shrink to their 44 px minimum, so the expanded row spills under the next one and its
+   move keys can no longer be clicked (productionScale caught it). */
+.h3c .h3p-s {
+  grid-auto-rows: max-content;
+}
+/* Board 05: a row is a flat 44 px plate with no frame or rail; only the edited one is ringed.
+   The checkbox alone states membership. */
+.h3c .h3p-s > li {
+  display: flex;
+  flex-wrap: wrap;
+  border-width: 1px;
+  border-color: transparent;
+  padding: 5px 10px;
+}
+.h3c .h3p-s > li[data-selected] {
+  background: var(--h3-panel-2);
+}
+.h3c .h3p-s > li[data-edit-target] {
+  border-color: var(--h3-accent-ink);
+}
+.h3c .h3p-s > li > .h3p-sp {
+  margin-inline-start: auto;
+}
+.h3c .h3p-s .h3p-sv {
+  order: 1;
+  min-width: var(--h3-control-height);
+  min-height: var(--h3-control-height);
+}
+/* The small triangle is about a third of its em, so this draws board 05's 5 x 6 px glyph. */
+.h3c .h3p .h3p-s .h3p-sv,
+.h3c .h3p .h3p-t > li > .h3p-tp {
+  color: var(--h3-text-muted);
+  font-size: 1.125rem;
+  line-height: 1;
+}
+.h3c
+  .h3p
+  .h3p-t
+  > li:has(> .h3p-ts[aria-pressed="true"])
+  > .h3p-tp:not(:disabled) {
+  color: var(--h3-text-primary);
+}
+/* A key with nothing to play stays dim; the muted glyph rule above would otherwise outrank the
+   shared disabled colour. */
+.h3c .h3p .h3p-s .h3p-sv:disabled,
+.h3c .h3p .h3p-t > li > .h3p-tp:disabled {
+  color: var(--h3-text-disabled);
+}
+.h3c .h3p-s .h3p-mode {
+  border-color: transparent;
+  background: var(--h3-panel-0);
+  font-family: ui-monospace, "Cascadia Mono", "Consolas", monospace;
+  font-size: 0.6875rem;
+  font-weight: 700;
+}
+.h3c .h3p-s .h3p-du {
+  color: var(--h3-text-muted);
+  font-size: 0.6875rem;
+}
+.h3c .h3p-s .h3p-et {
+  border-color: transparent;
+  border-radius: 999px;
+  padding: 2px 8px;
+  background: color-mix(in srgb, var(--h3-accent-ink) 18%, transparent);
+  color: var(--h3-accent-ink);
+}
+.h3c .h3p-s .h3p-ss {
+  row-gap: 8px;
+}
+.h3c .h3p-s .h3p-ss > dt:not([class]) {
+  color: var(--h3-text-muted);
+  font: var(--h3-t-meta);
+}
+.h3c .h3p-s .h3p-ss > dd:not([class]) {
+  font-size: 0.75rem;
+}
+.h3c .h3p-s .h3p-m {
+  border-top-style: solid;
+}
+.h3c .h3p-s > li[data-edit-target] .h3p-sv {
+  margin-inline-start: auto;
+}
+.h3c .h3p-s > li > .h3p-ss,
+.h3c .h3p-s > li > .h3p-m {
+  order: 2;
+  flex: 1 1 100%;
+}
+.h3c .h3p-gr {
+  margin-top: 0;
+}
+.h3c .h3p-gr + .h3p-gr {
+  margin-top: -4px;
+}
+/* The relationship row is one line under its heading; the field names stay for assistive technology. */
+.h3c .h3p-r > label {
+  flex: 1 1 0;
+  min-width: 0;
+  padding-block: 0;
+}
+.h3c .h3p-r > label > span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.h3c .h3p .h3p-r > label > select {
+  flex: 1 1 100%;
+  width: 100%;
+}
+.h3c .h3p-dz {
+  border: 0;
+  padding: 0;
+  background: transparent;
+}
+.h3c .h3p-kv > div {
+  grid-template-columns: minmax(6rem, 1fr) auto;
+}
+.h3c .h3p-kv dd {
+  justify-content: flex-end;
+}
+/* OWNER-360: an output row's key is a Production action key and takes board 05's height. */
+.h3c .h3p-o > li > button {
+  min-height: var(--h3-control-height);
+  margin-block-start: 0;
+  margin-inline-start: auto;
+}
+.h3c .h3p-f {
+  margin-top: 0;
+  border-top: 0;
+  padding-top: 0;
+}
+/* Both footer keys keep the 44 px target the release key already had. */
+.h3c .h3p .h3p-f > button {
+  min-height: 44px;
+}
+/* Board 05 draws the whole-film rows flat, with a 240 px control column at the right. */
+.h3c .h3p .h3-plan-fields.h3-field-group {
+  gap: 8px;
+  border: 0;
+  padding: 0;
+  background: transparent;
+}
+.h3c .h3p .h3-plan-fields > * + .h3-field-row {
+  border-block-start: 0;
+}
+.h3c .h3p .h3-plan-fields > .h3-field-row {
+  padding-block: 0;
+}
+/* IMPORTANT: label and control stay side by side at every width, as planningIconToolbar pins;
+   without this the shared form rows stack them at 480 px and below. */
+.h3c .h3p .h3-form-rows .h3-field-row {
+  grid-template-columns: minmax(6rem, 1fr) minmax(0, 240px);
+  gap: 12px;
+}
+.h3c .h3p .h3-form-rows .h3-field-row > :is(select, input[type="number"]) {
+  inline-size: 100%;
+}
+/* A card head with its state chip at the right, as board 07 draws recovery and retained media. */
+.h3c .h3p-rh {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.h3c .h3p-rh > :is(h3, h4) {
+  margin: 0;
+  font: var(--h3-t-title);
+}
+.h3c .h3p-rh > p.h3-nle-chip {
+  margin: 0;
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+}
+/* Board 07: an on/off row reads label at the left, switch at the right. */
+.h3c .h3p .h3-project-recovery-toggle {
+  flex-direction: row-reverse;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 32px;
+}
+/* Board 05: the readiness state is a pill beside its key, which keeps one tile's width. */
+.h3c .h3p .h3-icon-row > .h3-nle-chip {
+  flex: 0 1 auto;
+  align-self: center;
+  padding: 1px 8px 1px 6px;
+  border-radius: 999px;
+}
+.h3c .h3p .h3-icon-row:has(> .h3-nle-chip) > :not(.h3-nle-chip) {
+  flex: 0 0 calc((100% - 4 * 8px) / 5);
+}
+/* With no shot rows between them, the script keys and the review keys share one row of four. */
+.h3c
+  .h3p
+  [data-h3-nle-region="storyboard-review"]:has(> .h3-nle-storyboard:empty):not(
+    :has(> [data-h3-nle-status="planning-script"])
+  ) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 8px;
+}
+.h3c .h3p [data-h3-nle-region="storyboard-review"] > .h3-nle-storyboard:empty {
+  display: none;
+}
+.h3c .h3p [data-h3-nle-region="storyboard-review"] > :not(.h3-icon-row) {
+  grid-column: 1 / -1;
+}
+
+/*  (the boards' type roles, REPLY-2180 G5): supporting text `.m` is the meta face; a label `.l`
+   and a field value `.f` are 12px; a card title `.t` is the title face. IMPORTANT: `.h3c p`,
+   `.h3c label` (0,1,1) and the field rule (0,3,1) outrank a single role class, so each role is named
+   here strongly enough to win; shortening a selector brings the 13px body face back. Han text keeps
+   the taller leading and the 12px floor of the `:lang(zh)` tokens. */
+.h3c .h3ds,
+.h3c p.h3-meta {
+  font: var(--h3-t-meta);
+  font-variant-numeric: tabular-nums;
+}
+/* The boards' `.m` ink. The unscoped `.h3-meta` rule carries the secondary ink, which the complete
+   Clip editor keeps; in the sidebar the class takes the tertiary one. A project file's state line
+   is `.m` too, except when it reports an error. */
+.h3c .h3-meta,
+.h3c .h3p-card .h3-project-file p.h3-meta,
+.h3c
+  .h3-project-file
+  > p[data-h3-project-status]:not([data-h3-project-status="error"]) {
+  color: var(--h3-text-dim);
+}
+.h3c .h3-field-row > span,
+.h3c .h3-app-mode-form label > span,
+.h3c .h3-audit-editor .h3-prompt-view-head label,
+.h3c .h3-plan-field > span,
+.h3c label.h3-project-recovery-toggle {
+  color: var(--h3-text-body);
+  font: var(--h3-t-val);
+}
+/* Board 07 alone draws its row labels in the primary ink. */
+.h3c .h3s-p label,
+.h3c .h3s-p .h3s-r > span:not([class]),
+.h3c .h3s-p .h3-retained-inventory > p > span:first-child,
+.h3c p.h3-val {
+  color: var(--h3-text-primary);
+  font: var(--h3-t-val);
+}
+.h3c .h3s-p .h3-retained-inventory > p > span:last-child {
+  color: var(--h3-text-muted);
+  font: var(--h3-t-val);
+  font-weight: 400;
+}
+.h3c :is(input:not([type="checkbox"]):not([type="radio"]), textarea, select) {
+  font: var(--h3-t-val);
+  font-weight: 400;
+}
+.h3c textarea:not([type="checkbox"]):not([type="radio"]) {
+  line-height: 18px;
+}
+.h3c .h3-nle-open-text > h3,
+.h3c .h3-nle-summary h3 {
+  font: var(--h3-t-title);
+}
+/* The footer's destination line and the audit's clear line are 12px values; "Advanced" is the
+   boards' supporting-text key. */
+.h3c .h3-app-mode-footer-text > [data-h3-production-destination] {
+  color: var(--h3-text-primary);
+  font: var(--h3-t-val);
+  font-weight: 400;
+}
+.h3c .h3-audit-editor p.h3-audit-clear {
+  color: var(--h3-text-body);
+  font: var(--h3-t-val);
+  font-weight: 400;
+}
+.h3c .h3s-p .h3s-mt-advanced > summary {
+  color: var(--h3-text-dim);
+  font: var(--h3-t-meta);
+}
+/* Board 05 draws the list counts, the action-group names and the segment's row keys as `.m`. The
+   readout keys outside the segment list keep their own face, and the two `dt` selectors need the
+   class in them to outrank `.h3p-ss > dt:not([class])`. */
+.h3c .h3p-meta,
+.h3c .h3p-gh {
+  color: var(--h3-text-dim);
+}
+.h3c .h3p-s .h3p-ss > dt:not([class]) {
+  color: var(--h3-text-dim);
+}
+/* IMPORTANT: the keys keep the 12px label floor in every locale (the meta face is 11px in Latin);
+   only their weight and ink follow the board. */
+.h3c .h3p-s .h3p-ss > dt.h3p-k,
+.h3c .h3p-s .h3p-m > span.h3p-k,
+.h3c .h3p-s .h3p-pos > span.h3p-k {
+  color: var(--h3-text-dim);
+  font: var(--h3-t-val);
+  font-weight: 400;
 }

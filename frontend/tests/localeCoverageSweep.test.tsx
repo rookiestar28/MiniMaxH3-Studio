@@ -508,6 +508,8 @@ describe("M17-26 ratchet", () => {
       "h3.context.segment_artifact_receipt.v1",
       "Ref2VA",
       "v0.1.0",
+      // The title bar shows the bare version number (, REPLY-2175 F9).
+      "0.1.0",
       "—",
       "124",
       "<Picture 1>",

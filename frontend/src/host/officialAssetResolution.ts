@@ -92,7 +92,7 @@ export type OfficialAssetInventory = Readonly<
 >;
 
 export type OfficialAssetSelectionReason =
-  "template_default" | "relocated_default" | "official_variant";
+  "template_default" | "relocated_default" | "official_variant" | "user_custom";
 
 export type OfficialAssetResolutionErrorCode =
   | "invalid_manifest"
@@ -272,6 +272,16 @@ function safeInventoryEntry(value: unknown): string {
   return value;
 }
 
+/** Whether one host list entry is a relative file name that may be shown and written. */
+export function isSafeAssetEntry(value: unknown): value is string {
+  try {
+    safeInventoryEntry(value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function basename(value: string): string {
   return value.replaceAll("\\", "/").split("/").at(-1)!.toLowerCase();
 }
@@ -373,7 +383,7 @@ export function readOfficialAssetInventory(
   return Object.freeze(result);
 }
 
-function registeredNodeData(value: unknown): Json | undefined {
+export function registeredNodeData(value: unknown): Json | undefined {
   if (
     value === null ||
     (typeof value !== "object" && typeof value !== "function")

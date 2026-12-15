@@ -27,13 +27,13 @@
     },
     {
       "path": "comfyui_h3_context/contracts/build_provenance_v1.json",
-      "sha256": "sha256:efe849510e0401d6171a45432a8e500164ac9711d55c78ac2f13fcd88f16d8da",
+      "sha256": "sha256:417a6ac6da3322de1acc76df4432eebe634e929e39b1cc6b9705ed97c0c95745",
       "size": 1712
     },
     {
       "path": "comfyui_h3_context/contracts/host_seam_census_v1.json",
-      "sha256": "sha256:191b1f89ab02266bd817d67ea44ee4b555164aa22df7a07010657621bb0b6126",
-      "size": 17624
+      "sha256": "sha256:cf040fee3803c12f1852957655c8c15106637fa289cdd5622f9cc099c7e16b01",
+      "size": 17679
     },
     {
       "path": "comfyui_h3_context/contracts/host_seam_shape_fixture_v1.json",
@@ -42,7 +42,7 @@
     },
     {
       "path": "comfyui_h3_context/contracts/installation_profiles_v1.json",
-      "sha256": "sha256:78eec7060ea1f5933a807d0e7148485339649bf03046b24dd57657b7872b71ec",
+      "sha256": "sha256:11553b0478b81b487f8d5ca0a1e3da52f8e2d55881bae4853c075c0707cc645e",
       "size": 3377
     },
     {
@@ -67,7 +67,7 @@
     },
     {
       "path": "frontend/package.json",
-      "sha256": "sha256:263fb36146f75700329e16938b0bf1a44abc6388a4c60c087cc4221aad763b56",
+      "sha256": "sha256:18093f34616b6609f8c3e5724140f75253f2d31b26ced5ad288204f561ecd5b9",
       "size": 1307
     },
     {
@@ -87,8 +87,8 @@
     },
     {
       "path": "frontend/src/components/AuthoringOutput.tsx",
-      "sha256": "sha256:a4e711d702ba2d2f3bb335e31840e11fa1d61083cafe74bba57119de7ee36140",
-      "size": 9315
+      "sha256": "sha256:14039c8cefe8cfe43da827ae0b328b1083f39fbe1384c500594945e59240b4b1",
+      "size": 9383
     },
     {
       "path": "frontend/src/components/AuthoringPreviewMonitor.tsx",
@@ -97,18 +97,18 @@
     },
     {
       "path": "frontend/src/components/CanvasSourceGuidance.tsx",
-      "sha256": "sha256:9e262e2c651c16b2a34d45356865c75b69fd630c75add473a93ddfbd85200ec9",
-      "size": 1892
+      "sha256": "sha256:544bbcce39795743e5e69bae86c2c35d72a3d0487241ce4f11feaacdb0d3a386",
+      "size": 1900
     },
     {
       "path": "frontend/src/components/CompositionPreview.tsx",
-      "sha256": "sha256:5b61586ed1775f413517ba7c8f49ddd2fbbe021eb31ff5692c167ab786cd7374",
-      "size": 9622
+      "sha256": "sha256:b04eb852cfa93971863dba6e8298ac2bea2c5638e363a82d1fb3d1dcd530e655",
+      "size": 9693
     },
     {
       "path": "frontend/src/components/H3Sidebar.tsx",
-      "sha256": "sha256:01d4d9fca62d96c54c829f2b51a45100b9949c50988d209a90f7447772654b58",
-      "size": 72889
+      "sha256": "sha256:cd7e6425cce771594689c76e0e948871f4514a8832b62a59e570eb1aefed66d5",
+      "size": 87854
     },
     {
       "path": "frontend/src/components/ImageCropAction.tsx",
@@ -117,48 +117,53 @@
     },
     {
       "path": "frontend/src/components/ImageCropDialog.tsx",
-      "sha256": "sha256:993419b6ff43e39a8dbd0c8bbec3483551b4b0ac1e8aea1f2bd531a9ca26d838",
-      "size": 14388
+      "sha256": "sha256:0dda6e29f2bef2e587cf7e8e3c72252cd345273cfc5be6bbb19977e5a4163f56",
+      "size": 14580
     },
     {
       "path": "frontend/src/components/MediaToolsCard.tsx",
-      "sha256": "sha256:b678719e43adf6ee7f25ee5b1d965049d8c1fc3c9925556d753e73051d8cccd0",
-      "size": 19566
+      "sha256": "sha256:790aa7a53d12967f114880defbacd3e6d317dad9e5ca4d1722b0df35d914bc0c",
+      "size": 21788
+    },
+    {
+      "path": "frontend/src/components/ModelFilesSection.tsx",
+      "sha256": "sha256:a4f8258b221162343e176baf1b5de81d779fb70311fe3de91e17031fc3313b37",
+      "size": 11468
     },
     {
       "path": "frontend/src/components/NoticeSurface.tsx",
-      "sha256": "sha256:390a61bd5061f455cab7676f01c013d2be0bb7dd348f0e24f88c2a4b30dcc506",
-      "size": 4654
+      "sha256": "sha256:1f1e9b03398bd5f944cfedf6099c67488ec338a38cc6d8301dd1b2ee9a12c90c",
+      "size": 5096
     },
     {
       "path": "frontend/src/components/PerceptionHostStatus.tsx",
-      "sha256": "sha256:68f135fe2e976ab271bcdcf2943d13d2ceebc310907643a5a1e5781e06af22dd",
-      "size": 3925
+      "sha256": "sha256:42590da9cab703f2c8eca20b14b6a841b4423ab61609d5f388cd3310fd3d44a2",
+      "size": 4886
     },
     {
       "path": "frontend/src/components/ProductionWorkbench.tsx",
-      "sha256": "sha256:f283a181f32b07e0c4ccb6b32de0be0d0b8780263e70427b24b261a690565197",
-      "size": 112990
+      "sha256": "sha256:5911ba149b50ae044c98a76ec33445afc0b479e4f893298851c981e5e3fc6d21",
+      "size": 126861
     },
     {
       "path": "frontend/src/components/ProjectFileControls.tsx",
-      "sha256": "sha256:4bbe0abcd4251293ff15ab980faea6dc2bb9da13ee2550d41e6cc90ec1f22bfe",
-      "size": 9551
+      "sha256": "sha256:cb802fdd937e76ccb18d1a342bc22fa8e9fc990726126bebe2fc91671af8a1b7",
+      "size": 10275
     },
     {
       "path": "frontend/src/components/ProjectRecoveryControls.tsx",
-      "sha256": "sha256:540dc88f4ff3888aa9cd0c637a2b4c3cdbbefcc239f69ac9973e45d90816bbf7",
-      "size": 8109
+      "sha256": "sha256:6cb7bb66d8daa8e1e0e24d8fb38ac9ffd92e84f7030514e789f1e3bdaf0bf99b",
+      "size": 8904
     },
     {
       "path": "frontend/src/components/ProviderSettingsSection.tsx",
-      "sha256": "sha256:3c16d5055c7a7d2c525a2991184b9ce1950a31b70d627b0e404f910ecd0c345f",
-      "size": 28242
+      "sha256": "sha256:938d1d43b778a73be5e20b0a343cc5fa3a9e3f9ffdefadfce5587edeac073e6c",
+      "size": 33640
     },
     {
       "path": "frontend/src/components/ReferenceSourcePicker.tsx",
-      "sha256": "sha256:979a228f8eca7d8748c1c3764a9f3e5bcffc5a698d628ab97e83afa7ff41d63d",
-      "size": 12230
+      "sha256": "sha256:e13fe5df119026b9510af9db7210c9f98d7fadc289e8f81dbd7246cfaef2191a",
+      "size": 12330
     },
     {
       "path": "frontend/src/components/ReferenceTokenCombobox.tsx",
@@ -167,38 +172,43 @@
     },
     {
       "path": "frontend/src/components/ReferenceTokenPicker.tsx",
-      "sha256": "sha256:222408e8cf69b1d3bd15f436e34105af415c9a473d3812f39ac9d3bb4650de70",
-      "size": 3691
+      "sha256": "sha256:0853c15de649cb8595e21994d92ed7dcaf30cb23d090986534f18dfa37925683",
+      "size": 3761
     },
     {
       "path": "frontend/src/components/RetainedAssetsSection.tsx",
-      "sha256": "sha256:90104c4077cb12b24eff446e27139d5484c4c0d9e4612e4e63571786f07ce1c5",
-      "size": 15306
+      "sha256": "sha256:3f4b178ac60a3237e52c3089ba9ecb3dbfb4fb3326586705e80e7e4f7cc04dad",
+      "size": 16924
     },
     {
       "path": "frontend/src/components/SemanticProposalReview.tsx",
-      "sha256": "sha256:14b74aabbffa5900487287dae1ca05855f9d6bff89996da516ecb3900c0cd082",
-      "size": 10460
+      "sha256": "sha256:df2ce01afe3d13d817e6b1e898cd3de73aeb529663fb13f2b4c79569f4e37a76",
+      "size": 10821
     },
     {
       "path": "frontend/src/components/SettingsPage.tsx",
-      "sha256": "sha256:851cffa347c489a871bd67f66d5c30f0ec67f652851079727b69b9a97b2ba6af",
-      "size": 6502
+      "sha256": "sha256:e017e091721e2d4d3cd8f1dd79606386420ce3c9c93c5ed8fe216ae7824f1a64",
+      "size": 11739
     },
     {
       "path": "frontend/src/components/SidebarStages.tsx",
-      "sha256": "sha256:44e93d14ce0c3fd34c41da95c4bb36d83a382efddb629d7284923bfdfdbc43bb",
-      "size": 43551
+      "sha256": "sha256:1ebd1f4647178cc0bb33255286a13f79a7d7dca84aa0b2bd7b0810a7e54f2758",
+      "size": 49255
+    },
+    {
+      "path": "frontend/src/components/TextSurfaces.tsx",
+      "sha256": "sha256:e8d2aae35a253ef42d9f1afa0a03a9e741b82b5fd5e5425f381eb2a388a8338e",
+      "size": 5700
     },
     {
       "path": "frontend/src/components/TransactionTransparencyPanel.tsx",
-      "sha256": "sha256:887bbfad7436310c15e606dbcefe693511c73568f071561820e0dedd560c375c",
-      "size": 5307
+      "sha256": "sha256:62eca4b54ce68312087cea9cb188176787c25441ad3f7f7d468bb0d2c58d969d",
+      "size": 5880
     },
     {
       "path": "frontend/src/components/WorkspaceStateSection.tsx",
-      "sha256": "sha256:b46df9ad2dacf7e121cabcc86655c9665d4bb514b7a1eeeea744581ab53d7185",
-      "size": 11396
+      "sha256": "sha256:51f8e0a1a7562e55b5f23ee3432fd68932193fac9108a15566a773fca739e004",
+      "size": 12108
     },
     {
       "path": "frontend/src/components/authoringOutput.css",
@@ -237,18 +247,18 @@
     },
     {
       "path": "frontend/src/components/nle/NleIconActions.tsx",
-      "sha256": "sha256:87484d1039c04b0d333a8c3d71613fc288a16c2a21e43943455067253ff39d39",
-      "size": 21179
+      "sha256": "sha256:62ad5b10d514afcbffa0c169153a16124e9945d71395b9bdcc1411b729258aee",
+      "size": 26006
     },
     {
       "path": "frontend/src/components/nle/NleInspectorTabs.tsx",
-      "sha256": "sha256:a0fb46787591c4c627f371c5359f73f1d24a1f851e7dfc30ba334035b98eb4b1",
-      "size": 82397
+      "sha256": "sha256:f0b7ca0adee7116ef08b74f580ae0ef251bde1642d32921da2c5078edd580bf2",
+      "size": 83102
     },
     {
       "path": "frontend/src/components/nle/NleLauncher.tsx",
-      "sha256": "sha256:cf1df8814f4e445c2be91d6ff2eb229a46fa1743f40b5def4d9fa7fa4eadf84a",
-      "size": 3588
+      "sha256": "sha256:a84e729a07704f85b4779740b836eec349cfd50bfd61a5ab3536e151e21c332c",
+      "size": 3735
     },
     {
       "path": "frontend/src/components/nle/NleMediaBin.tsx",
@@ -272,18 +282,23 @@
     },
     {
       "path": "frontend/src/components/nle/NlePlanningSection.tsx",
-      "sha256": "sha256:b0f90abef1a70cb1049ca6ac4654cecd9f3f9f598836bbf20b9eb5093110b4c0",
-      "size": 21244
+      "sha256": "sha256:73f6667d0b16f75cdf4574bf21638ec628f7e21d1d1294fc4eedce69c83f5d7c",
+      "size": 30807
     },
     {
       "path": "frontend/src/components/nle/NleProjectSummary.tsx",
-      "sha256": "sha256:55fed5b1bb568eded4af2f660f29c835f5bfbd22adb6e45127d6624d76e42883",
-      "size": 8175
+      "sha256": "sha256:a63402188a50541787ea1d3b7c07086268d255f01f376cafc69dcdf9198aa240",
+      "size": 9275
+    },
+    {
+      "path": "frontend/src/components/nle/NleProposalPrompt.tsx",
+      "sha256": "sha256:78b79d0219c8df2b8b03ad8f7e463055217a7dad2f62d69644a4958e46681086",
+      "size": 2598
     },
     {
       "path": "frontend/src/components/nle/NleSequencePanel.tsx",
-      "sha256": "sha256:df61d07cd39922a2883fdd6cc5877aee782ea09d3deeb103e0f7af47cf5a8484",
-      "size": 16113
+      "sha256": "sha256:dcf322197cfe95221e0d3f539337f4decc2f7ef894bbcfde935f95367548ad93",
+      "size": 20462
     },
     {
       "path": "frontend/src/components/nle/NleShell.tsx",
@@ -307,8 +322,8 @@
     },
     {
       "path": "frontend/src/components/nle/NleTextStyleControls.tsx",
-      "sha256": "sha256:8479e8e0dc8bdaebddb74bc6ad59d398135c22be43a5550bf4f904b43915b16f",
-      "size": 11667
+      "sha256": "sha256:792553e937fd337f34a3f72ecb1a43cc873715be553d062236f13ea888793b7e",
+      "size": 11721
     },
     {
       "path": "frontend/src/components/nle/NleTimeline.tsx",
@@ -382,8 +397,8 @@
     },
     {
       "path": "frontend/src/components/nle/NleWorkspace.tsx",
-      "sha256": "sha256:0fbc73ad3af7f732a248770d57583a0361f933a0d4f91304ae46ca843047c31e",
-      "size": 36785
+      "sha256": "sha256:9070b408e8de01a8ae4349f8250348818d5393dd1194a3dc5ed6511904c6fc59",
+      "size": 37217
     },
     {
       "path": "frontend/src/components/nle/nleCommandBuilders.ts",
@@ -392,8 +407,8 @@
     },
     {
       "path": "frontend/src/components/nle/nleCopy.ts",
-      "sha256": "sha256:eb1a0c87845428cf437d074953a4bc9844325f84bca340c1ef92a905faf958c9",
-      "size": 94161
+      "sha256": "sha256:0479c21fb62c55b1f52fd471367b1766d6bc604db0047d05ee0f8b46ec79d883",
+      "size": 103362
     },
     {
       "path": "frontend/src/components/nle/nleMediaBinModel.ts",
@@ -452,13 +467,18 @@
     },
     {
       "path": "frontend/src/components/nle/nleWorkspace.css",
-      "sha256": "sha256:2c29f24944db31a8813b338f4478765c5919d28b9856947f5c733d9eace72bff",
-      "size": 86568
+      "sha256": "sha256:7493813e987012241d05ce0e88098d8752c06d990ddba0faebc4d21092dbbb96",
+      "size": 89410
     },
     {
       "path": "frontend/src/components/nle/nleWorkspaceBinding.ts",
-      "sha256": "sha256:a2683c19cf08b7e8523565299285f4fd57aaa29b0069567f8377bd8d4cd6256a",
-      "size": 5271
+      "sha256": "sha256:ff952b5133f7497279f1f983e1414c95feda19dc260ac8424a2246bfc9156a91",
+      "size": 5566
+    },
+    {
+      "path": "frontend/src/components/nle/proposalPrompt.ts",
+      "sha256": "sha256:04e1bf4470efca25eb273cdbd8ba46e25811e3a9c96a4f681bef9c0af8427fca",
+      "size": 2760
     },
     {
       "path": "frontend/src/components/nle/useNleAssetPreparation.ts",
@@ -537,13 +557,13 @@
     },
     {
       "path": "frontend/src/components/plainReasons.ts",
-      "sha256": "sha256:e9e618e61b9c95d13825c704e54e8bb92c15aced29ca0be7f6aa268f4fab9f5e",
-      "size": 57871
+      "sha256": "sha256:db9d36dca5165568d0637958b24d4d2766326a94eed0db58a72370490293e554",
+      "size": 77439
     },
     {
       "path": "frontend/src/components/productionStateLabels.ts",
-      "sha256": "sha256:4e7f0efed1c23c6b401494367766aa37361c1ea2890c586761f47389b8cb921e",
-      "size": 8174
+      "sha256": "sha256:4a171b90363c3324a9ac78d05146dbd7b0031872f9e13896235cf86819a31fad",
+      "size": 9024
     },
     {
       "path": "frontend/src/components/promptGrammar.ts",
@@ -611,6 +631,11 @@
       "size": 62510
     },
     {
+      "path": "frontend/src/contracts/continuationLattice.ts",
+      "sha256": "sha256:9c6c50cb6c903f652173df48f795f00453160957e399a560dc865d3944c12bd3",
+      "size": 1511
+    },
+    {
       "path": "frontend/src/contracts/embeddedAudioFollowerCodec.ts",
       "sha256": "sha256:176da0b1b2ad072ffd9b7dfcb10649f3ecc59339328d22c6e15f0035f2d8421d",
       "size": 3340
@@ -622,13 +647,13 @@
     },
     {
       "path": "frontend/src/contracts/generatedSurface.ts",
-      "sha256": "sha256:69fdf981d7e0560529e175deec9d698ebefc0c1f7c31839063b6ea701423447d",
-      "size": 15601
+      "sha256": "sha256:842eeb47d8cd57292de7131e813b8758dd7387b62c6caeafaae4c997de109440",
+      "size": 15885
     },
     {
       "path": "frontend/src/contracts/generationProfileCodec.ts",
-      "sha256": "sha256:f7a03a933214ed13d6705a2f3d30c22df1b4a59d8624275c24b7c4208697fabb",
-      "size": 7868
+      "sha256": "sha256:95f4141266859a220360a433136fe234305d114e2516d23945d1979d430b9b04",
+      "size": 9545
     },
     {
       "path": "frontend/src/contracts/generationSequenceCodec.ts",
@@ -637,8 +662,8 @@
     },
     {
       "path": "frontend/src/contracts/managedQualificationCodec.ts",
-      "sha256": "sha256:9a58a99ed4aa006192db2c3999d1c61400ebbb04501c1577ee61102ed17460bc",
-      "size": 6753
+      "sha256": "sha256:637aaf6837e457be5c8fca1fc30e0097b5c71b1f7ac85b28e2c1711df3610c97",
+      "size": 8303
     },
     {
       "path": "frontend/src/contracts/mediaRuntimeCodec.ts",
@@ -672,13 +697,13 @@
     },
     {
       "path": "frontend/src/contracts/productionPlanningCodec.ts",
-      "sha256": "sha256:aee9806a6097f8bde615d9d6b97684286801c8dcc1f229bbe138b3d43d5a25ff",
-      "size": 13642
+      "sha256": "sha256:71e19293e1ed6e0184d1a59c866de3f175bbd115e728438c9806fa68486fdeaa",
+      "size": 26710
     },
     {
       "path": "frontend/src/contracts/productionWorkbenchCodec.ts",
-      "sha256": "sha256:109796abd258a4d8ddde18db88d20e2e2f9464fad64f6ef437a6fdad87323937",
-      "size": 49038
+      "sha256": "sha256:a688aec22cffbc52c4ac581dc652c41bc3b5c68ec5b1ede0e5c82ad24d778e95",
+      "size": 53007
     },
     {
       "path": "frontend/src/contracts/projectDocumentCodec.ts",
@@ -732,8 +757,8 @@
     },
     {
       "path": "frontend/src/entry.tsx",
-      "sha256": "sha256:002305e97c737b57e1183346a481d393d6a65c8ab1d3abd77df95496e9c12070",
-      "size": 13891
+      "sha256": "sha256:1acc8634e633495dd418ca9522c66a78344c720624e567e8ddc03b41791b2aed",
+      "size": 14338
     },
     {
       "path": "frontend/src/host-modules.d.ts",
@@ -742,8 +767,8 @@
     },
     {
       "path": "frontend/src/host/appMode.ts",
-      "sha256": "sha256:fe83f72921233f3bd25285af8de70c26da82eacdbffa3e1c2de9187fb1f6305f",
-      "size": 43828
+      "sha256": "sha256:57f1aa6b6672adc5b1dac06eef3f2165471391bf03b6f9f08a519706f73203a9",
+      "size": 44453
     },
     {
       "path": "frontend/src/host/appModeAdmission.ts",
@@ -756,34 +781,49 @@
       "size": 6506
     },
     {
+      "path": "frontend/src/host/appModeCanvasSources.ts",
+      "sha256": "sha256:27f0a048b63aa4ed0cb61a047b603ce9c4c9e8758457e3e896f4290d72057a40",
+      "size": 1646
+    },
+    {
       "path": "frontend/src/host/appModeCensus.ts",
       "sha256": "sha256:8c50bee068d4ed28c548f406268d99e6da1a082c6416a4ffd123a8518630b1ae",
       "size": 22757
     },
     {
       "path": "frontend/src/host/appModeContract.ts",
-      "sha256": "sha256:6d7324a7f3c11d7cadc04beefe6febed2b15504daaae3159d8a7f32cbdf602b4",
-      "size": 38232
+      "sha256": "sha256:964a89b58aace673bcd07e92b644daf6dec13455da6224cdf8067f9108a2d686",
+      "size": 42579
     },
     {
       "path": "frontend/src/host/appModeError.ts",
-      "sha256": "sha256:ed4a05d504e5552b194626fd1044b61d244a4be45ddbbe76ce06b86f7641b797",
-      "size": 5174
+      "sha256": "sha256:3d9e2f694c92f374017d0a9520370b14a1f4aedfea9721ba9510365dc4aa6a72",
+      "size": 6023
     },
     {
       "path": "frontend/src/host/appModeExistingRoute.ts",
-      "sha256": "sha256:6f56402203717983531a8250f5904117d5fd0db2836133b6b3db653e360f9255",
-      "size": 44617
+      "sha256": "sha256:cf037f7d2fe1ef23657d1cccf226c90b995973135674554fd5f70b5b295ab6ef",
+      "size": 44854
+    },
+    {
+      "path": "frontend/src/host/appModeFastGenerationFamily.ts",
+      "sha256": "sha256:ac282e04345d1e9201f8e476b8ecc1ef10324c54124f2d8a8caa20220dcf4de1",
+      "size": 2331
     },
     {
       "path": "frontend/src/host/appModeManagedPreparation.ts",
-      "sha256": "sha256:144827444a59429b9276643345446169fbd23a74fc9e6c6270cc127f34aeb687",
-      "size": 18732
+      "sha256": "sha256:16362395d183f824b1c6ce573c998ebd86c8b77616f8aa69bad7e72675590639",
+      "size": 22583
+    },
+    {
+      "path": "frontend/src/host/appModeModelFiles.ts",
+      "sha256": "sha256:eacdacc6c54777a0e94c1cb77d0e09172ac2fcb8579c5ec52e4cccb5879f0180",
+      "size": 2388
     },
     {
       "path": "frontend/src/host/appModeProfileAdmission.ts",
-      "sha256": "sha256:d73348fefa1fd06932eac8c87208e65764075b93f8a9a3d1eb8791d1929a6c4a",
-      "size": 2096
+      "sha256": "sha256:4ab0fe26f2afc9f3b6730493f198e22cdb2a6f121c3c3f6b39df34c542512b4a",
+      "size": 3450
     },
     {
       "path": "frontend/src/host/appModeQualification.ts",
@@ -791,14 +831,19 @@
       "size": 1813
     },
     {
+      "path": "frontend/src/host/appModeReferenceRoute.ts",
+      "sha256": "sha256:1fbb8b4598f888f6ad3e3cf77b0eb1585d9dbea10d32bc0aa247711751932a97",
+      "size": 5372
+    },
+    {
       "path": "frontend/src/host/appModeRoutes.ts",
-      "sha256": "sha256:659b222130f5ae19d49590475367e2479198451246401f407b7ececfad37a652",
-      "size": 22523
+      "sha256": "sha256:81c98dd2dc088647d81e817ec3a1045e3e9ad2bf81dd1c6d4b411e1a20b5a092",
+      "size": 31977
     },
     {
       "path": "frontend/src/host/appModeSourceObservation.ts",
-      "sha256": "sha256:8c32f7a549d18f976bf68f4db4394fbbe0d5ceebde06123c5dc5a4424b980370",
-      "size": 2577
+      "sha256": "sha256:fb1d39807132924c40a25d7d19961923cae96066795d2b19aeaa43f8aea43d79",
+      "size": 4260
     },
     {
       "path": "frontend/src/host/appModeTemplateSources.ts",
@@ -897,8 +942,8 @@
     },
     {
       "path": "frontend/src/host/comfyPromptHistory.ts",
-      "sha256": "sha256:7c2464b9578e71c4b8a22976f6a56f9eb97ec50d98375907b50df7b8493c7d1c",
-      "size": 11950
+      "sha256": "sha256:ab1ce0ce6618e69d35d94052e43e257df5428e44ec3321cc5173c4173e613ab5",
+      "size": 13990
     },
     {
       "path": "frontend/src/host/compiledMetadata.ts",
@@ -911,9 +956,19 @@
       "size": 3855
     },
     {
+      "path": "frontend/src/host/customAssetResolution.ts",
+      "sha256": "sha256:b4723e0804079eac7f0a07e3d99146830951d1ff432b0aca593309dc391ec457",
+      "size": 11956
+    },
+    {
       "path": "frontend/src/host/durationResolutionClient.ts",
       "sha256": "sha256:223c1a16583a677c4e2a20e231957d4ed78151d8a4cabae8c88e81a01f4141d5",
       "size": 5116
+    },
+    {
+      "path": "frontend/src/host/fastGenerationSettings.ts",
+      "sha256": "sha256:d35a7c75406b38c563c8777a216d2af27eb6b7fbeebe0c10b7abb98df3f1465d",
+      "size": 7764
     },
     {
       "path": "frontend/src/host/generationProfileClient.ts",
@@ -924,6 +979,11 @@
       "path": "frontend/src/host/generationSequence.ts",
       "sha256": "sha256:da82c625898fb01ac40bed089f9501529d5f933e53f471dd9275c2b8e4d86806",
       "size": 7172
+    },
+    {
+      "path": "frontend/src/host/generationSteps.ts",
+      "sha256": "sha256:fba87bb7092917332d86ebadedff61c704a3baabdd6d4a78556983521ede0867",
+      "size": 11387
     },
     {
       "path": "frontend/src/host/graphAdapter.ts",
@@ -972,8 +1032,8 @@
     },
     {
       "path": "frontend/src/host/hostModuleTypes.ts",
-      "sha256": "sha256:e73d883088c63c7d00f6badafc2b87cb60427956c9789f3966c8e7d4264c2141",
-      "size": 2862
+      "sha256": "sha256:8588484ea44a53fcbbb947cbd99e59c522cdadf568dc8fc1ed4735d1244b3146",
+      "size": 3366
     },
     {
       "path": "frontend/src/host/hostSeamContract.ts",
@@ -982,8 +1042,8 @@
     },
     {
       "path": "frontend/src/host/hostSeams.ts",
-      "sha256": "sha256:4649306f6a9fc9c1d3965fd39b8af2b2eaca9b1660899bc85b5f757bb9399398",
-      "size": 12770
+      "sha256": "sha256:770c0a48ad4fa85cecb5ee3c2b20354cf1177b0666f15096b750604348ccf670",
+      "size": 16147
     },
     {
       "path": "frontend/src/host/hostTheme.ts",
@@ -1022,13 +1082,18 @@
     },
     {
       "path": "frontend/src/host/inputGeometry.ts",
-      "sha256": "sha256:97ee1babb6779dea38b9b29f9088d0771efa88464d4fe78687f51b8f645d23be",
-      "size": 7072
+      "sha256": "sha256:474c09d93fa2039fe868a127724b5e0e8813dfa02000862102b70e3122619e8a",
+      "size": 9352
     },
     {
       "path": "frontend/src/host/languageSettings.ts",
       "sha256": "sha256:be932c7a244106064164b872c4fed7b57b60f6365fe7813674d4eced7569092b",
       "size": 3817
+    },
+    {
+      "path": "frontend/src/host/managedPreparedContextContract.ts",
+      "sha256": "sha256:5bc1eb4796b369c2769fbdff16fcb76f108eeb94d0a3c1a9d64fc3a664990363",
+      "size": 5471
     },
     {
       "path": "frontend/src/host/managedProductionContext.ts",
@@ -1037,8 +1102,8 @@
     },
     {
       "path": "frontend/src/host/managedQualificationActions.ts",
-      "sha256": "sha256:f0cc91655f1c189de2038ffaeaa0eb403ab688148b2512740bc2ea9368816406",
-      "size": 4450
+      "sha256": "sha256:da0ea136f420e41dfa2ebb01bee90e2198cf701b1216d3efca4babfadd3d430f",
+      "size": 5375
     },
     {
       "path": "frontend/src/host/managedSequence.ts",
@@ -1047,28 +1112,28 @@
     },
     {
       "path": "frontend/src/host/managedSequenceAuthority.ts",
-      "sha256": "sha256:9cf15fb01622e8449d7bbcec80e01d4ce73e89330ed21deb0d92d7a2a9929bca",
-      "size": 5648
+      "sha256": "sha256:db47fe2bffda26ed395d2d844f63a3ba0b08d3ea0f13f555f3ec118bcea2a7aa",
+      "size": 11361
     },
     {
       "path": "frontend/src/host/managedSequenceClient.ts",
-      "sha256": "sha256:e0412e8fd7f0c9f1a7146af3f04943f8c62f4c2d5fa69b30a015e9eb5fed4711",
-      "size": 27029
+      "sha256": "sha256:434bc21ebc8727fffe0497c253eadf490911a9e91fa07e9a1d151ca99d641963",
+      "size": 34397
     },
     {
       "path": "frontend/src/host/managedSequenceDiagnostics.ts",
-      "sha256": "sha256:a23cfa8afe5b87132b1c81641d41268cc56a61ed07759ab3b5c5a63ae06b1da4",
-      "size": 9190
+      "sha256": "sha256:12f0a7daf1b1bc12e69b96859e555ede424904c54b04164be9fec50473788c83",
+      "size": 9214
     },
     {
       "path": "frontend/src/host/managedSequenceRunner.ts",
-      "sha256": "sha256:68e12bf218216bd87fd1f91d7e5b36b9cad3aa648e744ce18d47a6365c80c98e",
-      "size": 43734
+      "sha256": "sha256:08229faf0b3b8d9ae2120e89c65dc8e81c651317b83ac69f779866951213a262",
+      "size": 43778
     },
     {
       "path": "frontend/src/host/managedSequenceRunnerContract.ts",
-      "sha256": "sha256:e329ea872eadb40158b3b707f088c84b32c30c30c34c13c05c34da7d6ea041a0",
-      "size": 6902
+      "sha256": "sha256:d99a1ddf8f0e4307bd4a64fa7d24a59894f62f58d71788662a8489474be7543c",
+      "size": 8278
     },
     {
       "path": "frontend/src/host/mediaRuntimeClient.ts",
@@ -1079,6 +1144,16 @@
       "path": "frontend/src/host/modalKeyboardGuard.ts",
       "sha256": "sha256:3d97965de37387575d53e5afacad27ddbf68944abaeba969655d55507847c664",
       "size": 10876
+    },
+    {
+      "path": "frontend/src/host/modelFileReadiness.ts",
+      "sha256": "sha256:9a907d140822c2d3b2a48a9a133e767a3b4bfa3c7d5bdd9684b67548caedb67a",
+      "size": 4520
+    },
+    {
+      "path": "frontend/src/host/modelFileSettings.ts",
+      "sha256": "sha256:338c50467db9ab1c13bbc07d99141cd1e1be6c6047bb06f8f471cc21ebab22db",
+      "size": 10136
     },
     {
       "path": "frontend/src/host/nleAudioPeaksCache.ts",
@@ -1102,13 +1177,13 @@
     },
     {
       "path": "frontend/src/host/officialAssetResolution.ts",
-      "sha256": "sha256:a7fe671ff1ec2a148649f2fb188e05dab2a08d3407d61a0ccb5916b8ee2fb9f6",
-      "size": 22212
+      "sha256": "sha256:9b0ae998cccb49bc5bb666c410dd49831ff22a372372b7e1d1c0d0f7a3f88449",
+      "size": 22486
     },
     {
       "path": "frontend/src/host/ownedGraphIdentity.ts",
-      "sha256": "sha256:1e9b9af013c0f6e567d8e2c3e4454c7d23afa396a106e7ee67f438f9a9d8c398",
-      "size": 6758
+      "sha256": "sha256:d2fde9073ed0a4ef56d88024bf247503dc2deaf19e996d6fbe87c2504fddd8ed",
+      "size": 11158
     },
     {
       "path": "frontend/src/host/perceptionHostClient.ts",
@@ -1117,28 +1192,28 @@
     },
     {
       "path": "frontend/src/host/preparedCanonicalStart.ts",
-      "sha256": "sha256:03c13235d7b5a546b7c4acb55d718530218119aafbe7eb6eb0b806fefba8bc61",
-      "size": 4249
+      "sha256": "sha256:8e12943d91a5d6549265c511c7314d709dc9c8d2c8ee9ceb4b15b876e5ceacc9",
+      "size": 5664
     },
     {
       "path": "frontend/src/host/preparedSequenceAdmission.ts",
-      "sha256": "sha256:95cee7768f0079302b3b6cab43091132eff1c374accfb0bd038c396b95877bfd",
-      "size": 7396
+      "sha256": "sha256:55a3323b7e7bae7a7a46dde5f93c86217eba0dbb5e9ae16ab4328ae5596c2fc0",
+      "size": 15870
     },
     {
       "path": "frontend/src/host/preparedSequenceGraph.ts",
-      "sha256": "sha256:c0db0c77c0b7811149cf99604d66e175bd602b82aafc8d5e2fad8c966cd94403",
-      "size": 13136
+      "sha256": "sha256:6ffd7b68ca3b7deb8fe6083902fc7e287c85260c7d9a4f6a06be45a3f17d06da",
+      "size": 19781
     },
     {
       "path": "frontend/src/host/preparedSequenceMedia.ts",
-      "sha256": "sha256:8f372aae623b07a5e33f12a210604622f8ee395550edc81abe6726d389137f77",
-      "size": 7455
+      "sha256": "sha256:d7873d228f83d38c4c419d27c0580e882ac456db21229695fb871b4b0f3325cb",
+      "size": 11703
     },
     {
       "path": "frontend/src/host/preparedSequenceObservation.ts",
-      "sha256": "sha256:48d397fdaa16fe069b6414af3467a49975385243c699f482e90a89b07294d538",
-      "size": 10081
+      "sha256": "sha256:e8fe50e27694488509ba6ff942055aa2d42238c2301836929d997bc9db25c77b",
+      "size": 17538
     },
     {
       "path": "frontend/src/host/privateCanonicalPrompt.ts",
@@ -1152,13 +1227,18 @@
     },
     {
       "path": "frontend/src/host/productionAuthoringImportClient.ts",
-      "sha256": "sha256:0fa88f6ff27e582f100a5f7a1e3c50c7f1d7e8e6d2c6e83ffcd30f852dc3f42e",
-      "size": 8048
+      "sha256": "sha256:239c58c86720ee2724511076e3ff9c36e8cd1a88816229dbfabd6829f3ddbbb3",
+      "size": 8112
     },
     {
       "path": "frontend/src/host/productionDestination.ts",
       "sha256": "sha256:f7a86ed678634a9bd3aa88ec823fa73daeee1dd58a1c579dc155bcafabed4a72",
       "size": 12340
+    },
+    {
+      "path": "frontend/src/host/productionFilmDownload.ts",
+      "sha256": "sha256:de4e49b14022b6bc98b624cc70956219eee22d9a398e0fa6adc80d9456f07a4c",
+      "size": 3818
     },
     {
       "path": "frontend/src/host/productionGeneration.ts",
@@ -1167,8 +1247,8 @@
     },
     {
       "path": "frontend/src/host/productionManagedChildResolver.ts",
-      "sha256": "sha256:7ce5965f19a2c85b287b4c6c04d4e75007e97e922a69bca1a9dc48aebce448e2",
-      "size": 29350
+      "sha256": "sha256:ef4b899178665f77a835222f5c37becbf646abcd2fba72ac418bcce41dc3300c",
+      "size": 41352
     },
     {
       "path": "frontend/src/host/productionMediaPreview.ts",
@@ -1177,8 +1257,8 @@
     },
     {
       "path": "frontend/src/host/productionPlanningActions.ts",
-      "sha256": "sha256:45728696b29442f7d99deedc29fda3370afc3ef9d727bc9aebb0d74eda9b52fa",
-      "size": 2944
+      "sha256": "sha256:09e83e0acbbdc342f38eb5a6a51704f7e659405c53d03433736c31cb1fee56de",
+      "size": 3153
     },
     {
       "path": "frontend/src/host/productionProposalDispatcher.ts",
@@ -1187,8 +1267,8 @@
     },
     {
       "path": "frontend/src/host/productionSession.ts",
-      "sha256": "sha256:3fc560e72851390e4c55c5d53855a200c898d21d249452c95877d7a0ae566596",
-      "size": 28995
+      "sha256": "sha256:fdfcfa5eb452f378dbcaf41eb13a9c24165b2abfab8f15a0da2aa1897d78fd93",
+      "size": 30908
     },
     {
       "path": "frontend/src/host/projectDocumentClient.ts",
@@ -1212,8 +1292,8 @@
     },
     {
       "path": "frontend/src/host/queueSeam.ts",
-      "sha256": "sha256:39df2dbeca8c023a396ed16fdd58a27d1d24e9ce87ad270e052564ef32d180a8",
-      "size": 13499
+      "sha256": "sha256:d99d54654dc37577c5744af392c1c5d150bfac5125cace76e6d09cde8a87c635",
+      "size": 13518
     },
     {
       "path": "frontend/src/host/referenceBindingIdentity.ts",
@@ -1221,9 +1301,39 @@
       "size": 4523
     },
     {
+      "path": "frontend/src/host/referenceCardBinding.ts",
+      "sha256": "sha256:a63ca0fba325e94057e9a532f0ee50ce90f6c988b5c7308c6daf2d66494ff625",
+      "size": 2450
+    },
+    {
+      "path": "frontend/src/host/referenceRouteReason.ts",
+      "sha256": "sha256:78ccc90601032c41e05a7f21ed062b61dc6bd560e8ce5c43f6e7d1af8e9a443a",
+      "size": 1912
+    },
+    {
       "path": "frontend/src/host/referenceSelection.ts",
       "sha256": "sha256:78394bc48a9f14d45a54a1c5237abc4cfd597ba0d0063f6b0a3e0a5c0300925d",
       "size": 3133
+    },
+    {
+      "path": "frontend/src/host/referenceStillAssets.ts",
+      "sha256": "sha256:deab5a0f87190052dfb7d8f8f77909cd42710f0838e98806f46c79d47b4430d6",
+      "size": 2658
+    },
+    {
+      "path": "frontend/src/host/referenceStillGraph.ts",
+      "sha256": "sha256:86b6ea4a3cd874c406dd2eb7b38472497087488fdd67d6403e324061982c1ec3",
+      "size": 3569
+    },
+    {
+      "path": "frontend/src/host/referenceStillPorts.ts",
+      "sha256": "sha256:8a0af8bdebc5c7ee67b3982258e7d304759bcbe1572f54deca110f4e15b6238a",
+      "size": 2110
+    },
+    {
+      "path": "frontend/src/host/referenceStillRunner.ts",
+      "sha256": "sha256:168214fc31f2efa9d6279f637b5cd0d04396b36951f3270b9bd4c9908e714bc1",
+      "size": 5205
     },
     {
       "path": "frontend/src/host/retainedAssetsClient.ts",
@@ -1236,14 +1346,34 @@
       "size": 3320
     },
     {
+      "path": "frontend/src/host/segmentSeed.ts",
+      "sha256": "sha256:f074f970c26ce1b6024ff5fdcea31a3566cbd2b4556b961120753b3e5b2f2355",
+      "size": 6720
+    },
+    {
+      "path": "frontend/src/host/sequenceClosingGuide.ts",
+      "sha256": "sha256:52e122c1178a90afb082f1b989d420876152cd5b6073eca9126dc44a81401000",
+      "size": 2414
+    },
+    {
+      "path": "frontend/src/host/sequenceContinuationMaterialization.ts",
+      "sha256": "sha256:adcba0b86c29816fecde22ad1b54307fc9c3ebf6ef5622b002dada316d12f108",
+      "size": 17795
+    },
+    {
+      "path": "frontend/src/host/sequenceContinuationPrompt.ts",
+      "sha256": "sha256:92383e5188b31a0d5ac837af618cda37f5eb42c8e9bc6a9b76c8f7d2e84a1bf4",
+      "size": 7026
+    },
+    {
       "path": "frontend/src/host/sequenceCoordinator.ts",
       "sha256": "sha256:1be0849b84f52f25aaa4be95969528de5aa34a75c9634e88dc7515a37f41306e",
       "size": 23163
     },
     {
       "path": "frontend/src/host/sequenceFrameMaterialization.ts",
-      "sha256": "sha256:ce4e3ae1376e2a67cb6e132eb60bef0738735bc7e6cddf5d3613f664d4fa298b",
-      "size": 9220
+      "sha256": "sha256:a5ea3e46db84cebba385ed9c7afe487462b6848c05e43b9a1ef4d821ec1083c8",
+      "size": 9235
     },
     {
       "path": "frontend/src/host/sequenceGeometry.ts",
@@ -1252,18 +1382,18 @@
     },
     {
       "path": "frontend/src/host/sequenceMediaBindings.ts",
-      "sha256": "sha256:ea7e17019dd37d3cdf4376bb73d7b28f36d0174a5108e946352a10dd2042a7a2",
-      "size": 7934
+      "sha256": "sha256:164c6b68e54c0e2f9fac3605e79c395eac4bd84717b02ed581a7fdacf22e2a58",
+      "size": 14186
     },
     {
       "path": "frontend/src/host/sequenceMediaCapture.ts",
-      "sha256": "sha256:d43c872d1c121155dbcc98db6ca176c2d9f9575c42e5b3d5dc12d50299b78805",
-      "size": 11561
+      "sha256": "sha256:9fc35f667145a70a3992ef9bf692aa59638b27b6002b698e613ad454b67b1a80",
+      "size": 12097
     },
     {
       "path": "frontend/src/host/sequenceTemplateCanvas.ts",
-      "sha256": "sha256:2c7bf7fe4c8a6d7a76556009ebb0aaf28676bd99ce56ad6cf635ab29e062abe5",
-      "size": 3727
+      "sha256": "sha256:290f10a393c6a6ad69045f4238e38f0ce4f2b16107a9f837ae6fcdf62efac4e0",
+      "size": 3785
     },
     {
       "path": "frontend/src/host/sidebarActions.ts",
@@ -1272,13 +1402,18 @@
     },
     {
       "path": "frontend/src/host/sidebarHost.ts",
-      "sha256": "sha256:4872216df05932844eca85bef069aa23be5da146f63d1af66113adf289d613e3",
-      "size": 28063
+      "sha256": "sha256:d7b7c0468816a18aa3119d1f0ad0ce183465827db9b875a7729b7103a785c172",
+      "size": 31398
     },
     {
       "path": "frontend/src/host/sidebarWidth.ts",
-      "sha256": "sha256:96537a9e7ae6d6735f424c8931ca6206a56d520afbc49d962c0f17a245fdf287",
-      "size": 16713
+      "sha256": "sha256:ea403f37bd382b7952f660bd771cd00e1e54c6492631a368e2f44ee78bb8d23b",
+      "size": 17768
+    },
+    {
+      "path": "frontend/src/host/splitterRebase.ts",
+      "sha256": "sha256:b0286a44f0ea291a003f6513180467e3c71122aa7025d80b83f6c9aa9d518f3a",
+      "size": 19108
     },
     {
       "path": "frontend/src/host/surroundingsDiff.ts",
@@ -1286,14 +1421,34 @@
       "size": 12472
     },
     {
+      "path": "frontend/src/host/templateAcceleration.ts",
+      "sha256": "sha256:8f8da920c6c4de596edb52901972e8a65225c1a8982191bdfea648da98a1806d",
+      "size": 29181
+    },
+    {
       "path": "frontend/src/host/templateGraphTopology.ts",
-      "sha256": "sha256:401331f4556f39f6f0e237bc718048e33264fd364ac9b5bfae88e9a5488eb230",
-      "size": 38324
+      "sha256": "sha256:7e9032ce5c091e364efd68d529dd100c196f91128b24a703b34a5f18afc5cc8e",
+      "size": 38653
     },
     {
       "path": "frontend/src/host/templateMaterialization.ts",
-      "sha256": "sha256:2efd8a7a3b9143005f6a466bc4b6e69ea2cb7109eb2c7578f178fea1ee15d04a",
-      "size": 41385
+      "sha256": "sha256:930dbf4a0055ca29593452d41236617f45ff184b7fc2685cdb2e7437070f5bc1",
+      "size": 41879
+    },
+    {
+      "path": "frontend/src/host/visualReferenceRecipe.ts",
+      "sha256": "sha256:61531c376afbf87b1d51dcf0f557acd0fc7ac35797bf83624dbb3161c1d0e974",
+      "size": 2771
+    },
+    {
+      "path": "frontend/src/host/visualSequenceMediaCapture.ts",
+      "sha256": "sha256:355f5cd4c4e8a6d38f8b446cd4128af64a2d9deb5e3f4a061dfdaa438a394cff",
+      "size": 17732
+    },
+    {
+      "path": "frontend/src/host/widgetValueWrite.ts",
+      "sha256": "sha256:e7605f3c2e1bdc632f112386610a79b60429e2b8059d0c4e001dd529a03db085",
+      "size": 6879
     },
     {
       "path": "frontend/src/host/workspaceStateClient.ts",
@@ -1302,8 +1457,8 @@
     },
     {
       "path": "frontend/src/i18n/catalog.ts",
-      "sha256": "sha256:f335c962c510c6202c9b0efdf8f1fe91208e16df751f35891a1e1fea224d99a9",
-      "size": 123738
+      "sha256": "sha256:e98b2e8c2502fe9cccd035d6eed2bb71a98b5c3d2fd4c464d560d7ddc9a50383",
+      "size": 130080
     },
     {
       "path": "frontend/src/i18n/diagnostics.ts",
@@ -1321,9 +1476,14 @@
       "size": 3458
     },
     {
+      "path": "frontend/src/lifecycle/appModeAdmissionReader.ts",
+      "sha256": "sha256:530df071c1e67794175ad5a931a99a701bd2b6a998612a40c2adbdfdb9e46d8a",
+      "size": 1796
+    },
+    {
       "path": "frontend/src/lifecycle/appModeCorrelation.ts",
-      "sha256": "sha256:c618443682a2bef52a57f9b5d10dc5f5be49ad65be83bf0e54e8a529a69d14c8",
-      "size": 43512
+      "sha256": "sha256:0dd10e696508d3a1d99bb391c6b3600327b359235a21c1394989a5ab792373ec",
+      "size": 43660
     },
     {
       "path": "frontend/src/lifecycle/appModeMachine.ts",
@@ -1331,9 +1491,14 @@
       "size": 15964
     },
     {
+      "path": "frontend/src/lifecycle/appModeModelFileView.ts",
+      "sha256": "sha256:5199309ab5e6a890981f6c9c818e732d6964f34890c468b31b84d65b3c4a239b",
+      "size": 3766
+    },
+    {
       "path": "frontend/src/lifecycle/appModeSession.ts",
-      "sha256": "sha256:4e0cbfd8e127bc824d03fb7a250bfecd90ad038b29ba77ba17e49afa6752e50d",
-      "size": 48175
+      "sha256": "sha256:fa3b44e3cf7036d2e596032f2f61ba8a237b75742611fed767cf951f0edf44fe",
+      "size": 49191
     },
     {
       "path": "frontend/src/lifecycle/appModeSessionPolicy.ts",
@@ -1342,8 +1507,8 @@
     },
     {
       "path": "frontend/src/lifecycle/extensionRegistration.tsx",
-      "sha256": "sha256:1809d64880e7797171358d024a67c6f3f87bf8b2c7f1bc16c5f79308b3fe54a7",
-      "size": 37791
+      "sha256": "sha256:025b54134b1e71fc16f92b861cae8cdd58c3d11ca54c882fa22559381bb375a3",
+      "size": 41145
     },
     {
       "path": "frontend/src/lifecycle/extensionSetup.ts",
@@ -1367,8 +1532,8 @@
     },
     {
       "path": "frontend/src/lifecycle/managedSerialSession.ts",
-      "sha256": "sha256:39f6f16c5ceeb130b6efab43a7ca32ac8934ef33af78453577ac7432e9241646",
-      "size": 8594
+      "sha256": "sha256:1599f021f09a9441e32f7dad22219cc6867274525a1dab8ec5ba4e65b46e1efc",
+      "size": 8763
     },
     {
       "path": "frontend/src/lifecycle/mediaRuntimeSession.ts",
@@ -1377,13 +1542,23 @@
     },
     {
       "path": "frontend/src/lifecycle/mountController.tsx",
-      "sha256": "sha256:965eed8fc40025cb306254dbec01a83056586ddb1c1454fa6c19350aab05fdb9",
-      "size": 6287
+      "sha256": "sha256:84d9199dd7334c4154e095976b4c7252dffd31c66607eef3119ef9617746416a",
+      "size": 6537
+    },
+    {
+      "path": "frontend/src/lifecycle/nleFastGenerationStart.ts",
+      "sha256": "sha256:55208c36ea7c11732e1f3b58e97c811997880f05d37edc66469e9cfd31bead9d",
+      "size": 4405
     },
     {
       "path": "frontend/src/lifecycle/nleOwnerRenewal.ts",
       "sha256": "sha256:575ea1fd8f1bfd3d1d8f7fc684b8ea586c4c38dd99d7669922a3b00dcc647e09",
       "size": 4609
+    },
+    {
+      "path": "frontend/src/lifecycle/nleReferenceRoute.ts",
+      "sha256": "sha256:50c1ff632566621b4716034ac9181c1b95a1620f56620131f1d106a711289343",
+      "size": 7397
     },
     {
       "path": "frontend/src/lifecycle/nleRenderCapabilityRead.ts",
@@ -1392,8 +1567,8 @@
     },
     {
       "path": "frontend/src/lifecycle/nleSequenceUi.ts",
-      "sha256": "sha256:26f473b0d24ab9c578d8e0f3ea81d3d1b8b7bb3f23eb3e6b93d4e9d29ea372e2",
-      "size": 1651
+      "sha256": "sha256:a531c1e4f9e94196d49e574dba0a36b147133edd367b65f4a177fc8813aaf1c7",
+      "size": 2622
     },
     {
       "path": "frontend/src/lifecycle/nleWorkspaceImport.ts",
@@ -1401,14 +1576,19 @@
       "size": 27306
     },
     {
+      "path": "frontend/src/lifecycle/nleWorkspaceOwnerRenewal.ts",
+      "sha256": "sha256:65a990e98abae85ff91e41cdfece794f0c075a80ceb38327166b63665b2c343b",
+      "size": 2985
+    },
+    {
       "path": "frontend/src/lifecycle/nleWorkspacePlanning.ts",
-      "sha256": "sha256:3c48edd7172ca36165509bab1d0d6e532a4494c24593a37e90535f08e3c6c9e5",
-      "size": 16926
+      "sha256": "sha256:ee2c1a47b2912ccc6b5a9637f241aece9b2d7cb06d832c53e272f0e1046bed58",
+      "size": 27656
     },
     {
       "path": "frontend/src/lifecycle/nleWorkspaceSession.ts",
-      "sha256": "sha256:900562422e249270a25fa6fa0284092715c52895fb03a8ef371e5adc8f9b026e",
-      "size": 41121
+      "sha256": "sha256:72d83f00e24bac20f0e1279c4337e954c11c3c8e645e59fb93fb2be7c5ec0181",
+      "size": 42973
     },
     {
       "path": "frontend/src/lifecycle/perceptionHostSession.ts",
@@ -1417,8 +1597,8 @@
     },
     {
       "path": "frontend/src/lifecycle/presentationBinding.tsx",
-      "sha256": "sha256:7542df0006e1c134e21a6e80065bf93d6c022b0c6ba2bf745312fe226e303015",
-      "size": 33087
+      "sha256": "sha256:a4a9422a43609c95051628cfd61d0ef0d91b3ebd962044f341495321de077c0e",
+      "size": 35159
     },
     {
       "path": "frontend/src/lifecycle/projectFileSession.ts",
@@ -1442,8 +1622,8 @@
     },
     {
       "path": "frontend/src/lifecycle/shellSession.ts",
-      "sha256": "sha256:7492b2b93a6d2bfff858c0f57db564c0eda7cbd712557ba5af0973cd67f333d7",
-      "size": 21688
+      "sha256": "sha256:045520f690f6bf0427aadf9cf84a0ea019f223625fe575ae5ba4c9cd26ad72fb",
+      "size": 24573
     },
     {
       "path": "frontend/src/lifecycle/workspaceStateSession.ts",
@@ -1622,8 +1802,8 @@
     },
     {
       "path": "frontend/src/state/managedJournal.ts",
-      "sha256": "sha256:e0a95833df417c1da394b3102697ebaf062e9ea85c140b7d855b6d64a4cc084a",
-      "size": 37041
+      "sha256": "sha256:27600eb181cc4bb8a6238597179823737e87527ce7cea83f07b8fa4b4d010862",
+      "size": 37740
     },
     {
       "path": "frontend/src/state/mediaRuntimeState.ts",
@@ -1632,8 +1812,8 @@
     },
     {
       "path": "frontend/src/state/nleWorkspaceState.ts",
-      "sha256": "sha256:268c6918168233ed668946e05a91682386cf6972e8c1064a163cb1db9ffe14a2",
-      "size": 8281
+      "sha256": "sha256:b71ed6d2fdfac0a0bba5cb9b42ea4d45b2575712a49fc22e43dce51810514ce0",
+      "size": 12030
     },
     {
       "path": "frontend/src/state/perceptionHostState.ts",
@@ -1642,8 +1822,8 @@
     },
     {
       "path": "frontend/src/state/preparedCanvasGuidance.ts",
-      "sha256": "sha256:b0b0617f01c8291c44ba682cfcc66fc390339859057999abeff9bb2683b5c55d",
-      "size": 1752
+      "sha256": "sha256:80c09f59567c84c0ba6ce6a484d130b4720dd61dc9979c6770a5f17cbcee746a",
+      "size": 2262
     },
     {
       "path": "frontend/src/state/semanticProposalReview.ts",
@@ -1652,8 +1832,8 @@
     },
     {
       "path": "frontend/src/state/shellState.ts",
-      "sha256": "sha256:58cc97f71aedfadc0acd998bf563537188de676d363a360b8e316328e93feb3d",
-      "size": 18101
+      "sha256": "sha256:d3baf3c3c72eaf9c067eb14e34d8120d4e2da2347bc6b007e34630119d3a7d15",
+      "size": 19504
     },
     {
       "path": "frontend/src/state/sidebarRetention.ts",
@@ -1667,13 +1847,13 @@
     },
     {
       "path": "frontend/src/state/storyboardScript.ts",
-      "sha256": "sha256:91e4ab35d3f06a126fe8375201870a1f4f4988e6c520feabb53bfe022769526d",
-      "size": 7974
+      "sha256": "sha256:9084cba893a903290fbb699ee41ff0aa70d686bf6c33925a17521d78e44c5b34",
+      "size": 9412
     },
     {
       "path": "frontend/src/styles/tokens.css",
-      "sha256": "sha256:f841961b631656c258ebcea0f2d162b345ddfee0f70b398f1b0afe9ba02fda86",
-      "size": 85320
+      "sha256": "sha256:e6391071b1c45260047b87103c9e10cbcd54fe76c9744bb83bb36b96a894edd0",
+      "size": 171866
     },
     {
       "path": "frontend/tsconfig.json",
@@ -1697,7 +1877,7 @@
     },
     {
       "path": "governance/contracts/sbom.spdx.json",
-      "sha256": "sha256:32696ce7c3029b0210a92c3aca38296721592e0c8b85338d503aac0c7f7cfb81",
+      "sha256": "sha256:ccad1cf2513b8a0520a5a3e8fa0d342d782d86c38efd075efe488376ce46e0a1",
       "size": 82650
     },
     {
@@ -1707,7 +1887,7 @@
     },
     {
       "path": "pyproject.toml",
-      "sha256": "sha256:044bf276b2c2e6101825fa35f1c360f12d3ab307e8011100cac142efd00c2924",
+      "sha256": "sha256:da511c13431a036e12149149a1d7130ca7df96521c988ed8f3d3ef0372ed2472",
       "size": 4095
     },
     {
@@ -1730,15 +1910,15 @@
   "runtime_entries": [
     {
       "path": "comfyui_h3_context/web/h3-context-sidebar.js",
-      "sha256": "sha256:3ceff7b6ed79f4300945eae369f4f4d70026bb2682e550566e714f0de81e91c3",
-      "size": 3933669
+      "sha256": "sha256:2eb9d4c232a9b5232309057aa281dbdde6c5704c4d26c7160addc063aacb4e7b",
+      "size": 4136047
     }
   ],
   "schema": "h3-context-supply-chain/1",
   "spdx": {
     "package_count": 180,
     "path": "governance/contracts/sbom.spdx.json",
-    "sha256": "sha256:32696ce7c3029b0210a92c3aca38296721592e0c8b85338d503aac0c7f7cfb81",
+    "sha256": "sha256:ccad1cf2513b8a0520a5a3e8fa0d342d782d86c38efd075efe488376ce46e0a1",
     "version": "SPDX-2.3"
   },
   "version": 1

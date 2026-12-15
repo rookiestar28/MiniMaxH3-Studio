@@ -65,6 +65,47 @@ class HostSeamSourceCensusTests(unittest.TestCase):
                 ("frontend/src/entry.tsx:app.unclassifiedHostMutation",),
             )
 
+    def test_root_graph_aliases_belong_to_the_graph_seam_and_no_other(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = root / "frontend" / "src" / "host" / "sample.ts"
+            path.parent.mkdir(parents=True)
+            path.write_text(
+                "const a = app.rootGraphOrUndefined; const b = app.rootGraph;",
+                encoding="utf-8",
+            )
+            detected, unknown = scan_host_seams(root)
+            self.assertEqual(unknown, ())
+            self.assertEqual(detected["frontend.app.graph"], {"frontend/src/host/sample.ts"})
+            others = {seam for seam, paths in detected.items() if paths} - {"frontend.app.graph"}
+            self.assertEqual(others, set())
+
+    def test_canvas_read_in_a_file_that_does_not_name_the_probe_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = root / "frontend" / "src" / "host" / "other.ts"
+            path.parent.mkdir(parents=True)
+            path.write_text("const canvas = app.canvas;", encoding="utf-8")
+            _detected, unknown = scan_host_seams(root)
+            self.assertEqual(unknown, ("frontend/src/host/other.ts:app.canvas",))
+
+    def test_other_canvas_facade_members_fail_closed_even_in_the_probe_file(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = root / "frontend" / "src" / "host" / "probe.ts"
+            path.parent.mkdir(parents=True)
+            path.write_text(
+                "const source = probeGraphSwapSource(app); const canvas = app.canvas;\n"
+                "const reach = app.canvasInternal;",
+                encoding="utf-8",
+            )
+            detected, unknown = scan_host_seams(root)
+            # The probe file may read `app.canvas` itself and nothing else of the facade.
+            self.assertEqual(unknown, ("frontend/src/host/probe.ts:app.canvasInternal",))
+            # Its use site is counted under the existing graph-events seam; no seam of its own.
+            self.assertEqual(detected["frontend.app.graph.events"], {"frontend/src/host/probe.ts"})
+            self.assertNotIn("frontend.app.canvas.set_graph_event", detected)
+
     def test_stale_or_missing_declared_source_path_is_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

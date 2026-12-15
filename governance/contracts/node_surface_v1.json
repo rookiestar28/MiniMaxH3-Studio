@@ -45,6 +45,8 @@
     "H3ReferenceRegistryNode",
     "H3SemanticProposalNodeError",
     "H3SemanticProposalProducerNode",
+    "H3SequenceContinuationFinishNode",
+    "H3SequenceContinuationTailNode",
     "H3SourceProfiledRendererNode",
     "H3VisualPerceptionProducerNode",
     "HIERARCHICAL_REDUCTION_DISPLAY_NAME",
@@ -102,6 +104,10 @@
     "SEMANTIC_PROPOSAL_PRODUCER_DISPLAY_NAME",
     "SEMANTIC_PROPOSAL_PRODUCER_NODE_ID",
     "SEMANTIC_PROPOSAL_REVIEW_AUTHORITY_SOCKET_TYPE",
+    "SEQUENCE_CONTINUATION_FINISH_DISPLAY_NAME",
+    "SEQUENCE_CONTINUATION_FINISH_NODE_ID",
+    "SEQUENCE_CONTINUATION_TAIL_DISPLAY_NAME",
+    "SEQUENCE_CONTINUATION_TAIL_NODE_ID",
     "SOURCE_PROFILED_PROMPT_SOCKET_TYPE",
     "SOURCE_PROFILED_RENDERER_DISPLAY_NAME",
     "SOURCE_PROFILED_RENDERER_NODE_ID",
@@ -113,7 +119,7 @@
     "VISUAL_PERCEPTION_NODE_ID",
     "VISUAL_PRODUCER_SOCKET_TYPE"
   ],
-  "fingerprint": "sha256:f0641bf9113d93f6307638986a816260a41eb86802d970f2db4574b02c5b8d19",
+  "fingerprint": "sha256:e9940258b8e03192b0ce8e938ef1c034a284c4a3c46955a992365b19f20045f8",
   "mapping_order": [
     "comfyui_h3_context.H3Context.Request",
     "comfyui_h3_context.H3Context.ReferenceRegistry",
@@ -142,7 +148,9 @@
     "comfyui_h3_context.H3Context.HierarchicalEvidenceReduction",
     "comfyui_h3_context.H3Context.ConstrainedSemanticPlanning",
     "comfyui_h3_context.H3Context.SourceProfiledRenderer",
-    "comfyui_h3_context.H3Context.LocalReconstruction"
+    "comfyui_h3_context.H3Context.LocalReconstruction",
+    "comfyui_h3_context.H3Context.SequenceContinuationTail",
+    "comfyui_h3_context.H3Context.SequenceContinuationFinish"
   ],
   "nodes": [
     {
@@ -2458,6 +2466,102 @@
           "socket_type": "H3_NATIVE_H3_WIRING"
         }
       ]
+    },
+    {
+      "category": "h3_context/continuation",
+      "class_name": "H3SequenceContinuationFinishNode",
+      "description": "Removes the pinned lead-in from a continuous segment and keeps its ending for the next segment.",
+      "display_name": "H3 Context Sequence Continuation Finish",
+      "function": "execute",
+      "input_is_list": false,
+      "input_order": {
+        "required": [
+          "images",
+          "audio",
+          "handle"
+        ]
+      },
+      "node_id": "comfyui_h3_context.H3Context.SequenceContinuationFinish",
+      "output_is_list": [
+        false,
+        false
+      ],
+      "return_names": [
+        "trimmed_images",
+        "trimmed_audio"
+      ],
+      "return_types": [
+        "IMAGE",
+        "AUDIO"
+      ],
+      "sockets": [
+        {
+          "name": "audio",
+          "options": {
+            "tooltip": "The decoded sound of this segment."
+          },
+          "section": "required",
+          "socket_type": "AUDIO"
+        },
+        {
+          "name": "handle",
+          "options": {
+            "default": "",
+            "multiline": false,
+            "tooltip": "An opaque one-use handle that H3 Studio places here. Leave it as it is: a copied or saved workflow cannot reuse it."
+          },
+          "section": "required",
+          "socket_type": "STRING"
+        },
+        {
+          "name": "images",
+          "options": {
+            "tooltip": "The decoded frames of this segment."
+          },
+          "section": "required",
+          "socket_type": "IMAGE"
+        }
+      ],
+      "validates_inputs": true
+    },
+    {
+      "category": "h3_context/continuation",
+      "class_name": "H3SequenceContinuationTailNode",
+      "description": "Supplies the end of the previous segment so a continuous join starts from the same picture and sound.",
+      "display_name": "H3 Context Sequence Continuation Tail",
+      "function": "execute",
+      "input_is_list": false,
+      "input_order": {
+        "required": [
+          "handle"
+        ]
+      },
+      "node_id": "comfyui_h3_context.H3Context.SequenceContinuationTail",
+      "output_is_list": [
+        false,
+        false
+      ],
+      "return_names": [
+        "images",
+        "audio"
+      ],
+      "return_types": [
+        "IMAGE",
+        "AUDIO"
+      ],
+      "sockets": [
+        {
+          "name": "handle",
+          "options": {
+            "default": "",
+            "multiline": false,
+            "tooltip": "An opaque one-use handle that H3 Studio places here. Leave it as it is: a copied or saved workflow cannot reuse it."
+          },
+          "section": "required",
+          "socket_type": "STRING"
+        }
+      ],
+      "validates_inputs": true
     },
     {
       "category": "h3_context/compiler",

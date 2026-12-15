@@ -103,9 +103,11 @@ MANUAL_RETENTIONS: Mapping[str, str] = {
     "scripts/m14_03_semantic_graph_fixture.py": (
         "sole current byte-identical generator and check for the compressed semantic-graph fixture"
     ),
-    "scripts/m17_10_supported_host_smoke.py": (
-        "bounded supported-host continuity smoke retained for pinned-host requalification"
-    ),
+    # GUARD: `scripts/_supported_host_smoke.py` is absent on purpose. A tracked test loads it
+    # and calls its fixed-video helper, so it has a real reader and the census classifies it as
+    # referenced; keeping an entry here makes the population check fail with `stale`. If that
+    # reader is ever removed the check fails with `missing`, and the entry returns with the reason
+    # "bounded supported-host continuity smoke retained for pinned-host requalification".
     "scripts/m19_07_temporal_qualification.py": (
         "modular temporal qualification entry point retained for reproducible "
         "pinned-source evidence"

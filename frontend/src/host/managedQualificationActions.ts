@@ -1,4 +1,9 @@
 import {
+  assetChoiceFingerprint,
+  chosenModelFiles,
+  type ModelFileChoices,
+} from "./modelFileSettings";
+import {
   decodeManagedReadiness,
   encodeManagedReadinessAction,
   type ManagedReadiness,
@@ -7,6 +12,10 @@ import {
 import type { AutomaticPlanProjection } from "../contracts/productionPlanningCodec";
 import type { ManagedSerialSequenceStartIntent } from "./managedSequenceRunnerContract";
 import { PRODUCTION_PLANNING_ROUTE } from "./productionPlanningActions";
+import {
+  parseManagedGenerationAcceleration,
+  type ManagedGenerationAcceleration,
+} from "./templateAcceleration";
 
 export function createManagedQualificationClient({
   fetchApi,
@@ -77,6 +86,8 @@ export function buildQualifiedManagedStartIntent(
   selection: ManagedReadinessSelection,
   plan: AutomaticPlanProjection,
   generationPlanFingerprint: string,
+  generationAcceleration: ManagedGenerationAcceleration,
+  modelFiles?: ModelFileChoices,
 ): ManagedSerialSequenceStartIntent {
   encodeManagedReadinessAction(
     "validate.start",
@@ -85,7 +96,13 @@ export function buildQualifiedManagedStartIntent(
   );
   const checked = decodeManagedReadiness(readiness);
   const qualification = checked.qualification;
+  // the value Start decided is part of the authorization, so only the closed shape may
+  // enter it. The decoded copy (frozen, no extra key) is what the intent carries.
+  const acceleration = parseManagedGenerationAcceleration(
+    generationAcceleration,
+  );
   if (
+    acceleration === undefined ||
     checked.status !== "ready" ||
     qualification === null ||
     checked.qualification_fingerprint === null ||
@@ -100,14 +117,21 @@ export function buildQualifiedManagedStartIntent(
   ) {
     throw new Error("managed start lacks exact-plan qualification");
   }
+  const chosen = chosenModelFiles(modelFiles);
+  const assetChoice = assetChoiceFingerprint(chosen);
   return {
+    ...(chosen === undefined ? {} : { modelFiles: chosen }),
     authorization: {
       ...selection,
       generation_plan_fingerprint: generationPlanFingerprint,
       compiler_fingerprint: qualification.baseline.compiler_fingerprint,
       host_capability_fingerprint:
         qualification.baseline.host_capability_fingerprint,
+      generation_acceleration: acceleration,
       explicit_intent: "generate_approved_sequence",
+      ...(assetChoice === undefined
+        ? {}
+        : { asset_choice_fingerprint: assetChoice }),
     },
     qualificationFingerprint: checked.qualification_fingerprint,
     segmentIds: [...plan.segment_ids],

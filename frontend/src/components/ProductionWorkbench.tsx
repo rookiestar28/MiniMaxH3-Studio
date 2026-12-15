@@ -3,9 +3,11 @@ import {
   useEffect,
   useLayoutEffect,
   useMemo,
+  useId,
   useRef,
   useState,
 } from "react";
+import type { ReactNode } from "react";
 
 import type {
   AssemblyOutputProfileId,
@@ -28,6 +30,7 @@ import { plainReason } from "./plainReasons";
 import type { ProductionGenerationDisposition } from "../host/productionGeneration";
 import type { ProductionProposalRow } from "../host/productionProposalDispatcher";
 import type { ProductionMediaPreviewState } from "../host/productionMediaPreview";
+import type { ProductionFilmDownloadState } from "../host/productionFilmDownload";
 import {
   MAX_RENDERED_LIST_ITEMS,
   boundedListWindow,
@@ -41,8 +44,10 @@ import {
   SemanticProposalReview,
   type SemanticProposalReviewRequest,
 } from "./SemanticProposalReview";
+import { Notice, type NoticeTone } from "./TextSurfaces";
 import { useRetainedSlot } from "./useRetainedSlot";
 import {
+  boundaryLabelCode,
   productionBlockerTone,
   productionStateLabel,
   productionStateTone,
@@ -53,6 +58,7 @@ import { NlePlanningSection } from "./nle/NlePlanningSection";
 import { ProjectFileControls } from "./ProjectFileControls";
 import type { ProjectFileBinding } from "../lifecycle/projectFileSession";
 import type { NleWorkspaceBinding } from "./nle/nleWorkspaceBinding";
+import { workbenchContinuousJoins } from "../state/nleWorkspaceState";
 
 export type ProductionViewState =
   | Readonly<{ status: "absent" | "loading" | "released" }>
@@ -150,12 +156,17 @@ const copy = {
     statusBand: "Workspace status",
     statusMeta: "rev {revision} · {segments} segments · {seconds} s",
     projectMeta: "Project {project} · {segments} segments",
+    projectName: "Project {project}",
     newProject: "New project",
     projectTarget: "Project target duration (seconds)",
     addedSegment: "Added segment {segment}",
     addedSegmentElsewhere: "Added segment {segment} to Project {project}",
     stateSpine: "{closure}, {job}, {artifact}, {continuity}, {boundary}",
     conflict: "The workspace changed; current backend state is shown.",
+    selectionWaitsForSequence:
+      "Segments can be selected again when the sequence ends.",
+    selectionWaitsForAssembly:
+      "Assemble the sequence first; segments can be selected again after it.",
     predecessorSegment: "Predecessor segment",
     segmentSummary: "{total} segments · {selected} selected",
     segmentRange:
@@ -233,20 +244,37 @@ const copy = {
     understandSelectedCount: "Understand selected ({count})",
     proposalProgress: "Proposal review {ready} of {total}",
     proposalUnavailable: "Proposal source unavailable",
+    proposalSourceUnavailable:
+      "No idea proposal to review. Understand works on segments created from one.",
     proposalNotProvided:
-      "No intent proposal was supplied for the selected segments.",
-    proposalUnbound: "The intent proposal cannot be matched to this segment.",
+      "No idea proposal was supplied for the selected segments.",
+    proposalUnbound: "The idea proposal cannot be matched to this segment.",
     proposalExpired:
-      "The intent proposal expired; obtain it again from its original Context workflow.",
-    proposalStale: "The intent proposal no longer matches this segment.",
+      "The idea proposal expired; obtain it again from its original Context workflow.",
+    proposalStale: "The idea proposal no longer matches this segment.",
     proposalReadFailed:
-      "The intent proposal could not be read; retry while its source remains valid.",
+      "The idea proposal could not be read; retry while its source remains valid.",
     proposalTimeout:
-      "Reading the intent proposal timed out; retry while its source remains valid.",
+      "Reading the idea proposal timed out; retry while its source remains valid.",
     proposalCapacity:
       "Proposal source capacity is full; wait for retained sources to expire.",
     productionUnchanged: "Proposal source added; Production is unchanged.",
     preview: "Preview aggregate output",
+    filmDownload: {
+      button: "Download film",
+      checking: "Preparing the download…",
+      started: "Download started. Your browser shows its progress.",
+      failed: "Download failed: ",
+      reasons: {
+        not_kept:
+          "The film is no longer kept on the host. Generate the sequence again to make a new one.",
+        not_prepared:
+          "The host could not prepare the film, so nothing was sent.",
+        stale: "The project changed. Try again.",
+        busy: "Another download or action is running. Try again when it finishes.",
+        failed: "The download request did not succeed.",
+      },
+    },
     previewSegment: "Preview segment {ordinal}",
     closePreview: "Close preview",
     previewPanel: "Preview result",
@@ -307,12 +335,15 @@ const copy = {
     statusBand: "工作區狀態",
     statusMeta: "版次 {revision} · {segments} 個片段 · {seconds} 秒",
     projectMeta: "專案 {project} · {segments} 個片段",
+    projectName: "專案 {project}",
     newProject: "新專案",
     projectTarget: "專案目標長度（秒）",
     addedSegment: "已加入片段 {segment}",
     addedSegmentElsewhere: "已將片段 {segment} 加入專案 {project}",
     stateSpine: "{closure}、{job}、{artifact}、{continuity}、{boundary}",
     conflict: "工作區已變更，顯示的是目前的後端狀態。",
+    selectionWaitsForSequence: "序列結束後即可再次選取片段。",
+    selectionWaitsForAssembly: "請先組裝序列，組裝完成後即可再次選取片段。",
     predecessorSegment: "前置片段",
     segmentSummary: "{total} 個片段 · 已選取 {selected}",
     segmentRange:
@@ -386,15 +417,30 @@ const copy = {
     understandSelectedCount: "理解所選片段（{count}）",
     proposalProgress: "提案檢視 {ready} / {total}",
     proposalUnavailable: "提案來源不可用",
-    proposalNotProvided: "所選片段未提供意圖提案。",
-    proposalUnbound: "無法將意圖提案對應到此片段。",
-    proposalExpired: "意圖提案已過期；請從原始 Context 工作流程重新取得。",
-    proposalStale: "意圖提案已不再符合此片段。",
-    proposalReadFailed: "無法讀取意圖提案；來源仍有效時可以重試。",
-    proposalTimeout: "讀取意圖提案逾時；來源仍有效時可以重試。",
+    proposalSourceUnavailable:
+      "沒有可檢視的點子提案。「理解」適用於由點子提案建立的片段。",
+    proposalNotProvided: "所選片段未提供點子提案。",
+    proposalUnbound: "無法將點子提案對應到此片段。",
+    proposalExpired: "點子提案已過期；請從原始 Context 工作流程重新取得。",
+    proposalStale: "點子提案已不再符合此片段。",
+    proposalReadFailed: "無法讀取點子提案；來源仍有效時可以重試。",
+    proposalTimeout: "讀取點子提案逾時；來源仍有效時可以重試。",
     proposalCapacity: "提案來源保留空間已滿；請等待既有來源過期。",
     productionUnchanged: "已新增提案來源；製作內容維持不變。",
     preview: "預覽彙總輸出",
+    filmDownload: {
+      button: "下載影片",
+      checking: "正在準備下載…",
+      started: "已開始下載，進度由瀏覽器顯示。",
+      failed: "下載失敗：",
+      reasons: {
+        not_kept: "主機上已不再保留這部成片。請重新產生序列，以取得新的成片。",
+        not_prepared: "主機無法準備這部成片，因此沒有傳送任何內容。",
+        stale: "專案內容已變更，請再試一次。",
+        busy: "另一項下載或操作正在進行，完成後再試。",
+        failed: "下載要求沒有成功。",
+      },
+    },
     previewSegment: "預覽片段 {ordinal}",
     closePreview: "關閉預覽",
     previewPanel: "預覽結果",
@@ -452,12 +498,15 @@ const copy = {
     statusBand: "工作区状态",
     statusMeta: "版次 {revision} · {segments} 个片段 · {seconds} 秒",
     projectMeta: "项目 {project} · {segments} 个片段",
+    projectName: "项目 {project}",
     newProject: "新项目",
     projectTarget: "项目目标时长（秒）",
     addedSegment: "已加入片段 {segment}",
     addedSegmentElsewhere: "已将片段 {segment} 加入项目 {project}",
     stateSpine: "{closure}、{job}、{artifact}、{continuity}、{boundary}",
     conflict: "工作区已变更，显示的是当前的后端状态。",
+    selectionWaitsForSequence: "序列结束后即可再次选择片段。",
+    selectionWaitsForAssembly: "请先组装序列，组装完成后即可再次选择片段。",
     predecessorSegment: "前置片段",
     segmentSummary: "{total} 个片段 · 已选择 {selected}",
     segmentRange:
@@ -531,15 +580,30 @@ const copy = {
     understandSelectedCount: "理解所选片段（{count}）",
     proposalProgress: "提案审阅 {ready} / {total}",
     proposalUnavailable: "提案来源不可用",
-    proposalNotProvided: "所选片段未提供意图提案。",
-    proposalUnbound: "无法将意图提案匹配到此片段。",
-    proposalExpired: "意图提案已过期；请从原始 Context 工作流重新获取。",
-    proposalStale: "意图提案已不再匹配此片段。",
-    proposalReadFailed: "无法读取意图提案；来源仍有效时可以重试。",
-    proposalTimeout: "读取意图提案超时；来源仍有效时可以重试。",
+    proposalSourceUnavailable:
+      "没有可审阅的点子提案。“理解”适用于由点子提案创建的片段。",
+    proposalNotProvided: "所选片段未提供点子提案。",
+    proposalUnbound: "无法将点子提案匹配到此片段。",
+    proposalExpired: "点子提案已过期；请从原始 Context 工作流重新获取。",
+    proposalStale: "点子提案已不再匹配此片段。",
+    proposalReadFailed: "无法读取点子提案；来源仍有效时可以重试。",
+    proposalTimeout: "读取点子提案超时；来源仍有效时可以重试。",
     proposalCapacity: "提案来源保留空间已满；请等待现有来源过期。",
     productionUnchanged: "已添加提案来源；制作内容保持不变。",
     preview: "预览汇总输出",
+    filmDownload: {
+      button: "下载影片",
+      checking: "正在准备下载…",
+      started: "已开始下载，进度由浏览器显示。",
+      failed: "下载失败：",
+      reasons: {
+        not_kept: "主机上已不再保留这部成片。请重新生成序列，以取得新的成片。",
+        not_prepared: "主机无法准备这部成片，因此没有发送任何内容。",
+        stale: "项目内容已变更，请重试。",
+        busy: "另一项下载或操作正在进行，完成后再试。",
+        failed: "下载请求没有成功。",
+      },
+    },
     previewSegment: "预览片段 {ordinal}",
     closePreview: "关闭预览",
     previewPanel: "预览结果",
@@ -589,6 +653,8 @@ function proposalAvailabilityText(
       return text.proposalUnbound;
     case "not_provided":
       return text.proposalNotProvided;
+    case "source_unavailable":
+      return text.proposalSourceUnavailable;
     case "capacity":
       return text.proposalCapacity;
     default:
@@ -600,6 +666,24 @@ function proposalAvailabilityText(
 // the reader is shown. Fixed to two decimals so the same length always renders the
 // same string, and so the 17-frame lattice step -- about 0.708 s -- is visible
 // rather than rounded away.
+/** Board 05: "Project {name}" with the file's name, else the project's number. */
+function projectHeading(
+  text: (typeof copy)[Locale],
+  destination: { ordinal: number; segmentCount: number },
+  shownSegments: number,
+  name: string | undefined,
+): string {
+  const template =
+    name || destination.segmentCount === shownSegments
+      ? text.projectName
+      : text.projectMeta;
+  // IMPORTANT: the name is the user's text. Fill it last and through a function, or "$&" or
+  // "{segments}" inside it is expanded.
+  return template
+    .replace("{segments}", String(destination.segmentCount))
+    .replace("{project}", () => name || String(destination.ordinal));
+}
+
 function seconds(milliseconds: number) {
   return (milliseconds / 1000).toFixed(2);
 }
@@ -655,10 +739,12 @@ function StateSpine({
   locale,
   text,
   segment,
+  continuousJoin,
 }: {
   locale: Locale;
   text: (typeof copy)[Locale];
   segment: ProductionWorkbenchProjection["segments"][number];
+  continuousJoin: boolean;
 }) {
   const marks = [
     ["closure", "closureState", segment.closureState],
@@ -671,7 +757,11 @@ function StateSpine({
   for (const [slot, dimension, code] of marks)
     name = name.replace(
       `{${slot}}`,
-      productionStateLabel(locale, dimension, code),
+      productionStateLabel(
+        locale,
+        dimension,
+        slot === "boundary" ? boundaryLabelCode(code, continuousJoin) : code,
+      ),
     );
   return (
     <span className="h3p-sp" role="img" aria-label={name}>
@@ -692,11 +782,14 @@ function StateRow({
   locale,
   dimension,
   code,
+  labelCode = code,
 }: {
   name: string;
   locale: Locale;
   dimension: ProductionStateDimension;
   code: string;
+  /** The code whose label is shown, when it differs from the state truth in `code`. */
+  labelCode?: string;
 }) {
   // A term/description pair rather than a list row carrying two spans: the
   // segment list renders every segment up to MAX_WORKSPACE_SEGMENTS, so each
@@ -711,7 +804,7 @@ function StateRow({
         data-state={code}
         title={code}
       >
-        {productionStateLabel(locale, dimension, code)}
+        {productionStateLabel(locale, dimension, labelCode)}
       </dd>
     </>
   );
@@ -720,12 +813,14 @@ function StateRow({
 function ProductionMediaPreview({
   state,
   projection,
+  continuousJoins,
   text,
   locale,
   onClose,
 }: {
   state: Extract<ProductionMediaPreviewState, { status: "ready" }>;
   projection: ProductionWorkbenchProjection;
+  continuousJoins: ReadonlySet<string>;
   text: (typeof copy)[Locale];
   locale: Locale;
   onClose(): void;
@@ -897,10 +992,14 @@ function ProductionMediaPreview({
   if (playerLabel === undefined)
     return (
       <div className="h3p-v" data-preview-output={state.outputHandle}>
-        <p role="alert">{text.previewFailed}</p>
-        <button type="button" onClick={onClose}>
-          {text.closePreview}
-        </button>
+        <Notice tone="danger" role="alert">
+          {text.previewFailed}
+        </Notice>
+        <div className="h3-button-row">
+          <button type="button" onClick={onClose}>
+            {text.closePreview}
+          </button>
+        </div>
       </div>
     );
 
@@ -997,7 +1096,10 @@ function ProductionMediaPreview({
                   {productionStateLabel(
                     locale,
                     "boundaryKind",
-                    segment.boundaryKind,
+                    boundaryLabelCode(
+                      segment.boundaryKind,
+                      continuousJoins.has(segment.segmentId),
+                    ),
                   )}
                 </button>
               </li>
@@ -1005,9 +1107,11 @@ function ProductionMediaPreview({
           })}
         </ol>
       ) : null}
-      <button type="button" onClick={onClose}>
-        {text.closePreview}
-      </button>
+      <div className="h3-button-row">
+        <button type="button" onClick={onClose}>
+          {text.closePreview}
+        </button>
+      </div>
     </div>
   );
 }
@@ -1061,6 +1165,38 @@ function draftMoveTargets(
   );
 }
 
+/**
+ * A heading and the button group it names.
+ *
+ * The heading is a `span` in the same two-column wrapper as the group, and the group is named by it
+ * (`aria-labelledby`), so the accessible name and the visible text cannot drift apart. The heading
+ * column is the shared token `--h3p-heading-col`; the groups are interleaved with other content, so
+ * one grid around all four would move DOM.
+ * IMPORTANT: keep the heading outside the group. A group holds buttons only: the alignment audit
+ * measures the rows of buttons, and a text node inside would be measured as one.
+ */
+function ActionGroup({
+  className,
+  heading,
+  children,
+}: {
+  className: string;
+  heading: string;
+  children: ReactNode;
+}) {
+  const headingId = useId();
+  return (
+    <div className="h3p-gr">
+      <span className="h3p-gh" id={headingId}>
+        {heading}
+      </span>
+      <div className={className} role="group" aria-labelledby={headingId}>
+        {children}
+      </div>
+    </div>
+  );
+}
+
 export function ProductionWorkbench({
   state,
   contextWorkspaceHandle,
@@ -1075,6 +1211,8 @@ export function ProductionWorkbench({
   mediaPreview = { status: "closed" },
   onMediaPreview,
   onMediaPreviewClose,
+  filmDownload = { status: "idle" },
+  onFilmDownload,
   importToEditor,
   retainedAssets,
   projectFile,
@@ -1100,6 +1238,8 @@ export function ProductionWorkbench({
   mediaPreview?: ProductionMediaPreviewState;
   onMediaPreview?: (outputHandle: string) => void | Promise<void>;
   onMediaPreviewClose?: () => void;
+  filmDownload?: ProductionFilmDownloadState;
+  onFilmDownload?: (outputHandle: string) => void | Promise<void>;
   /** the explicit accepted import of the selected segments' ready outputs. */
   importToEditor?: ProductionImportToEditor;
   retainedAssets?: RetainedAssetsBinding;
@@ -1110,6 +1250,8 @@ export function ProductionWorkbench({
     kind: "project" | "new" | "unavailable";
     ordinal: number;
     segmentCount: number;
+    /** The destination is the workspace shown on this page. */
+    shown?: boolean;
   }>;
   accumulationNotice?: Readonly<{
     kind: "added";
@@ -1127,6 +1269,13 @@ export function ProductionWorkbench({
 }) {
   const text = copy[locale];
   const projection = "projection" in state ? state.projection : undefined;
+  // The segments whose boundary is labelled as the join: a published run's own trim decides,
+  // and only a segment with no run falls back to the live automatic plan.
+  const continuousJoins = workbenchContinuousJoins(
+    projection?.segments,
+    planning?.state.planning,
+    projection?.workspaceFingerprint,
+  );
   //  / AC--01. The edit target of a destructive or replacing action
   // is the sole selected segment and nothing else. Taking the first member of a
   // multi-selection -- the previous behaviour -- deletes a segment the user
@@ -1252,6 +1401,16 @@ export function ProductionWorkbench({
   const proposalsNotProvided =
     selectedProposalRows.length > 0 &&
     selectedProposalRows.every((row) => row.reason === "not_provided");
+  // A segment the server made (a plan, an assembled sequence) never had an idea proposal in this
+  // page, so every selected row reads `source_unavailable`. That is an ordinary state: say it once,
+  // as `not_provided` does, instead of repeating a card per segment. A row that already carries a
+  // review state is a real review and keeps its card.
+  const proposalsSourceUnavailable =
+    selectedProposalRows.length > 0 &&
+    selectedProposalRows.every(
+      (row) =>
+        row.reason === "source_unavailable" && row.reviewState === undefined,
+    );
   const deliveredTotal = useMemo(
     () =>
       projection === undefined || projection.segments.length === 0
@@ -1267,6 +1426,23 @@ export function ProductionWorkbench({
     projection?.allowedActions.includes(
       action as (typeof projection.allowedActions)[number],
     ) === true;
+  // the server withholds selection and the manual edits while a managed sequence still
+  // depends on the plan (a run, or its pending assembly). Say why, so the disabled controls do
+  // not read as broken. Relation is always offered otherwise, so its absence marks a live run.
+  const assemblyPending =
+    can("assemble_sequence") ||
+    can("cancel_assembly") ||
+    projection?.assembly.state === "cancelling";
+  const selectionHint =
+    projection === undefined || can("set_selection")
+      ? undefined
+      : assemblyPending
+        ? text.selectionWaitsForAssembly
+        : text.selectionWaitsForSequence;
+  const editsHint =
+    projection !== undefined && !can("set_segment_relation")
+      ? text.selectionWaitsForSequence
+      : undefined;
   const cancelGesture = useCallback(
     (releaseCapture = true, updateState = true) => {
       const owner = pointerOwner.current;
@@ -1418,7 +1594,7 @@ export function ProductionWorkbench({
           {text.title}
         </h2>
         <p className="h3ds">{text.description}</p>
-        <ProjectFileControls binding={projectFile} locale={locale} />
+        <ProjectFileControls binding={projectFile} locale={locale} card />
         <p data-testid="production-empty-project">{text.emptyProject}</p>
         {latest === undefined ? null : (
           <p
@@ -1435,9 +1611,11 @@ export function ProductionWorkbench({
             )}
           </p>
         )}
-        <button type="button" onClick={onNewProject}>
-          {text.newProject}
-        </button>
+        <div className="h3-button-row">
+          <button type="button" onClick={onNewProject}>
+            {text.newProject}
+          </button>
+        </div>
       </section>
     );
   }
@@ -1452,41 +1630,47 @@ export function ProductionWorkbench({
           {text.title}
         </h2>
         <p className="h3ds">{text.description}</p>
-        <ProjectFileControls binding={projectFile} locale={locale} />
+        <ProjectFileControls binding={projectFile} locale={locale} card />
         {state.status === "error" || state.status === "gone" ? (
           <>
-            <p role="alert">{text.error}</p>
+            <Notice tone="danger" role="alert">
+              {text.error}
+            </Notice>
             {canCreateDestination ||
             contextWorkspaceHandle !== undefined ||
             state.recovery === "read" ? (
-              <button
-                type="button"
-                data-h3-focus-key="production-create"
-                onClick={() => {
-                  if (canCreateDestination) onNewProject?.();
-                  void onIntent({
-                    action:
-                      state.recovery === "read"
-                        ? "read_projection"
-                        : "create_workspace_from_context",
-                  });
-                }}
-              >
-                {canCreateDestination ? text.newProject : text.recover}
-              </button>
+              <div className="h3-button-row">
+                <button
+                  type="button"
+                  data-h3-focus-key="production-create"
+                  onClick={() => {
+                    if (canCreateDestination) onNewProject?.();
+                    void onIntent({
+                      action:
+                        state.recovery === "read"
+                          ? "read_projection"
+                          : "create_workspace_from_context",
+                    });
+                  }}
+                >
+                  {canCreateDestination ? text.newProject : text.recover}
+                </button>
+              </div>
             ) : null}
           </>
         ) : canCreateDestination ? (
-          <button
-            type="button"
-            data-h3-focus-key="production-new-project"
-            onClick={() => {
-              onNewProject?.();
-              void onIntent({ action: "create_workspace_from_context" });
-            }}
-          >
-            {text.newProject}
-          </button>
+          <div className="h3-button-row">
+            <button
+              type="button"
+              data-h3-focus-key="production-new-project"
+              onClick={() => {
+                onNewProject?.();
+                void onIntent({ action: "create_workspace_from_context" });
+              }}
+            >
+              {text.newProject}
+            </button>
+          </div>
         ) : (
           <p>
             {contextWorkspaceHandle === undefined
@@ -1529,25 +1713,94 @@ export function ProductionWorkbench({
           description: four places that each said part of "where is this
           workspace" now say it once, at the top, in reading order. */}
       <header className="h3p-i" aria-label={text.statusBand}>
-        <h2 id="h3p-title" className="h3ta">
-          {text.title}
-        </h2>
-        {destination !== undefined ? (
-          <span className="h3-meta" data-h3-production-project>
-            {text.projectMeta
-              .replace("{project}", String(destination.ordinal))
-              .replace("{segments}", String(destination.segmentCount))}
+        <div className="h3p-head">
+          <h2 id="h3p-title" className="h3ta">
+            {text.title}
+          </h2>
+          <output className="h3p-rs">
+            <StateChip
+              locale={locale}
+              dimension="runState"
+              code={projection.runState}
+            />
+          </output>
+          {onNewProject !== undefined ? (
+            <button
+              type="button"
+              data-h3-focus-key="production-new-project"
+              onClick={onNewProject}
+            >
+              {text.newProject}
+            </button>
+          ) : null}
+        </div>
+        <div className="h3p-sub">
+          {/*  (board 05): project, revision, segments and duration on one line. The
+              destination's own count shows only while it is not the workspace shown here. */}
+          <span className="h3-meta">
+            {destination !== undefined ? (
+              <>
+                <span data-h3-production-project>
+                  {/* IMPORTANT: the file name belongs to the sidebar's project file, which
+                      "New project" does not reset. Name the page after it only while the
+                      destination is the workspace shown here; a segment count does not say
+                      that. */}
+                  {projectHeading(
+                    text,
+                    destination,
+                    projection.segments.length,
+                    destination.shown === true
+                      ? projectFile?.state.title.trim()
+                      : undefined,
+                  )}
+                </span>
+                {" · "}
+              </>
+            ) : null}
+            <span
+              aria-label={text.revisionName.replace(
+                "{value}",
+                String(projection.workspaceRevision),
+              )}
+            >
+              {text.statusMeta
+                .replace("{revision}", String(projection.workspaceRevision))
+                .replace("{segments}", String(projection.segments.length))
+                .replace(
+                  "{seconds}",
+                  deliveredTotal === undefined ? "—" : seconds(deliveredTotal),
+                )}
+            </span>
           </span>
-        ) : null}
-        {onNewProject !== undefined ? (
-          <button
-            type="button"
-            data-h3-focus-key="production-new-project"
-            onClick={onNewProject}
+          <span
+            className="h3p-meter"
+            aria-hidden="true"
+            data-complete={
+              projection.runProgress.total > 0 &&
+              projection.runProgress.completed === projection.runProgress.total
+                ? true
+                : undefined
+            }
           >
-            {text.newProject}
-          </button>
-        ) : null}
+            <i
+              style={{
+                width: `${
+                  projection.runProgress.total > 0
+                    ? Math.round(
+                        (100 * projection.runProgress.completed) /
+                          projection.runProgress.total,
+                      )
+                    : 0
+                }%`,
+              }}
+            />
+          </span>
+          <span className="h3-meta">
+            {text.progressValue
+              .replace("{completed}", String(projection.runProgress.completed))
+              .replace("{total}", String(projection.runProgress.total))}
+          </span>
+        </div>
         {accumulationNotice !== undefined ? (
           <p role="status" aria-live="polite" data-h3-production-added>
             {(accumulationNotice.viewUpdated
@@ -1558,58 +1811,8 @@ export function ProductionWorkbench({
               .replace("{project}", String(accumulationNotice.projectOrdinal))}
           </p>
         ) : null}
-        <span
-          className="h3-meta"
-          aria-label={text.revisionName.replace(
-            "{value}",
-            String(projection.workspaceRevision),
-          )}
-        >
-          {text.statusMeta
-            .replace("{revision}", String(projection.workspaceRevision))
-            .replace("{segments}", String(projection.segments.length))
-            .replace(
-              "{seconds}",
-              deliveredTotal === undefined ? "—" : seconds(deliveredTotal),
-            )}
-        </span>
-        <output className="h3p-rs">
-          <StateChip
-            locale={locale}
-            dimension="runState"
-            code={projection.runState}
-          />
-        </output>
-        <span
-          className="h3p-meter"
-          aria-hidden="true"
-          data-complete={
-            projection.runProgress.total > 0 &&
-            projection.runProgress.completed === projection.runProgress.total
-              ? true
-              : undefined
-          }
-        >
-          <i
-            style={{
-              width: `${
-                projection.runProgress.total > 0
-                  ? Math.round(
-                      (100 * projection.runProgress.completed) /
-                        projection.runProgress.total,
-                    )
-                  : 0
-              }%`,
-            }}
-          />
-        </span>
-        <span className="h3-meta">
-          {text.progressValue
-            .replace("{completed}", String(projection.runProgress.completed))
-            .replace("{total}", String(projection.runProgress.total))}
-        </span>
       </header>
-      <ProjectFileControls binding={projectFile} locale={locale} />
+      <ProjectFileControls binding={projectFile} locale={locale} card />
       {planning !== undefined ? (
         <NlePlanningSection
           locale={locale}
@@ -1639,13 +1842,23 @@ export function ProductionWorkbench({
         </ul>
       ) : null}
       {state.status === "conflict" ? (
-        <p role="status">{text.conflict}</p>
+        <Notice tone="warn" role="status">
+          {text.conflict}
+        </Notice>
       ) : null}
-      {state.status === "error" ? <p role="alert">{text.error}</p> : null}
+      {state.status === "error" ? (
+        <Notice tone="danger" role="alert">
+          {text.error}
+        </Notice>
+      ) : null}
       {draftNotice ? (
-        <p role="status" data-h3-retention-notice="production_workbench">
+        <Notice
+          tone="info"
+          role="status"
+          data-h3-retention-notice="production_workbench"
+        >
           {text.draftDiscarded}
-        </p>
+        </Notice>
       ) : null}
       <div className="h3p-l">
         <section role="region" aria-labelledby="h3p-sequence">
@@ -1780,35 +1993,34 @@ export function ProductionWorkbench({
                     {segment.duration.snapped ? ` ${text.durationSnapped}` : ""}
                   </small>
                 </button>
-                {can("preview_output") &&
-                previewOutputBySegment.has(segment.segmentId) ? (
-                  <button
-                    className="h3p-tp"
-                    type="button"
-                    aria-controls="h3p-preview-panel"
-                    disabled={busy || mediaPreview.status === "loading"}
-                    aria-label={text.previewSegment.replace(
-                      "{ordinal}",
-                      String(segment.ordinal),
-                    )}
-                    title={text.previewSegment.replace(
-                      "{ordinal}",
-                      String(segment.ordinal),
-                    )}
-                    onClick={(event) => {
-                      const output = previewOutputBySegment.get(
-                        segment.segmentId,
-                      );
-                      if (output === undefined) return;
-                      openMediaPreview(
-                        event.currentTarget,
-                        output.outputHandle,
-                      );
-                    }}
-                  >
-                    ▶
-                  </button>
-                ) : null}
+                <button
+                  className="h3p-tp"
+                  type="button"
+                  aria-controls="h3p-preview-panel"
+                  disabled={
+                    !can("preview_output") ||
+                    !previewOutputBySegment.has(segment.segmentId) ||
+                    busy ||
+                    mediaPreview.status === "loading"
+                  }
+                  aria-label={text.previewSegment.replace(
+                    "{ordinal}",
+                    String(segment.ordinal),
+                  )}
+                  title={text.previewSegment.replace(
+                    "{ordinal}",
+                    String(segment.ordinal),
+                  )}
+                  onClick={(event) => {
+                    const output = previewOutputBySegment.get(
+                      segment.segmentId,
+                    );
+                    if (output === undefined) return;
+                    openMediaPreview(event.currentTarget, output.outputHandle);
+                  }}
+                >
+                  ▸
+                </button>
               </li>
             ))}
           </ol>
@@ -1836,8 +2048,17 @@ export function ProductionWorkbench({
             </span>
           </div>
           <p className="h3ds">{text.segmentHelp}</p>
+          {selectionHint !== undefined ? (
+            <p className="h3ds" role="status" data-h3-selection-hint="">
+              {selectionHint}
+            </p>
+          ) : null}
           {segmentWindow.total > MAX_RENDERED_LIST_ITEMS ? (
-            <div className="h3p-pg" role="group" aria-label={text.groupPages}>
+            <div
+              className="h3p-pg h3-button-row"
+              role="group"
+              aria-label={text.groupPages}
+            >
               <button
                 type="button"
                 aria-label={text.pagePrevious}
@@ -1951,35 +2172,6 @@ export function ProductionWorkbench({
                         {text.durationSnapped}
                       </span>
                     ) : null}
-                    {can("preview_output") &&
-                    previewOutputBySegment.has(segment.segmentId) ? (
-                      <button
-                        className="h3p-sv"
-                        type="button"
-                        aria-controls="h3p-preview-panel"
-                        disabled={busy || mediaPreview.status === "loading"}
-                        aria-label={text.previewSegment.replace(
-                          "{ordinal}",
-                          String(segment.ordinal),
-                        )}
-                        title={text.previewSegment.replace(
-                          "{ordinal}",
-                          String(segment.ordinal),
-                        )}
-                        onClick={(event) => {
-                          const output = previewOutputBySegment.get(
-                            segment.segmentId,
-                          );
-                          if (output === undefined) return;
-                          openMediaPreview(
-                            event.currentTarget,
-                            output.outputHandle,
-                          );
-                        }}
-                      >
-                        ▶
-                      </button>
-                    ) : null}
                   </span>
                   {/* only the selected row expands, inline. A
                       collapsed row carries the spine instead of five rows,
@@ -2039,11 +2231,52 @@ export function ProductionWorkbench({
                         locale={locale}
                         dimension="boundaryKind"
                         code={segment.boundaryKind}
+                        labelCode={boundaryLabelCode(
+                          segment.boundaryKind,
+                          continuousJoins.has(segment.segmentId),
+                        )}
                       />
                     </dl>
                   ) : (
-                    <StateSpine locale={locale} text={text} segment={segment} />
+                    <StateSpine
+                      locale={locale}
+                      text={text}
+                      segment={segment}
+                      continuousJoin={continuousJoins.has(segment.segmentId)}
+                    />
                   )}
+                  {/*  (board 05): play ends the row, after the state marks. */}
+                  <button
+                    className="h3p-sv"
+                    type="button"
+                    aria-controls="h3p-preview-panel"
+                    disabled={
+                      !can("preview_output") ||
+                      !previewOutputBySegment.has(segment.segmentId) ||
+                      busy ||
+                      mediaPreview.status === "loading"
+                    }
+                    aria-label={text.previewSegment.replace(
+                      "{ordinal}",
+                      String(segment.ordinal),
+                    )}
+                    title={text.previewSegment.replace(
+                      "{ordinal}",
+                      String(segment.ordinal),
+                    )}
+                    onClick={(event) => {
+                      const output = previewOutputBySegment.get(
+                        segment.segmentId,
+                      );
+                      if (output === undefined) return;
+                      openMediaPreview(
+                        event.currentTarget,
+                        output.outputHandle,
+                      );
+                    }}
+                  >
+                    ▸
+                  </button>
                   {editing ? (
                     <div className="h3p-m">
                       <span className="h3p-k">{text.moveKey}</span>
@@ -2146,7 +2379,10 @@ export function ProductionWorkbench({
               );
             })}
           </ol>
-          <div className="h3p-a" role="group" aria-label={text.groupInspect}>
+          <ActionGroup
+            className="h3p-a h3-button-row"
+            heading={text.groupInspect}
+          >
             <button
               type="button"
               disabled={
@@ -2190,12 +2426,14 @@ export function ProductionWorkbench({
                 String(projection.selectedSegmentIds.length),
               )}
             </button>
-          </div>
+          </ActionGroup>
           {proposalAtCapacity ? (
             <p role="status">{text.proposalCapacity}</p>
           ) : null}
           {proposalsNotProvided ? (
             <p role="status">{text.proposalNotProvided}</p>
+          ) : proposalsSourceUnavailable ? (
+            <p role="status">{text.proposalSourceUnavailable}</p>
           ) : selectedProposalRows.length > 0 ? (
             <>
               {proposalReviewRows.length > 0 ? (
@@ -2250,12 +2488,19 @@ export function ProductionWorkbench({
               </ol>
             </>
           ) : null}
-          {selected === undefined ? (
+          {editsHint !== undefined ? (
+            <p className="h3ds" role="status" data-h3-edits-hint="">
+              {editsHint}
+            </p>
+          ) : selected === undefined ? (
             <p className="h3ds" role="status">
               {text.editTargetRequired}
             </p>
           ) : null}
-          <div className="h3p-a" role="group" aria-label={text.groupCompose}>
+          <ActionGroup
+            className="h3p-a h3-button-row"
+            heading={text.groupCompose}
+          >
             <button
               type="button"
               data-variant="primary"
@@ -2292,44 +2537,20 @@ export function ProductionWorkbench({
                     String(selected.ordinal),
                   )}
             </button>
-          </div>
-          <div
-            className="h3p-a h3p-dz"
-            role="group"
-            aria-label={text.groupRemove}
-          >
-            <button
-              type="button"
-              data-variant="danger"
-              disabled={
-                busy ||
-                !can("delete_segment") ||
-                selected === undefined ||
-                projection.segments.length === 1
-              }
-              onClick={() =>
-                selected &&
-                onIntent({
-                  action: "delete_segment",
-                  segmentId: selected.segmentId,
-                })
-              }
-            >
-              {selected === undefined
-                ? text.remove
-                : text.removeTarget.replace(
+          </ActionGroup>
+          {/* The order is the accepted board's: Inspect, Compose, Relationship, Remove. Remove, the
+              destructive group, stays last. Moving the relationship row below it again would put the
+              delete button between the two groups that edit a segment and break the board order that
+              productionWorkbench.test.tsx and productionGroupHeadings.spec.ts pin. */}
+          {selected !== undefined ? (
+            <ActionGroup className="h3p-r" heading={text.relation}>
+              <label className="h3-field-row">
+                <span>
+                  {text.relationTarget.replace(
                     "{ordinal}",
                     String(selected.ordinal),
                   )}
-            </button>
-          </div>
-          {selected !== undefined ? (
-            <div className="h3p-r">
-              <label>
-                {text.relationTarget.replace(
-                  "{ordinal}",
-                  String(selected.ordinal),
-                )}
+                </span>
                 <select
                   value={relation}
                   disabled={busy || !can("set_segment_relation")}
@@ -2355,27 +2576,33 @@ export function ProductionWorkbench({
                 </select>
               </label>
               {relation === "predecessor" || relation === "adjacent_pair" ? (
-                <select
-                  aria-label={text.predecessorSegment}
-                  value={predecessor}
-                  disabled={busy || !can("set_segment_relation")}
-                  onChange={(event) => {
-                    const next = event.currentTarget.value;
-                    setPredecessor(next);
-                    retainDraft({ predecessor: next });
-                  }}
-                >
-                  <option value="">—</option>
-                  {projection.segments
-                    .filter(
-                      (segment) => segment.segmentId !== selected.segmentId,
-                    )
-                    .map((segment) => (
-                      <option key={segment.segmentId} value={segment.segmentId}>
-                        {segment.ordinal}
-                      </option>
-                    ))}
-                </select>
+                <label className="h3-field-row">
+                  <span>{text.predecessorSegment}</span>
+                  <select
+                    aria-label={text.predecessorSegment}
+                    value={predecessor}
+                    disabled={busy || !can("set_segment_relation")}
+                    onChange={(event) => {
+                      const next = event.currentTarget.value;
+                      setPredecessor(next);
+                      retainDraft({ predecessor: next });
+                    }}
+                  >
+                    <option value="">—</option>
+                    {projection.segments
+                      .filter(
+                        (segment) => segment.segmentId !== selected.segmentId,
+                      )
+                      .map((segment) => (
+                        <option
+                          key={segment.segmentId}
+                          value={segment.segmentId}
+                        >
+                          {text.segment} {segment.ordinal}
+                        </option>
+                      ))}
+                  </select>
+                </label>
               ) : null}
               <button
                 type="button"
@@ -2403,8 +2630,37 @@ export function ProductionWorkbench({
                   String(selected.ordinal),
                 )}
               </button>
-            </div>
+            </ActionGroup>
           ) : null}
+          <ActionGroup
+            className="h3p-a h3p-dz h3-button-row"
+            heading={text.groupRemove}
+          >
+            <button
+              type="button"
+              data-variant="danger"
+              disabled={
+                busy ||
+                !can("delete_segment") ||
+                selected === undefined ||
+                projection.segments.length === 1
+              }
+              onClick={() =>
+                selected &&
+                onIntent({
+                  action: "delete_segment",
+                  segmentId: selected.segmentId,
+                })
+              }
+            >
+              {selected === undefined
+                ? text.remove
+                : text.removeTarget.replace(
+                    "{ordinal}",
+                    String(selected.ordinal),
+                  )}
+            </button>
+          </ActionGroup>
         </section>
         <section role="region" aria-labelledby="h3p-run">
           <h3 id="h3p-run" className="h3ta">
@@ -2444,42 +2700,63 @@ export function ProductionWorkbench({
               {text.generationCapacity}
             </p>
           ) : null}
+          {/*  (board 05): the jobs that can start share one row, the next one primary. */}
+          {generationControls?.some(
+            (control) => control.disposition === "available",
+          ) ? (
+            <div className="h3-button-row">
+              {generationControls
+                .filter((control) => control.disposition === "available")
+                .map((control, index) => (
+                  <button
+                    key={control.key}
+                    type="button"
+                    data-variant={index === 0 ? "primary" : undefined}
+                    disabled={busy}
+                    onClick={() => {
+                      void Promise.resolve(
+                        onIntent({
+                          action: "submit_generation_job",
+                          jobId: control.jobId,
+                        }),
+                      ).catch(() => undefined);
+                    }}
+                  >
+                    {text.generate.replace(
+                      "{ordinal}",
+                      String(control.ordinal),
+                    )}
+                  </button>
+                ))}
+            </div>
+          ) : null}
           {generationControls?.map((control) =>
+            control.disposition === "available" ||
             control.disposition ===
-            "generation_control_capacity" ? null : control.disposition ===
-              "available" ? (
-              <button
+              "generation_control_capacity" ? null : control.disposition ===
+              "generation_failed" ? (
+              <Notice
                 key={control.key}
-                type="button"
-                disabled={busy}
-                onClick={() => {
-                  void Promise.resolve(
-                    onIntent({
-                      action: "submit_generation_job",
-                      jobId: control.jobId,
-                    }),
-                  ).catch(() => undefined);
-                }}
+                tone="danger"
+                role="alert"
+                data-generation-disposition={control.disposition}
               >
-                {text.generate.replace("{ordinal}", String(control.ordinal))}
-              </button>
+                {text.generationFailed.replace(
+                  "{ordinal}",
+                  String(control.ordinal),
+                )}
+              </Notice>
             ) : (
               <p
                 key={control.key}
-                role={
-                  control.disposition === "generation_failed"
-                    ? "alert"
-                    : "status"
-                }
+                role="status"
                 data-generation-disposition={control.disposition}
               >
                 {(control.disposition === "pending"
                   ? text.generationPending
                   : control.disposition === "submitted"
                     ? text.generationSubmitted
-                    : control.disposition === "generation_failed"
-                      ? text.generationFailed
-                      : text.generationCapacity
+                    : text.generationCapacity
                 ).replace("{ordinal}", String(control.ordinal))}
               </p>
             ),
@@ -2559,12 +2836,44 @@ export function ProductionWorkbench({
                           );
                         }}
                       >
+                        <span aria-hidden="true">▸ </span>
                         {text.preview}
+                      </button>
+                    ) : null}
+                    {output.segmentId === null &&
+                    output.state === "ready" &&
+                    can("download_film") ? (
+                      <button
+                        className="h3p-vo"
+                        type="button"
+                        disabled={busy || filmDownload.status === "checking"}
+                        onClick={() =>
+                          void onFilmDownload?.(output.outputHandle)
+                        }
+                      >
+                        {text.filmDownload.button}
                       </button>
                     ) : null}
                   </li>
                 ))}
               </ol>
+              {filmDownload.status === "idle" ||
+              !projection.outputs.some(
+                (output) =>
+                  output.segmentId === null &&
+                  output.outputHandle === filmDownload.outputHandle,
+              ) ? null : filmDownload.status === "error" ? (
+                <Notice tone="danger" role="alert">
+                  {text.filmDownload.failed}
+                  {text.filmDownload.reasons[filmDownload.reason]}
+                </Notice>
+              ) : (
+                <p className="h3ds" role="status">
+                  {filmDownload.status === "checking"
+                    ? text.filmDownload.checking
+                    : text.filmDownload.started}
+                </p>
+              )}
             </>
           )}
           {mediaPreview.status === "closed" ? null : (
@@ -2579,13 +2888,14 @@ export function ProductionWorkbench({
               {mediaPreview.status === "loading" ? (
                 <p role="status">{text.previewLoading}</p>
               ) : mediaPreview.status === "error" ? (
-                <p role="alert">
+                <Notice tone="danger" role="alert">
                   {text.previewFailed}: {mediaPreview.reason}
-                </p>
+                </Notice>
               ) : (
                 <ProductionMediaPreview
                   state={mediaPreview}
                   projection={projection}
+                  continuousJoins={continuousJoins}
                   text={text}
                   locale={locale}
                   onClose={() => {
@@ -2641,21 +2951,23 @@ export function ProductionWorkbench({
           </button>
         ) : (
           <div role="group" aria-label={text.releaseWarning}>
-            <p className="h3ds">{text.releaseWarning}</p>
-            <button
-              type="button"
-              data-variant="danger"
-              disabled={busy || !can("release_workspace")}
-              onClick={() => {
-                setReleaseConfirm(false);
-                onIntent({ action: "release_workspace" });
-              }}
-            >
-              {text.confirmRelease}
-            </button>
-            <button type="button" onClick={() => setReleaseConfirm(false)}>
-              {text.cancelRelease}
-            </button>
+            <Notice tone="warn">{text.releaseWarning}</Notice>
+            <div className="h3-button-row">
+              <button
+                type="button"
+                data-variant="danger"
+                disabled={busy || !can("release_workspace")}
+                onClick={() => {
+                  setReleaseConfirm(false);
+                  onIntent({ action: "release_workspace" });
+                }}
+              >
+                {text.confirmRelease}
+              </button>
+              <button type="button" onClick={() => setReleaseConfirm(false)}>
+                {text.cancelRelease}
+              </button>
+            </div>
           </div>
         )}
       </footer>
@@ -2797,18 +3109,32 @@ export function ImportToEditor({
           .replace("{total}", String(selection.length))
       : text.button;
   if (variant === "toolbar") {
+    // A failure is the danger tone and something left to do is the warning tone. The reason Import
+    // is unavailable, and work in progress, are information.
+    const tone: NoticeTone =
+      state.status === "succeeded"
+        ? state.editorStatus === "needs_action"
+          ? "warn"
+          : "ok"
+        : state.status === "refused"
+          ? "danger"
+          : state.status === "uncertain"
+            ? "warn"
+            : "info";
     const notice = (
       <>
         {message !== "" ? (
-          <p
-            className="h3p-meta"
+          // IMPORTANT: one element for every state with a message, so the live region is the same
+          // node when a result replaces it. Do not branch into different elements by state.
+          <Notice
+            tone={tone}
             role="status"
             aria-live="polite"
             data-h3-nle-status="import"
             data-code={state.status === "refused" ? state.refusal : undefined}
           >
             {message}
-          </p>
+          </Notice>
         ) : null}
         {mediaTools !== undefined &&
         mediaToolsCardVisible(
@@ -2870,47 +3196,59 @@ export function ImportToEditor({
   }
   return (
     <div className="h3p-a" data-h3-nle-import={state.status}>
-      <button
-        type="button"
-        ref={control}
-        data-h3-nle-control="asset.import_production"
-        data-h3-focus-key="production-import-editor"
-        disabled={importDisabled}
-        onClick={() => binding.onImport(importSelection)}
-      >
-        {buttonText}
-      </button>
-      {state.status === "uncertain" ? (
+      <div className="h3-button-row">
         <button
           type="button"
-          data-h3-nle-control="asset.import_production.retry"
-          disabled={busy || eligibility.busy}
-          onClick={() => binding.onRetry()}
+          ref={control}
+          data-h3-nle-control="asset.import_production"
+          data-h3-focus-key="production-import-editor"
+          disabled={importDisabled}
+          onClick={() => binding.onImport(importSelection)}
         >
-          {text.retry}
+          {buttonText}
         </button>
-      ) : null}
-      {state.status === "succeeded" && state.editorStatus === "needs_action" ? (
-        <button
-          type="button"
-          data-h3-nle-control="asset.open_imported_editor"
-          disabled={busy}
-          onClick={() => binding.onOpen()}
-        >
-          {text.open}
-        </button>
-      ) : null}
-      {message !== "" ? (
-        <p
-          className="h3p-meta"
+        {state.status === "uncertain" ? (
+          <button
+            type="button"
+            data-h3-nle-control="asset.import_production.retry"
+            disabled={busy || eligibility.busy}
+            onClick={() => binding.onRetry()}
+          >
+            {text.retry}
+          </button>
+        ) : null}
+        {state.status === "succeeded" &&
+        state.editorStatus === "needs_action" ? (
+          <button
+            type="button"
+            data-h3-nle-control="asset.open_imported_editor"
+            disabled={busy}
+            onClick={() => binding.onOpen()}
+          >
+            {text.open}
+          </button>
+        ) : null}
+      </div>
+      {message === "" ? null : state.status === "refused" ? (
+        <Notice
+          tone="warn"
           role="status"
           aria-live="polite"
           data-h3-nle-status="import"
-          data-code={state.status === "refused" ? state.refusal : undefined}
+          data-code={state.refusal}
+        >
+          {message}
+        </Notice>
+      ) : (
+        <p
+          className="h3-text"
+          role="status"
+          aria-live="polite"
+          data-h3-nle-status="import"
         >
           {message}
         </p>
-      ) : null}
+      )}
       {mediaTools !== undefined &&
       mediaToolsCardVisible(
         mediaTools.state,

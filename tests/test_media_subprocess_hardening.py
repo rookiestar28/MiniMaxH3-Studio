@@ -124,6 +124,58 @@ class _StuckReaderThread:
 
 
 class MediaSubprocessHardeningTests(unittest.TestCase):
+    @unittest.skipUnless(sys.platform == "linux", "native POSIX default-session cleanup")
+    def test_default_session_terminates_term_ignoring_child_and_grandchild(self) -> None:
+        harness = Path(__file__).parent / "fixtures" / "posix_media_session_probe.py"
+        with tempfile.TemporaryDirectory() as temporary:
+            for cause in ("cancel", "deadline"):
+                with self.subTest(cause=cause):
+                    result = subprocess.run(
+                        [sys.executable, "-B", str(harness), cause, str(Path(temporary) / cause)],
+                        capture_output=True,
+                        start_new_session=True,
+                        timeout=10,
+                        check=True,
+                    )
+                    observed = json.loads(result.stdout)
+                    self.assertTrue(observed["isolated"])
+                    self.assertTrue(observed["cleanup_succeeded"])
+                    self.assertEqual(observed["remaining"], [])
+                    self.assertEqual(
+                        observed["status"], "cancelled" if cause == "cancel" else "timed_out"
+                    )
+                    self.assertLess(observed["elapsed"], 2)
+
+    @unittest.skipUnless(sys.platform == "linux", "native POSIX session ownership")
+    def test_default_invocation_owns_session_without_opt_in(self) -> None:
+        if sys.platform != "linux":
+            self.skipTest("native POSIX session ownership")
+        invocation = MediaProcessInvocation(
+            tool="ffmpeg",
+            executable=sys.executable,
+            argv=(
+                sys.executable,
+                "-I",
+                "-S",
+                "-B",
+                "-c",
+                "import os,json; print(json.dumps([os.getpid(),os.getsid(0),os.getpgrp()]))",
+            ),
+            protocol_whitelist=("file",),
+            format_whitelist=("mp4",),
+            codec_whitelist=("h264",),
+            timeout_seconds=Decimal("2"),
+            max_stdout_bytes=1024,
+            max_stderr_bytes=1024,
+        )
+        self.assertFalse(invocation.start_new_session)
+        capture = SubprocessMediaRunner().run(invocation)
+        self.assertEqual(capture.status, ProcessStatus.SUCCEEDED)
+        pid, session, group = json.loads(capture.stdout)
+        self.assertEqual(pid, session)
+        self.assertEqual(pid, group)
+        self.assertNotEqual(group, os.getpgrp())
+
     def test_issued_lease_identity_cannot_be_reassigned_to_caller_path(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             base = Path(temporary)

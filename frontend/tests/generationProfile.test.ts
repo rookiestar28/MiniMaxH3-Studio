@@ -4,6 +4,7 @@ import {
   decodeGenerationProfile,
   familyProfileForTaskMode,
   GENERATION_PROFILE_SCHEMA,
+  turboLoraResolves,
 } from "../src/contracts/generationProfileCodec";
 import {
   createGenerationProfileClient,
@@ -21,6 +22,8 @@ import {
   generationProfileWire,
   MISSING_ASSET,
   TEMPLATE_DRIFT,
+  TURBO_ABSENT,
+  TURBO_RELOCATED,
   UNSUPPORTED_HOST,
 } from "./support/generationProfileFixture";
 
@@ -170,6 +173,121 @@ describe("the generation profile projection is decoded, not trusted", () => {
     // this is where it would surface, before it reached the sidebar.
     const rendered = JSON.stringify(
       generationProfile({ image: MISSING_ASSET }),
+    );
+    expect(rendered).not.toMatch(/safetensors|[A-Za-z]:\\|\/home\/|\/Users\//);
+  });
+});
+
+describe("the Lightning LoRA status is decoded as a closed, advisory status", () => {
+  const familyZero = (patch: (family: Record<string, unknown>) => void) => {
+    const wire = generationProfileWire() as {
+      families: Record<string, unknown>[];
+    };
+    patch(wire.families[0]!);
+    return wire;
+  };
+
+  it("reads the status of every basis", () => {
+    const profile = generationProfile({
+      text: TURBO_RELOCATED,
+      reference: TURBO_ABSENT,
+    });
+    expect(profile.families.map((entry) => entry.turboLora)).toEqual([
+      "relocated",
+      "present",
+      "absent",
+    ]);
+  });
+
+  it("reads installed for a host whose projection says nothing else", () => {
+    const profile = decodeGenerationProfile(generationProfileWire());
+    expect(profile.families.map((entry) => entry.turboLora)).toEqual([
+      "present",
+      "present",
+      "present",
+    ]);
+    expect(Object.isFrozen(profile.families[0])).toBe(true);
+  });
+
+  it("is advisory: it neither refuses a ready basis nor rescues a refused one", () => {
+    // CRITICAL guard row. A missing LoRA makes fast generation fall back to the
+    // standard path; if it ever decided admission, a host that can generate would
+    // be told it cannot.
+    const missingLora = generationProfile({
+      text: TURBO_ABSENT,
+      image: TURBO_ABSENT,
+      reference: TURBO_ABSENT,
+    });
+    for (const mode of ["t2va", "i2va", "fl2va", "l2va", "ref2va"])
+      expect(admitGenerationProfile(missingLora, mode)).toEqual({
+        status: "admitted",
+      });
+    const refused = generationProfile({
+      text: { ...TEMPLATE_DRIFT, turbo_lora: "present" },
+      reference: { ...MISSING_ASSET, turbo_lora: "present" },
+    });
+    expect(admitGenerationProfile(refused, "t2va")).toMatchObject({
+      status: "refused",
+      reason: "template_drift",
+    });
+    expect(admitGenerationProfile(refused, "ref2va")).toMatchObject({
+      status: "refused",
+      reason: "missing_asset",
+    });
+  });
+
+  it("counts an installed or relocated LoRA as resolved and an absent one as not", () => {
+    // A relocated file is resolved at the route by the host inventory, the same
+    // way a relocated base weight is, so it supports fast generation.
+    const profile = generationProfile({
+      text: TURBO_RELOCATED,
+      reference: TURBO_ABSENT,
+    });
+    expect(turboLoraResolves(profile.families[0]!)).toBe(true);
+    expect(turboLoraResolves(profile.families[1]!)).toBe(true);
+    expect(turboLoraResolves(profile.families[2]!)).toBe(false);
+  });
+
+  const rejected: Record<string, unknown> = {
+    "a projection from a backend without the key": familyZero((family) => {
+      delete family.turbo_lora;
+    }),
+    "an extra key beside the status": familyZero((family) => {
+      family.turbo_lora_name = "a_lora.safetensors";
+    }),
+    "an unknown status": familyZero((family) => {
+      family.turbo_lora = "missing";
+    }),
+    "an upper-case status": familyZero((family) => {
+      family.turbo_lora = "PRESENT";
+    }),
+    "a boolean in place of the status": familyZero((family) => {
+      family.turbo_lora = true;
+    }),
+    "a null status": familyZero((family) => {
+      family.turbo_lora = null;
+    }),
+    "a number in place of the status": familyZero((family) => {
+      family.turbo_lora = 1;
+    }),
+    "a list in place of the status": familyZero((family) => {
+      family.turbo_lora = ["present"];
+    }),
+    "a file name in place of the status": familyZero((family) => {
+      family.turbo_lora = "a_lora.safetensors";
+    }),
+    "a path in place of the status": familyZero((family) => {
+      family.turbo_lora = "C:\\models\\loras\\a_lora.safetensors";
+    }),
+  };
+
+  it.each(Object.keys(rejected))("refuses %s", (label) => {
+    expect(() => decodeGenerationProfile(rejected[label])).toThrow();
+  });
+
+  it("carries no host filename or path for an absent LoRA", () => {
+    const rendered = JSON.stringify(
+      generationProfile({ image: TURBO_ABSENT, reference: TURBO_RELOCATED }),
     );
     expect(rendered).not.toMatch(/safetensors|[A-Za-z]:\\|\/home\/|\/Users\//);
   });

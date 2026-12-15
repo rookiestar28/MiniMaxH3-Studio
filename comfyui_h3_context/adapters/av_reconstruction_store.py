@@ -8,16 +8,18 @@ the sole completion marker.
 
 from __future__ import annotations
 
+import errno
 import hashlib
 import json
 import os
 import re
 import stat
+import sys
 import threading
 import time
 import uuid
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
@@ -35,17 +37,27 @@ from ..core.canonical import canonical_bytes, canonical_fingerprint
 from ..core.errors import MediaProcessError
 from ..core.safe_paths import (
     UnsafePathError,
-    ensure_directory,
+    _logical_path,
+    _native_io_path,
     validate_directory,
     validate_regular_file,
 )
 from .media_subprocess import OwnedOutputLease, create_output_lease
+from .posix_storage_ops import (
+    ensure_storage_directory,
+    lock_storage_marker,
+    require_volatile_storage,
+)
 from .segment_artifact_store import (
     ArtifactStoreError,
     _directory_identity,
     _identity,
     _is_link_or_reparse,
     _is_windows_path_race_error,
+    _linux_publish_file,
+    _linux_recovery_stage_entries,
+    _linux_recovery_unlink,
+    _linux_storage_leases,
 )
 from .segment_artifact_store import (
     _lstat_optional as _artifact_lstat_optional,
@@ -83,6 +95,7 @@ _MEMBER_FILE = re.compile(r"([A-Za-z0-9][A-Za-z0-9_-]{15,127})\.bin\Z")
 _RECEIPT_FILE = re.compile(r"([A-Za-z0-9][A-Za-z0-9_.:-]{0,127})\.json\Z")
 _TRANSACTION_DIR = re.compile(r"tx\.([0-9a-f]{64})\Z")
 _STATE_TEMP_FILE = re.compile(r"state\.([0-9a-f]{32})\.tmp\Z")
+_RECEIPT_TEMP_FILE = re.compile(r"([A-Za-z0-9][A-Za-z0-9_.:-]{0,127})\.json\.[0-9a-f]{32}\.tmp\Z")
 _LEASE_DIR = re.compile(r"h3-media-[A-Za-z0-9_-]{1,128}\Z")
 _LEASE_FILE = "artifact.bin"
 _TRANSACTION_MARKER = "transaction.json"
@@ -441,14 +454,18 @@ def _hash_regular_file(path: Path, *, maximum_bytes: int) -> tuple[int, str]:
     with _validated_directories(path.parent):
         try:
             admitted = validate_regular_file(path, maximum_bytes=maximum_bytes)
-            before = admitted.lstat()
+            # CRITICAL: every raw call below takes the syscall operand. Without long
+            # paths a 248-character directory or 260-character file fails, which ended the R-D
+            # hold of at `begin` with a 249-character transaction directory (REPLY-1757).
+            # The logical path stays ordinary; never store or compare the converted spelling.
+            before = _native_io_path(admitted).lstat()
         except (UnsafePathError, OSError) as exc:
             raise AVStoreError("unsafe_store_entry") from exc
         if before.st_nlink != 1 or _is_link_or_reparse(admitted, before):
             raise AVStoreError("unsafe_store_entry")
         flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
         try:
-            descriptor = os.open(admitted, flags)
+            descriptor = os.open(_native_io_path(admitted), flags)
         except OSError as exc:
             raise AVStoreError("store_entry_unavailable") from exc
         digest = hashlib.sha256()
@@ -466,7 +483,7 @@ def _hash_regular_file(path: Path, *, maximum_bytes: int) -> tuple[int, str]:
                     raise AVStoreError("member_too_large")
                 digest.update(chunk)
             after_handle = os.fstat(descriptor)
-            after_path = admitted.lstat()
+            after_path = _native_io_path(admitted).lstat()
             if (
                 after_path.st_nlink != 1
                 or _is_link_or_reparse(admitted, after_path)
@@ -525,13 +542,14 @@ class PrivateAVReconstructionStore:
 
     def _initialize(self, root: Path) -> None:
         try:
+            require_volatile_storage(root)
             metadata = _lstat_optional(root)
             if metadata is None:
-                admitted = ensure_directory(root)
+                admitted = ensure_storage_directory(root)
                 initial_names: tuple[str, ...] = ()
             else:
                 admitted = validate_directory(root)
-                initial_names = tuple(entry.name for entry in admitted.iterdir())
+                initial_names = tuple(entry.name for entry in _native_io_path(admitted).iterdir())
         except (UnsafePathError, OSError) as exc:
             raise AVStoreError("unsafe_store_root") from exc
         self._root = admitted
@@ -543,11 +561,11 @@ class PrivateAVReconstructionStore:
             _write_new_file(self._marker, self._marker_payload())
         self._validate_marker()
         allowed = {_MARKER_NAME, _STATE_NAME, *_CHILD_NAMES}
-        if any(entry.name not in allowed for entry in admitted.iterdir()):
+        if any(entry.name not in allowed for entry in _native_io_path(admitted).iterdir()):
             raise AVStoreError("foreign_store_root")
         try:
             for name in _CHILD_NAMES:
-                ensure_directory(admitted / name)
+                ensure_storage_directory(admitted / name)
         except (UnsafePathError, OSError) as exc:
             raise AVStoreError("unsafe_store_root") from exc
         self._members = admitted / "members"
@@ -637,13 +655,23 @@ class PrivateAVReconstructionStore:
 
     def _persist_enabled(self, enabled: bool) -> None:
         temporary = self._staging / f"state.{uuid.uuid4().hex}.tmp"
+        payload = self._state_payload(enabled=enabled)
+        if sys.platform == "linux":
+            try:
+                _linux_publish_file(temporary, self._state, payload, replace_state=True)
+            except ArtifactStoreError as exc:
+                raise _translated_artifact_error(exc) from exc
+            except OSError as exc:
+                raise AVStoreError("store_state_write_failed") from exc
+            self._coordination.enabled = enabled
+            return
         try:
             with _validated_directories(self._root, self._staging):
-                _write_new_file(temporary, self._state_payload(enabled=enabled))
+                _write_new_file(temporary, payload)
                 validate_regular_file(self._state, maximum_bytes=1024)
                 validate_regular_file(temporary, maximum_bytes=1024)
                 # CRITICAL: replace only the validated store-owned state file.
-                os.replace(temporary, self._state)
+                os.replace(_native_io_path(temporary), _native_io_path(self._state))
                 validate_regular_file(self._state, maximum_bytes=1024)
         except (OSError, UnsafePathError) as exc:
             try:
@@ -654,8 +682,38 @@ class PrivateAVReconstructionStore:
         self._coordination.enabled = enabled
 
     def _require_enabled(self) -> None:
+        if sys.platform == "linux" and self._coordination.enabled:
+            self._coordination.enabled = self._read_state()
         if not self._coordination.enabled:
             raise AVStoreError("store_disabled")
+
+    @contextmanager
+    def _mutation_lease(self) -> Iterator[None]:
+        with ExitStack() as resources:
+            try:
+                resources.enter_context(lock_storage_marker(self._marker))
+            except OSError as exc:
+                raise AVStoreError("unsafe_store_entry") from exc
+            yield
+
+    @contextmanager
+    def _execution_marker_lease(self, transaction: AVStoreTransaction) -> Iterator[None]:
+        with ExitStack() as resources:
+            try:
+                resources.enter_context(
+                    lock_storage_marker(self._transaction_marker(transaction), blocking=False)
+                )
+            except BlockingIOError as exc:
+                raise AVStoreError("transaction_in_progress") from exc
+            except OSError as exc:
+                raise AVStoreError("transaction_invalid") from exc
+            yield
+
+    def _check_external_execution(self, transaction: AVStoreTransaction) -> None:
+        # All claims acquire the store marker first. A successful nonblocking probe
+        # under that marker excludes a foreign claim until the current mutation ends.
+        with self._execution_marker_lease(transaction):
+            pass
 
     def _require_execution_claim(
         self,
@@ -714,7 +772,7 @@ class PrivateAVReconstructionStore:
         approval_fingerprint: str,
         expires_at_ms: int,
     ) -> AVStoreTransaction:
-        with self._lock:
+        with self._lock, self._mutation_lease():
             self._require_enabled()
             now = self._now_ms()
             transaction = AVStoreTransaction(
@@ -800,7 +858,9 @@ class PrivateAVReconstructionStore:
             path = self._transaction_path(transaction)
             with _validated_directories(self._root, self._staging):
                 try:
-                    path.mkdir(mode=0o700, exist_ok=False)
+                    # CRITICAL: the REPLY-1757 failure site; the plain spelling refuses a
+                    # 249-character directory when long paths are off.
+                    _native_io_path(path).mkdir(mode=0o700, exist_ok=False)
                     validate_directory(path)
                     _write_new_file(
                         path / _TRANSACTION_MARKER, canonical_bytes(transaction.to_wire())
@@ -820,10 +880,12 @@ class PrivateAVReconstructionStore:
         if type(transaction) is not AVStoreTransaction or type(kind) is not AVOutputKind:
             raise AVStoreError("output_allocation")
         _handle(handle, "output_handle")
-        with self._lock:
+        with self._lock, self._mutation_lease():
             self._require_enabled()
             self._require_execution_claim(transaction, claim)
             stored = self._load_transaction(transaction)
+            if claim is None:
+                self._check_external_execution(stored)
             if stored.expires_at_ms <= self._now_ms():
                 raise AVStoreError("transaction_expired")
             if _lstat_optional(self._member_path(handle)) is not None:
@@ -862,14 +924,14 @@ class PrivateAVReconstructionStore:
             raise AVStoreError("recovery_scan_limit")
         try:
             admitted = validate_directory(directory)
-            before = admitted.lstat()
+            before = _native_io_path(admitted).lstat()
             entries: list[Path] = []
-            with os.scandir(admitted) as iterator:
+            with os.scandir(_native_io_path(admitted)) as iterator:
                 for entry in iterator:
                     entries.append(admitted / entry.name)
                     if len(entries) > maximum:
                         raise AVStoreError("recovery_scan_limit")
-            after = validate_directory(admitted).lstat()
+            after = _native_io_path(validate_directory(admitted)).lstat()
         except (UnsafePathError, OSError) as exc:
             raise AVStoreError("unsafe_store_entry") from exc
         if _directory_identity(before) != _directory_identity(after):
@@ -908,7 +970,7 @@ class PrivateAVReconstructionStore:
                     member_path,
                     maximum_bytes=self._policy.max_member_bytes,
                 )
-                metadata = admitted.lstat()
+                metadata = _native_io_path(admitted).lstat()
             except (UnsafePathError, OSError) as exc:
                 raise AVStoreError("store_inventory_invalid") from exc
             if metadata.st_nlink != 1 or _is_link_or_reparse(admitted, metadata):
@@ -924,7 +986,7 @@ class PrivateAVReconstructionStore:
                 admitted_source = validate_regular_file(
                     source, maximum_bytes=self._policy.max_member_bytes
                 )
-                source_before = admitted_source.lstat()
+                source_before = _native_io_path(admitted_source).lstat()
                 if source_before.st_nlink != 1 or _is_link_or_reparse(source, source_before):
                     raise AVStoreError("unsafe_store_entry")
                 if _lstat_optional(final) is not None:
@@ -940,11 +1002,25 @@ class PrivateAVReconstructionStore:
                         raise
                     finally:
                         os.close(descriptor)
+                elif sys.platform == "linux":
+                    try:
+                        with _linux_storage_leases(source.parent, final.parent) as operations:
+                            lease = operations[source.parent]
+                            lease.publish_new(
+                                source.name,
+                                final.name,
+                                source_before,
+                                destination=operations[final.parent],
+                            )
+                            lease.unlink(source.name, source_before, max_links=2)
+                    except ArtifactStoreError as exc:
+                        raise _translated_artifact_error(exc) from exc
+                    return
                 else:
                     os.link(source, final, follow_symlinks=False)
                     _safe_unlink(source, missing_ok=False, maximum_links=2)
-                final_metadata = validate_regular_file(
-                    final, maximum_bytes=self._policy.max_member_bytes
+                final_metadata = _native_io_path(
+                    validate_regular_file(final, maximum_bytes=self._policy.max_member_bytes)
                 ).lstat()
                 if final_metadata.st_nlink != 1 or _identity(final_metadata) != _identity(
                     source_before
@@ -955,11 +1031,27 @@ class PrivateAVReconstructionStore:
             except AVStoreError:
                 raise
             except (UnsafePathError, OSError) as exc:
-                if isinstance(exc, OSError) and _is_windows_path_race_error(exc):
+                if isinstance(exc, OSError) and (
+                    (sys.platform == "linux" and exc.errno == errno.ESTALE)
+                    or _is_windows_path_race_error(exc)
+                ):
                     raise AVStoreError("unsafe_store_entry") from exc
                 raise AVStoreError("publication_failed") from exc
 
     def _publish_receipt(self, receipt: AVStoreReceipt) -> None:
+        if sys.platform == "linux":
+            # CRITICAL: the final receipt is the completion marker. Publish it only after
+            # flushing a closed staging file, so a crash cannot leave a partial receipt visible.
+            pending = self._staging / f"{receipt.transaction_id}.json.{uuid.uuid4().hex}.tmp"
+            try:
+                _linux_publish_file(
+                    pending, self._receipt_path(receipt.transaction_id), receipt.to_wire_bytes()
+                )
+            except ArtifactStoreError as exc:
+                raise _translated_artifact_error(exc) from exc
+            except Exception as exc:
+                raise AVStoreError("publication_failed") from exc
+            return
         with _validated_directories(self._root, self._receipts):
             try:
                 _write_new_file(
@@ -1006,7 +1098,7 @@ class PrivateAVReconstructionStore:
             if entry.name == _TRANSACTION_MARKER:
                 _safe_unlink(entry, missing_ok=False)
                 continue
-            if not entry.is_dir() or _LEASE_DIR.fullmatch(entry.name) is None:
+            if not _native_io_path(entry).is_dir() or _LEASE_DIR.fullmatch(entry.name) is None:
                 raise AVStoreError("cleanup_failed")
             lease_entries = self._bounded_entries(entry, maximum=1)
             if lease_entries:
@@ -1014,11 +1106,11 @@ class PrivateAVReconstructionStore:
                     raise AVStoreError("cleanup_failed")
                 _safe_unlink(lease_entries[0], missing_ok=False)
             try:
-                entry.rmdir()
+                _native_io_path(entry).rmdir()
             except OSError as exc:
                 raise AVStoreError("cleanup_failed") from exc
         try:
-            path.rmdir()
+            _native_io_path(path).rmdir()
         except OSError as exc:
             raise AVStoreError("cleanup_failed") from exc
 
@@ -1058,12 +1150,14 @@ class PrivateAVReconstructionStore:
 
         if type(transaction) is not AVStoreTransaction:
             raise AVStoreError("transaction_type")
-        with self._lock:
+        with self._lock, self._mutation_lease():
             self._require_enabled()
             self._require_execution_claim(transaction, claim)
             if _lstat_optional(self._transaction_path(transaction)) is None:
                 return
-            self._load_transaction(transaction)
+            stored = self._load_transaction(transaction)
+            if claim is None:
+                self._check_external_execution(stored)
             try:
                 self._cleanup_transaction(transaction)
             except (AVStoreError, ArtifactStoreError) as exc:
@@ -1085,44 +1179,46 @@ class PrivateAVReconstructionStore:
             raise AVStoreError("transaction_type")
         claim: _AVStoreExecutionClaim
         completed: AVStoreReceipt | None = None
-        with self._lock:
-            self._require_enabled()
-            receipt = self._load_receipt(transaction.transaction_id)
-            if receipt is not None:
-                if (
-                    receipt.plan_fingerprint != transaction.plan_fingerprint
-                    or receipt.approval_fingerprint != transaction.approval_fingerprint
-                ):
-                    raise AVStoreError("identity_conflict")
-                if self.inspect(receipt).status is not AVStoreInspectionStatus.COMPLETE:
-                    raise AVStoreError("reconstruction_not_complete")
-                completed = receipt
-                claim = _AVStoreExecutionClaim(
-                    transaction_fingerprint=transaction.fingerprint,
-                    completed_receipt=completed,
-                )
-            else:
-                stored = self._load_transaction(transaction)
-                key = stored.fingerprint
-                if key in self._coordination.active_execution_transactions:
-                    raise AVStoreError("transaction_in_progress")
-                claim = _AVStoreExecutionClaim(
-                    transaction_fingerprint=key,
-                    completed_receipt=None,
-                )
-                self._coordination.active_execution_transactions[key] = claim
-        try:
-            yield claim
-        finally:
-            if completed is None:
-                with self._lock:
-                    active = self._coordination.active_execution_transactions.get(
-                        transaction.fingerprint
+        with ExitStack() as native_claim:
+            with self._lock, self._mutation_lease():
+                self._require_enabled()
+                receipt = self._load_receipt(transaction.transaction_id)
+                if receipt is not None:
+                    if (
+                        receipt.plan_fingerprint != transaction.plan_fingerprint
+                        or receipt.approval_fingerprint != transaction.approval_fingerprint
+                    ):
+                        raise AVStoreError("identity_conflict")
+                    if self.inspect(receipt).status is not AVStoreInspectionStatus.COMPLETE:
+                        raise AVStoreError("reconstruction_not_complete")
+                    completed = receipt
+                    claim = _AVStoreExecutionClaim(
+                        transaction_fingerprint=transaction.fingerprint,
+                        completed_receipt=completed,
                     )
-                    if active is claim:
-                        self._coordination.active_execution_transactions.pop(
-                            transaction.fingerprint, None
+                else:
+                    stored = self._load_transaction(transaction)
+                    key = stored.fingerprint
+                    if key in self._coordination.active_execution_transactions:
+                        raise AVStoreError("transaction_in_progress")
+                    native_claim.enter_context(self._execution_marker_lease(stored))
+                    claim = _AVStoreExecutionClaim(
+                        transaction_fingerprint=key,
+                        completed_receipt=None,
+                    )
+                    self._coordination.active_execution_transactions[key] = claim
+            try:
+                yield claim
+            finally:
+                if completed is None:
+                    with self._lock:
+                        active = self._coordination.active_execution_transactions.get(
+                            transaction.fingerprint
                         )
+                        if active is claim:
+                            self._coordination.active_execution_transactions.pop(
+                                transaction.fingerprint, None
+                            )
 
     def commit(
         self,
@@ -1142,7 +1238,7 @@ class PrivateAVReconstructionStore:
         if not self._write_slots.acquire(blocking=False):
             raise AVStoreError("write_concurrency_limit")
         try:
-            with self._lock:
+            with self._lock, self._mutation_lease():
                 self._require_enabled()
                 self._require_execution_claim(transaction, claim)
                 existing = self._load_receipt(transaction.transaction_id)
@@ -1158,6 +1254,8 @@ class PrivateAVReconstructionStore:
                         raise AVStoreError("identity_conflict")
                     return existing
                 stored = self._load_transaction(transaction)
+                if claim is None:
+                    self._check_external_execution(stored)
                 now = self._now_ms()
                 if stored.expires_at_ms <= now:
                     raise AVStoreError("transaction_expired")
@@ -1182,11 +1280,17 @@ class PrivateAVReconstructionStore:
                     if not isinstance(lease, OwnedOutputLease):
                         raise AVStoreError("output_lease_type")
                     try:
-                        if lease.root.resolve(strict=True) != self._transaction_path(
-                            transaction
-                        ).resolve(strict=True):
+                        # CRITICAL: resolve of a converted operand may return the
+                        # extended prefix; compare ordinary spellings or a deep root rejects it.
+                        if _logical_path(
+                            _native_io_path(lease.root).resolve(strict=True)
+                        ) != _logical_path(
+                            _native_io_path(self._transaction_path(transaction)).resolve(
+                                strict=True
+                            )
+                        ):
                             raise AVStoreError("output_lease_root_mismatch")
-                    except (OSError, RuntimeError) as exc:
+                    except (OSError, RuntimeError, UnsafePathError) as exc:
                         raise AVStoreError("output_lease_root_mismatch") from exc
                     state, size = lease.inspect_artifact(self._policy.max_member_bytes)
                     if state != "ok":
@@ -1280,7 +1384,7 @@ class PrivateAVReconstructionStore:
             or completed_before_ms <= 0
         ):
             raise AVStoreError("retirement_invalid")
-        with self._lock:
+        with self._lock, self._mutation_lease():
             self._require_enabled()
             retired = 0
             for path in self._bounded_entries(
@@ -1313,7 +1417,7 @@ class PrivateAVReconstructionStore:
     def recover(self) -> AVStoreRecoveryReport:
         """Remove only bounded, verified crash state and unreachable members."""
 
-        with self._lock:
+        with self._lock, self._mutation_lease():
             if self._coordination.active_execution_transactions:
                 raise AVStoreError("transaction_in_progress")
             now = self._now_ms()
@@ -1329,8 +1433,27 @@ class PrivateAVReconstructionStore:
             # IMPORTANT: admit the complete aggregate inventory before the first deletion.
             admitted_transactions: list[AVStoreTransaction] = []
             admitted_state_temps: list[Path] = []
+            pending_receipts: list[Path] = []
+            staged_members: dict[tuple[int, int], tuple[Path, os.stat_result]] = {}
             for path in staging_entries:
                 metadata = _lstat_optional(path)
+                receipt_temp = _RECEIPT_TEMP_FILE.fullmatch(path.name)
+                if sys.platform == "linux" and receipt_temp is not None:
+                    if metadata is None:
+                        raise AVStoreError("unsafe_recovery_entry")
+                    if metadata.st_nlink == 1:
+                        try:
+                            receipt = self._decode_receipt(
+                                _read_regular_bytes(
+                                    path, maximum_bytes=self._codec.max_receipt_bytes
+                                )
+                            )
+                        except (AVStoreError, ValueError) as exc:
+                            raise AVStoreError("unsafe_recovery_entry") from exc
+                        if receipt.transaction_id != receipt_temp[1]:
+                            raise AVStoreError("unsafe_recovery_entry")
+                    pending_receipts.append(path)
+                    continue
                 if _STATE_TEMP_FILE.fullmatch(path.name) is not None:
                     if (
                         metadata is None
@@ -1382,6 +1505,7 @@ class PrivateAVReconstructionStore:
                     "sha256:"
                 ):
                     raise AVStoreError("unsafe_recovery_entry")
+                self._check_external_execution(transaction)
                 # Admission includes nested lease shapes so cleanup cannot discover a foreign
                 # entry after unrelated receipts or members have already been removed.
                 entries = self._bounded_entries(
@@ -1408,12 +1532,19 @@ class PrivateAVReconstructionStore:
                         lease_metadata = _lstat_optional(lease_entries[0])
                         if (
                             lease_metadata is None
-                            or lease_metadata.st_nlink != 1
                             or _is_link_or_reparse(lease_entries[0], lease_metadata)
                             or not stat.S_ISREG(lease_metadata.st_mode)
                         ):
                             raise AVStoreError("unsafe_recovery_entry")
+                        if sys.platform == "linux" and lease_metadata.st_nlink == 2:
+                            identity = _directory_identity(lease_metadata)
+                            if identity in staged_members:
+                                raise AVStoreError("unsafe_recovery_entry")
+                            staged_members[identity] = (lease_entries[0], lease_metadata)
+                        elif lease_metadata.st_nlink != 1:
+                            raise AVStoreError("unsafe_recovery_entry")
                 admitted_transactions.append(transaction)
+            paired_members: list[tuple[Path, os.stat_result]] = []
             for path, pattern in (
                 *((path, _RECEIPT_FILE) for path in receipt_entries),
                 *((path, _MEMBER_FILE) for path in member_entries),
@@ -1422,11 +1553,44 @@ class PrivateAVReconstructionStore:
                 if (
                     pattern.fullmatch(path.name) is None
                     or metadata is None
-                    or metadata.st_nlink != 1
                     or _is_link_or_reparse(path, metadata)
                     or not stat.S_ISREG(metadata.st_mode)
                 ):
                     raise AVStoreError("unsafe_recovery_entry")
+                if metadata.st_nlink == 1:
+                    continue
+                if sys.platform != "linux" or metadata.st_nlink != 2:
+                    raise AVStoreError("unsafe_recovery_entry")
+                if pattern is _RECEIPT_FILE:
+                    # Receipt pairs are checked together with the bounded pending inventory.
+                    continue
+                staged = staged_members.pop(_directory_identity(metadata), None)
+                if staged is None or _identity(metadata) != _identity(staged[1]):
+                    raise AVStoreError("unsafe_recovery_entry")
+                paired_members.append(staged)
+            if staged_members:
+                raise AVStoreError("unsafe_recovery_entry")
+            if sys.platform == "linux":
+                try:
+                    staged_receipts = _linux_recovery_stage_entries(
+                        tuple(pending_receipts), receipt_entries
+                    )
+                    paired_receipt_ids = {
+                        _directory_identity(entry)
+                        for entry in staged_receipts.values()
+                        if entry.st_nlink == 2
+                    }
+                    for path in receipt_entries:
+                        receipt_metadata = _native_io_path(path).lstat()
+                        if (
+                            receipt_metadata.st_nlink != 1
+                            and _directory_identity(receipt_metadata) not in paired_receipt_ids
+                        ):
+                            raise AVStoreError("unsafe_recovery_entry")
+                    for path, pending_identity in (*staged_receipts.items(), *paired_members):
+                        _linux_recovery_unlink(path, pending_identity)
+                except (ArtifactStoreError, OSError) as exc:
+                    raise AVStoreError("unsafe_recovery_entry") from exc
 
             known_handles: set[str] = set()
             known_transaction_ids: set[str] = set()
@@ -1633,7 +1797,7 @@ class PrivateAVReconstructionStore:
             with _validated_directories(path.parent):
                 try:
                     admitted = validate_regular_file(path, maximum_bytes=maximum_bytes)
-                    before = admitted.lstat()
+                    before = _native_io_path(admitted).lstat()
                 except (UnsafePathError, OSError) as exc:
                     raise AVStoreError("unsafe_store_entry") from exc
                 if before.st_nlink != 1 or _is_link_or_reparse(admitted, before):
@@ -1642,14 +1806,14 @@ class PrivateAVReconstructionStore:
                     try:
                         destination.validate_for_spawn()
                         # SECURITY: retain Path-bound opens after the exact lease/path validation.
-                        target = destination.path.open("xb", buffering=0)
+                        target = _native_io_path(destination.path).open("xb", buffering=0)
                     except (OSError, MediaProcessError) as exc:
                         raise AVStoreError("preview_copy_unavailable") from exc
                 digest = hashlib.sha256()
                 total = 0
                 buffer = bytearray(1024 * 1024)
                 try:
-                    with admitted.open("rb", buffering=0) as source:
+                    with _native_io_path(admitted).open("rb", buffering=0) as source:
                         opened = os.fstat(source.fileno())
                         if not stat.S_ISREG(opened.st_mode) or _identity(opened) != _identity(
                             before
@@ -1680,7 +1844,7 @@ class PrivateAVReconstructionStore:
                                         raise AVStoreError("preview_copy_unavailable")
                                     written += amount
                         after_handle = os.fstat(source.fileno())
-                    after_path = admitted.lstat()
+                    after_path = _native_io_path(admitted).lstat()
                     if (
                         after_path.st_nlink != 1
                         or _is_link_or_reparse(admitted, after_path)
@@ -1709,6 +1873,19 @@ class PrivateAVReconstructionStore:
             raise
         finally:
             self._lock.release()
+
+    def selected_output_present(self, expected: AVStoreReceipt, handle: str) -> bool:
+        """Whether the receipt and this member still exist, without reading their content."""
+
+        if type(expected) is not self._codec.receipt_type:
+            raise AVStoreError("receipt_type")
+        _handle(handle, "output_handle")
+        # IMPORTANT: no store lock. A running member copy holds it for its whole duration, and
+        # this check answers on the host event loop. The copy, not this check, verifies content.
+        return (
+            _lstat_optional(self._receipt_path(expected.transaction_id)) is not None
+            and _lstat_optional(self._member_path(handle)) is not None
+        )
 
     def verify_selected_output(
         self,

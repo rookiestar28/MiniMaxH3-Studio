@@ -591,7 +591,7 @@ export async function runRegistrationPhaseSix(
     appModeContainer.locator('[data-shell-status="editing_setup"]'),
   ).toHaveCount(1);
   await expect(
-    appModeContainer.getByRole("textbox", { name: "Intent" }),
+    appModeContainer.getByRole("textbox", { name: "Any good ideas?" }),
   ).toBeVisible();
   await expect(
     appModeContainer.locator('[data-h3-focus-key="app-stage-intent"]'),
@@ -639,8 +639,20 @@ export async function runRegistrationPhaseSix(
     ),
   ).toBe(executedBeforeSetupEdit);
   await expect(page.getByText("MANUAL_ONLY_SCOPED")).toBeVisible();
-  await expect(page.getByRole("tab")).toHaveCount(5);
-  await page.getByRole("tab", { name: "Intent / Mode" }).click();
+  // The host frontend draws tab lists of its own on this page. Every tab of the sidebar carries one of the
+  // three data-h3 attributes below, so its tabs are counted page-wide by those (a second mounted copy would
+  // show) and again inside the mounted container.
+  await expect(
+    page
+      .getByRole("tab")
+      .and(
+        page.locator(
+          "[data-h3-focus-key], [data-h3-nle-property-tab], [data-h3-nle-pane]",
+        ),
+      ),
+  ).toHaveCount(5);
+  await expect(appModeContainer.getByRole("tab")).toHaveCount(5);
+  await page.getByRole("tab", { name: "Any good ideas? / Mode" }).click();
   await expect(page.getByText("available")).toBeVisible();
   await expect(page.getByText("t2va, i2va, fl2va, l2va, ref2va")).toBeVisible();
   await expect(page.getByText("STRING")).toBeVisible();

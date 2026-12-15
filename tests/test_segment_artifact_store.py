@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import os
 import subprocess
+import sys
 import tempfile
 from dataclasses import replace
 from pathlib import Path
@@ -340,7 +341,14 @@ def test_payload_write_failure_leaves_no_final_or_publish_temporary(
             raise OSError("injected payload write failure")
 
         monkeypatch.setattr(os, "write", fail_write)
-        with pytest.raises(ArtifactStoreError, match="store_write_failed"):
+        # CRITICAL: each publication branch reports one injected write failure under its own
+        # code. The Linux branch (_linux_publish_file) folds a failed write into
+        # store_publish_failed; the portable branch reports store_write_failed; both raise
+        # ArtifactStoreError. Expect the code of the branch this platform takes. Do not widen
+        # it to a bare ArtifactStoreError: that would hide a branch that stopped reporting its
+        # own failure. The assertions after it hold on every platform.
+        expected = "store_publish_failed" if sys.platform == "linux" else "store_write_failed"
+        with pytest.raises(ArtifactStoreError, match=expected):
             store.commit(partial, b"generated-segment")
 
         assert not (root / "artifacts" / "artifact.1.bin").exists()

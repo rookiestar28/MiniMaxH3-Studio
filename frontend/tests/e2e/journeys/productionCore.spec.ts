@@ -140,9 +140,10 @@ test("selection keeps a completed run authority and preview", async ({
   await expect(
     page.getByRole("button", { name: "Preview segment 2" }),
   ).toHaveCount(2);
-  await expect(
-    page.getByRole("button", { name: "Preview segment 3" }),
-  ).toHaveCount(0);
+  // Segment 3 has nothing to play yet: its tile and row keep a dim key.
+  const nothingToPlay = page.getByRole("button", { name: "Preview segment 3" });
+  await expect(nothingToPlay).toHaveCount(2);
+  for (const key of await nothingToPlay.all()) await expect(key).toBeDisabled();
 
   await page.getByRole("button", { name: "Preview segment 1" }).first().click();
   await expect(page.getByLabel("Segment 1 preview")).toBeVisible();
@@ -320,7 +321,7 @@ test("responsive, theme and accessibility fallbacks preserve structure", async (
   );
   await expect(sidebar).toHaveCSS(
     "background-color",
-    "color(srgb 0.92549 0.937255 0.956863 / 0.28)",
+    "color(srgb 0.960784 0.960784 0.968627 / 0.28)",
   );
   const transition = await page
     .getByRole("button", { name: "Production" })
@@ -336,7 +337,8 @@ test("Production proposal review remains source-owned and responsive", async ({
   await page.getByRole("button", { name: "Production" }).click();
   const understand = page.getByRole("button", { name: "Understand segment" });
   await expect(understand).toBeEnabled();
-  expect((await understand.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+  // Changed assertion (; OWNER-360): board 05's key height, the Context page's.
+  expect((await understand.boundingBox())?.height).toBeCloseTo(32, 0);
   await understand.click();
   await expect(page.getByText("Synthetic morning scene")).toBeVisible();
   await page.getByRole("button", { name: "Accept proposal" }).click();
@@ -374,7 +376,8 @@ test("bounded preview uses one player, twelve samples and exact teardown", async
   await expect(
     page.getByRole("button", { name: "Boundary before segment 2" }),
   ).toBeVisible();
-  expect((await opener.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+  // OWNER-360: an output row's key takes board 05's height (32 px), not the 44 px it had.
+  expect((await opener.boundingBox())?.height).toBeCloseTo(32, 0);
   await page.locator(".h3p-vs").evaluate((node) => {
     const metrics = { times: [] as number[], draws: 0, clears: 0 };
     (
@@ -474,4 +477,96 @@ test("bounded preview uses one player, twelve samples and exact teardown", async
       ),
     )
     .toBe(12);
+});
+
+// . A plan the server made has no idea proposal in the page. The Inspect block says so once,
+// calmly, and a mixed selection keeps one card per segment with the neutral edge on the ordinary one.
+// `H3__SHOT_DIR` and `H3__SHOT_TAG` (both optional) write the before/after pictures; the
+// picture is taken before the assertions so a run on the old source still leaves its picture.
+const NO_PROPOSAL_TEXT =
+  "No idea proposal to review. Understand works on segments created from one.";
+
+async function inspectPicture(
+  page: import("@playwright/test").Page,
+  name: string,
+): Promise<void> {
+  const dir = process.env.H3_M26_55_SHOT_DIR;
+  if (dir === undefined || dir === "") return;
+  const tag = process.env.H3_M26_55_SHOT_TAG ?? "run";
+  await page
+    .locator("#production-sidebar-container")
+    .screenshot({ path: `${dir}/${name}-${tag}.png` });
+}
+
+test("an all-ordinary selection shows the no-proposal sentence once, with no card", async ({
+  page,
+}) => {
+  await page.goto("/?mode=production&proposal_rows=none");
+  await page.getByRole("button", { name: "Production" }).click();
+  // The page applies a selection after an acknowledged round trip, so click and then wait for the
+  // box to report it (`check()` reads the state right after the click and would fail).
+  for (const ordinal of [2, 3]) {
+    const box = page.getByRole("checkbox", { name: `Segment ${ordinal}` });
+    await box.click();
+    await expect(box).toBeChecked();
+  }
+  await inspectPicture(page, "all-ordinary");
+
+  await expect(page.getByText(NO_PROPOSAL_TEXT)).toHaveCount(1);
+  await expect(page.locator(".h3p-pr")).toHaveCount(0);
+  await expect(page.getByText("Proposal source unavailable")).toHaveCount(0);
+  for (const button of await page
+    .getByRole("button", { name: /^Understand (segment|selected)/ })
+    .all())
+    await expect(button).toBeDisabled();
+});
+
+test("a mixed selection keeps a card each, the ordinary one calm, and follows the selection", async ({
+  page,
+}) => {
+  await page.goto("/?mode=production&proposal_rows=mixed");
+  await page.getByRole("button", { name: "Production" }).click();
+  // The page applies a selection after an acknowledged round trip, so click and then wait for the
+  // box to report it (`check()` reads the state right after the click and would fail).
+  for (const ordinal of [2, 3]) {
+    const box = page.getByRole("checkbox", { name: `Segment ${ordinal}` });
+    await box.click();
+    await expect(box).toBeChecked();
+  }
+  await inspectPicture(page, "mixed");
+
+  const cards = page.locator(".h3p-pr > li");
+  await expect(cards).toHaveCount(3);
+  await expect(cards.nth(0)).toHaveAttribute(
+    "data-proposal-state",
+    "unavailable",
+  );
+  await expect(cards.nth(2)).toHaveAttribute("data-proposal-state", "failed");
+  const edge = (index: number) =>
+    cards.nth(index).evaluate((node) => getComputedStyle(node).borderLeftColor);
+  // Resolve a design token to the colour the browser computes for it, with a probe inside a card.
+  const token = (name: string) =>
+    cards.nth(0).evaluate((node, custom) => {
+      const probe = document.createElement("span");
+      probe.style.color = `var(${custom})`;
+      node.append(probe);
+      const colour = getComputedStyle(probe).color;
+      probe.remove();
+      return colour;
+    }, name);
+  // The ordinary card takes the segment cards' calm edge; the failure keeps the audit edge.
+  expect(await edge(0)).toBe(await token("--h3-line-subtle"));
+  expect(await edge(2)).toBe(await token("--h3-stage-audit"));
+  await expect(cards.nth(0)).toContainText(NO_PROPOSAL_TEXT);
+  await expect(cards.nth(2)).not.toContainText(NO_PROPOSAL_TEXT);
+
+  // Selecting only the ordinary segment switches the block to the single sentence.
+  for (const ordinal of [2, 3]) {
+    const box = page.getByRole("checkbox", { name: `Segment ${ordinal}` });
+    await box.click();
+    await expect(box).not.toBeChecked();
+  }
+  await expect(page.locator(".h3p-pr")).toHaveCount(0);
+  await expect(page.getByText(NO_PROPOSAL_TEXT)).toHaveCount(1);
+  await inspectPicture(page, "mixed-ordinary-only");
 });

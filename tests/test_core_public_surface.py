@@ -34,7 +34,7 @@ class CorePublicSurfaceDerivationTests(unittest.TestCase):
         current = TOOL.current_core_export_names()
         expected = TOOL.derive_required_core_exports()
         self.assertEqual(current, expected)
-        self.assertEqual(len(current), 987)
+        self.assertEqual(len(current), 990)  # 987 plus the three qualified host record names
         self.assertEqual(TOOL.unexplained_core_exports(), set())
 
     def test_every_typing_binding_is_declared_and_lazy_map_cannot_restore_removed_names(

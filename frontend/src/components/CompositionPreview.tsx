@@ -217,7 +217,11 @@ export function CompositionPreview({
       <p role="status" aria-live="polite" aria-atomic="true">
         {statusText(value)}
       </p>
-      <output ref={frameOutputRef} aria-live="off">
+      <output
+        ref={frameOutputRef}
+        className="h3-readout h3-readout-value"
+        aria-live="off"
+      >
         Frame unavailable
       </output>
       <div role="group" aria-label="Composition transport controls">

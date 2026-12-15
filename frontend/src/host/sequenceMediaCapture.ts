@@ -230,14 +230,16 @@ export async function observeSequenceMediaBlueprints(
   });
 }
 
-/** Bind Generate to the imported Context's execution node, including the visible Plan edge. */
-export async function captureQualifiedSequenceMediaBindings(
+/**
+ * The one Registry of the imported Context: follow the exact Product Shell report edge, the
+ * Validator and the Plan on both the visible and the compiled graph. The frame and the visual
+ * Start capture share this walk, so neither can read a Registry the other would refuse.
+ */
+export function qualifiedRegistryNodeId(
   visibleGraph: unknown,
   compiledGraph: AppModeCompiledPrompt,
   productShellNodeId: string,
-  assets: readonly SequenceMediaAsset[],
-  observe: SequenceMediaObserver,
-): Promise<SequenceMediaBindingSet> {
+): string {
   const visible = new Map(
     graphNodes(visibleGraph).map((value) => {
       const row = record(value) ?? changed();
@@ -317,12 +319,27 @@ export async function captureQualifiedSequenceMediaBindings(
     0,
     H3_NODE_TYPES.plan,
   );
-  const registry = follow(
+  return follow(
     plan,
     H3_NODE_TYPES.plan,
     "reference_registry",
     0,
     H3_NODE_TYPES.referenceRegistry,
+  );
+}
+
+/** Bind Generate to the imported Context's execution node, including the visible Plan edge. */
+export async function captureQualifiedSequenceMediaBindings(
+  visibleGraph: unknown,
+  compiledGraph: AppModeCompiledPrompt,
+  productShellNodeId: string,
+  assets: readonly SequenceMediaAsset[],
+  observe: SequenceMediaObserver,
+): Promise<SequenceMediaBindingSet> {
+  const registry = qualifiedRegistryNodeId(
+    visibleGraph,
+    compiledGraph,
+    productShellNodeId,
   );
   return captureSequenceMediaBindings(
     visibleGraph,

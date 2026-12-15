@@ -3,6 +3,11 @@ import { NlePlanningSection } from "../src/components/nle/NlePlanningSection";
 import { NleSequencePanel } from "../src/components/nle/NleSequencePanel";
 import type { NleWorkspaceBinding } from "../src/components/nle/nleWorkspaceBinding";
 import { decodeProductionPlanningResponse } from "../src/contracts/productionPlanningCodec";
+import {
+  H3_FAST_GENERATION_SETTING_ID,
+  H3_FAST_GENERATION_STEPS_SETTING_ID,
+} from "../src/host/fastGenerationSettings";
+import { createGenerationStepsAdapter } from "../src/host/generationSteps";
 import { observeOwnedGraph } from "../src/host/ownedGraphIdentity";
 import { createNleWorkspaceSession } from "../src/lifecycle/nleWorkspaceSession";
 import {
@@ -38,6 +43,13 @@ const engine = createManagedSequenceHarnessEngine({
   ownedProjectionFingerprint: observeOwnedGraph(canvasGraph(), ownedReference)
     .fingerprint,
 });
+//  (gates A4 and A6). `?fast=` chooses what the host answers when a managed Start asks about
+// fast generation: `on` (the stored setting is on and the plan's family can supply it), `off` (the
+// stored setting is off), `lora_missing` (on, but the Lightning LoRA is not installed) or `no_switch`
+// (on, but the template has no Lightning switch, the older pinned corpus). The setting goes through the
+// real settings adapter and the answer through the real Start decision. Without the parameter the
+// page has no adapter and no controller, exactly as before, so every earlier journey is unchanged.
+const fastVariant = new URLSearchParams(location.search).get("fast");
 const events: string[] = [];
 const container = document.getElementById("root")!;
 let root: Root | undefined;
@@ -113,6 +125,18 @@ function mount() {
   mounts += 1;
   session = createShellSession();
   session.container = container;
+  if (fastVariant !== null) {
+    const stored = new Map<string, unknown>([
+      [H3_FAST_GENERATION_SETTING_ID, fastVariant !== "off"],
+      [H3_FAST_GENERATION_STEPS_SETTING_ID, 6],
+    ]);
+    session.fastGenerationSettingsAdapter = createGenerationStepsAdapter({
+      getSettingValue: (id) => stored.get(id),
+      setSettingValueAsync: async (id, value) => {
+        stored.set(id, value);
+      },
+    });
+  }
   session.acceptedManagedIdentity = {
     workflowAuthority: engine.workflowAuthority,
     ownedReference,
@@ -198,6 +222,16 @@ function mount() {
           throw new Error("unexpected_host_effect");
         },
       },
+      ...(fastVariant === null
+        ? {}
+        : {
+            appModeController: {
+              fastGenerationFamily: async () => ({
+                turbo: fastVariant === "lora_missing" ? "absent" : "present",
+                hasSwitch: fastVariant !== "no_switch",
+              }),
+            },
+          }),
       managedSequenceReattachStore: engine.reattachStore,
       managedSequenceClient: engine.parentClient,
       productionPlanningClient: {

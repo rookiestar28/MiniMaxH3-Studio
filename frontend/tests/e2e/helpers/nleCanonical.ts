@@ -15,6 +15,10 @@ import {
   compositionContractFingerprint,
   publicCompositionFingerprint,
 } from "../../../src/contracts/compositionCodec";
+import {
+  launcherErrorClass,
+  observeLauncherClick,
+} from "./nleLauncherEvidence";
 
 export const surface = '[data-h3-nle-surface="overlay_v1"]';
 export const grip = '[data-h3-nle-trim-edge="end"]:not([hidden])';
@@ -32,8 +36,17 @@ type CanonicalDiagnostics = {
   bootstrapCompletedMs?: number;
   schemaCompletedMs?: number;
   pageErrors: number;
+  launcherPageErrors?: string[];
 };
 const diagnosticsByPage = new WeakMap<Page, CanonicalDiagnostics>();
+const launcherProbeByPage = new WeakMap<
+  Page,
+  ReturnType<typeof observeLauncherClick>
+>();
+
+export async function captureCanonicalLauncherFailure(page: Page) {
+  await launcherProbeByPage.get(page)?.recordFailure();
+}
 
 export async function canonicalFailureDiagnostics(page: Page) {
   const diagnostics = diagnosticsByPage.get(page);
@@ -72,6 +85,10 @@ export async function canonicalWorkspace(
   return canonicalWorkspaceMode(page, configure, interleave, suffix, false);
 }
 
+export async function canonicalWorkspaceWithLauncherEvidence(page: Page) {
+  return canonicalWorkspaceMode(page, undefined, undefined, "", false, true);
+}
+
 export async function canonicalV2Workspace(
   page: Page,
   configure?: (wire: Record<string, unknown>) => void,
@@ -93,16 +110,21 @@ async function canonicalWorkspaceMode(
   interleave: Interleave | undefined,
   suffix: string,
   v2: boolean,
+  launcherEvidence = false,
 ) {
   const started = performance.now();
   let diagnostics = diagnosticsByPage.get(page);
   if (!diagnostics) {
     diagnostics = { fixtureCalls: [], fixtureCallsOmitted: 0, pageErrors: 0 };
     diagnosticsByPage.set(page, diagnostics);
-    page.on("pageerror", () => {
+    page.on("pageerror", (error) => {
       diagnostics!.pageErrors += 1;
+      const errorClasses = diagnostics!.launcherPageErrors;
+      if (errorClasses && errorClasses.length < 8)
+        errorClasses.push(launcherErrorClass(error.name));
     });
   }
+  if (launcherEvidence) diagnostics.launcherPageErrors = [];
   const elapsed = () => Math.round((performance.now() - started) * 10) / 10;
   const root = fileURLToPath(new URL("../../../../", import.meta.url));
   const python = fixturePython(root);
@@ -192,7 +214,75 @@ async function canonicalWorkspaceMode(
       .toBe(NLE_AUTHORING_SCHEMA);
     diagnostics.schemaCompletedMs = elapsed();
   }
-  await page.getByRole("button", { name: "Open full editor" }).click();
+  const launcher = page.getByRole("button", { name: "Open full editor" });
+  if (launcherEvidence) {
+    const probe = observeLauncherClick(
+      () => launcher.click(),
+      async () => {
+        const [accessibleCount, entry] = await Promise.all([
+          launcher.count(),
+          page.evaluate(() => {
+            const entries = document.querySelectorAll(
+              '[data-h3-nle-entry="open"]',
+            );
+            const entryCount = entries.length;
+            if (entryCount !== 1)
+              return {
+                entryCount,
+                visible: null,
+                enabled: null,
+                centreReceivesPointer: null,
+              };
+            const button = entries[0];
+            const { left, top, width, height } = button.getBoundingClientRect();
+            const visible =
+              width > 0 &&
+              height > 0 &&
+              getComputedStyle(button).visibility === "visible";
+            const enabled =
+              !button.matches(":disabled") &&
+              button.closest('[aria-disabled="true"]') === null;
+            const x = left + width / 2;
+            const y = top + height / 2;
+            const centreInView =
+              visible &&
+              x >= 0 &&
+              y >= 0 &&
+              x < window.innerWidth &&
+              y < window.innerHeight;
+            return {
+              entryCount,
+              visible,
+              enabled,
+              centreReceivesPointer: centreInView
+                ? button.contains(document.elementFromPoint(x, y))
+                : null,
+            };
+          }),
+        ]);
+        return {
+          ...entry,
+          accessibleCount,
+          bootstrapCompletedMs: diagnostics.bootstrapCompletedMs ?? null,
+          schemaCompletedMs: diagnostics.schemaCompletedMs ?? null,
+          pageErrorClasses: diagnostics.launcherPageErrors?.slice() ?? [],
+        };
+      },
+      (phase, observation) => {
+        console.log(
+          JSON.stringify({
+            canonicalLauncherEvidence: { phase, ...observation },
+          }),
+        );
+      },
+    );
+    // A test deadline can stop the body before a rejected click resumes. The afterEach
+    // hook has its own budget and can sample the still-open page before teardown.
+    launcherProbeByPage.set(page, probe);
+    await probe.click();
+  } else {
+    await launcher.click();
+  }
   await expect(page.locator(surface)).toBeVisible();
   return transactions;
 }

@@ -21,7 +21,7 @@ class PrivateStorageSubtree:
 
 PRIVATE_STORAGE_SUBTREES = (
     PrivateStorageSubtree(
-        MANAGED_ARTIFACT_SUBTREE, "managed_generation", "process", 1024 * MIB, "per_live_process"
+        MANAGED_ARTIFACT_SUBTREE, "managed_generation", "process", 4096 * MIB, "per_live_process"
     ),
     PrivateStorageSubtree(
         "media-runtime", "media_runtime", "profile", None, "separate_runtime_policy"

@@ -19,6 +19,7 @@ from .errors import ContractValidationError, NativeH3AdapterError
 from .generation_profile import FamilyDisposition, HostObservation, qualify_generation_profile
 from .native_asset_resolution import NativeAssetResolutionV1
 from .native_h3 import (
+    NATIVE_H3_DURATION_UNVERIFIED,
     NATIVE_H3_HOST_REVISION,
     NATIVE_H3_SOURCE_BLOB,
     NativeH3Wiring,
@@ -199,6 +200,29 @@ def _waveform_identity(media: PerceptionProducerResult) -> tuple[int, int | None
     return id(waveform), version if type(version) is int else None
 
 
+def _unverified_visual_duration_is_advisory(wiring: NativeH3Wiring) -> bool:
+    """True when the only duration fact missing is a visual Ref2VA reference's declared length.
+
+    CRITICAL: only the ABSENCE of a declared duration on a visual Ref2VA wiring stops being a
+    hold here. A declared duration outside the native limits still raises while the wiring is
+    built, and this predicate never sees that case. Canonical Registry assets are metadata-free
+    and probing a clip is excluded, so without this every managed visual set that contains a
+    video would stay `native_duration_unqualified` and the route could never be READY.
+
+    Two edits look tempting and are both wrong. Moving this exemption into
+    `NativeH3Wiring.queue_ready` would change the Sidebar's readiness and every other mode's
+    contract, because the product shell reads `queue_ready` directly. Dropping the audio
+    exclusion would release the audio hold: an audio-bearing set must keep this hold
+    whatever else is true. The exact-limitations match keeps any future limitation a hold too.
+    """
+    return (
+        wiring.task_mode is TaskMode.REF2VA
+        and bool(wiring.bindings)
+        and all(binding.kind is not MediaKind.AUDIO for binding in wiring.bindings)
+        and wiring.limitations == (NATIVE_H3_DURATION_UNVERIFIED,)
+    )
+
+
 def qualify_native_composition(
     report: ContextReport,
     wiring: NativeH3Wiring,
@@ -249,7 +273,7 @@ def qualify_native_composition(
     detail: str | None = None
     disposition = NativeCompositionDisposition.QUALIFIED
     media_fingerprints: tuple[str, ...] = ()
-    if not wiring.queue_ready:
+    if not wiring.queue_ready and not _unverified_visual_duration_is_advisory(wiring):
         reason = "native_duration_unqualified"
     elif host is None:
         reason = "native_host_unqualified"
@@ -274,6 +298,18 @@ def qualify_native_composition(
             and not source.keyframes.admitted
         ):
             reason, detail = "native_keyframe_structure_changed", source.keyframes.check
+        elif (
+            wiring.task_mode is TaskMode.REF2VA
+            and wiring.bindings
+            and all(row.kind is not MediaKind.AUDIO for row in wiring.bindings)
+            and source.reference is not None
+            and not source.reference.admitted
+        ):
+            # Same closed-identifier detail as the keyframe branch: no source text or path.
+            # IMPORTANT: visual sets only. An audio-bearing set is held whatever the structure
+            # says, so naming a structural change for it would misreport the actual hold; it
+            # keeps the generic `receipt_absent` reason below.
+            reason, detail = "native_reference_structure_changed", source.reference.check
         else:
             # Reference media remain pinned; a missing scoped receipt is never promoted.
             reason, detail = "native_source_identity_mismatch", "receipt_absent"

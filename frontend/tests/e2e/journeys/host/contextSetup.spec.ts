@@ -63,7 +63,7 @@ test("M17-19 supported host returns projected Context to setup without host side
     appModeContainer.locator('[data-shell-status="interactive"]'),
   ).toHaveCount(1);
   await expect(
-    appModeContainer.getByRole("textbox", { name: "Intent" }),
+    appModeContainer.getByRole("textbox", { name: "Any good ideas?" }),
   ).toBeVisible();
   await beginSettledH3InteractionPhase(
     page,
@@ -193,17 +193,26 @@ test("M17-19 supported host returns projected Context to setup without host side
     Number(beforeScroll.ownerScrollHeight),
     JSON.stringify(beforeScroll),
   ).toBeGreaterThan(Number(beforeScroll.ownerClientHeight));
+  // The control sits in the status card at the top of the page, in view without a scroll (04fdd7f5f).
+  await expect(
+    appModeContainer.locator(
+      '.h3-status-card .h3-status-actions [data-h3-focus-key="edit-app-mode-setup"]',
+    ),
+  ).toHaveCount(1);
   expect(
-    Number(beforeScroll.controlTop) < Number(beforeScroll.ownerTop) ||
-      Number(beforeScroll.controlBottom) > Number(beforeScroll.ownerBottom),
+    Number(beforeScroll.controlTop),
     JSON.stringify(beforeScroll),
-  ).toBe(true);
+  ).toBeGreaterThanOrEqual(Number(beforeScroll.ownerTop));
+  expect(
+    Number(beforeScroll.controlBottom),
+    JSON.stringify(beforeScroll),
+  ).toBeLessThanOrEqual(Number(beforeScroll.ownerBottom));
   await editSetup.scrollIntoViewIfNeeded();
   const afterScroll = await readScrollReceipt();
   expect(
     Number(afterScroll.ownerScrollTop),
     JSON.stringify({ beforeScroll, afterScroll }),
-  ).toBeGreaterThan(Number(beforeScroll.ownerScrollTop));
+  ).toBe(Number(beforeScroll.ownerScrollTop));
   expect(
     Number(afterScroll.controlTop),
     JSON.stringify({ beforeScroll, afterScroll }),
@@ -226,7 +235,7 @@ test("M17-19 supported host returns projected Context to setup without host side
     appModeContainer.locator('[data-shell-status="editing_setup"]'),
   ).toHaveCount(1);
   await expect(
-    appModeContainer.getByRole("textbox", { name: "Intent" }),
+    appModeContainer.getByRole("textbox", { name: "Any good ideas?" }),
   ).toBeVisible();
   await expect(
     appModeContainer.locator('[data-h3-focus-key="app-stage-intent"]'),

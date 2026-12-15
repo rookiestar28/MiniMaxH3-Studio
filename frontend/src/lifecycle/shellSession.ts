@@ -46,11 +46,26 @@ import {
 import { createDurationResolutionClient } from "../host/durationResolutionClient";
 import type { createComfyPromptHistoryClient } from "../host/comfyPromptHistory";
 import { createGenerationSequenceDriver } from "../host/generationSequence";
-import { createInputGeometryClient } from "../host/inputGeometry";
+import {
+  createInputGeometryClient,
+  createInputVideoIdentityClient,
+} from "../host/inputGeometry";
 import type {
   createManagedSequenceClient,
   createManagedSequenceReattachStore,
 } from "../host/managedSequence";
+import { FAST_GENERATION_DEFAULT } from "../host/fastGenerationSettings";
+import {
+  GENERATION_STEPS_DEFAULT,
+  type GenerationStepsAdapter,
+  type GenerationStepsSnapshot,
+} from "../host/generationSteps";
+import {
+  AUTOMATIC_MODEL_FILES,
+  type ModelFileSettingSnapshot,
+  type ModelFileSettingsAdapter,
+} from "../host/modelFileSettings";
+import type { FastGenerationOutcome } from "../host/templateAcceleration";
 import type {
   LanguageSettingsAdapter,
   LanguageSettingSnapshot,
@@ -87,6 +102,10 @@ import {
   createProductionMediaPreviewClient,
   type ProductionMediaPreviewState,
 } from "../host/productionMediaPreview";
+import {
+  createProductionFilmDownloadClient,
+  type ProductionFilmDownloadState,
+} from "../host/productionFilmDownload";
 import {
   createProductionProposalDispatcher,
   type ProductionProposalSourceClaim,
@@ -214,6 +233,16 @@ export function createShellSession() {
      * cancels the run.
      */
     ownedGraphConfigureDepth: 0,
+    /**
+     * The root graph the latest App Mode run started on, or `undefined` before a run and after a
+     * configure abandoned it.
+     *
+     * Frontends from 1.61.6 keep one graph per open workflow and announce a configure of a
+     * background workflow's graph through the same hook. The hook compares the announced graph with
+     * this one and abandons the run only when it is the run's own canvas; a configure of any other
+     * workflow's graph leaves the run alone. Held by identity, never read for its contents.
+     */
+    runRootGraph: undefined as object | undefined,
     //  D1: the backend decides whether this host can generate. The shell asks
     // once per task mode, caches the answer and re-renders when it lands; it never
     // derives one, and a pending answer blocks nothing here because the App Mode
@@ -268,6 +297,7 @@ export function createShellSession() {
     productionEnsureActive: undefined as ProductionEnsureAdmission | undefined,
     productionMediaPreviewAbort: undefined as AbortController | undefined,
     productionMediaPreview: { status: "closed" } as ProductionMediaPreviewState,
+    productionFilmDownload: { status: "idle" } as ProductionFilmDownloadState,
     acceptedGenerationSequence: undefined as
       GenerationSequenceProjection | undefined,
     productionSessionHandle: undefined as string | undefined,
@@ -289,6 +319,30 @@ export function createShellSession() {
       pending: false,
     }) as LanguageSettingSnapshot,
     languageSettingsDispose: undefined as (() => void) | undefined,
+    // the fast generation settings. Until the host settings seam answers, the snapshot shows the
+    // defaults with storage unavailable, and a run reads the defaults.
+    fastGenerationSettingsAdapter: undefined as
+      GenerationStepsAdapter | undefined,
+    fastGenerationSettingsSnapshot: Object.freeze({
+      status: "setting_storage_unavailable",
+      ...FAST_GENERATION_DEFAULT,
+      pending: false,
+      stepSettings: GENERATION_STEPS_DEFAULT,
+    }) as GenerationStepsSnapshot,
+    fastGenerationSettingsDispose: undefined as (() => void) | undefined,
+    // The model files the user chose. Until the host's settings are bound every slot is automatic,
+    // and a run reads the same.
+    modelFileSettingsAdapter: undefined as ModelFileSettingsAdapter | undefined,
+    modelFileSettingsSnapshot: Object.freeze({
+      status: "setting_storage_unavailable",
+      choices: AUTOMATIC_MODEL_FILES,
+      pending: false,
+    }) as ModelFileSettingSnapshot,
+    modelFileSettingsDispose: undefined as (() => void) | undefined,
+    // what the last single-clip run got from the template's Lightning switch. It is shown
+    // beside the status line, and it is cleared when the next run starts, so it never outlives the
+    // run it describes by more than the gap before the next Start.
+    fastGenerationRun: undefined as FastGenerationOutcome | undefined,
     /**
      *  provider state.
      *
@@ -404,8 +458,13 @@ export type ShellDeps = Readonly<{
   productionMediaPreviewClient: ReturnType<
     typeof createProductionMediaPreviewClient
   >;
+  productionFilmDownloadClient: ReturnType<
+    typeof createProductionFilmDownloadClient
+  >;
   durationResolutionClient: ReturnType<typeof createDurationResolutionClient>;
   inputGeometryClient: ReturnType<typeof createInputGeometryClient>;
+  /** observes the videos of a visual Ref2VA child; absent means such a child is refused. */
+  inputVideoIdentityClient?: ReturnType<typeof createInputVideoIdentityClient>;
   buildProvenanceClient: ReturnType<typeof createBuildProvenanceClient>;
   durationResolutionController: ReturnType<
     typeof createDurationResolutionController

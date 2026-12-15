@@ -597,6 +597,8 @@ def _full_target_label(plan: ContextPlan, target_id: str) -> str:
 # GUARD: media presence is not a semantic role. Emitting a standalone definition for an unbound
 # generic input manufactures guide authority; suppressing an independently declared editing,
 # continuation, frame, or audio role loses a real task. Keep those decisions role/graph-derived.
+# It covers standalone definition lines (`_INDEPENDENT_STANDALONE_ROLES`) only; the summary's task
+# prefix is a separate decision (`_REFERENCE_GENERATION_KINDS`, used by `_full_task_types`).
 _ROLE_PROSE: dict[AssetRole, str] = {
     AssetRole.PRIMARY: "the primary composition anchor",
     AssetRole.FIRST_FRAME: "the first frame of the target video",
@@ -720,6 +722,16 @@ def full_reference_declared_asset_ids(plan: ContextPlan) -> frozenset[str]:
     return frozenset(subject_sources | set(_full_standalone_reference_asset_ids(plan)))
 
 
+# GUARD ( A2, OWNER-353): the official guide (VIDEO_PROMPT_WRITING_GUIDE_ref_en.md, "reference
+# generation") names the task for an asset that guides the generation without being a frame anchor
+# or an edited source. A generic `REFERENCE` image or video is exactly that: the roles that make an
+# asset one of the other things (first/last frame, editing or continuation source) are declared
+# separately and add their own task. `REFERENCE` audio is not counted: audio tasks come only from
+# the intent graph. Do not "fix" a missing definition line by adding `REFERENCE` to
+# `_INDEPENDENT_STANDALONE_ROLES`: that would give every plain reference a definition line and
+# change the whole prompt body, where this rule changes only the prefix.
+_REFERENCE_GENERATION_KINDS = frozenset({MediaKind.IMAGE, MediaKind.VIDEO})
+
 _FULL_TASK_ORDER = (
     "video editing",
     "video continuation",
@@ -741,12 +753,20 @@ def _full_task_types(plan: ContextPlan) -> tuple[str, ...]:
         tasks.add("video continuation")
     if roles & {AssetRole.FIRST_FRAME, AssetRole.LAST_FRAME}:
         tasks.add("keyframe completion")
-    if any(subject.source_asset_ids for subject in plan.intent_graph.subjects) or roles & {
-        AssetRole.MOTION_REFERENCE,
-        AssetRole.CAMERA_REFERENCE,
-        AssetRole.STYLE_REFERENCE,
-        AssetRole.SUBJECT_REFERENCE,
-    }:
+    if (
+        any(subject.source_asset_ids for subject in plan.intent_graph.subjects)
+        or roles
+        & {
+            AssetRole.MOTION_REFERENCE,
+            AssetRole.CAMERA_REFERENCE,
+            AssetRole.STYLE_REFERENCE,
+            AssetRole.SUBJECT_REFERENCE,
+        }
+        or any(
+            asset.role is AssetRole.REFERENCE and asset.kind in _REFERENCE_GENERATION_KINDS
+            for asset in plan.request.reference_registry.assets
+        )
+    ):
         tasks.add("reference generation")
 
     audio_relations = tuple(
@@ -1105,16 +1125,25 @@ def render_production_segment_prompt(
     clip_duration_seconds: Decimal,
     hard_constraints: tuple[str, ...] = (),
     source_reference_definitions: tuple[ReferenceDefinitionV1, ...] = (),
+    head_offset_milliseconds: int = 0,
 ) -> ProductionSegmentPromptV1:
     """Render one sliced proposal using only canonical headings and shot notation.
 
     GUARD: Production segmentation may rebase owned content, but it must not introduce an
     alternative label language. New `production_segment:` metadata headings would make local
     prompts impossible to compare with the canonical Base/Full renderers.
+
+    ``head_offset_milliseconds`` is the generated head that a continuous join adds before the
+    shown clip (its pin). Every rendered clock moves by it, so the prompt describes the clip the
+    model generates; which shot a span belongs to is still decided on the shown clock. Zero, the
+    default, renders a cut segment byte for byte as before.
     """
 
     if not isinstance(semantic_slice, ProductionSemanticSliceV1):
         raise PromptRenderingError("Production rendering requires a semantic slice")
+    if type(head_offset_milliseconds) is not int or not 0 <= head_offset_milliseconds < 60_000:
+        raise PromptRenderingError("Production head offset must be a bounded whole millisecond")
+    offset = head_offset_milliseconds
     if section_heading not in {
         "integrated_multimodal_description",
         "detailed_description",
@@ -1162,8 +1191,8 @@ def render_production_segment_prompt(
                 # IMPORTANT: retaining words without their rebased interval silently changes
                 # timed audio/action meaning. Emit the local clock even when prose repeats it.
                 prose_parts.append(
-                    f"From {_format_local_shot_time(span.start_milliseconds)} to "
-                    f"{_format_local_shot_time(span.end_milliseconds)}, {span.text}"
+                    f"From {_format_local_shot_time(span.start_milliseconds + offset)} to "
+                    f"{_format_local_shot_time(span.end_milliseconds + offset)}, {span.text}"
                 )
         for dialogue in shot.exact_dialogue:
             if dialogue not in " ".join(prose_parts):
@@ -1175,7 +1204,10 @@ def render_production_segment_prompt(
         prefix = (
             "[Shot 1]"
             if shot.ordinal == 1
-            else f"[Shot {shot.ordinal}] At {_format_local_shot_time(shot.start_milliseconds)},"
+            else (
+                f"[Shot {shot.ordinal}] At "
+                f"{_format_local_shot_time(shot.start_milliseconds + offset)},"
+            )
         )
         shot_parts.append(f"{prefix} {prose}")
     description = " ".join((*shot_parts, *hard_constraints))

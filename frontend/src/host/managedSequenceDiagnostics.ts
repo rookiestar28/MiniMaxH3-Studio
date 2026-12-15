@@ -152,6 +152,7 @@ const failureCodes = [
   "pointer_unavailable",
   "sequence_unavailable",
   "child_authority_mismatch",
+  "model_choice_drift",
   "workflow_identity_changed",
   "queue_callback_incomplete",
   "terminal_authority_unavailable",

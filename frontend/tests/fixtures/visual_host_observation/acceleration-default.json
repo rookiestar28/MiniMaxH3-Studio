@@ -1,0 +1,10 @@
+{
+  "guiders": 1,
+  "schedulers": 1,
+  "switchValue": false,
+  "loraOnGuiderPath": false,
+  "loraWeightOfficial": false,
+  "loraStrengthOne": false,
+  "stepsSwitchValue": false,
+  "steps": 20
+}

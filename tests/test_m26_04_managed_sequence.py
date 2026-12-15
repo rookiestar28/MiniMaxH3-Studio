@@ -8,6 +8,7 @@ from hashlib import sha256
 import pytest
 
 from comfyui_h3_context.core.contracts import TaskMode
+from comfyui_h3_context.core.generation_profile import TASK_MODE_FAMILY
 from comfyui_h3_context.core.managed_sequence import (
     ARTIFACT_STORE_TOTAL_BYTES,
     MANAGED_SEQUENCE_ABSOLUTE_SECONDS,
@@ -15,6 +16,8 @@ from comfyui_h3_context.core.managed_sequence import (
     MANAGED_SEQUENCE_RECONCILIATION_GRACE_SECONDS,
     MAX_MANAGED_SEQUENCE_SEGMENTS,
     ArtifactCapacityReservationV1,
+    GenerationAccelerationV1,
+    GroupAccelerationV1,
     ManagedModeQualificationV1,
     ManagedSequenceAuthorizationV1,
     ManagedSequenceError,
@@ -90,6 +93,12 @@ def _authorization(count: int = 3) -> ManagedSequenceAuthorizationV1:
         generation_plan_fingerprint=_fp("generation.plan"),
         compiler_fingerprint=_fp("compiler.current"),
         host_capability_fingerprint=_fp("capability.current"),
+        generation_acceleration=GenerationAccelerationV1.from_wire(
+            {
+                TASK_MODE_FAMILY[row.task_mode.value].value: {"mode": "lightning", "steps": 6}
+                for row in segments
+            }
+        ),
         segments=segments,
         max_concurrency=1,
         explicit_intent="generate_approved_sequence",
@@ -160,6 +169,114 @@ def test_authorization_is_bounded_serial_and_content_free() -> None:
         replace(authority, segments=authority.segments + (authority.segments[-1],))
     with pytest.raises(ManagedSequenceError, match="concurrency"):
         replace(authority, max_concurrency=2)
+
+
+def _image_group(mode: str = "lightning", steps: int = 6) -> GenerationAccelerationV1:
+    return GenerationAccelerationV1(image_to_video=GroupAccelerationV1(mode, steps))
+
+
+def _with_modes(*modes: TaskMode) -> ManagedSequenceAuthorizationV1:
+    authority = _authorization(len(modes))
+    segments = tuple(
+        replace(row, task_mode=mode) for row, mode in zip(authority.segments, modes, strict=True)
+    )
+    groups = {TASK_MODE_FAMILY[mode.value].value for mode in modes}
+    return replace(
+        authority,
+        segments=segments,
+        generation_acceleration=GenerationAccelerationV1.from_wire(
+            {group: {"mode": "lightning", "steps": 8} for group in groups}
+        ),
+    )
+
+
+def test_authorization_fixes_the_generation_acceleration_inside_its_fingerprint() -> None:
+    lightning = _authorization()
+
+    # The wire carries the closed object, so the fingerprint, and with it every start identity
+    # derived from the authorization, moves when the effective value moves.
+    assert lightning.to_wire()["generation_acceleration"] == {
+        "image_to_video": {"mode": "lightning", "steps": 6}
+    }
+    standard = replace(lightning, generation_acceleration=_image_group("standard", 20))
+    assert standard.to_wire()["generation_acceleration"] == {
+        "image_to_video": {"mode": "standard", "steps": 20}
+    }
+    other_steps = replace(lightning, generation_acceleration=_image_group(steps=5))
+    assert len({lightning.fingerprint, standard.fingerprint, other_steps.fingerprint}) == 3
+    assert replace(lightning).fingerprint == lightning.fingerprint
+    # A fallback is a decision the user's setting did not make, and it is content-free.
+    assert "safetensors" not in str(standard.to_wire())
+
+
+def test_authorization_refuses_a_value_that_is_not_the_closed_type() -> None:
+    authority = _authorization()
+    for bad in (None, {"image_to_video": {"mode": "lightning", "steps": 6}}, "standard"):
+        with pytest.raises(ManagedSequenceError, match="generation_acceleration"):
+            replace(authority, generation_acceleration=bad)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("mode", ["lightning", "standard"])
+@pytest.mark.parametrize("steps", [0, 51, -1, True, False, 6.0, "6", None])
+def test_both_modes_take_an_integer_from_one_to_fifty(mode: str, steps: object) -> None:
+    with pytest.raises(ManagedSequenceError, match="generation_acceleration"):
+        GroupAccelerationV1(mode, steps)  # type: ignore[arg-type]
+
+
+def test_the_generation_acceleration_is_closed_for_every_group() -> None:
+    for steps in (1, 8, 20, 50):
+        for mode in ("lightning", "standard"):
+            value = _image_group(mode, steps)
+            assert GenerationAccelerationV1.from_wire(value.to_wire()) == value
+    both = GenerationAccelerationV1.from_wire(
+        {
+            "reference_to_video": {"mode": "standard", "steps": 30},
+            "image_to_video": {"mode": "lightning", "steps": 4},
+        }
+    )
+    assert list(both.to_wire()) == ["image_to_video", "reference_to_video"]
+    with pytest.raises(ManagedSequenceError, match="generation_acceleration"):
+        GenerationAccelerationV1()
+    entry = {"mode": "lightning", "steps": 6}
+    refused_wires: tuple[object, ...] = (
+        None,
+        [],
+        "standard",
+        {},
+        # The single value this record replaced: it carries no group and, on standard, no count.
+        {"mode": "standard"},
+        {"mode": "lightning", "steps": 6},
+        {"text_to_video": entry},
+        {"image_to_video": entry, "extra": 1},
+        {"image_to_video": None},
+        {"image_to_video": {"mode": "standard"}},
+        {"image_to_video": {"mode": "lightning", "steps": 6, "extra": 1}},
+        {"image_to_video": {"mode": "turbo", "steps": 6}},
+        {"image_to_video": {"mode": 1, "steps": 6}},
+        {"image_to_video": {"steps": 6}},
+    )
+    for raw in refused_wires:
+        with pytest.raises(ManagedSequenceError, match="generation_acceleration"):
+            GenerationAccelerationV1.from_wire(raw)
+
+
+def test_the_record_names_exactly_the_groups_its_segments_run() -> None:
+    frame = _with_modes(TaskMode.I2VA, TaskMode.T2VA)
+    assert list(frame.to_wire()["generation_acceleration"]) == ["image_to_video"]  # type: ignore[call-overload]
+    mixed = _with_modes(TaskMode.I2VA, TaskMode.REF2VA)
+    assert list(mixed.to_wire()["generation_acceleration"]) == [  # type: ignore[call-overload]
+        "image_to_video",
+        "reference_to_video",
+    ]
+    reference = GenerationAccelerationV1(reference_to_video=GroupAccelerationV1("standard", 20))
+    for authority, wrong in (
+        (mixed, _image_group()),
+        (mixed, reference),
+        (frame, reference),
+        (frame, mixed.generation_acceleration),
+    ):
+        with pytest.raises(ManagedSequenceError, match="generation_acceleration"):
+            replace(authority, generation_acceleration=wrong)
 
 
 def test_ledger_and_artifact_capacity_are_reserved_for_the_whole_parent() -> None:

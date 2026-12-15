@@ -6,10 +6,10 @@ patches ComfyUI, and prints only bounded content-free identities and accounting.
 
 from __future__ import annotations
 
+import base64
 import gc
 import hashlib
 import importlib
-import io
 import json
 import subprocess
 import sys
@@ -36,15 +36,12 @@ from comfyui_h3_context.adapters.segment_artifact_store import (  # noqa: E402
 )
 from comfyui_h3_context.core import (  # noqa: E402
     QUALIFIED_DECODER_NAME,
-    QUALIFIED_DECODER_VERSION,
+    QUALIFIED_HOST_RECORDS,
     QUALIFIED_M17_08_SUCCESSOR_CONNECTION_ORDER,
     QUALIFIED_M17_08_SUCCESSOR_FIXTURE_ID,
     QUALIFIED_M17_08_SUCCESSOR_JOB_ID,
     QUALIFIED_M17_08_SUCCESSOR_NODE_INSTANCE_ID,
     QUALIFIED_M17_08_SUCCESSOR_SOCKET_NAME,
-    QUALIFIED_MINIMAX_H3_NODE_SOURCE_SHA256,
-    QUALIFIED_VIDEO_NODE_SOURCE_SHA256,
-    QUALIFIED_VIDEO_TYPES_SOURCE_SHA256,
     ContinuityCapability,
     ContinuityLimits,
     ContinuityMode,
@@ -65,6 +62,7 @@ from comfyui_h3_context.core import (  # noqa: E402
     create_workspace,
     derive_segment_manifests,
     plan_recompute,
+    qualified_host_record_for,
     revise_workspace,
 )
 from comfyui_h3_context.core.graph_binding import VisibleGraph  # noqa: E402
@@ -249,8 +247,14 @@ def _qualified_host_node_contract() -> tuple[str, tuple[str, ...], tuple[str, ..
     return schema.node_id, input_ports, output_ports
 
 
-def _qualified_host_identity() -> tuple[str, str, str, str, str, str, str]:
-    """Observe host provenance and verify the continuity source capabilities."""
+def _qualified_host_identity(
+    decoder_version: str,
+) -> tuple[str, str, str, str, str, str, str]:
+    """Observe host provenance and verify the continuity source capabilities.
+
+    The three source hashes and the observed decoder must all belong to ONE qualified host record.
+    ``decoder_version`` is the version the caller observed from the installed decoder module.
+    """
 
     try:
         version_module = importlib.import_module("comfyui_version")
@@ -273,42 +277,101 @@ def _qualified_host_identity() -> tuple[str, str, str, str, str, str, str]:
     except Exception:
         raise RuntimeError("qualified_host_identity_unavailable") from None
     node_source_sha256, video_source_sha256, video_types_source_sha256 = source_hashes
-    if (
-        len(revision) != 40
-        or any(character not in "0123456789abcdef" for character in revision.lower())
-        or node_source_sha256 != QUALIFIED_MINIMAX_H3_NODE_SOURCE_SHA256
-        or video_source_sha256 != QUALIFIED_VIDEO_NODE_SOURCE_SHA256
-        or video_types_source_sha256 != QUALIFIED_VIDEO_TYPES_SOURCE_SHA256
+    if len(revision) != 40 or any(
+        character not in "0123456789abcdef" for character in revision.lower()
     ):
         raise RuntimeError("qualified_host_capability_drift")
+    # The decoder library is observed through its ``av`` module and carries the same qualified name
+    # in every record; its version is what differs between records.
+    record = qualified_host_record_for(
+        minimax_h3_node_source_sha256=node_source_sha256,
+        video_node_source_sha256=video_source_sha256,
+        video_types_source_sha256=video_types_source_sha256,
+        decoder_name=QUALIFIED_DECODER_NAME,
+        decoder_version=decoder_version,
+    )
+    if record is None:
+        # Keep the two refusal reasons and their order: an unknown source is a capability drift; a
+        # known source set paired with another decoder version is a decoder drift.
+        observed_sources = (node_source_sha256, video_source_sha256, video_types_source_sha256)
+        sources_known = any(
+            observed_sources
+            == (
+                known.minimax_h3_node_source_sha256,
+                known.video_node_source_sha256,
+                known.video_types_source_sha256,
+            )
+            for known in QUALIFIED_HOST_RECORDS
+        )
+        raise RuntimeError(
+            "qualified_decoder_drift" if sources_known else "qualified_host_capability_drift"
+        )
     return (
         host_version,
         revision,
         node_source_sha256,
         video_source_sha256,
         video_types_source_sha256,
-        QUALIFIED_DECODER_NAME,
-        QUALIFIED_DECODER_VERSION,
+        record.decoder_name,
+        record.decoder_version,
     )
 
 
-def _make_video_bytes() -> bytes:
-    av = importlib.import_module("av")
-    numpy = importlib.import_module("numpy")
-    output = io.BytesIO()
-    with av.open(output, mode="w", format="mp4") as container:
-        stream = container.add_stream("mpeg4", rate=2)
-        stream.width = 32
-        stream.height = 32
-        stream.pix_fmt = "yuv420p"
-        for value in (16, 96, 176):
-            array = numpy.full((32, 32, 3), value, dtype=numpy.uint8)
-            frame = av.VideoFrame.from_ndarray(array, format="rgb24")
-            for packet in stream.encode(frame):
-                container.mux(packet)
-        for packet in stream.encode():
-            container.mux(packet)
-    return output.getvalue()
+# GUARD: these bytes are FIXED on purpose.  The sha256 and the byte length of this video enter the
+# successor plan (through the reusable receipt of ``_workspace_setup``), and the supplied-host row
+# compares that plan with the pinned ``QUALIFIED__*_PLAN_FINGERPRINT`` values. Encoding the
+# video here with the installed PyAV made the plan, and so the pin, a function of the encoder
+# build: PyAV 16.1.0 writes 950 bytes (muxer tag Lavf62.3.100) and PyAV 18.1.0 writes 951 bytes
+# (Lavf62.12.102).  Do not put an encode back, and do not edit the literal, the length or the
+# digest without the other two and without re-deriving the pins: the drift test
+# (``tests/test_continuity_plan_pin_drift.py``) fails until all of them agree.  The decode of
+# these bytes still runs through the host's own PyAV on the host row.
+#
+# What the bytes are, so they can be regenerated and compared: an mp4 written by PyAV 18.1.0 with
+# ``av.open(BytesIO(), mode="w", format="mp4")`` and one stream ``add_stream("mpeg4", rate=2)`` of
+# 32 x 32, ``yuv420p``; three frames from ``av.VideoFrame.from_ndarray(numpy.full((32, 32, 3), v,
+# dtype=numpy.uint8), format="rgb24")`` with v = 16, 96 and 176; every packet muxed, then the
+# stream flushed.  The content is synthetic: three flat grey frames, no personal or host data.
+_FIXED_VIDEO_LENGTH = 951
+_FIXED_VIDEO_SHA256 = (
+    "56afb9f4ba9765e548b62bb08d9c7fec5b87a12a7151152d6326cc62eda06ab9"  # pragma: allowlist secret
+)
+_FIXED_VIDEO_BASE64 = (
+    "AAAAHGZ0eXBpc29tAAACAGlzb21pc28ybXA0MQAAAAhmcmVlAAAAYm1kYXQAAAGz"  # pragma: allowlist secret
+    "ABAHAAABthYFGCdbfxtt+wAAwkYJ1t/G234AAAGzABAHAAABth4HGIW38bbfvwAA"  # pragma: allowlist secret
+    "w0Yhbfxtt+8AAAGzABBHAAABthYNGOm38bbfvwAAxkY6bfxtt+8AAAMxbW9vdgAA"  # pragma: allowlist secret
+    "AGxtdmhkAAAAAAAAAAAAAAAAAAAD6AAABdwAAQAAAQAAAAAAAAAAAAAAAAEAAAAA"  # pragma: allowlist secret
+    "AAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"  # pragma: allowlist secret
+    "AAAAAAAAAAAAAgAAAlt0cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAABAAAAAAAA"  # pragma: allowlist secret
+    "BdwAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAA"  # pragma: allowlist secret
+    "AABAAAAAACAAAAAgAAAAAAAkZWR0cwAAABxlbHN0AAAAAAAAAAEAAAXcAAAAAAAB"  # pragma: allowlist secret
+    "AAAAAAHTbWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAABAAAAAYABVxAAAAAAALWhk"  # pragma: allowlist secret
+    "bHIAAAAAAAAAAHZpZGUAAAAAAAAAAAAAAABWaWRlb0hhbmRsZXIAAAABfm1pbmYA"  # pragma: allowlist secret
+    "AAAUdm1oZAAAAAEAAAAAAAAAAAAAACRkaW5mAAAAHGRyZWYAAAAAAAAAAQAAAAx1"  # pragma: allowlist secret
+    "cmwgAAAAAQAAAT5zdGJsAAAA2nN0c2QAAAAAAAAAAQAAAMptcDR2AAAAAAAAAAEA"  # pragma: allowlist secret
+    "AAAAAAAAAAAAAAAAAAAAACAAIABIAAAASAAAAAAAAAABAAAAAAAAAAAAAAAAAAAA"  # pragma: allowlist secret
+    "AAAAAAAAAAAAAAAAAAAAAAAAGP//AAAAYGVzZHMAAAAAA4CAgE8AAQAEgICAQSAR"  # pragma: allowlist secret
+    "AAAAAAAB4AAAAAAFgICALwAAAbABAAABtYkTAAABAAAAASAAxI2IABUBBAQUQwAA"  # pragma: allowlist secret
+    "AbJMYXZjNjIuMjguMTAyBoCAgAECAAAAFGJ0cnQAAAAAAAAB4AAAAAAAAAAYc3R0"  # pragma: allowlist secret
+    "cwAAAAAAAAABAAAAAwAAIAAAAAAcc3RzYwAAAAAAAAABAAAAAQAAAAMAAAABAAAA"  # pragma: allowlist secret
+    "FHN0c3oAAAAAAAAAHgAAAAMAAAAUc3RjbwAAAAAAAAABAAAALAAAAGJ1ZHRhAAAA"  # pragma: allowlist secret
+    "Wm1ldGEAAAAAAAAAIWhkbHIAAAAAAAAAAG1kaXJhcHBsAAAAAAAAAAAAAAAALWls"  # pragma: allowlist secret
+    "c3QAAAAlqXRvbwAAAB1kYXRhAAAAAQAAAABMYXZmNjIuMTIuMTAy"  # pragma: allowlist secret
+)
+
+
+def _fixed_video_bytes() -> bytes:
+    """Return the fixed smoke video, refusing a damaged literal before anything runs."""
+
+    try:
+        payload = base64.b64decode(_FIXED_VIDEO_BASE64, validate=True)
+    except ValueError:
+        raise RuntimeError("fixed_video_literal_invalid") from None
+    if len(payload) != _FIXED_VIDEO_LENGTH:
+        raise RuntimeError("fixed_video_length_mismatch")
+    if hashlib.sha256(payload).hexdigest() != _FIXED_VIDEO_SHA256:
+        raise RuntimeError("fixed_video_digest_mismatch")
+    return payload
 
 
 def main() -> None:
@@ -321,10 +384,8 @@ def main() -> None:
         video_types_source_sha256,
         decoder_name,
         decoder_version,
-    ) = _qualified_host_identity()
-    if str(av.__version__) != decoder_version:
-        raise RuntimeError("qualified_decoder_drift")
-    payload = _make_video_bytes()
+    ) = _qualified_host_identity(str(av.__version__))
+    payload = _fixed_video_bytes()
     psutil = importlib.import_module("psutil")
     _public_host_decode(payload)
     gc.collect()

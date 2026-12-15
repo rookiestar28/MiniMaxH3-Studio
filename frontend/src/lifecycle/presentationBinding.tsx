@@ -27,6 +27,13 @@ import { Profiler, useLayoutEffect } from "react";
 import { probeToast, seamReady } from "../host/hostSeams";
 import { acquireModalKeyboardGuard } from "../host/modalKeyboardGuard";
 import { acquireCanvasKeyboardGuard } from "../host/canvasKeyboardGuard";
+import { TASK_MODE_FAMILY } from "../host/templateGraphTopology";
+import { chosenModelFiles } from "../host/modelFileSettings";
+import {
+  appModeModelFileView,
+  modelFilesBinding,
+} from "./appModeModelFileView";
+import { requestFromSetting } from "../host/templateAcceleration";
 import { type ShellRuntime, type ViewFocusClaim } from "./shellSession";
 
 export function createPresentationBinding(ctx: ShellRuntime) {
@@ -422,6 +429,8 @@ export function createPresentationBinding(ctx: ShellRuntime) {
         setTargetSeconds: actions.nleSetTargetSeconds,
         setPlanningScript: actions.nleSetPlanningScript,
         setPolicy: actions.nleSetSegmentationPolicy,
+        setSegmentJoins: actions.nleSetSegmentJoins,
+        switchJoinBoundary: actions.nleSwitchJoinBoundary,
         prepareContext: actions.nlePrepareContext,
         openStoryboardReview: actions.nleOpenStoryboardReview,
         setStoryboardRows: actions.nleSetStoryboardRows,
@@ -454,15 +463,15 @@ export function createPresentationBinding(ctx: ShellRuntime) {
       deps.appModeController.activeWorkflow(),
       currentProduction,
     );
+    const destinationShown =
+      destination.kind === "project" &&
+      currentProduction?.workspaceHandle === destination.workspaceHandle &&
+      currentProduction.workspaceId === destination.workspaceId;
     const productionDestination = {
       kind: destination.kind,
       ordinal: destination.ordinal,
-      segmentCount:
-        destination.kind === "project" &&
-        currentProduction?.workspaceHandle === destination.workspaceHandle &&
-        currentProduction.workspaceId === destination.workspaceId
-          ? currentProduction.segments.length
-          : 0,
+      segmentCount: destinationShown ? currentProduction.segments.length : 0,
+      shown: destinationShown,
     } as const;
     const nleSurface = session.nleWorkspace.surface.status;
     const overlayLive =
@@ -500,17 +509,33 @@ export function createPresentationBinding(ctx: ShellRuntime) {
           durationResolution: deps.durationResolutionController.snapshot(),
           onResolveDuration: deps.durationResolutionController.request,
           onRetryDuration: deps.durationResolutionController.retry,
-          admission: actions.currentAppModeAdmission(
-            session.appModeDraft.taskMode,
-          ),
+          ...appModeModelFileView(ctx, session.appModeDraft.taskMode),
           connect: deps.appModeController.connectCandidates(),
           productionDestination,
           onNewProject: actions.startNewProductionProject,
           onStart: async (inputs, options) => {
             try {
+              // CRITICAL: this is where a single clip takes its fast-generation request,
+              // read from the stored setting at the click. It must stay here and not move into
+              // `startAppMode`: a managed child reaches that function too, with the value its
+              // parent was authorized with, and a default there would let it read the live
+              // setting instead. An unreadable store reads as the default, so Start is never
+              // blocked by it.
+              // The chosen model files are read at the same click, for the same reason.
+              const modelFiles = chosenModelFiles(
+                session.modelFileSettingsAdapter?.read(),
+              );
+              const withRequest = {
+                ...options,
+                ...(modelFiles === undefined ? {} : { modelFiles }),
+                fastGeneration: requestFromSetting(
+                  session.fastGenerationSettingsAdapter?.readSteps(),
+                  TASK_MODE_FAMILY[inputs.task_mode]!,
+                ),
+              };
               if (options?.prepareOnly === true)
-                await actions.prepareAppModeCanvas(inputs, options);
-              else await actions.startAppMode(inputs, options);
+                await actions.prepareAppModeCanvas(inputs, withRequest);
+              else await actions.startAppMode(inputs, withRequest);
             } catch {
               // startAppMode already reduced the safe UI failure state.
             }
@@ -546,6 +571,8 @@ export function createPresentationBinding(ctx: ShellRuntime) {
         productionMediaPreview={session.productionMediaPreview}
         onProductionMediaPreview={actions.openProductionMediaPreview}
         onProductionMediaPreviewClose={actions.closeProductionMediaPreview}
+        productionFilmDownload={session.productionFilmDownload}
+        onProductionFilmDownload={actions.downloadProductionFilm}
         nle={nleSidebarBinding()}
         onProductionProposalRead={(segmentIds) => {
           const projection = actions.currentProductionProjection();
@@ -570,6 +597,12 @@ export function createPresentationBinding(ctx: ShellRuntime) {
         languageSettings={session.languageSettingsSnapshot}
         onLanguageWrite={(value) =>
           session.languageSettingsAdapter?.write(value) ??
+          Promise.resolve(false)
+        }
+        modelFilesBinding={modelFilesBinding(ctx)}
+        fastGenerationSettings={session.fastGenerationSettingsSnapshot}
+        onFastGenerationWrite={(change) =>
+          session.fastGenerationSettingsAdapter?.write(change) ??
           Promise.resolve(false)
         }
         providerSettings={session.providerSettingsProjection}
@@ -693,7 +726,11 @@ export function createPresentationBinding(ctx: ShellRuntime) {
     else if (session.state.status === "error")
       managedJournal.recordState(session.diagnosticRun, {
         name: session.state.status,
-        code: session.state.code,
+        // IMPORTANT: the durable journal's vocabulary is closed; the sidebar keeps the reason.
+        code:
+          session.state.code === "film_storage_full"
+            ? "queue_failed"
+            : session.state.code,
       });
     else if (session.state.status === "host_unavailable")
       managedJournal.recordState(session.diagnosticRun, {

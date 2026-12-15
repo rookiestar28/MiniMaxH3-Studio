@@ -314,6 +314,65 @@ export function decodeComfyPromptHistory(
   });
 }
 
+export type ComfyPromptHistorySavedImage = Readonly<{
+  promptId: string;
+  disposition: ComfyPromptHistoryDisposition;
+  // The picture a succeeded prompt saved, when it is the prompt's whole output.
+  image: Readonly<{ filename: string; subfolder: string }> | null;
+}>;
+
+function onlySavedImage(
+  output: Record<string, unknown> | undefined,
+): ComfyPromptHistorySavedImage["image"] {
+  if (
+    output === undefined ||
+    Object.keys(output).join() !== "images" ||
+    !Array.isArray(output.images) ||
+    output.images.length !== 1
+  )
+    return null;
+  const saved = record(output.images[0]);
+  if (
+    saved === undefined ||
+    typeof saved.filename !== "string" ||
+    saved.filename.length === 0 ||
+    saved.filename.length > 128 ||
+    typeof saved.subfolder !== "string" ||
+    saved.subfolder.length > 256 ||
+    saved.type !== "output"
+  )
+    return null;
+  return Object.freeze({
+    filename: saved.filename,
+    subfolder: saved.subfolder,
+  });
+}
+
+/** Decode the one picture node `nodeId` saved; any other or additional output yields no picture. */
+export function decodeComfyPromptHistorySavedImage(
+  value: unknown,
+  promptId: string,
+  nodeId: string,
+): ComfyPromptHistorySavedImage {
+  const stored = promptHistoryRow(value, promptId);
+  if (stored === undefined)
+    return Object.freeze({
+      promptId,
+      disposition: "not_yet_observed" as const,
+      image: null,
+    });
+  const identity = outputIdentity(stored.row.outputs);
+  const only =
+    stored.disposition === "succeeded" && identity.nodeIds.join() === nodeId;
+  return Object.freeze({
+    promptId,
+    disposition: stored.disposition,
+    image: only
+      ? onlySavedImage(record(record(stored.row.outputs)?.[nodeId]))
+      : null,
+  });
+}
+
 export function createComfyPromptHistoryClient({
   fetchApi,
 }: {
@@ -364,6 +423,17 @@ export function createComfyPromptHistoryClient({
       return decodeComfyPromptHistory(
         await readHistoryValue(promptId, signal),
         promptId,
+      );
+    },
+    async readSavedImage(
+      promptId: string,
+      nodeId: string,
+      signal?: AbortSignal,
+    ): Promise<ComfyPromptHistorySavedImage> {
+      return decodeComfyPromptHistorySavedImage(
+        await readHistoryValue(promptId, signal),
+        promptId,
+        nodeId,
       );
     },
     async readSavedVideos(

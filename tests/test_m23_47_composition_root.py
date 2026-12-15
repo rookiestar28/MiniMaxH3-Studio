@@ -37,6 +37,7 @@ COMPOSED_CLASSES = frozenset(
         "ProductionWorkspaceRegistry",
         "ProductionPlanningService",
         "ProviderSettingsSessionRegistry",
+        "SequenceContinuationRegistry",
         "SequenceCoordinatorRegistry",
         "SidebarWorkspaceRegistry",
         "WorkspaceStateService",
@@ -69,6 +70,7 @@ COMPONENT_FACTORIES = (
     ),
     ("PRODUCTION_PLANNING", "production_planning_service", "build_production_planning_service"),
     ("PROVIDER_SETTINGS", "comfyui_provider_settings", "build_registry"),
+    ("SEQUENCE_CONTINUATION", "sequence_continuation_registry", "build_sequence_continuation"),
     ("SEQUENCE_COORDINATOR", "comfyui_sequence_coordinator", "build_coordinator"),
     ("SIDEBAR_WORKSPACE", "comfyui_sidebar_workspace", "build_registry"),
     ("WORKSPACE_STATE", "workspace_state_service", "build_workspace_state_service"),
@@ -166,6 +168,18 @@ class TheCompositionRootOwnsIdentityTests(unittest.TestCase):
         self.assertIs(service._production_registry, production)
         self.assertIs(service._bind_child.__self__, coordinator)
         self.assertIs(service._reserve_start_resources.__self__, coordinator)
+
+    def test_the_managed_service_and_the_nodes_share_one_continuation_registry(self) -> None:
+        # CRITICAL: the service issues a handle and a node redeems it. Two registries would not
+        # merely disagree: every handle the service issued would be unknown to the nodes, and a
+        # continuous join would refuse at the first node that reads one.
+        from comfyui_h3_context import sequence_continuation_nodes
+
+        composition_root.reset()
+        service = composition_root.get(composition_root.MANAGED_SEQUENCE)
+        registry = composition_root.get(composition_root.SEQUENCE_CONTINUATION)
+        self.assertIs(service._continuation, registry)
+        self.assertIs(sequence_continuation_nodes._registry(), registry)
 
     def test_an_installed_substitute_is_what_the_adapter_reaches(self) -> None:
         from comfyui_h3_context.adapters import comfyui_sidebar_workspace as sidebar
