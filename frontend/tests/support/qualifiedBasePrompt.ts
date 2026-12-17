@@ -383,12 +383,13 @@ export function createQualifiedBasePrompt(
     },
     ...sourceNodes,
     ...frameRegistry,
-    ...(inputs.task_mode === "i2va"
+    // A frame graph is sized from one frame: the first, or the last where it only ends on one.
+    ...(requiredRoles.length > 0
       ? {
           "47": {
             class_type: "ImageScaleToTotalPixels",
             inputs: {
-              image: sourceLinks.first_frame,
+              image: sourceLinks[requiredRoles[0]!],
               upscale_method: "nearest-exact",
               megapixels: 0.8,
               resolution_steps: 32,

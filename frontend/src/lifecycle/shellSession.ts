@@ -17,6 +17,7 @@ import type { ProductionWorkbenchProjection } from "../contracts/productionWorkb
 import type { ProductionAccumulatedProject } from "../contracts/productionAccumulationCodec";
 import type { SidebarStagesDraft } from "../components/SidebarStages";
 import type {
+  AssistedContextShortfall,
   AssistedFailureId,
   AssistedPromptProposalProjection,
 } from "../contracts/assistedPromptProposalCodec";
@@ -140,6 +141,7 @@ import type { HostApi, HostApp } from "../host/hostModuleTypes";
 import type { createAppModeSession } from "./appModeSession";
 import type { createAppModeCorrelation } from "./appModeCorrelation";
 import type { createManagedArtifactAwait } from "./managedArtifactAwait";
+import type { createManagedReconnectFollow } from "./managedReconnectFollow";
 import type { createProductionSession } from "../host/productionSession";
 import type { createAuthoringSession } from "../host/authoringSession";
 import type { createProviderSession } from "../host/providerSession";
@@ -263,7 +265,13 @@ export function createShellSession() {
     assistedProposal: undefined as AssistedPromptProposalProjection | undefined,
     assistedBusy: false,
     assistedFailure: undefined as AssistedFailureId | undefined,
+    // Read only while `assistedFailure` is the context refusal it was set with.
+    assistedShortfall: undefined as AssistedContextShortfall | undefined,
     productionState: { status: "absent" } as ProductionViewState,
+    // True from a configure that reset the Production state until the host's load ends, by
+    // `afterLoadGraph` or `onGraphLoadError`. While it is set no bound-project read is made: a
+    // configure hook still sees the tab being left as the active workflow.
+    productionAwaitsLoad: false,
     productionAccumulationNotice: undefined as
       | Readonly<{
           kind: "added";
@@ -515,6 +523,7 @@ export type ShellDeps = Readonly<{
 export type ShellActions = ReturnType<typeof createAppModeSession> &
   ReturnType<typeof createAppModeCorrelation> &
   ReturnType<typeof createManagedArtifactAwait> &
+  ReturnType<typeof createManagedReconnectFollow> &
   ReturnType<typeof createProductionSession> &
   ReturnType<typeof createAuthoringSession> &
   ReturnType<typeof createProviderSession> &

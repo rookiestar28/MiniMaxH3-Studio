@@ -918,8 +918,8 @@ def build_production_workbench_projection(
     """Derive one fresh safe projection from the exact immutable workspace.
 
     ``selection_available`` and ``edits_available`` let the owner of the running sequence withhold
-    ``set_selection`` and the manual edits while they would strand it. The defaults keep every
-    action, so callers that hold no sequence see the projection unchanged.
+    ``set_selection``, and the manual edits with release, while they would strand it. The defaults
+    keep every action, so callers that hold no sequence see the projection unchanged.
     """
 
     if type(workspace) is not MultiSegmentWorkspace:
@@ -989,7 +989,11 @@ def build_production_workbench_projection(
     if not selection_available:
         actions.remove("set_selection")
     if not edits_available:
-        actions = [action for action in actions if action not in MANUAL_EDIT_ACTIONS]
+        actions = [
+            action
+            for action in actions
+            if action not in MANUAL_EDIT_ACTIONS and action != "release_workspace"
+        ]
     if preview_available:
         actions.append("preview_output")
     if film_download_available:

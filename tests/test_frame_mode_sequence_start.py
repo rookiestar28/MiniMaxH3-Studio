@@ -27,6 +27,7 @@ from comfyui_h3_context.adapters.production_context_materializer import (
 from comfyui_h3_context.adapters.sequence_media_bindings import SequenceMediaBindingSetV1
 from comfyui_h3_context.core.contracts import TaskMode
 from comfyui_h3_context.core.managed_sequence import (
+    CanvasParametersV1,
     EligibleSegmentExecutionV1,
     ManagedModeQualificationV1,
     ManagedSequenceAuthorizationV1,
@@ -34,7 +35,10 @@ from comfyui_h3_context.core.managed_sequence import (
 from comfyui_h3_context.core.production_import import derive_segment_context_materialization_receipt
 
 
-def frame_start_fixture() -> tuple[
+def frame_start_fixture(
+    mode: TaskMode = TaskMode.FL2VA,
+    canvas_parameters: CanvasParametersV1 | None = None,
+) -> tuple[
     service_module.ManagedSequenceService,
     service_module.StartManagedSequenceRequestV1,
     ManagedModeQualificationV1,
@@ -43,7 +47,7 @@ def frame_start_fixture() -> tuple[
     list[dict[str, object]],
 ]:
     sidebar = SidebarWorkspaceRegistry(max_entries=4, ttl_seconds=60)
-    source = _source(sidebar, mode=TaskMode.FL2VA)
+    source = _source(sidebar, mode=mode)
     context, proposal = _proposal(source, parts=(8,))
     materializer = CanonicalProductionMaterializer(source, workspace_registry=sidebar)
     raw = materializer(context, proposal, proposal.segments[0])
@@ -70,7 +74,10 @@ def frame_start_fixture() -> tuple[
             capability_fingerprint=receipt.capability_fingerprint,
         )
         return replace(
-            authority, host_capability_fingerprint=receipt.capability_fingerprint, segments=(row,)
+            authority,
+            host_capability_fingerprint=receipt.capability_fingerprint,
+            segments=(row,),
+            canvas_parameters=values.get("canvas_parameters"),
         )
 
     def materialize(
@@ -119,9 +126,17 @@ def frame_start_fixture() -> tuple[
 
     service._media_source_claimant = claim_source
     authorized = service.authorize(
-        replace(_authorize_request(), host_capability_fingerprint=receipt.capability_fingerprint)
+        replace(
+            _authorize_request(),
+            host_capability_fingerprint=receipt.capability_fingerprint,
+            canvas_parameters=canvas_parameters,
+        )
     )
-    authority = builder(source_authority, sequence_id=authorized.parent_sequence_id)
+    authority = builder(
+        source_authority,
+        sequence_id=authorized.parent_sequence_id,
+        canvas_parameters=canvas_parameters,
+    )
     request = service_module.StartManagedSequenceRequestV1(
         request_id="start.frame",
         parent_sequence_id=authorized.parent_sequence_id,
@@ -188,8 +203,13 @@ def test_start_replay_identity_preserves_exact_locator_spelling() -> None:
         service.start(changed, qualification=qualification)
 
 
-def test_frame_prepared_context_v2_is_private_selected_and_t2va_v1_stays_separate() -> None:
-    service, request, qualification, bindings, *_ = frame_start_fixture()
+def _first_prepared_context(
+    service: service_module.ManagedSequenceService,
+    request: service_module.StartManagedSequenceRequestV1,
+    qualification: ManagedModeQualificationV1,
+    bindings: SequenceMediaBindingSetV1,
+) -> service_module.ManagedPreparedContextV2:
+    """Start the sequence, prepare its first child and read that child's context."""
     started = service.start(replace(request, media_bindings=bindings), qualification=qualification)
     segment_id = (
         cast(service_module._ServiceEntry, service._entry)
@@ -218,14 +238,64 @@ def test_frame_prepared_context_v2_is_private_selected_and_t2va_v1_stays_separat
         context_workspace_handle=cast(str, prepared.context_workspace_handle),
     )
     result = service.read_prepared_child_context(read)
+    return cast(service_module.ManagedPreparedContextV2, result)
+
+
+def test_frame_prepared_context_v2_is_private_selected_and_t2va_v1_stays_separate() -> None:
+    service, request, qualification, bindings, *_ = frame_start_fixture()
+    result = _first_prepared_context(service, request, qualification, bindings)
     wire = result.to_wire()
     assert wire["schema"] == "h3.context.managed_prepared_context.v2"
-    assert wire["sequence_task_mode"] == "fl2va" and wire["geometry_donor_asset_id"] is None
+    # Every segment of a frame sequence takes its size from one image: here the first frame.
+    donor = {row.role.value: row.asset_id for row in bindings.entries}
+    assert wire["sequence_task_mode"] == "fl2va"
+    assert wire["geometry_donor_asset_id"] == donor["first_frame"]
     assert wire["media_bindings"] == bindings.to_wire()
     assert "synthetic/source" not in repr(result)
     assert "media_bindings" not in json.dumps(
         cast(service_module._ServiceEntry, service._entry).sequence.to_wire()
     )
+
+    for wrong in (donor["last_frame"], None):
+        with pytest.raises(
+            service_module.ManagedSequenceServiceError, match="prepared_context_geometry_donor"
+        ):
+            replace(result, geometry_donor_asset_id=wrong)
+
+
+def test_a_sequence_that_ends_on_a_frame_takes_its_size_from_that_frame() -> None:
+    service, request, qualification, bindings, *_ = frame_start_fixture(TaskMode.L2VA)
+    result = _first_prepared_context(service, request, qualification, bindings)
+
+    (last,) = [row.asset_id for row in bindings.entries]
+    wire = result.to_wire()
+    assert wire["sequence_task_mode"] == "l2va"
+    assert wire["geometry_donor_asset_id"] == last
+    assert wire["media_bindings"] == bindings.to_wire()
+    with pytest.raises(
+        service_module.ManagedSequenceServiceError, match="prepared_context_geometry_donor"
+    ):
+        replace(result, geometry_donor_asset_id=None)
+
+
+@pytest.mark.parametrize(
+    "canvas",
+    [
+        CanvasParametersV1(aspect_ratio="16:9 (Widescreen)"),
+        CanvasParametersV1(width=960, height=544),
+    ],
+)
+def test_a_sequence_the_canvas_sizes_binds_no_size_image(canvas: CanvasParametersV1) -> None:
+    service, request, qualification, bindings, _, _ = frame_start_fixture(canvas_parameters=canvas)
+
+    result = _first_prepared_context(service, request, qualification, bindings)
+
+    assert result.geometry_donor_asset_id is None
+    assert result.canvas_parameters == canvas
+    with pytest.raises(
+        service_module.ManagedSequenceServiceError, match="prepared_context_geometry_donor"
+    ):
+        replace(result, geometry_donor_asset_id=bindings.entries[0].asset_id)
 
 
 def test_start_binding_wire_is_closed_and_crop_depth_does_not_relax_other_actions() -> None:

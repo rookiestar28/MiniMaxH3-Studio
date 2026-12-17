@@ -363,9 +363,16 @@ _UNBOUND_SUBJECT_IMPORTS = frozenset(
         ("adapters/authoring_render_source.py", "adapters/comfyui_authoring_media_preview.py"),
         ("adapters/authoring_render_source.py", "adapters/comfyui_media_runtime.py"),
         ("adapters/authoring_render_source.py", "adapters/media_runtime_manager.py"),
+        # The conversion of a refused reference video imports only `create_output_lease` and
+        # `OwnedOutputLease`. The module's two argv builders have no product caller; if one
+        # gets a caller, bind the module instead of pinning this pair.
+        ("adapters/authoring_render_source.py", "adapters/media_subprocess.py"),
         ("adapters/authoring_source_binding.py", "adapters/comfyui_authoring_media_preview.py"),
         ("adapters/authoring_source_binding.py", "adapters/comfyui_media_runtime.py"),
         ("adapters/authoring_source_binding.py", "adapters/media_preview_authority.py"),
+        # `OwnedOutputLease` alone, for type checking: the converted copy's holder. The module's
+        # two argv builders have no product caller.
+        ("adapters/authoring_source_binding.py", "adapters/media_subprocess.py"),
         ("adapters/authoring_source_binding.py", "core/authoring_preview_protocol.py"),
         ("adapters/authoring_source_binding.py", "core/contracts.py"),
         ("adapters/authoring_source_binding.py", "core/registry.py"),

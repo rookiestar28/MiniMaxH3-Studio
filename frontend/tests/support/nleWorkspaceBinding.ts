@@ -104,6 +104,7 @@ export function spyActions(): NleWorkspaceBinding["actions"] {
     detachSequence: vi.fn(async () => undefined),
     reattachSequence: vi.fn(async () => undefined),
     resumeSequence: vi.fn(async () => undefined),
+    answerReplaceQuestion: vi.fn(),
     cancelSequence: vi.fn(async () => undefined),
     retrySegment: vi.fn(async () => undefined),
     refreshSequence: vi.fn(async () => undefined),

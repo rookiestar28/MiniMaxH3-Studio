@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { resolveMaterializeRoute } from "../src/host/appModeRoutes";
 import type { AppModeInputs } from "../src/host/appModeContract";
+import type { CanvasParameters } from "../src/host/canvasParameters";
 import type { Json } from "../src/host/templateGraphTopology";
 import { preparedSequenceMediaFixture } from "./support/preparedSequenceMediaFixture";
 import { sequenceTemplateFixture } from "./support/sequenceTemplateFixture";
@@ -19,6 +20,8 @@ function template(
 ): Json {
   const graph = sequenceTemplateFixture(name.endsWith("i2v") ? "i2va" : "t2va");
   const anchor = nodes(graph).find((node) => node.id === 3)!;
+  // The official anchor keeps its prompt in the first widget slot, ahead of width and height.
+  anchor.widgets_values = ["", 512, 512, 124];
   const inputs = anchor.inputs as Json[];
   for (const [index, key] of ["width", "height"].entries()) {
     const slot = inputs.findIndex((port) => port.name === key);
@@ -48,6 +51,7 @@ function template(
   return graph;
 }
 
+/** How one child is sized: from its size image, from the selector, or by literal numbers. */
 function seam(graph: Json) {
   const compiled = compileSequenceWorkflow(graph, false).output as Record<
     string,
@@ -56,24 +60,34 @@ function seam(graph: Json) {
   const anchor = Object.values(compiled).find(
     (node) => node.class_type === "MiniMaxH3ImageToVideo",
   )!;
-  const width = anchor.inputs.width as [string, number];
+  const width = anchor.inputs.width as [string, number] | undefined;
+  if (!Array.isArray(width)) {
+    const literal = nodes(graph).find(
+      (node) => node.type === "MiniMaxH3ImageToVideo",
+    )!;
+    return {
+      literal: (literal.widgets_values as unknown[]).slice(1, 3),
+    };
+  }
   const height = anchor.inputs.height as [string, number];
   expect(width).toEqual([height[0], 0]);
   expect(height[1]).toBe(1);
   const producer = compiled[width[0]]!;
   if (producer.class_type === "GetImageSize") {
     const scale = compiled[(producer.inputs.image as [string, number])[0]]!;
-    const crop = compiled[(scale.inputs.image as [string, number])[0]]!;
-    expect(scale.inputs).toMatchObject({
-      upscale_method: "nearest-exact",
-      megapixels: 0.8,
-      resolution_steps: 32,
-    });
-    expect(crop.class_type).toBe("ImageCropV2");
+    let source = compiled[(scale.inputs.image as [string, number])[0]]!;
+    const region = source.inputs.crop_region;
+    if (source.class_type === "ImageCropV2")
+      source = compiled[(source.inputs.image as [string, number])[0]]!;
+    expect(source.class_type).toBe("LoadImage");
     return {
-      source: "crop",
-      scale: scale.inputs.megapixels,
-      region: crop.inputs.crop_region,
+      image: source.inputs.image,
+      region,
+      scale: [
+        scale.inputs.upscale_method,
+        scale.inputs.megapixels,
+        scale.inputs.resolution_steps,
+      ],
     };
   }
   expect(producer.class_type).toBe("ResolutionSelector");
@@ -86,12 +100,35 @@ async function resolve(
   duration = 6,
   load = vi.fn(async (name: string) => template(name)),
   cropped = false,
+  canvas: CanvasParameters = {},
 ) {
-  const { inputs, prepared } = preparedSequenceMediaFixture(
-    task,
-    parent,
-    cropped,
+  const fixture = preparedSequenceMediaFixture(task, parent, cropped);
+  const inputs = fixture.inputs;
+  // Where the canvas carries the size the chain binds no size image, as the backend does: each
+  // child keeps its own frames only.
+  const carries =
+    canvas.aspect_ratio !== undefined || canvas.width !== undefined;
+  const ownRoles = {
+    t2va: [],
+    i2va: ["first_frame"],
+    l2va: ["last_frame"],
+    fl2va: ["first_frame", "last_frame"],
+    ref2va: [],
+  }[task] as readonly string[];
+  const own = (fixture.prepared.bindings?.entries ?? []).filter((row) =>
+    ownRoles.includes(row.role),
   );
+  const prepared = carries
+    ? {
+        ...fixture.prepared,
+        bindings:
+          own.length === 0
+            ? null
+            : { ...fixture.prepared.bindings!, entries: own },
+        geometryDonorAssetId: null,
+        canvasParameters: canvas,
+      }
+    : { ...fixture.prepared, canvasParameters: canvas };
   const definitions = cropped
     ? {
         ImageCropV2: {
@@ -116,33 +153,47 @@ async function resolve(
       nodeDefinitionReadinessReached: () => cropped,
       admitted: { status: "admitted" },
       preparedSequenceMedia: prepared,
+      canvasParameters: canvas,
     },
   );
   return result.candidateWorkflow as Json;
 }
 
-describe("managed parent canvas authority", () => {
-  it("fl2va-fixed-26 shares the parent template canvas across i2va t2va l2va", async () => {
+const frameImage = (role: "first" | "last") => ({
+  image: `synthetic/${role}_frame.png`,
+  region: undefined,
+  scale: ["nearest-exact", 0.8, 32],
+});
+
+describe("one size for every segment of a longer video", () => {
+  it("fl2va sizes every child from the first segment's first frame", async () => {
     const graphs = await Promise.all(
       (["i2va", "t2va", "l2va"] as const).map((task, index) =>
         resolve(task, "fl2va", [10, 10, 6][index]),
       ),
     );
-    expect(graphs.map(seam)).toEqual([square, square, square]);
+    expect(graphs.map(seam)).toEqual([
+      frameImage("first"),
+      frameImage("first"),
+      frameImage("first"),
+    ]);
   });
 
   it.each([
     ["l2va-reviewed-19", [6, 13]],
     ["l2va-fixed-18", [10, 8]],
   ] as const)(
-    "%s gives its opening T2VA child the parent canvas",
+    "%s sizes its opening T2VA child from the film's last frame",
     async (_row, durations) => {
       const graphs = await Promise.all(
         (["t2va", "l2va"] as const).map((task, index) =>
           resolve(task, "l2va", durations[index]),
         ),
       );
-      expect(graphs.map(seam)).toEqual([square, square]);
+      expect(graphs.map(seam)).toEqual([
+        frameImage("last"),
+        frameImage("last"),
+      ]);
     },
   );
 
@@ -153,6 +204,10 @@ describe("managed parent canvas authority", () => {
       ),
     );
     expect(seam(graphs[0]!)).toEqual(seam(graphs[1]!));
+    expect(seam(graphs[0]!)).toMatchObject({
+      image: "synthetic/first_frame.png",
+      region: { x: 16, y: 32, width: 96, height: 64 },
+    });
     const middle = nodes(graphs[1]!).find(
       (node) => node.type === "MiniMaxH3ImageToVideo",
     )!;
@@ -162,67 +217,61 @@ describe("managed parent canvas authority", () => {
     ).toBeNull();
   });
 
-  it("uses the selector tuple rather than a fixed square dimension and preserves inputs", async () => {
-    const authority = template("video_minimax_h3_i2v", [
-      "4:3 (Standard)",
-      0.7,
-      64,
-    ]);
-    const child = template("video_minimax_h3_t2v");
-    const before = structuredClone([authority, child]);
-    const load = vi.fn(async (name: string) =>
-      name.endsWith("i2v") ? authority : child,
-    );
-    const graph = await resolve("t2va", "fl2va", 10, load);
-    expect(seam(graph)).toEqual(["4:3 (Standard)", 0.7, 64]);
-    expect([authority, child]).toEqual(before);
-    const selector = nodes(graph).find(
-      (node) => node.type === "ResolutionSelector",
-    )!;
-    expect(selector.widgets_values_named).toEqual({
-      aspect_ratio: "4:3 (Standard)",
-      megapixels: 0.7,
-      multiple: 64,
-    });
+  it.each([
+    [{ aspect_ratio: "4:3 (Standard)" }, ["4:3 (Standard)", 0.8, 32]],
+    [
+      { aspect_ratio: "4:3 (Standard)", megapixels: 0.7, multiple: 64 },
+      ["4:3 (Standard)", 0.7, 64],
+    ],
+    [{ width: 960, height: 544 }, { literal: [960, 544] }],
+  ] as const)(
+    "gives every frame child the size the user chose: %o",
+    async (canvas, expected) => {
+      const graphs = await Promise.all(
+        (["i2va", "t2va", "l2va"] as const).map((task) =>
+          resolve(task, "fl2va", 6, undefined, false, canvas),
+        ),
+      );
+      expect(graphs.map(seam)).toEqual([expected, expected, expected]);
+    },
+  );
+
+  it("sizes a single-segment FL2VA sequence from its first frame", async () => {
+    expect(seam(await resolve("fl2va", "fl2va"))).toEqual(frameImage("first"));
+  });
+
+  it("sizes a text-only sequence child at the default and changes nothing else", async () => {
+    const authored = template("video_minimax_h3_t2v");
+    const before = structuredClone(authored);
+    const options = {
+      signal: undefined,
+      artifactScope: undefined,
+      preparedCanonicalPrompt: undefined,
+      loadTemplate: vi.fn(async () => authored),
+      readNodeDefinitions: () => undefined,
+      nodeDefinitionReadinessReached: () => false,
+      admitted: { status: "admitted" as const },
+    };
     const { inputs } = preparedSequenceMediaFixture("t2va", "fl2va");
-    const control = await resolveMaterializeRoute(
-      { nodes: [], links: [] },
-      { ...inputs, duration_milliseconds: 10000 },
-      {
-        signal: undefined,
-        artifactScope: undefined,
-        preparedCanonicalPrompt: undefined,
-        loadTemplate: load,
-        readNodeDefinitions: () => undefined,
-        nodeDefinitionReadinessReached: () => false,
-        admitted: { status: "admitted" },
-      },
-    );
-    const preservedTypes = ["VAELoader", "BasicGuider", "SaveVideo"];
-    expect(
-      nodes(graph)
-        .filter((node) => preservedTypes.includes(String(node.type)))
-        .map((node) => [node.id, node.widgets_values]),
-    ).toEqual(
-      nodes(control.candidateWorkflow as Json)
-        .filter((node) => preservedTypes.includes(String(node.type)))
-        .map((node) => [node.id, node.widgets_values]),
-    );
-    // Compare every other serialized node, including sampler/model, media, duration and sink.
-    expect(
-      nodes(graph).filter((node) => node.type !== "ResolutionSelector"),
-    ).toEqual(
-      nodes(control.candidateWorkflow as Json).filter(
-        (node) => node.type !== "ResolutionSelector",
-      ),
-    );
+    const route = async (canvasParameters?: CanvasParameters) =>
+      (
+        await resolveMaterializeRoute({ nodes: [], links: [] }, inputs, {
+          ...options,
+          ...(canvasParameters === undefined ? {} : { canvasParameters }),
+        })
+      ).candidateWorkflow as Json;
+    const child = await route({});
+    const control = await route();
+    expect(seam(child)).toEqual(["16:9 (Widescreen)", 0.6, 32]);
+    // A single placed graph takes the same default size.
+    expect(seam(control)).toEqual(["16:9 (Widescreen)", 0.6, 32]);
+    const others = (graph: Json) =>
+      nodes(graph).filter((node) => node.type !== "ResolutionSelector");
+    expect(others(child)).toEqual(others(control));
+    expect(authored).toEqual(before);
   });
 
-  it("keeps the single-child FL2VA template", async () => {
-    expect(seam(await resolve("fl2va", "fl2va"))).toEqual(square);
-  });
-
-  it("standalone T2VA performs no parent lookup and retains its complete workflow", async () => {
+  it("standalone T2VA performs no parent lookup and takes the default size", async () => {
     const load = vi.fn(async (name: string) => template(name));
     const options = {
       signal: undefined,
@@ -237,91 +286,35 @@ describe("managed parent canvas authority", () => {
     const graph = (
       await resolveMaterializeRoute({ nodes: [], links: [] }, inputs, options)
     ).candidateWorkflow as Json;
-    expect(seam(graph)).toEqual(wide);
+    expect(seam(graph)).toEqual(["16:9 (Widescreen)", 0.6, 32]);
     expect(load.mock.calls).toEqual([["video_minimax_h3_t2v"]]);
   });
 
-  it.each(["absent", "split", "invalid", "conflicting", "load"])(
-    "refuses an authority with %s geometry before returning any candidate",
-    async (kind) => {
-      const authority = template("video_minimax_h3_i2v");
-      const selector = nodes(authority).find(
-        (node) => node.type === "ResolutionSelector",
-      )!;
-      if (kind === "absent") selector.type = "PrimitiveInt";
-      if (kind === "split")
-        (authority.links as unknown[][])[
-          (authority.links as unknown[][]).findIndex((edge) => edge[0] === 25)
-        ]![1] = 99;
-      if (kind === "invalid")
-        selector.widgets_values = ["1:1 (Square)", -1, 32];
-      if (kind === "conflicting")
-        (selector.widgets_values_named as Json).multiple = 64;
-      const load = vi.fn(async (name: string) => {
-        if (name.endsWith("i2v") && kind === "load")
-          throw new Error("synthetic template unavailable");
-        return name.endsWith("i2v") ? authority : template(name);
-      });
-      await expect(resolve("t2va", "fl2va", 10, load)).rejects.toMatchObject({
-        code: "incompatible_seam",
-      });
-    },
-  );
+  it("loads only the child's own template for a frame parent's T2VA child", async () => {
+    const load = vi.fn(async (name: string) => template(name));
+    await resolve("t2va", "fl2va", 10, load);
+    expect(load.mock.calls).toEqual([["video_minimax_h3_t2v"]]);
+  });
 
-  it.each(["authority", "child"] as const)(
-    "refuses malformed positional or named selectors in the %s",
+  it.each(["width", "height"])(
+    "refuses a frame child whose template has no %s seam to size",
     async (side) => {
-      const defects: ((node: Json) => void)[] = [
-        (node) => {
-          node.widgets_values = ["1:1 (Square)", 0.4];
-        },
-        (node) => {
-          node.widgets_values = ["", 0.4, 32];
-        },
-        (node) => {
-          node.widgets_values = ["1:1 (Square)", "0.4", 32];
-        },
-        (node) => {
-          node.widgets_values = ["1:1 (Square)", 0.4, 0];
-        },
-        (node) => {
-          node.widgets_values_named = null;
-        },
-        (node) => {
-          node.widgets_values_named = { aspect_ratio: "1:1 (Square)" };
-        },
-        (node) => {
-          node.widgets_values_named = {
-            aspect_ratio: "1:1 (Square)",
-            megapixels: 0.4,
-            multiple: 64,
-          };
-        },
-        (node) => {
-          node.type = "PrimitiveInt";
-        },
-        (node) => {
-          (node.outputs as Json[])[1]!.links = [];
-        },
-        (node) => {
-          (node.inputs as Json[])[0]!.link = 99;
-        },
-      ];
-      for (const mutate of defects) {
-        const authority = template("video_minimax_h3_i2v");
-        const child = template("video_minimax_h3_t2v");
-        mutate(
-          nodes(side === "authority" ? authority : child).find(
-            (node) => node.type === "ResolutionSelector",
-          )!,
-        );
-        const load = vi.fn(async (name: string) =>
-          name.endsWith("i2v") ? authority : child,
-        );
-        await expect(resolve("t2va", "fl2va", 10, load)).rejects.toMatchObject({
-          code: "incompatible_seam",
-        });
-      }
+      const broken = template("video_minimax_h3_t2v");
+      const anchor = nodes(broken).find((node) => node.id === 3)!;
+      anchor.inputs = (anchor.inputs as Json[]).filter(
+        (port) => port.name !== side,
+      );
+      broken.links = (broken.links as unknown[][]).filter(
+        (edge) => edge[0] !== (side === "width" ? 24 : 25),
+      );
+      await expect(
+        resolve(
+          "t2va",
+          "fl2va",
+          10,
+          vi.fn(async () => broken),
+        ),
+      ).rejects.toMatchObject({ code: "incompatible_seam" });
     },
   );
 });

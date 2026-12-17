@@ -359,6 +359,10 @@ test("managed copies use private storage across an explicit owned restart", asyn
     await planning
       .locator('[data-h3-nle-control="planning.policy"]')
       .selectOption("fixed_15");
+    // A fixed 15 s segment is past the continued length, so a continuous plan cannot be imported.
+    await planning
+      .locator('[data-h3-nle-control="planning.segment_joins"]')
+      .selectOption("cuts");
     for (const [control, state] of [
       ["prepare_context", "prepared"],
       ["admit_canonical", "admitted"],
@@ -404,6 +408,9 @@ test("managed copies use private storage across an explicit owned restart", asyn
     expect((await producer.progress()).queued).toEqual([]);
     stage = "parent_start_and_collect";
     await overlay.locator('[data-h3-nle-control="sequence.start"]').click();
+    await overlay
+      .locator('[data-h3-nle-control="sequence.replace_confirm"]')
+      .click();
     const result = await producer.collect(120_000);
     expect(result.captureReceipts).toHaveLength(2);
     expect(result.sinkExecutionProofs).toHaveLength(2);

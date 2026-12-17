@@ -58,7 +58,8 @@ const states = new Set([
   "cancelled",
   "succeeded",
 ]);
-const slotStates = new Set([
+/** Every slot state the server's projection can carry; the decoder refuses any other. */
+export const managedSequenceSlotStates = [
   "pending",
   "eligible",
   "prepared",
@@ -72,7 +73,10 @@ const slotStates = new Set([
   "interrupted",
   "cancelled",
   "unknown_ownership",
-]);
+] as const;
+export type ManagedSequenceSlotState =
+  (typeof managedSequenceSlotStates)[number];
+const slotStates: ReadonlySet<string> = new Set(managedSequenceSlotStates);
 
 export type ManagedSequenceAction =
   | "authorize_sequence"

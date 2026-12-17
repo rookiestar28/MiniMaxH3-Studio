@@ -2297,8 +2297,7 @@
 .h3-nle-inspector p.h3-nle-project-hint {
   margin: 4px 16px 0;
   padding: 12px 0;
-  color: var(--h3-text-dim);
-  line-height: 1.5;
+  color: var(--h3-hint-ink);
   border-top: 1px solid var(--h3-line-subtle);
 }
 /* The clip's tab strip: text tabs with an accent underline, no boxes. */
@@ -2746,6 +2745,28 @@
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
+}
+.h3-nle-question {
+  box-sizing: border-box;
+  width: min(32rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 1rem;
+  color: var(--h3-text);
+  background: var(--h3-surface-1);
+  border: 1px solid var(--h3-border);
+  border-radius: var(--h3-radius-panel);
+}
+.h3-nle-question::backdrop {
+  background: color-mix(in srgb, var(--h3-canvas) 85%, transparent);
+}
+.h3-nle-question > h5,
+.h3-nle-question > p {
+  margin: 0 0 0.75rem;
+}
+.h3-nle-question .h3-nle-actions {
+  justify-content: flex-end;
 }
 .h3-nle-assets li,
 .h3-nle-slots li {

@@ -9,6 +9,7 @@ import { IMAGE_CROP_NODE_TYPE } from "./imageCropCapability";
 import type { AnyPreparedSequenceMedia } from "./preparedSequenceMedia";
 import { matchesPreparedSequenceMedia } from "./preparedSequenceAdmission";
 import { sequenceClosingImage } from "./sequenceClosingGuide";
+import { placedFrameSizeHolds } from "./sequenceGeometry";
 import { isBoundedPrivateCanonicalPrompt } from "./privateCanonicalPrompt";
 import {
   cropEndpoint,
@@ -420,7 +421,7 @@ export function isCompatibleExistingPrompt(
         return false;
     } else if (
       (taskMode === "t2va" &&
-        (imageCount !== (sequence?.sequenceTaskMode === "i2va" ? 1 : 0) ||
+        (imageCount !== (sequence?.bindings?.entries.length ?? 0) ||
           first !== undefined ||
           last !== undefined ||
           typedFirst !== undefined ||
@@ -432,7 +433,7 @@ export function isCompatibleExistingPrompt(
           !sameLinkSequence(first, typedFirst) ||
           typedLast !== undefined)) ||
       (taskMode === "l2va" &&
-        (imageCount !== 1 ||
+        (imageCount !== (sequence?.bindings?.entries.length ?? 1) ||
           !validImage(last) ||
           first !== undefined ||
           !sameLinkSequence(last, typedLast) ||
@@ -1141,21 +1142,15 @@ export function compiledPromptMatchesRequestedRoute(
   const typedLast = registryInputs?.last_frame;
   if (
     route === "materialize" &&
-    inputs.task_mode === "i2va" &&
-    materialized !== undefined
-  ) {
-    const scales = nodes.filter(
-      ({ node }) => node.class_type === "ImageScaleToTotalPixels",
-    );
-    if (
-      scales.length !== 1 ||
-      !sameExactLink(
-        record(scales[0]!.node.inputs)?.image,
-        generationInputs.first_frame,
-      )
+    materialized !== undefined &&
+    !placedFrameSizeHolds(
+      inputs.task_mode,
+      materialized.canvasSized === true,
+      nodes,
+      generationInputs,
     )
-      return false;
-  }
+  )
+    return false;
   return (
     (inputs.task_mode === "t2va" &&
       first === undefined &&

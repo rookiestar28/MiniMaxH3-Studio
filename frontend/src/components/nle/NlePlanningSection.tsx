@@ -253,7 +253,11 @@ export function NlePlanningSection({
             </select>
           </label>
           {/* The hint sits under the one control it explains, inside the same group. */}
-          <p className="h3-hint" data-h3-nle-status="planning-joins">
+          <p
+            className="h3-hint"
+            lang={locale}
+            data-h3-nle-status="planning-joins"
+          >
             {text.sequence.joinsHint}
           </p>
         </div>
@@ -375,7 +379,9 @@ export function NlePlanningSection({
                   }}
                 />
               </label>
-              <p className="h3-hint">{text.sequence.scriptHint}</p>
+              <p className="h3-hint" lang={locale}>
+                {text.sequence.scriptHint}
+              </p>
             </div>
             <NleIconGroup label={text.sequence.scriptActions}>
               <NleIconButton

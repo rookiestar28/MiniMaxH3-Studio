@@ -802,6 +802,7 @@ export function NleInspectorTabs({
           </dl>
           <p
             className="h3-nle-project-hint h3-hint"
+            lang={locale}
             data-h3-nle-status="selection"
           >
             {text.project.hint}
@@ -1557,6 +1558,7 @@ function ClipPropertyTabs({
       {notice ? (
         <p
           className="h3-nle-note h3-hint"
+          lang={locale}
           role="status"
           data-h3-retention-notice="clip_editor"
         >
@@ -2058,6 +2060,7 @@ function ClipPropertyTabs({
             {heard ? null : (
               <p
                 className="h3-nle-note h3-hint"
+                lang={locale}
                 data-h3-nle-audio-note="overlay"
               >
                 {copy.overlaySilent}

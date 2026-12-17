@@ -129,7 +129,10 @@ export default defineConfig({
     "journeys/perceptionHostStatus.spec.ts",
     "journeys/assisted.spec.ts",
     "journeys/connect.spec.ts",
+    "journeys/unsavedWorkPrompt.spec.ts",
     "journeys/referencePicker.spec.ts",
+    // the hint text's width, spacing, size and ink, as computed values.
+    "journeys/hintTextLayout.spec.ts",
     "journeys/imageCrop.spec.ts",
     "journeys/duration.spec.ts",
     "journeys/managedLifecycle.spec.ts",

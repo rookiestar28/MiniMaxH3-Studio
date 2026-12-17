@@ -747,6 +747,12 @@ export const copy = {
         error: "Readiness check unavailable",
       },
       start: "Generate approved sequence",
+      replaceQuestion: {
+        title: "Generating replaces this tab's workflow",
+        body: "Each segment writes its own graph into the current tab. Unsaved changes to the workflow will be lost. To keep them, cancel, save the workflow, then generate again. Values you changed on the canvas are used in every segment. Nodes you added to the canvas are not used in the segments.",
+        cancel: "Cancel",
+        confirm: "Replace and generate",
+      },
       detach: "Continue current segment while I leave",
       detachHint:
         "Only the current segment may finish. Remaining segments will pause until you return and choose Resume.",
@@ -772,8 +778,10 @@ export const copy = {
         paused_unknown_ownership:
           "Segment status unknown; later segments paused",
         resume_ready: "Ready to resume",
+        workflow_not_current: "Waiting for its workflow",
         recovery_unavailable_or_expired: "Reconnection unavailable",
         finished: "Sequence finished",
+        cancelled: "Sequence cancelled",
         failed: "Sequence paused on failure",
       },
       slot: "{ordinal}. {state}",
@@ -783,7 +791,12 @@ export const copy = {
         tail_missing:
           "Ran as a cut after segment {previous}: its ending was not kept.",
       },
-      recoveryPointer: "A previous sequence can be reconnected.",
+      workflowHold:
+        "The next segment is waiting. Return to the workflow this sequence started in, then choose Resume remaining segments.",
+      recoveryPointer:
+        "A sequence was interrupted when the page reloaded. Reconnect to see its state; nothing is resubmitted.",
+      rowsNotCurrent:
+        "The segment states below are from the last update and may be out of date. Refresh the sequence to read them again.",
       assembly: "Assembly",
       assemble: "Assemble sequence",
       cancelAssembly: "Cancel assembly",
@@ -1499,6 +1512,12 @@ export const copy = {
         error: "無法檢查就緒狀態",
       },
       start: "生成已核准的序列",
+      replaceQuestion: {
+        title: "生成影片會取代目前分頁的工作流程",
+        body: "每一段都會把自己的工作流程寫入目前分頁，尚未儲存的修改會遺失。若要保留，請先取消並儲存工作流程，再重新生成。你在畫布上改過的參數會沿用到每一段。你在畫布上自行加入的節點不會用於各段。",
+        cancel: "取消",
+        confirm: "取代並生成",
+      },
       detach: "離開並讓目前片段繼續",
       detachHint:
         "只有目前片段可能完成；其餘片段會暫停，直到你回來並選擇繼續。",
@@ -1520,8 +1539,10 @@ export const copy = {
         current_segment_still_owned: "主機可能仍在處理；後續片段已暫停",
         paused_unknown_ownership: "片段狀態不明；後續片段已暫停",
         resume_ready: "可以繼續",
+        workflow_not_current: "等待回到原工作流程",
         recovery_unavailable_or_expired: "無法重新連接",
         finished: "序列已完成",
+        cancelled: "序列已取消",
         failed: "序列因失敗而暫停",
       },
       slot: "{ordinal}. {state}",
@@ -1531,7 +1552,12 @@ export const copy = {
         tail_missing:
           "接在片段 {previous} 之後以切換執行：未保留該片段的結尾。",
       },
-      recoveryPointer: "可以重新連接先前的序列。",
+      workflowHold:
+        "下一段正在等待。請回到啟動這個序列的工作流程，再選擇「繼續其餘片段」。",
+      recoveryPointer:
+        "頁面重新載入時序列被中斷。重新連接即可查看狀態；不會重新送出任何工作。",
+      rowsNotCurrent:
+        "下方的片段狀態是最近一次更新的內容，可能已經過時。請重新整理序列，再讀取一次。",
       assembly: "組裝",
       assemble: "組裝序列",
       cancelAssembly: "取消組裝",
@@ -2248,6 +2274,12 @@ export const copy = {
         error: "无法检查就绪状态",
       },
       start: "生成已批准的序列",
+      replaceQuestion: {
+        title: "生成视频会替换当前标签页的工作流",
+        body: "每一段都会把自己的工作流写入当前标签页，尚未保存的修改会丢失。如需保留，请先取消并保存工作流，再重新生成。你在画布上改过的参数会沿用到每一段。你在画布上自行添加的节点不会用于各段。",
+        cancel: "取消",
+        confirm: "替换并生成",
+      },
       detach: "离开并让当前片段继续",
       detachHint:
         "只有当前片段可能完成；其余片段会暂停，直到你回来并选择继续。",
@@ -2269,8 +2301,10 @@ export const copy = {
         current_segment_still_owned: "主机可能仍在处理；后续片段已暂停",
         paused_unknown_ownership: "片段状态未知；后续片段已暂停",
         resume_ready: "可以继续",
+        workflow_not_current: "等待回到原工作流程",
         recovery_unavailable_or_expired: "无法重新连接",
         finished: "序列已完成",
+        cancelled: "序列已取消",
         failed: "序列因失败而暂停",
       },
       slot: "{ordinal}. {state}",
@@ -2280,7 +2314,12 @@ export const copy = {
         tail_missing:
           "接在片段 {previous} 之后以切换执行：未保留该片段的结尾。",
       },
-      recoveryPointer: "可以重新连接先前的序列。",
+      workflowHold:
+        "下一段正在等待。请回到启动这个序列的工作流程，再选择“继续其余片段”。",
+      recoveryPointer:
+        "页面重新加载时序列被中断。重新连接即可查看状态；不会重新提交任何任务。",
+      rowsNotCurrent:
+        "下方的片段状态是最近一次更新的内容，可能已经过时。请刷新序列，再读取一次。",
       assembly: "组装",
       assemble: "组装序列",
       cancelAssembly: "取消组装",

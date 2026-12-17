@@ -1,8 +1,10 @@
+import type { CanvasParameters } from "../../src/host/canvasParameters";
 import { applySequenceClosingGuide } from "../../src/host/sequenceFrameMaterialization";
 import {
   applyPreparedSequenceCrops,
   resolvePreparedSequenceSpliceMedia,
 } from "../../src/host/preparedSequenceMedia";
+import { applyCanvasParameters } from "../../src/host/sequenceTemplateCanvas";
 import {
   spliceContextPipeline,
   type Json,
@@ -79,17 +81,35 @@ export function templateWithDormantSizeBranch(task: "i2va" | "l2va"): Json {
 export function preparedTemplateGeometryFixture(
   task: "i2va" | "l2va",
   parent: "fl2va" | "l2va",
+  canvasParameters?: CanvasParameters,
 ) {
-  const { inputs, prepared } = preparedSequenceMediaFixture(task, parent);
+  const fixture = preparedSequenceMediaFixture(task, parent);
+  const inputs = fixture.inputs;
+  // Where the canvas carries the size, the chain binds no size image and needs no donor.
+  const prepared =
+    canvasParameters === undefined
+      ? fixture.prepared
+      : { ...fixture.prepared, geometryDonorAssetId: null, canvasParameters };
   const template = templateWithDormantSizeBranch(task);
   const before = structuredClone(template);
-  let result = spliceContextPipeline(template, {
-    taskMode: inputs.task_mode,
-    sequenceTaskMode: prepared.sequenceTaskMode,
-    userIntent: inputs.user_intent,
-    durationSeconds: inputs.duration_milliseconds / 1000,
-    media: resolvePreparedSequenceSpliceMedia(inputs, prepared),
-  });
+  let result = spliceContextPipeline(
+    canvasParameters === undefined
+      ? template
+      : applyCanvasParameters(
+          template,
+          "image_to_video",
+          canvasParameters,
+          true,
+        ),
+    {
+      taskMode: inputs.task_mode,
+      sequenceTaskMode: prepared.sequenceTaskMode,
+      ...(canvasParameters === undefined ? {} : { canvasParameters }),
+      userIntent: inputs.user_intent,
+      durationSeconds: inputs.duration_milliseconds / 1000,
+      media: resolvePreparedSequenceSpliceMedia(inputs, prepared),
+    },
+  );
   result = applyPreparedSequenceCrops(result, inputs, prepared);
   if (task === "l2va") result = applySequenceClosingGuide(result, 6);
   const compiled = compileSequenceWorkflow(result.workflow, false);

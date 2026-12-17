@@ -13,6 +13,7 @@ import {
   type SpliceResult,
 } from "./templateGraphTopology";
 import { closingGuideNamespace } from "./closingGuideNamespace";
+import { secureRandomUuid } from "./secureRandomId";
 import type { PreparedContinuationFields } from "./managedPreparedContextContract";
 import type { OwnedGraphScope } from "./ownedGraphIdentity";
 import { writeWidgetValue } from "./widgetValueWrite";
@@ -151,7 +152,7 @@ export function applySequenceContinuation(
     const shared = one(
       definitions.filter((definition) => definition.id === instance.type),
     );
-    const privateId = crypto.randomUUID();
+    const privateId = secureRandomUuid();
     if (
       definitions.some((definition) => definition.id === privateId) ||
       (instance.subgraph_id !== undefined && instance.subgraph_id !== shared.id)

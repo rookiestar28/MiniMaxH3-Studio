@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import re
 import secrets
 import threading
@@ -169,6 +170,8 @@ from .comfyui_sidebar_workspace import (
     claim_sidebar_authoring_workspace,
 )
 from .composition_root import AUTHORING_WORKSPACE, component
+
+_LOGGER = logging.getLogger(__name__)
 
 AUTHORING_ACTION_SCHEMA = "h3.context.authoring_workbench.action.v1"
 AUTHORING_PROJECTION_SCHEMA = "h3.context.authoring_workbench.projection.v1"
@@ -2508,8 +2511,28 @@ def _refuse(error: BaseException) -> RouteResult:
     return RouteResult(status if isinstance(status, int) else 400)
 
 
+def _log_refusal(action: dict[str, object], refusal: AuthoringWorkbenchError) -> None:
+    """One content-free line per refusal: the route answers most of them with no body."""
+
+    name = action.get("action")
+    # SECURITY: only a name from the closed action set and closed codes are logged; a request's own
+    # text, a path or a file name never is.
+    _LOGGER.log(
+        logging.INFO if refusal.status == 409 else logging.WARNING,
+        "authoring action refused: action=%s code=%s status=%d",
+        name if type(name) is str and name in _ACTIONS else "unknown",
+        refusal.code,
+        refusal.status,
+    )
+
+
 def _dispatch_body(payload: bytes) -> RouteResult:
-    result = dispatch_authoring_action(decode_authoring_action_json(payload))
+    action = decode_authoring_action_json(payload)
+    try:
+        result = dispatch_authoring_action(action)
+    except AuthoringWorkbenchError as refusal:
+        _log_refusal(action, refusal)
+        raise
     return RouteResult(result.status, result.body)
 
 

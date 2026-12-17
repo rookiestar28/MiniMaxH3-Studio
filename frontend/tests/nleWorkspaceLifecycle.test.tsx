@@ -36,6 +36,22 @@ import {
   expandedState,
 } from "./support/nleWorkspaceBinding";
 
+// What the runtime answers while no sequence is live; the type is the real action's.
+const idleSerialSnapshot: ReturnType<
+  ShellRuntime["actions"]["managedSerialSequenceSnapshot"]
+> = {
+  attached: false,
+  parentSequenceId: null,
+  parentState: null,
+  parentRevision: null,
+  activeSegmentId: null,
+  activeQueuePromptId: null,
+  holdReason: null,
+  diagnostics: undefined,
+  live: false,
+  failure: null,
+};
+
 const observation = vi.hoisted(() => ({ current: null as unknown }));
 
 vi.mock("../src/runtime/mediaCapabilities", async (importOriginal) => {
@@ -99,6 +115,7 @@ function subject(
       selectPage,
       runAuthoringIntent,
       mediaRuntimeLeaveContext: vi.fn(),
+      managedSerialSequenceSnapshot: vi.fn(() => idleSerialSnapshot),
     },
   } as unknown as ShellRuntime;
   const nle = createNleWorkspaceSession(runtime);

@@ -15,12 +15,13 @@ export function reattachUi(
     case "terminal_reconciled":
       return "current_segment_completed";
     case "current":
-      return reattach.parentState === "succeeded" ||
-        reattach.parentState === "cancelled"
+      return reattach.parentState === "succeeded"
         ? "finished"
-        : reattach.parentState === "paused_failure"
-          ? "failed"
-          : "current_segment_completed";
+        : reattach.parentState === "cancelled"
+          ? "cancelled"
+          : reattach.parentState === "paused_failure"
+            ? "failed"
+            : "current_segment_completed";
     default:
       return "recovery_unavailable_or_expired";
   }
@@ -32,6 +33,7 @@ type SequenceUiInputs = Readonly<{
   activeSegmentId: string | null;
   activeQueuePromptId: string | null;
   failure: string | null;
+  holdReason?: "workflow_not_current" | null;
 }>;
 
 export function deriveSequenceUi(
@@ -43,11 +45,8 @@ export function deriveSequenceUi(
       ? "starting"
       : "idle";
   if (snapshot.parentState === "authorized") return "idle";
-  if (
-    snapshot.parentState === "succeeded" ||
-    snapshot.parentState === "cancelled"
-  )
-    return "finished";
+  if (snapshot.parentState === "succeeded") return "finished";
+  if (snapshot.parentState === "cancelled") return "cancelled";
   if (snapshot.parentState === "paused_failure") return "failed";
   if (snapshot.parentState === "paused_unknown_ownership")
     return "paused_unknown_ownership";
@@ -60,6 +59,8 @@ export function deriveSequenceUi(
   if (snapshot.parentState === "active" && snapshot.failure !== null)
     return "failed";
   if (snapshot.attached) {
+    if (snapshot.holdReason === "workflow_not_current")
+      return "workflow_not_current";
     if (previous === "detaching") return "detaching";
     return snapshot.activeQueuePromptId !== null
       ? "detach_ready"

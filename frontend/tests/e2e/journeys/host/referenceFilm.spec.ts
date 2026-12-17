@@ -632,6 +632,9 @@ test(`reference film ${FILM || "(none selected)"} generates and assembles throug
     expect(queued.filter((entry) => entry.kind === "child")).toEqual([]);
 
     await sequence.locator('[data-h3-nle-control="sequence.start"]').click();
+    await sequence
+      .locator('[data-h3-nle-control="sequence.replace_confirm"]')
+      .click();
     await expect
       .poll(
         async () => {

@@ -23,8 +23,8 @@ import {
   PROVIDER_SESSION_HEADER,
 } from "./providerSettingsActions";
 
-const route = "/h3-context/v1/sidebar/action";
-const assistedRoute = "/h3-context/v1/sidebar/assisted";
+export const SIDEBAR_ACTION_ROUTE = "/h3-context/v1/sidebar/action";
+export const SIDEBAR_ASSISTED_ROUTE = "/h3-context/v1/sidebar/assisted";
 const fingerprint = /^sha256:[0-9a-f]{64}$/;
 const transferKeys = [
   "schema",
@@ -106,7 +106,7 @@ export function createSidebarActionClient({
       | { kind: "workspace"; projection: SidebarWorkspaceProjection }
       | { kind: "transfer"; transfer: SidebarTransfer }
     > {
-      const response = await fetchApi(route, {
+      const response = await fetchApi(SIDEBAR_ACTION_ROUTE, {
         method: "POST",
         credentials: "same-origin",
         headers: { "content-type": "application/json" },
@@ -156,7 +156,7 @@ export function createSidebarActionClient({
       const session = providerSessionHandle?.();
       if (!isProviderSessionHandle(session))
         throw new Error("provider session is unavailable");
-      const response = await fetchApi(assistedRoute, {
+      const response = await fetchApi(SIDEBAR_ASSISTED_ROUTE, {
         method: "POST",
         credentials: "same-origin",
         headers: {
@@ -242,7 +242,7 @@ export function createSidebarActionClient({
       };
       if (request.action === "proposal_resolve")
         payload.resolutions = request.resolutions;
-      const response = await fetchApi(route, {
+      const response = await fetchApi(SIDEBAR_ACTION_ROUTE, {
         method: "POST",
         credentials: "same-origin",
         headers: { "content-type": "application/json" },

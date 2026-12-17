@@ -8,6 +8,7 @@ import {
 import { loadAvailableProfile } from "./support/generationProfileFixture";
 import { fixtureBackedAppModeHost } from "./support/hostSeamTestDouble";
 import { acceptedQueueResponse } from "./support/queuePromptTestDouble";
+import type { CanvasParameters } from "../src/host/canvasParameters";
 import { preparedSequenceMediaFixture } from "./support/preparedSequenceMediaFixture";
 import { nativeCanvasSequenceTemplateFixture } from "./support/nativeCanvasSequenceTemplateFixture";
 import type { Json } from "./support/templateFixture";
@@ -37,12 +38,26 @@ function environment(
     | "crop_alias_await",
   prompt?: string,
   nativeCropWidgetPersistence?: "detached" | "root",
+  canvas?: CanvasParameters,
 ) {
-  const { inputs, prepared } = preparedSequenceMediaFixture(
-    task,
-    global,
-    cropped,
+  const fixture = preparedSequenceMediaFixture(task, global, cropped);
+  const inputs = fixture.inputs;
+  // Where the canvas carries the size the chain binds no size image, as the backend does.
+  const own = (fixture.prepared.bindings?.entries ?? []).filter(
+    (row) => row.asset_id !== fixture.prepared.geometryDonorAssetId,
   );
+  const prepared =
+    canvas === undefined
+      ? fixture.prepared
+      : {
+          ...fixture.prepared,
+          bindings:
+            own.length === 0
+              ? null
+              : { ...fixture.prepared.bindings!, entries: own },
+          geometryDonorAssetId: null,
+          canvasParameters: canvas,
+        };
   if (prompt !== undefined) inputs.user_intent = prompt;
   let visible: Json = { nodes: [], links: [] };
   let candidate: Json | undefined;
@@ -259,6 +274,7 @@ function environment(
         replaceExisting: true,
         preparedCanonicalPrompt: lowering,
         preparedSequenceMedia: prepared,
+        ...(canvas === undefined ? {} : { canvasParameters: canvas }),
         prepareManaged,
         ...(defect === "missing_observer" ? {} : { observeSourceIdentity }),
       }),
@@ -273,6 +289,47 @@ function environment(
 }
 
 describe("private retained frame controller chain", () => {
+  it.each([
+    ["t2va", "fl2va"],
+    ["t2va", "l2va"],
+  ] as const)(
+    "queues child %s of %s on the aspect the user chose, with no size image",
+    async (task, global) => {
+      const subject = environment(
+        task,
+        global,
+        false,
+        undefined,
+        undefined,
+        undefined,
+        { aspect_ratio: "4:3 (Standard)", megapixels: 0.7 },
+      );
+      await expect(subject.start()).resolves.toMatchObject({
+        queuePromptId: expect.any(String),
+      });
+      expect(subject.observeSourceIdentity).not.toHaveBeenCalled();
+      const queued = subject.queuePrompt.mock.calls[0]![1] as {
+        output: Record<
+          string,
+          { class_type: string; inputs: Record<string, unknown> }
+        >;
+      };
+      const selector = Object.values(queued.output).find(
+        (node) => node.class_type === "ResolutionSelector",
+      )!;
+      expect(selector.inputs).toEqual({
+        aspect_ratio: "4:3 (Standard)",
+        megapixels: 0.7,
+        multiple: 32,
+      });
+      expect(
+        Object.values(queued.output).some(
+          (node) => node.class_type === "LoadImage",
+        ),
+      ).toBe(false);
+    },
+  );
+
   it.each(["detached", "root"] as const)(
     "queues unchanged retained crop after native helper widget persistence on the %s path",
     async (path) => {

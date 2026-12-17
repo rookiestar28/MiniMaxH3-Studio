@@ -13,6 +13,7 @@ import pytest
 from test_m25_authoring_render_jobs import SyntheticLifecycleBackend
 from test_m25_render_job_leases import image_bound as image_bound
 
+from comfyui_h3_context.adapters.authoring_fonts import AuthoringFontError
 from comfyui_h3_context.adapters.authoring_render_service import AuthoringRenderService
 from comfyui_h3_context.adapters.authoring_render_source import (
     PreparedAuthoringHistory,
@@ -36,6 +37,7 @@ from comfyui_h3_context.core.composition_contract import (
 from comfyui_h3_context.core.nle_authoring_contract import (
     TIMELINE_HISTORY_PROJECTION_SCHEMA_V2,
 )
+from comfyui_h3_context.core.render_planner import RenderPlannerError
 
 
 def outputs() -> Any:
@@ -222,6 +224,29 @@ def test_create_after_source_revocation_is_typed_and_allocates_nothing(
         return prepare_bound_render_plan(bound._history, bound._issued_snapshot, lambda: False)
 
     monkeypatch.setattr(workspace, "prepare_render_plan", revoked)
+    with pytest.raises(OutputProtocolError) as refused:
+        registry.create(request)
+    assert (refused.value.code, refused.value.status) == ("unavailable", 404)
+    assert service.job_count == store.staging_count == backend.calls == 0
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        RenderPlannerError("source_range_unavailable", "synthetic planner refusal"),
+        AuthoringFontError("font_manifest_invalid", "synthetic font refusal"),
+    ],
+    ids=["planner", "font"],
+)
+def test_create_planning_refusal_is_typed_and_allocates_nothing(
+    subject: Any, monkeypatch: pytest.MonkeyPatch, error: Exception
+) -> None:
+    registry, request, workspace, service, store, backend, _now = subject
+
+    def refused_plan(_handle: str) -> Any:
+        raise error
+
+    monkeypatch.setattr(workspace, "prepare_render_plan", refused_plan)
     with pytest.raises(OutputProtocolError) as refused:
         registry.create(request)
     assert (refused.value.code, refused.value.status) == ("unavailable", 404)

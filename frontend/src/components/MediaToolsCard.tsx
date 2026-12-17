@@ -51,6 +51,7 @@ export const mediaToolsCopy = {
     advanced: "Advanced",
     restoreAuto: "Search automatically",
     retry: "Tools are selected. Retry the original action when you are ready.",
+    tryAgain: "Media tools are ready now. Try again.",
     checking: "Checking media tools…",
     unavailable: "Media tool status is unavailable.",
     renderUnavailable:
@@ -101,6 +102,7 @@ export const mediaToolsCopy = {
     advanced: "進階",
     restoreAuto: "自動搜尋",
     retry: "工具已選定，準備好後請重試原本的操作。",
+    tryAgain: "媒體工具已就緒，請再試一次。",
     checking: "正在檢查媒體工具…",
     unavailable: "無法讀取媒體工具狀態。",
     renderUnavailable: "此主機無法輸出最終影片，選擇工具無法啟用其渲染器。",
@@ -149,6 +151,7 @@ export const mediaToolsCopy = {
     advanced: "高级",
     restoreAuto: "自动搜索",
     retry: "工具已选定，准备好后请重试原来的操作。",
+    tryAgain: "媒体工具已就绪，请再试一次。",
     checking: "正在检查媒体工具…",
     unavailable: "无法读取媒体工具状态。",
     renderUnavailable: "此主机无法输出最终视频，选择工具无法启用其渲染器。",
@@ -220,7 +223,10 @@ export function mediaToolsCardVisible(
     state.status === "unavailable" ? undefined : state.wire?.features[feature];
   return (
     (proactive && row?.state === "setup_required") ||
-    (blocked && (row?.state !== "ready" || state.refusal !== null))
+    (blocked &&
+      (row?.state !== "ready" ||
+        state.refusal !== null ||
+        state.tryAgain.includes(feature)))
   );
 }
 
@@ -292,7 +298,9 @@ export function MediaToolsCard({
     view.kind !== "render_unavailable";
   const message =
     view.kind === "ready"
-      ? text.ready
+      ? feature !== undefined && state.tryAgain.includes(feature)
+        ? text.tryAgain
+        : text.ready
       : view.kind === "setup_required"
         ? text.needed
         : view.kind === "render_unavailable"

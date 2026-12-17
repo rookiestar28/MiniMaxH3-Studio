@@ -53,49 +53,119 @@ describe("global sequence geometry follows single-clip mode", () => {
     expect(template).toEqual(before);
   });
 
-  it.each(["fl2va", "l2va"])(
-    "keeps template geometry for a %s frame child",
-    (sequenceTaskMode) => {
-      const taskMode = sequenceTaskMode === "fl2va" ? "i2va" : "l2va";
-      const result = spliceContextPipeline(
-        syntheticTemplate("video_minimax_h3_i2v"),
-        {
-          ...base,
-          taskMode,
-          sequenceTaskMode: sequenceTaskMode as "fl2va" | "l2va",
-          media:
-            taskMode === "i2va"
-              ? { firstFrame: source }
-              : { lastFrame: source },
-        },
-      );
+  const tail = {
+    type: "LoadImage",
+    widgetValues: ["synthetic/sequence-tail.png", "image"],
+  };
+  /** Every chain sizes from one image: the first frame, or the last where it only ends on one. */
+  const CHILDREN = [
+    ["fl2va", "i2va", { firstFrame: source }, "firstFrame"],
+    ["fl2va", "t2va", { geometryDonor: source }, "geometryDonor"],
+    [
+      "fl2va",
+      "l2va",
+      { lastFrame: tail, geometryDonor: source },
+      "geometryDonor",
+    ],
+    ["fl2va", "fl2va", { firstFrame: source, lastFrame: tail }, "firstFrame"],
+    ["l2va", "l2va", { lastFrame: tail }, "lastFrame"],
+    ["l2va", "t2va", { geometryDonor: tail }, "geometryDonor"],
+    ["i2va", "i2va", { firstFrame: source }, "firstFrame"],
+  ] as const;
+
+  const splice = (
+    sequenceTaskMode: "i2va" | "l2va" | "fl2va",
+    taskMode: string,
+    media: object,
+    extra: object = {},
+  ) =>
+    spliceContextPipeline(
+      syntheticTemplate(
+        taskMode === "t2va" ? "video_minimax_h3_t2v" : "video_minimax_h3_i2v",
+      ),
+      { ...base, taskMode, sequenceTaskMode, media, ...extra },
+    );
+
+  it.each(CHILDREN)(
+    "binds the chain's one size image on a %s sequence's %s child",
+    (sequenceTaskMode, taskMode, media, sizedBy) => {
+      const result = splice(sequenceTaskMode, taskMode, media);
       const nodes = graphNodes(result.workflow);
       const anchor = nodes.find((node) => node.id === result.anchorNodeId)!;
+      const scale = nodes.find(
+        (node) => node.type === "ImageScaleToTotalPixels",
+      )!;
+      const size = nodes.find((node) => node.type === "GetImageSize")!;
+      expect(origin(result.workflow, scale, "image")).toEqual([
+        result.mediaNodeIds[sizedBy],
+        0,
+      ]);
+      expect(origin(result.workflow, size, "image")).toEqual([scale.id, 0]);
+      expect(origin(result.workflow, anchor, "width")).toEqual([size.id, 0]);
+      expect(origin(result.workflow, anchor, "height")).toEqual([size.id, 1]);
+      expect(scale.widgets_values).toEqual(["nearest-exact", 0.8, 32]);
+      expect(validateSerializedLinks(result.workflow, nodes)).toBeUndefined();
+    },
+  );
+
+  it("binds with the megapixels and multiple the user set", () => {
+    const result = splice(
+      "fl2va",
+      "i2va",
+      { firstFrame: source },
+      {
+        canvasParameters: {
+          megapixels: 1.1,
+          multiple: 16,
+          upscale_method: "lanczos",
+        },
+      },
+    );
+    const scale = graphNodes(result.workflow).find(
+      (node) => node.type === "ImageScaleToTotalPixels",
+    )!;
+    expect(scale.widgets_values).toEqual(["lanczos", 1.1, 16]);
+  });
+
+  it.each([{ aspect_ratio: "16:9 (Widescreen)" }, { width: 960, height: 544 }])(
+    "leaves the size to the canvas when the user set %o",
+    (size) => {
+      const result = splice(
+        "fl2va",
+        "i2va",
+        { firstFrame: source },
+        { canvasParameters: size },
+      );
       expect(
-        nodes.some(
+        graphNodes(result.workflow).some(
           (node) =>
             node.type === "ImageScaleToTotalPixels" ||
             node.type === "GetImageSize",
         ),
       ).toBe(false);
-      expect(origin(result.workflow, anchor, "width")).toBeUndefined();
-      expect(origin(result.workflow, anchor, "height")).toBeUndefined();
-      // Length is a linked expression; only the PrimitiveFloat changes for six seconds.
-      expect(anchor.widgets_values).toEqual([512, 512, 124]);
+      expect(() =>
+        splice(
+          "fl2va",
+          "t2va",
+          { geometryDonor: source },
+          { canvasParameters: size },
+        ),
+      ).toThrow(/geometry/);
     },
   );
 
-  it.each(["fl2va", "l2va", "t2va"])(
-    "refuses a geometry donor on global %s",
-    (sequenceTaskMode) => {
-      expect(() =>
-        spliceContextPipeline(syntheticTemplate("video_minimax_h3_t2v"), {
-          ...base,
-          taskMode: "t2va",
-          sequenceTaskMode: sequenceTaskMode as never,
-          media: { geometryDonor: source },
-        }),
-      ).toThrow(/geometry/);
+  it.each([
+    ["fl2va", "i2va", { firstFrame: source, geometryDonor: source }],
+    ["l2va", "l2va", { lastFrame: tail, geometryDonor: tail }],
+    ["fl2va", "t2va", {}],
+    ["l2va", "t2va", {}],
+    ["t2va", "t2va", { geometryDonor: source }],
+  ] as const)(
+    "refuses a %s sequence's %s child with a wrong or missing donor",
+    (sequenceTaskMode, taskMode, media) => {
+      expect(() => splice(sequenceTaskMode as never, taskMode, media)).toThrow(
+        /geometry/,
+      );
     },
   );
 });

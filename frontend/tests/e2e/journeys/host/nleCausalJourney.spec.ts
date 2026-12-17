@@ -8,12 +8,17 @@ import {
   decodeProductionWorkbenchProjection,
   encodeProductionAction,
 } from "../../../../src/contracts/productionWorkbenchCodec";
-import { decodeProductionAuthoringImportResponseV1 as decodeProductionAuthoringImportResponse } from "../../../../src/contracts/productionAuthoringImportCodec";
+// 2026-12-17: since 4e1a70e97 the import is answered with response.v2 (history_projection), so
+// the dispatching decoder is used; it still accepts v1.
 import {
-  decodeTimelineHistoryProjection,
-  decodeTimelineReceipt,
+  decodeProductionAuthoringImportResponse,
+  PRODUCTION_AUTHORING_IMPORT_RESPONSE_SCHEMA_V2,
+} from "../../../../src/contracts/productionAuthoringImportCodec";
+import {
+  decodeTimelineHistoryProjectionV2,
+  decodeTimelineReceiptV2,
   encodeAuthoringAction,
-  type TimelineReceipt,
+  type TimelineReceiptV2,
 } from "../../../../src/contracts/authoringWorkbenchCodec";
 import {
   decodeOutputStatus,
@@ -229,7 +234,7 @@ test("four real children flow from UI planning through B1, assembly, import, edi
     status: number;
     body: any;
   }> = [];
-  const receipts: TimelineReceipt[] = [];
+  const receipts: TimelineReceiptV2[] = [];
   const outputStatuses: ReturnType<typeof decodeOutputStatus>[] = [];
   const productionResponses: Array<{
     action: string;
@@ -543,7 +548,7 @@ test("four real children flow from UI planning through B1, assembly, import, edi
           )
             authoringHandle = body.workspace_handle;
           if (action === "apply_timeline_transaction" && response.ok())
-            receipts.push(decodeTimelineReceipt(body));
+            receipts.push(decodeTimelineReceiptV2(body));
           authoringResponses.push({ action, status: response.status(), body });
         } else if (response.ok())
           outputStatuses.push(decodeOutputStatus(await response.json()));
@@ -755,6 +760,10 @@ test("four real children flow from UI planning through B1, assembly, import, edi
     await planningSection
       .locator('[data-h3-nle-control="planning.policy"]')
       .selectOption("fixed_15");
+    // A fixed 15 s segment is past the continued length, so a continuous plan cannot be imported.
+    await planningSection
+      .locator('[data-h3-nle-control="planning.segment_joins"]')
+      .selectOption("cuts");
     for (const [control, status] of [
       ["planning.prepare_context", "prepared"],
       ["planning.admit_canonical", "admitted"],
@@ -834,6 +843,7 @@ test("four real children flow from UI planning through B1, assembly, import, edi
     expect((await producer.progress()).queued).toEqual([]);
     producerStarted = true;
     await activate("sequence.start");
+    await activate("sequence.replace_confirm");
     await expect(sequenceStatus).toHaveAttribute("data-state", "detach_ready", {
       timeout: 180_000,
     });
@@ -972,8 +982,9 @@ test("four real children flow from UI planning through B1, assembly, import, edi
     const aggregate = assembled.outputs.find(
       (output) => output.segmentId === null,
     );
-    // A valid 60-second aggregate is ready but beyond the 30-second public preview cap.
-    expect(aggregate).toMatchObject({ state: "ready", preview: false });
+    // 2026-12-17: 12727791c raised the public preview cap to 60 seconds
+    // (MAX_MEDIA_PREVIEW_DURATION_MS), so a valid 60-second aggregate is ready and previewable.
+    expect(aggregate).toMatchObject({ state: "ready", preview: true });
     const captured = await ownerCapture("capture", assembled);
     expect(captured.capture.workerSubmissions).toBe(1);
     expect(captured.capture.persistentOutputInspection).toBe("complete");
@@ -1042,6 +1053,11 @@ test("four real children flow from UI planning through B1, assembly, import, edi
     await expect.poll(() => imports.length, { timeout: 60_000 }).toBe(1);
     expect(imports[0]!.status, JSON.stringify(imports[0]!.body)).toBe(200);
     const imported = decodeProductionAuthoringImportResponse(imports[0]!.body);
+    // 2026-12-17: since 4e1a70e97 the editor imports and edits with content-extent v2: the
+    // receipt names nleAuthoring, and history and edit receipts carry authoring instead of
+    // snapshot.
+    if (imported.schema !== PRODUCTION_AUTHORING_IMPORT_RESPONSE_SCHEMA_V2)
+      throw new Error("the current host import must return content-extent v2");
     authoringHandle = imported.receipt.authoringWorkspaceHandle;
     expect(imported.receipt.productionWorkspaceId).toBe(current.workspaceId);
     expect(imported.receipt.rows).toHaveLength(3);
@@ -1049,8 +1065,8 @@ test("four real children flow from UI planning through B1, assembly, import, edi
       [...imports[0]!.request.entries].map((row: any) => row.segment_id).sort(),
     ).toEqual([...selectedIds].sort());
     // Import changes the library, never the timeline.
-    expect(imported.receipt.nle.nextTimelineRevision).toBe(
-      imported.receipt.nle.priorTimelineRevision,
+    expect(imported.receipt.nleAuthoring.nextTimelineRevision).toBe(
+      imported.receipt.nleAuthoring.priorTimelineRevision,
     );
     await expect
       .poll(() =>
@@ -1059,15 +1075,15 @@ test("four real children flow from UI planning through B1, assembly, import, edi
         ),
       )
       .toBe(true);
-    const history = decodeTimelineHistoryProjection(
+    const history = decodeTimelineHistoryProjectionV2(
       authoringResponses.find((row) => row.action === "read_timeline_history")!
         .body,
     );
-    expect(history.snapshot.clips).toHaveLength(0);
+    expect(history.authoring.clips).toHaveLength(0);
     expect(receipts).toHaveLength(0);
     const assetIds = imported.receipt.rows.map((row) => row.assetId);
     expect(
-      history.snapshot.assets.filter((asset) =>
+      history.authoring.assets.filter((asset) =>
         assetIds.includes(asset.assetId),
       ),
     ).toHaveLength(3);
@@ -1112,7 +1128,7 @@ test("four real children flow from UI planning through B1, assembly, import, edi
     ).toEqual(["insert_asset_clip"]);
     await expect(overlay.locator("[data-h3-nle-clip]")).toHaveCount(1);
     await expect.poll(() => receipts.length).toBe(1);
-    const clipId = receipts[0]!.snapshot.clips[0]!.clipId;
+    const clipId = receipts[0]!.authoring.clips[0]!.clipId;
     const timelineReady = () =>
       expect(
         overlay.locator('[data-h3-nle-status="timeline"]'),
@@ -1128,8 +1144,8 @@ test("four real children flow from UI planning through B1, assembly, import, edi
       )
       .click();
     await expect.poll(() => receipts.length).toBe(2);
-    const clipOf = (receipt: TimelineReceipt) =>
-      receipt.snapshot.clips.find((clip) => clip.clipId === clipId)!;
+    const clipOf = (receipt: TimelineReceiptV2) =>
+      receipt.authoring.clips.find((clip) => clip.clipId === clipId)!;
     const trims: Array<Record<string, unknown>> = [];
     // The "+" Add inserts the whole asset at the playhead, frame 0, so the first start trim
     // makes the room before the clip that `verify_causal_media.py` measures as silence.
@@ -1360,7 +1376,7 @@ test("four real children flow from UI planning through B1, assembly, import, edi
     expect(outputStatus.availability).toBe("available");
     expect(outputStatus.currency).toBe("current");
     expect(outputStatus.timeline_revision).toBe(
-      receipts.at(-1)!.snapshot.timelineRevision,
+      receipts.at(-1)!.authoring.timelineRevision,
     );
     expect(outputStatus.output_handle).not.toBeNull();
     expect(counters.outputCreates).toBe(1);
@@ -1543,6 +1559,28 @@ test("four real children flow from UI planning through B1, assembly, import, edi
     };
     await openRetained();
     stage = "t2_adjust";
+    // The monitor's side of the retained position, as closed values. A wrong frame after a reopen
+    // can then be told apart: never sent to the monitor, or sent and not retained.
+    const monitorState = async () => {
+      const presented = await overlay
+        .locator('[data-h3-nle-canvas="composition"]')
+        .evaluateAll((nodes) =>
+          nodes.length === 1
+            ? nodes[0]!.getAttribute("data-h3-nle-presented-frame")
+            : null,
+        );
+      const bridge = await overlay
+        .locator('[data-h3-nle-control="transport.step_back"]')
+        .evaluateAll((nodes) =>
+          nodes.length === 1 && !(nodes[0] as HTMLButtonElement).disabled
+            ? "available"
+            : "unavailable",
+        );
+      return {
+        presentedFrame: presented === null ? null : Number(presented),
+        bridge,
+      };
+    };
     const prior = await retainedView();
     const resize = overlay.locator('[data-h3-nle-action="resize"]');
     // Either direction is a real retained change; a bound already at its clamp moves the other way.
@@ -1605,14 +1643,22 @@ test("four real children flow from UI planning through B1, assembly, import, edi
       expect(adjusted[field], field).not.toBe(prior[field]);
     expect(adjusted.frame).toBe(targetFrame);
     expect(adjusted.pane).toBe(targetPane);
+    observations.t2AdjustMonitor = await monitorState();
     await closeOverlay();
     const assertRestored = async (transition: string) => {
       await expect(mounts).toHaveCount(1);
       shell = mounts.first();
       await openRetained();
-      await expect
-        .poll(async () => (await retainedView()).frame, { message: transition })
-        .toBe(targetFrame);
+      try {
+        await expect
+          .poll(async () => (await retainedView()).frame, {
+            message: transition,
+          })
+          .toBe(targetFrame);
+      } finally {
+        if (transition === "native expand")
+          observations.t2ExpandMonitor = await monitorState();
+      }
       expect(await retainedView(), transition).toEqual(adjusted);
       // Restored transport is paused: the frame holds and audio does not follow.
       await page.waitForTimeout(1_000);

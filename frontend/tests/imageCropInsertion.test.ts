@@ -72,7 +72,12 @@ describe("native crop insertion", () => {
           links.filter((link) => link[1] === incoming[0]![1] && link[2] === 0),
         ).toHaveLength(1);
         const consumers = links.filter((link) => link[1] === node.id);
-        expect(consumers.length).toBe(taskMode === "i2va" ? 3 : 2);
+        // The frame the graph takes its size from also feeds the scale node.
+        const sizeLoader =
+          taskMode === "l2va"
+            ? result.mediaNodeIds.lastFrame
+            : result.mediaNodeIds.firstFrame;
+        expect(consumers.length).toBe(incoming[0]![1] === sizeLoader ? 3 : 2);
         expect(result.ownedNodeIds).not.toContain(node.id);
         const loader = nodes.find((entry) => entry.id === incoming[0]![1])!;
         expect(node.pos).not.toEqual(loader.pos);

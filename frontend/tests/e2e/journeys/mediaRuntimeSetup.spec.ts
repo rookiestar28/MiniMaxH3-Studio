@@ -172,9 +172,13 @@ test("import selects tools but waits for the user's original retry", async ({
     await expect(card).toHaveAttribute("data-h3-media-tools", "setup_required");
     await card.locator("input").fill("C:/media-tools/bin");
     await card.locator(primary).click();
-    await expect(card).toHaveCount(0);
+    // The tools read ready, so the card stays with one try-again line until the user's own retry
+    // begins; nothing is retried for them.
+    await expect(card).toHaveAttribute("data-h3-media-tools", "ready");
+    await expect(card).toContainText("Media tools are ready now. Try again.");
     expect(fixture.importRequests).toHaveLength(1);
     await button.click();
+    await expect(card).toHaveCount(0);
     await expect
       .poll(async () => (await shellSnapshot(page)).importStatus)
       .toBe("succeeded");

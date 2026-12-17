@@ -160,6 +160,13 @@ const failureCodes = [
   "sequence_media_changed",
   "sequence_media_unavailable",
   "compile_failed",
+  "canvas_sampling_unreadable",
+  "canvas_size_unreadable",
+  "canvas_seed_unsupported",
+  "canvas_values_ambiguous",
+  "canvas_size_too_large",
+  "canvas_template_unavailable",
+  "canvas_changed",
   "managed_sequence_rejected",
   "managed_sequence_failed",
 ] as const;

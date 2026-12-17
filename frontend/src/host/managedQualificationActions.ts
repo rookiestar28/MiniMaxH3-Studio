@@ -1,3 +1,5 @@
+import type { CanvasParameters } from "./canvasParameters";
+import { encodeCanvasParameters } from "./canvasParametersWire";
 import {
   assetChoiceFingerprint,
   chosenModelFiles,
@@ -88,6 +90,7 @@ export function buildQualifiedManagedStartIntent(
   generationPlanFingerprint: string,
   generationAcceleration: ManagedGenerationAcceleration,
   modelFiles?: ModelFileChoices,
+  canvasParameters?: CanvasParameters,
 ): ManagedSerialSequenceStartIntent {
   encodeManagedReadinessAction(
     "validate.start",
@@ -119,6 +122,7 @@ export function buildQualifiedManagedStartIntent(
   }
   const chosen = chosenModelFiles(modelFiles);
   const assetChoice = assetChoiceFingerprint(chosen);
+  const canvas = encodeCanvasParameters(canvasParameters ?? {});
   return {
     ...(chosen === undefined ? {} : { modelFiles: chosen }),
     authorization: {
@@ -132,6 +136,7 @@ export function buildQualifiedManagedStartIntent(
       ...(assetChoice === undefined
         ? {}
         : { asset_choice_fingerprint: assetChoice }),
+      ...(canvas === undefined ? {} : { canvas_parameters: canvas }),
     },
     qualificationFingerprint: checked.qualification_fingerprint,
     segmentIds: [...plan.segment_ids],

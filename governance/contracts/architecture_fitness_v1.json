@@ -49,7 +49,7 @@
       "path": "frontend/src/entry.tsx"
     }
   ],
-  "fingerprint": "sha256:cc6626988bf33f5811a0ca21e64543b266ead41133e4380bb5a7f251045784d7",
+  "fingerprint": "sha256:b2a5cf3eaf370a5285ad2d705f175e5a9717e3fc727f9063baf54e8abce86a15",
   "known_violations": [],
   "modules": [
     {
@@ -434,6 +434,7 @@
     },
     {
       "imports": [
+        "comfyui_h3_context/adapters/authoring_fonts.py",
         "comfyui_h3_context/adapters/authoring_output_preview.py",
         "comfyui_h3_context/adapters/authoring_render_service.py",
         "comfyui_h3_context/adapters/authoring_render_source.py",
@@ -444,10 +445,11 @@
         "comfyui_h3_context/core/authoring_render_jobs.py",
         "comfyui_h3_context/core/authoring_render_receipts.py",
         "comfyui_h3_context/core/composition_contract.py",
-        "comfyui_h3_context/core/nle_authoring_contract.py"
+        "comfyui_h3_context/core/nle_authoring_contract.py",
+        "comfyui_h3_context/core/render_planner.py"
       ],
       "language": "python",
-      "lines": 593,
+      "lines": 601,
       "path": "comfyui_h3_context/adapters/authoring_output_service.py",
       "source_reachability": {
         "class": "product",
@@ -540,7 +542,7 @@
         "comfyui_h3_context/core/render_planner.py"
       ],
       "language": "python",
-      "lines": 383,
+      "lines": 396,
       "path": "comfyui_h3_context/adapters/authoring_render_leases.py",
       "source_reachability": {
         "class": "product",
@@ -654,14 +656,16 @@
         "comfyui_h3_context/adapters/comfyui_authoring_media_preview.py",
         "comfyui_h3_context/adapters/comfyui_media_runtime.py",
         "comfyui_h3_context/adapters/media_runtime_manager.py",
+        "comfyui_h3_context/adapters/media_subprocess.py",
         "comfyui_h3_context/adapters/retained_asset_use.py",
+        "comfyui_h3_context/adapters/segment_artifact_store.py",
         "comfyui_h3_context/core/canonical.py",
         "comfyui_h3_context/core/composition_contract.py",
         "comfyui_h3_context/core/nle_authoring_contract.py",
         "comfyui_h3_context/core/render_planner.py"
       ],
       "language": "python",
-      "lines": 711,
+      "lines": 855,
       "path": "comfyui_h3_context/adapters/authoring_render_source.py",
       "source_reachability": {
         "class": "product",
@@ -689,7 +693,7 @@
         "comfyui_h3_context/core/safe_paths.py"
       ],
       "language": "python",
-      "lines": 685,
+      "lines": 696,
       "path": "comfyui_h3_context/adapters/authoring_render_store.py",
       "source_reachability": {
         "class": "product",
@@ -743,6 +747,7 @@
         "comfyui_h3_context/adapters/comfyui_authoring_media_preview.py",
         "comfyui_h3_context/adapters/comfyui_media_runtime.py",
         "comfyui_h3_context/adapters/media_preview_authority.py",
+        "comfyui_h3_context/adapters/media_subprocess.py",
         "comfyui_h3_context/adapters/retained_asset_use.py",
         "comfyui_h3_context/core/authoring_preview_protocol.py",
         "comfyui_h3_context/core/contracts.py",
@@ -751,7 +756,7 @@
         "comfyui_h3_context/core/timeline_authoring.py"
       ],
       "language": "python",
-      "lines": 1006,
+      "lines": 1137,
       "path": "comfyui_h3_context/adapters/authoring_source_binding.py",
       "source_reachability": {
         "class": "product",
@@ -812,7 +817,7 @@
         "comfyui_h3_context/core/seam_observation.py"
       ],
       "language": "python",
-      "lines": 3946,
+      "lines": 3977,
       "path": "comfyui_h3_context/adapters/av_reconstruction_media.py",
       "source_reachability": {
         "class": "product",
@@ -1035,7 +1040,7 @@
         "comfyui_h3_context/core/authoring_output_protocol.py"
       ],
       "language": "python",
-      "lines": 192,
+      "lines": 204,
       "path": "comfyui_h3_context/adapters/comfyui_authoring_output_runtime.py",
       "source_reachability": {
         "class": "product",
@@ -1085,7 +1090,7 @@
         "comfyui_h3_context/core/timeline_history_v2.py"
       ],
       "language": "python",
-      "lines": 2560,
+      "lines": 2583,
       "path": "comfyui_h3_context/adapters/comfyui_authoring_workspace.py",
       "source_reachability": {
         "class": "product",
@@ -1541,7 +1546,7 @@
         "comfyui_h3_context/core/sequence_continuation.py"
       ],
       "language": "python",
-      "lines": 7495,
+      "lines": 7501,
       "path": "comfyui_h3_context/adapters/comfyui_production_workspace.py",
       "source_reachability": {
         "class": "product",
@@ -1941,7 +1946,7 @@
         "comfyui_h3_context/core/project_document.py"
       ],
       "language": "python",
-      "lines": 622,
+      "lines": 628,
       "path": "comfyui_h3_context/adapters/editor_recovery_service.py",
       "source_reachability": {
         "class": "product",
@@ -2332,7 +2337,7 @@
         "comfyui_h3_context/core/sequence_execution.py"
       ],
       "language": "python",
-      "lines": 5481,
+      "lines": 5533,
       "path": "comfyui_h3_context/adapters/managed_sequence_service.py",
       "source_reachability": {
         "class": "product",
@@ -5871,7 +5876,7 @@
         "comfyui_h3_context/core/sequence_continuation.py"
       ],
       "language": "python",
-      "lines": 2493,
+      "lines": 2605,
       "path": "comfyui_h3_context/core/managed_sequence.py",
       "source_reachability": {
         "class": "product",
@@ -7014,7 +7019,7 @@
         "comfyui_h3_context/core/ui_projection.py"
       ],
       "language": "python",
-      "lines": 1050,
+      "lines": 1054,
       "path": "comfyui_h3_context/core/production_workbench.py",
       "source_reachability": {
         "class": "product",
@@ -10042,7 +10047,7 @@
         "frontend/src/state/mediaRuntimeState.ts"
       ],
       "language": "typescript",
-      "lines": 597,
+      "lines": 625,
       "path": "frontend/src/components/AuthoringPreviewMonitor.tsx",
       "source_reachability": {
         "class": "product",
@@ -10145,7 +10150,7 @@
         "frontend/src/state/sidebarWorkspace.ts"
       ],
       "language": "typescript",
-      "lines": 2307,
+      "lines": 2315,
       "path": "frontend/src/components/H3Sidebar.tsx",
       "source_reachability": {
         "class": "product",
@@ -10203,7 +10208,7 @@
         "frontend/src/state/mediaRuntimeState.ts"
       ],
       "language": "typescript",
-      "lines": 597,
+      "lines": 605,
       "path": "frontend/src/components/MediaToolsCard.tsx",
       "source_reachability": {
         "class": "product",
@@ -10298,7 +10303,7 @@
         "frontend/src/state/sidebarRetention.ts"
       ],
       "language": "typescript",
-      "lines": 3269,
+      "lines": 3290,
       "path": "frontend/src/components/ProductionWorkbench.tsx",
       "source_reachability": {
         "class": "product",
@@ -10507,7 +10512,7 @@
         "frontend/src/state/sidebarWorkspace.ts"
       ],
       "language": "typescript",
-      "lines": 1282,
+      "lines": 1300,
       "path": "frontend/src/components/SidebarStages.tsx",
       "source_reachability": {
         "class": "product",
@@ -10720,7 +10725,7 @@
         "frontend/src/state/sidebarRetention.ts"
       ],
       "language": "typescript",
-      "lines": 2433,
+      "lines": 2436,
       "path": "frontend/src/components/nle/NleInspectorTabs.tsx",
       "source_reachability": {
         "class": "product",
@@ -10877,7 +10882,7 @@
         "frontend/src/state/storyboardScript.ts"
       ],
       "language": "typescript",
-      "lines": 844,
+      "lines": 850,
       "path": "frontend/src/components/nle/NlePlanningSection.tsx",
       "source_reachability": {
         "class": "product",
@@ -10902,7 +10907,7 @@
         "frontend/src/state/authoringViewState.ts"
       ],
       "language": "typescript",
-      "lines": 251,
+      "lines": 255,
       "path": "frontend/src/components/nle/NleProjectSummary.tsx",
       "source_reachability": {
         "class": "product",
@@ -10933,9 +10938,24 @@
       }
     },
     {
+      "imports": [],
+      "language": "typescript",
+      "lines": 74,
+      "path": "frontend/src/components/nle/NleReplaceQuestion.tsx",
+      "source_reachability": {
+        "class": "product",
+        "evidence": "product_closure",
+        "owners": [
+          "frontend/src/entry.tsx"
+        ],
+        "retained_reason": "reachable from a shipped entry point"
+      }
+    },
+    {
       "imports": [
         "frontend/src/components/ProductionWorkbench.tsx",
         "frontend/src/components/nle/NlePlanningSection.tsx",
+        "frontend/src/components/nle/NleReplaceQuestion.tsx",
         "frontend/src/components/nle/nleCopy.ts",
         "frontend/src/components/nle/nleWorkspaceBinding.ts",
         "frontend/src/components/plainReasons.ts",
@@ -10946,7 +10966,7 @@
         "frontend/src/state/nleWorkspaceState.ts"
       ],
       "language": "typescript",
-      "lines": 583,
+      "lines": 657,
       "path": "frontend/src/components/nle/NleSequencePanel.tsx",
       "source_reachability": {
         "class": "product",
@@ -11413,7 +11433,7 @@
         "frontend/src/state/authoringViewState.ts"
       ],
       "language": "typescript",
-      "lines": 995,
+      "lines": 1002,
       "path": "frontend/src/components/nle/NleWorkspace.tsx",
       "source_reachability": {
         "class": "product",
@@ -11447,7 +11467,7 @@
         "frontend/src/i18n/catalog.ts"
       ],
       "language": "typescript",
-      "lines": 2345,
+      "lines": 2384,
       "path": "frontend/src/components/nle/nleCopy.ts",
       "source_reachability": {
         "class": "product",
@@ -11464,7 +11484,7 @@
         "frontend/src/runtime/timelineNavigation.ts"
       ],
       "language": "typescript",
-      "lines": 182,
+      "lines": 195,
       "path": "frontend/src/components/nle/nleMediaBinModel.ts",
       "source_reachability": {
         "class": "product",
@@ -11507,10 +11527,11 @@
     },
     {
       "imports": [
+        "frontend/src/host/secureRandomId.ts",
         "frontend/src/runtime/visualCompositionResources.ts"
       ],
       "language": "typescript",
-      "lines": 68,
+      "lines": 69,
       "path": "frontend/src/components/nle/nleTextPresetFonts.ts",
       "source_reachability": {
         "class": "product",
@@ -11673,7 +11694,7 @@
         "frontend/src/state/sidebarRetention.ts"
       ],
       "language": "typescript",
-      "lines": 129,
+      "lines": 130,
       "path": "frontend/src/components/nle/nleWorkspaceBinding.ts",
       "source_reachability": {
         "class": "product",
@@ -12012,7 +12033,7 @@
         "frontend/src/i18n/catalog.ts"
       ],
       "language": "typescript",
-      "lines": 1278,
+      "lines": 1320,
       "path": "frontend/src/components/plainReasons.ts",
       "source_reachability": {
         "class": "product",
@@ -12073,10 +12094,11 @@
       "imports": [
         "frontend/src/contracts/authoringOutputCodec.ts",
         "frontend/src/host/authoringOutputActions.ts",
-        "frontend/src/host/authoringOutputPreview.ts"
+        "frontend/src/host/authoringOutputPreview.ts",
+        "frontend/src/host/secureRandomId.ts"
       ],
       "language": "typescript",
-      "lines": 279,
+      "lines": 309,
       "path": "frontend/src/components/useAuthoringOutput.ts",
       "source_reachability": {
         "class": "product",
@@ -12106,7 +12128,7 @@
     {
       "imports": [],
       "language": "typescript",
-      "lines": 537,
+      "lines": 587,
       "path": "frontend/src/contracts/assistedPromptProposalCodec.ts",
       "source_reachability": {
         "class": "product",
@@ -12216,7 +12238,7 @@
     {
       "imports": [],
       "language": "typescript",
-      "lines": 157,
+      "lines": 162,
       "path": "frontend/src/contracts/canonicalFingerprint.ts",
       "source_reachability": {
         "class": "product",
@@ -12677,6 +12699,7 @@
         "frontend/src/lifecycle/extensionSetup.ts",
         "frontend/src/lifecycle/interpreter.ts",
         "frontend/src/lifecycle/managedArtifactAwait.ts",
+        "frontend/src/lifecycle/managedReconnectFollow.ts",
         "frontend/src/lifecycle/mediaRuntimeSession.ts",
         "frontend/src/lifecycle/mountController.tsx",
         "frontend/src/lifecycle/nleWorkspaceSession.ts",
@@ -12692,7 +12715,7 @@
         "frontend/src/state/managedJournal.ts"
       ],
       "language": "typescript",
-      "lines": 388,
+      "lines": 397,
       "path": "frontend/src/entry.tsx",
       "source_reachability": {
         "class": "product",
@@ -12805,11 +12828,13 @@
       "imports": [
         "frontend/src/host/appModeCensus.ts",
         "frontend/src/host/appModeContract.ts",
+        "frontend/src/host/appModeTemplateSources.ts",
+        "frontend/src/host/generationCanvas.ts",
         "frontend/src/host/hostSeams.ts",
         "frontend/src/host/templateMaterialization.ts"
       ],
       "language": "typescript",
-      "lines": 52,
+      "lines": 65,
       "path": "frontend/src/host/appModeCanvasSources.ts",
       "source_reachability": {
         "class": "product",
@@ -12843,17 +12868,15 @@
         "frontend/src/contracts/canonicalFingerprint.ts",
         "frontend/src/contracts/generationProfileCodec.ts",
         "frontend/src/host/appModeError.ts",
+        "frontend/src/host/appModeStartOptions.ts",
         "frontend/src/host/compiledMetadata.ts",
         "frontend/src/host/customAssetResolution.ts",
         "frontend/src/host/graphAdapter.ts",
         "frontend/src/host/imageCropContract.ts",
         "frontend/src/host/inputGeometry.ts",
-        "frontend/src/host/managedPreparedContextContract.ts",
-        "frontend/src/host/modelFileSettings.ts",
         "frontend/src/host/officialAssetResolution.ts",
         "frontend/src/host/ownedGraphIdentity.ts",
         "frontend/src/host/preparedCanonicalStart.ts",
-        "frontend/src/host/preparedSequenceMedia.ts",
         "frontend/src/host/preparedSequenceObservation.ts",
         "frontend/src/host/privateCanonicalPrompt.ts",
         "frontend/src/host/queueSeam.ts",
@@ -12862,7 +12885,7 @@
         "frontend/src/host/templateMaterialization.ts"
       ],
       "language": "typescript",
-      "lines": 1200,
+      "lines": 1092,
       "path": "frontend/src/host/appModeContract.ts",
       "source_reachability": {
         "class": "product",
@@ -12906,10 +12929,11 @@
         "frontend/src/host/privateCanonicalPrompt.ts",
         "frontend/src/host/referenceBindingIdentity.ts",
         "frontend/src/host/sequenceClosingGuide.ts",
+        "frontend/src/host/sequenceGeometry.ts",
         "frontend/src/host/templateMaterialization.ts"
       ],
       "language": "typescript",
-      "lines": 1200,
+      "lines": 1195,
       "path": "frontend/src/host/appModeExistingRoute.ts",
       "source_reachability": {
         "class": "product",
@@ -12972,13 +12996,14 @@
       "imports": [
         "frontend/src/host/appModeContract.ts",
         "frontend/src/host/appModeProfileAdmission.ts",
+        "frontend/src/host/appModeTemplateSources.ts",
         "frontend/src/host/customAssetResolution.ts",
         "frontend/src/host/hostSeams.ts",
         "frontend/src/host/modelFileReadiness.ts",
         "frontend/src/host/modelFileSettings.ts"
       ],
       "language": "typescript",
-      "lines": 60,
+      "lines": 63,
       "path": "frontend/src/host/appModeModelFiles.ts",
       "source_reachability": {
         "class": "product",
@@ -12998,7 +13023,7 @@
         "frontend/src/host/hostSeams.ts"
       ],
       "language": "typescript",
-      "lines": 87,
+      "lines": 90,
       "path": "frontend/src/host/appModeProfileAdmission.ts",
       "source_reachability": {
         "class": "product",
@@ -13060,7 +13085,9 @@
         "frontend/src/host/appModeError.ts",
         "frontend/src/host/appModeTemplateSources.ts",
         "frontend/src/host/canvasOwnedWrite.ts",
+        "frontend/src/host/canvasSizeWrite.ts",
         "frontend/src/host/customAssetResolution.ts",
+        "frontend/src/host/generationCanvas.ts",
         "frontend/src/host/hostSeamContract.ts",
         "frontend/src/host/hostSeams.ts",
         "frontend/src/host/imageCropCapability.ts",
@@ -13072,13 +13099,15 @@
         "frontend/src/host/segmentSeed.ts",
         "frontend/src/host/sequenceContinuationMaterialization.ts",
         "frontend/src/host/sequenceFrameMaterialization.ts",
+        "frontend/src/host/sequenceGeometry.ts",
         "frontend/src/host/sequenceMediaBindings.ts",
         "frontend/src/host/sequenceTemplateCanvas.ts",
         "frontend/src/host/templateAcceleration.ts",
+        "frontend/src/host/templateGraphTopology.ts",
         "frontend/src/host/templateMaterialization.ts"
       ],
       "language": "typescript",
-      "lines": 792,
+      "lines": 824,
       "path": "frontend/src/host/appModeRoutes.ts",
       "source_reachability": {
         "class": "product",
@@ -13111,6 +13140,29 @@
     },
     {
       "imports": [
+        "frontend/src/host/appModeContract.ts",
+        "frontend/src/host/canvasParameters.ts",
+        "frontend/src/host/inputGeometry.ts",
+        "frontend/src/host/managedPreparedContextContract.ts",
+        "frontend/src/host/modelFileSettings.ts",
+        "frontend/src/host/preparedSequenceMedia.ts",
+        "frontend/src/host/queueSeam.ts",
+        "frontend/src/host/templateAcceleration.ts"
+      ],
+      "language": "typescript",
+      "lines": 120,
+      "path": "frontend/src/host/appModeStartOptions.ts",
+      "source_reachability": {
+        "class": "product",
+        "evidence": "product_closure",
+        "owners": [
+          "frontend/src/entry.tsx"
+        ],
+        "retained_reason": "reachable from a shipped entry point"
+      }
+    },
+    {
+      "imports": [
         "frontend/src/host/appModeCanvasPreparation.ts",
         "frontend/src/host/appModeContract.ts",
         "frontend/src/host/hostSeams.ts",
@@ -13119,6 +13171,23 @@
       "language": "typescript",
       "lines": 227,
       "path": "frontend/src/host/appModeTemplateSources.ts",
+      "source_reachability": {
+        "class": "product",
+        "evidence": "product_closure",
+        "owners": [
+          "frontend/src/entry.tsx"
+        ],
+        "retained_reason": "reachable from a shipped entry point"
+      }
+    },
+    {
+      "imports": [
+        "frontend/src/host/templateGraphTopology.ts",
+        "frontend/src/host/widgetValueWrite.ts"
+      ],
+      "language": "typescript",
+      "lines": 31,
+      "path": "frontend/src/host/artifactPrefixWrite.ts",
       "source_reachability": {
         "class": "product",
         "evidence": "product_closure",
@@ -13211,10 +13280,11 @@
     },
     {
       "imports": [
-        "frontend/src/contracts/authoringMediaLeaseCodec.ts"
+        "frontend/src/contracts/authoringMediaLeaseCodec.ts",
+        "frontend/src/contracts/canonicalFingerprint.ts"
       ],
       "language": "typescript",
-      "lines": 194,
+      "lines": 199,
       "path": "frontend/src/host/authoringMediaLeaseTransport.ts",
       "source_reachability": {
         "class": "product",
@@ -13271,6 +13341,7 @@
         "frontend/src/host/authoringMediaLeaseTransport.ts",
         "frontend/src/host/authoringMediaPlaybackPreparation.ts",
         "frontend/src/host/authoringVideoSourceOwner.ts",
+        "frontend/src/host/secureRandomId.ts",
         "frontend/src/runtime/authoringDecorationLeaseRequest.ts",
         "frontend/src/runtime/editorRuntime.ts",
         "frontend/src/runtime/mediaCapabilities.ts",
@@ -13278,7 +13349,7 @@
         "frontend/src/runtime/publicAssetManifest.ts"
       ],
       "language": "typescript",
-      "lines": 1014,
+      "lines": 1015,
       "path": "frontend/src/host/authoringMediaSourceLease.ts",
       "source_reachability": {
         "class": "product",
@@ -13294,7 +13365,7 @@
         "frontend/src/contracts/authoringOutputCodec.ts"
       ],
       "language": "typescript",
-      "lines": 295,
+      "lines": 342,
       "path": "frontend/src/host/authoringOutputActions.ts",
       "source_reachability": {
         "class": "product",
@@ -13324,10 +13395,11 @@
     {
       "imports": [
         "frontend/src/contracts/authoringOutputCodec.ts",
-        "frontend/src/host/authoringOutputActions.ts"
+        "frontend/src/host/authoringOutputActions.ts",
+        "frontend/src/host/hostSeams.ts"
       ],
       "language": "typescript",
-      "lines": 98,
+      "lines": 100,
       "path": "frontend/src/host/authoringOutputPreview.ts",
       "source_reachability": {
         "class": "product",
@@ -13343,6 +13415,7 @@
         "frontend/src/components/SidebarStages.tsx",
         "frontend/src/contracts/assistedPromptProposalCodec.ts",
         "frontend/src/contracts/authoringWorkbenchCodec.ts",
+        "frontend/src/contracts/canonicalFingerprint.ts",
         "frontend/src/host/authoringActions.ts",
         "frontend/src/host/authoringAvailability.ts",
         "frontend/src/host/graphAdapter.ts",
@@ -13352,7 +13425,7 @@
         "frontend/src/state/sidebarWorkspace.ts"
       ],
       "language": "typescript",
-      "lines": 1065,
+      "lines": 1066,
       "path": "frontend/src/host/authoringSession.ts",
       "source_reachability": {
         "class": "product",
@@ -13427,6 +13500,63 @@
       "language": "typescript",
       "lines": 285,
       "path": "frontend/src/host/canvasOwnedWrite.ts",
+      "source_reachability": {
+        "class": "product",
+        "evidence": "product_closure",
+        "owners": [
+          "frontend/src/entry.tsx"
+        ],
+        "retained_reason": "reachable from a shipped entry point"
+      }
+    },
+    {
+      "imports": [
+        "frontend/src/host/appModeContract.ts",
+        "frontend/src/host/segmentSeed.ts",
+        "frontend/src/host/templateAcceleration.ts",
+        "frontend/src/host/templateGraphTopology.ts"
+      ],
+      "language": "typescript",
+      "lines": 711,
+      "path": "frontend/src/host/canvasParameters.ts",
+      "source_reachability": {
+        "class": "product",
+        "evidence": "product_closure",
+        "owners": [
+          "frontend/src/entry.tsx"
+        ],
+        "retained_reason": "reachable from a shipped entry point"
+      }
+    },
+    {
+      "imports": [
+        "frontend/src/host/canvasParameters.ts"
+      ],
+      "language": "typescript",
+      "lines": 124,
+      "path": "frontend/src/host/canvasParametersWire.ts",
+      "source_reachability": {
+        "class": "product",
+        "evidence": "product_closure",
+        "owners": [
+          "frontend/src/entry.tsx"
+        ],
+        "retained_reason": "reachable from a shipped entry point"
+      }
+    },
+    {
+      "imports": [
+        "frontend/src/host/appModeContract.ts",
+        "frontend/src/host/appModeTemplateSources.ts",
+        "frontend/src/host/canvasParameters.ts",
+        "frontend/src/host/generationCanvas.ts",
+        "frontend/src/host/sequenceGeometry.ts",
+        "frontend/src/host/templateGraphTopology.ts",
+        "frontend/src/host/widgetValueWrite.ts"
+      ],
+      "language": "typescript",
+      "lines": 253,
+      "path": "frontend/src/host/canvasSizeWrite.ts",
       "source_reachability": {
         "class": "product",
         "evidence": "product_closure",
@@ -13540,6 +13670,25 @@
       "language": "typescript",
       "lines": 226,
       "path": "frontend/src/host/fastGenerationSettings.ts",
+      "source_reachability": {
+        "class": "product",
+        "evidence": "product_closure",
+        "owners": [
+          "frontend/src/entry.tsx"
+        ],
+        "retained_reason": "reachable from a shipped entry point"
+      }
+    },
+    {
+      "imports": [
+        "frontend/src/host/appModeContract.ts",
+        "frontend/src/host/appModeTemplateSources.ts",
+        "frontend/src/host/canvasParameters.ts",
+        "frontend/src/host/templateGraphTopology.ts"
+      ],
+      "language": "typescript",
+      "lines": 191,
+      "path": "frontend/src/host/generationCanvas.ts",
       "source_reachability": {
         "class": "product",
         "evidence": "product_closure",
@@ -13787,7 +13936,7 @@
     {
       "imports": [],
       "language": "typescript",
-      "lines": 423,
+      "lines": 572,
       "path": "frontend/src/host/hostSeams.ts",
       "source_reachability": {
         "class": "product",
@@ -13951,11 +14100,12 @@
       "imports": [
         "frontend/src/host/appMode.ts",
         "frontend/src/host/appModeContract.ts",
+        "frontend/src/host/canvasParameters.ts",
         "frontend/src/host/sequenceMediaBindings.ts",
         "frontend/src/host/templateAcceleration.ts"
       ],
       "language": "typescript",
-      "lines": 138,
+      "lines": 140,
       "path": "frontend/src/host/managedPreparedContextContract.ts",
       "source_reachability": {
         "class": "product",
@@ -13986,13 +14136,15 @@
       "imports": [
         "frontend/src/contracts/managedQualificationCodec.ts",
         "frontend/src/contracts/productionPlanningCodec.ts",
+        "frontend/src/host/canvasParameters.ts",
+        "frontend/src/host/canvasParametersWire.ts",
         "frontend/src/host/managedSequenceRunnerContract.ts",
         "frontend/src/host/modelFileSettings.ts",
         "frontend/src/host/productionPlanningActions.ts",
         "frontend/src/host/templateAcceleration.ts"
       ],
       "language": "typescript",
-      "lines": 139,
+      "lines": 144,
       "path": "frontend/src/host/managedQualificationActions.ts",
       "source_reachability": {
         "class": "product",
@@ -14025,6 +14177,7 @@
       "imports": [
         "frontend/src/contracts/canonicalFingerprint.ts",
         "frontend/src/host/appModeContract.ts",
+        "frontend/src/host/canvasParametersWire.ts",
         "frontend/src/host/managedSequenceClient.ts",
         "frontend/src/host/managedSequenceRunnerContract.ts",
         "frontend/src/host/modelFileSettings.ts",
@@ -14033,7 +14186,7 @@
         "frontend/src/host/templateGraphTopology.ts"
       ],
       "language": "typescript",
-      "lines": 317,
+      "lines": 348,
       "path": "frontend/src/host/managedSequenceAuthority.ts",
       "source_reachability": {
         "class": "product",
@@ -14050,7 +14203,7 @@
         "frontend/src/host/managedSequenceDiagnostics.ts"
       ],
       "language": "typescript",
-      "lines": 964,
+      "lines": 968,
       "path": "frontend/src/host/managedSequenceClient.ts",
       "source_reachability": {
         "class": "product",
@@ -14066,7 +14219,7 @@
         "frontend/src/host/managedSequenceClient.ts"
       ],
       "language": "typescript",
-      "lines": 300,
+      "lines": 307,
       "path": "frontend/src/host/managedSequenceDiagnostics.ts",
       "source_reachability": {
         "class": "product",
@@ -14085,6 +14238,7 @@
         "frontend/src/host/managedSequenceClient.ts",
         "frontend/src/host/managedSequenceDiagnostics.ts",
         "frontend/src/host/managedSequenceRunnerContract.ts",
+        "frontend/src/host/managedSequenceSuccessorGate.ts",
         "frontend/src/host/sequenceCoordinator.ts",
         "frontend/src/host/sidebarHost.ts",
         "frontend/src/host/templateAcceleration.ts"
@@ -14104,6 +14258,7 @@
     {
       "imports": [
         "frontend/src/host/appMode.ts",
+        "frontend/src/host/canvasParametersWire.ts",
         "frontend/src/host/comfyPromptHistory.ts",
         "frontend/src/host/managedSequenceClient.ts",
         "frontend/src/host/managedSequenceDiagnostics.ts",
@@ -14115,8 +14270,22 @@
         "frontend/src/host/templateAcceleration.ts"
       ],
       "language": "typescript",
-      "lines": 261,
+      "lines": 268,
       "path": "frontend/src/host/managedSequenceRunnerContract.ts",
+      "source_reachability": {
+        "class": "product",
+        "evidence": "product_closure",
+        "owners": [
+          "frontend/src/entry.tsx"
+        ],
+        "retained_reason": "reachable from a shipped entry point"
+      }
+    },
+    {
+      "imports": [],
+      "language": "typescript",
+      "lines": 69,
+      "path": "frontend/src/host/managedSequenceSuccessorGate.ts",
       "source_reachability": {
         "class": "product",
         "evidence": "product_closure",
@@ -14248,7 +14417,7 @@
     {
       "imports": [],
       "language": "typescript",
-      "lines": 438,
+      "lines": 483,
       "path": "frontend/src/host/nleLeaseScheduler.ts",
       "source_reachability": {
         "class": "product",
@@ -14297,7 +14466,7 @@
         "frontend/src/contracts/perceptionHostCodec.ts"
       ],
       "language": "typescript",
-      "lines": 55,
+      "lines": 58,
       "path": "frontend/src/host/perceptionHostClient.ts",
       "source_reachability": {
         "class": "product",
@@ -14331,15 +14500,17 @@
     {
       "imports": [
         "frontend/src/host/appModeContract.ts",
+        "frontend/src/host/canvasParameters.ts",
         "frontend/src/host/graphAdapter.ts",
         "frontend/src/host/imageCropCapability.ts",
         "frontend/src/host/preparedSequenceMedia.ts",
         "frontend/src/host/preparedSequenceObservation.ts",
         "frontend/src/host/sequenceContinuationMaterialization.ts",
+        "frontend/src/host/sequenceGeometry.ts",
         "frontend/src/host/templateGraphTopology.ts"
       ],
       "language": "typescript",
-      "lines": 424,
+      "lines": 455,
       "path": "frontend/src/host/preparedSequenceAdmission.ts",
       "source_reachability": {
         "class": "product",
@@ -14377,6 +14548,7 @@
     {
       "imports": [
         "frontend/src/host/appModeContract.ts",
+        "frontend/src/host/canvasParameters.ts",
         "frontend/src/host/imageCropCapability.ts",
         "frontend/src/host/sequenceGeometry.ts",
         "frontend/src/host/sequenceMediaBindings.ts",
@@ -14384,8 +14556,27 @@
         "frontend/src/host/visualReferenceRecipe.ts"
       ],
       "language": "typescript",
-      "lines": 336,
+      "lines": 357,
       "path": "frontend/src/host/preparedSequenceMedia.ts",
+      "source_reachability": {
+        "class": "product",
+        "evidence": "product_closure",
+        "owners": [
+          "frontend/src/entry.tsx"
+        ],
+        "retained_reason": "reachable from a shipped entry point"
+      }
+    },
+    {
+      "imports": [
+        "frontend/src/host/managedPreparedContextContract.ts",
+        "frontend/src/host/managedSequenceClient.ts",
+        "frontend/src/host/sequenceGeometry.ts",
+        "frontend/src/host/sequenceMediaBindings.ts"
+      ],
+      "language": "typescript",
+      "lines": 169,
+      "path": "frontend/src/host/preparedSequenceMembers.ts",
       "source_reachability": {
         "class": "product",
         "evidence": "product_closure",
@@ -14402,13 +14593,14 @@
         "frontend/src/host/preparedSequenceGraph.ts",
         "frontend/src/host/preparedSequenceMedia.ts",
         "frontend/src/host/sequenceContinuationMaterialization.ts",
+        "frontend/src/host/sequenceGeometry.ts",
         "frontend/src/host/sequenceMediaBindings.ts",
         "frontend/src/host/sequenceMediaCapture.ts",
         "frontend/src/host/templateGraphTopology.ts",
         "frontend/src/host/visualSequenceMediaCapture.ts"
       ],
       "language": "typescript",
-      "lines": 530,
+      "lines": 537,
       "path": "frontend/src/host/preparedSequenceObservation.ts",
       "source_reachability": {
         "class": "product",
@@ -14439,7 +14631,7 @@
         "frontend/src/contracts/productionWorkbenchCodec.ts"
       ],
       "language": "typescript",
-      "lines": 248,
+      "lines": 268,
       "path": "frontend/src/host/productionActions.ts",
       "source_reachability": {
         "class": "product",
@@ -14524,12 +14716,14 @@
         "frontend/src/host/appMode.ts",
         "frontend/src/host/appModeContract.ts",
         "frontend/src/host/canvasOwnedWrite.ts",
+        "frontend/src/host/canvasParametersWire.ts",
         "frontend/src/host/hostSeams.ts",
         "frontend/src/host/managedPreparedContextContract.ts",
         "frontend/src/host/managedSequenceClient.ts",
         "frontend/src/host/managedSequenceRunnerContract.ts",
         "frontend/src/host/ownedGraphIdentity.ts",
         "frontend/src/host/preparedSequenceMedia.ts",
+        "frontend/src/host/preparedSequenceMembers.ts",
         "frontend/src/host/privateCanonicalPrompt.ts",
         "frontend/src/host/segmentSeed.ts",
         "frontend/src/host/sequenceContinuationMaterialization.ts",
@@ -14538,7 +14732,7 @@
         "frontend/src/host/visualReferenceRecipe.ts"
       ],
       "language": "typescript",
-      "lines": 1200,
+      "lines": 1071,
       "path": "frontend/src/host/productionManagedChildResolver.ts",
       "source_reachability": {
         "class": "product",
@@ -14613,7 +14807,7 @@
         "frontend/src/lifecycle/shellSession.ts"
       ],
       "language": "typescript",
-      "lines": 844,
+      "lines": 1011,
       "path": "frontend/src/host/productionSession.ts",
       "source_reachability": {
         "class": "product",
@@ -14630,7 +14824,7 @@
         "frontend/src/host/authoringMediaPreview.ts"
       ],
       "language": "typescript",
-      "lines": 127,
+      "lines": 129,
       "path": "frontend/src/host/projectDocumentClient.ts",
       "source_reachability": {
         "class": "product",
@@ -14648,7 +14842,7 @@
         "frontend/src/host/authoringMediaPreview.ts"
       ],
       "language": "typescript",
-      "lines": 83,
+      "lines": 85,
       "path": "frontend/src/host/projectRecoveryClient.ts",
       "source_reachability": {
         "class": "product",
@@ -14877,6 +15071,20 @@
       }
     },
     {
+      "imports": [],
+      "language": "typescript",
+      "lines": 32,
+      "path": "frontend/src/host/secureRandomId.ts",
+      "source_reachability": {
+        "class": "product",
+        "evidence": "product_closure",
+        "owners": [
+          "frontend/src/entry.tsx"
+        ],
+        "retained_reason": "reachable from a shipped entry point"
+      }
+    },
+    {
       "imports": [
         "frontend/src/host/appModeError.ts",
         "frontend/src/host/widgetValueWrite.ts"
@@ -14916,11 +15124,12 @@
         "frontend/src/host/graphSerialization.ts",
         "frontend/src/host/managedPreparedContextContract.ts",
         "frontend/src/host/ownedGraphIdentity.ts",
+        "frontend/src/host/secureRandomId.ts",
         "frontend/src/host/templateGraphTopology.ts",
         "frontend/src/host/widgetValueWrite.ts"
       ],
       "language": "typescript",
-      "lines": 490,
+      "lines": 491,
       "path": "frontend/src/host/sequenceContinuationMaterialization.ts",
       "source_reachability": {
         "class": "product",
@@ -14973,10 +15182,11 @@
       "imports": [
         "frontend/src/host/closingGuideNamespace.ts",
         "frontend/src/host/graphSerialization.ts",
+        "frontend/src/host/secureRandomId.ts",
         "frontend/src/host/templateGraphTopology.ts"
       ],
       "language": "typescript",
-      "lines": 286,
+      "lines": 287,
       "path": "frontend/src/host/sequenceFrameMaterialization.ts",
       "source_reachability": {
         "class": "product",
@@ -14989,10 +15199,12 @@
     },
     {
       "imports": [
+        "frontend/src/host/appModeContract.ts",
+        "frontend/src/host/canvasParameters.ts",
         "frontend/src/host/templateGraphTopology.ts"
       ],
       "language": "typescript",
-      "lines": 39,
+      "lines": 106,
       "path": "frontend/src/host/sequenceGeometry.ts",
       "source_reachability": {
         "class": "product",
@@ -15045,12 +15257,12 @@
     },
     {
       "imports": [
-        "frontend/src/host/graphSerialization.ts",
+        "frontend/src/host/canvasParameters.ts",
         "frontend/src/host/templateGraphTopology.ts",
         "frontend/src/host/widgetValueWrite.ts"
       ],
       "language": "typescript",
-      "lines": 118,
+      "lines": 106,
       "path": "frontend/src/host/sequenceTemplateCanvas.ts",
       "source_reachability": {
         "class": "product",
@@ -15125,6 +15337,23 @@
       }
     },
     {
+      "imports": [
+        "frontend/src/host/canvasParameters.ts",
+        "frontend/src/host/templateGraphTopology.ts"
+      ],
+      "language": "typescript",
+      "lines": 40,
+      "path": "frontend/src/host/spliceOptions.ts",
+      "source_reachability": {
+        "class": "product",
+        "evidence": "product_closure",
+        "owners": [
+          "frontend/src/entry.tsx"
+        ],
+        "retained_reason": "reachable from a shipped entry point"
+      }
+    },
+    {
       "imports": [],
       "language": "typescript",
       "lines": 355,
@@ -15177,10 +15406,11 @@
         "frontend/src/host/graphSerialization.ts",
         "frontend/src/host/imageCropGeometry.ts",
         "frontend/src/host/referenceSelection.ts",
+        "frontend/src/host/spliceOptions.ts",
         "frontend/src/host/widgetValueWrite.ts"
       ],
       "language": "typescript",
-      "lines": 1066,
+      "lines": 1077,
       "path": "frontend/src/host/templateGraphTopology.ts",
       "source_reachability": {
         "class": "product",
@@ -15193,6 +15423,7 @@
     },
     {
       "imports": [
+        "frontend/src/host/artifactPrefixWrite.ts",
         "frontend/src/host/graphSerialization.ts",
         "frontend/src/host/imageCropInsertion.ts",
         "frontend/src/host/sequenceGeometry.ts",
@@ -15200,7 +15431,7 @@
         "frontend/src/host/widgetValueWrite.ts"
       ],
       "language": "typescript",
-      "lines": 1184,
+      "lines": 1165,
       "path": "frontend/src/host/templateMaterialization.ts",
       "source_reachability": {
         "class": "product",
@@ -15266,7 +15497,7 @@
         "frontend/src/contracts/workspaceStateCodec.ts"
       ],
       "language": "typescript",
-      "lines": 103,
+      "lines": 105,
       "path": "frontend/src/host/workspaceStateClient.ts",
       "source_reachability": {
         "class": "product",
@@ -15283,7 +15514,7 @@
         "frontend/src/host/appMode.ts"
       ],
       "language": "typescript",
-      "lines": 2769,
+      "lines": 2781,
       "path": "frontend/src/i18n/catalog.ts",
       "source_reachability": {
         "class": "product",
@@ -15371,12 +15602,13 @@
         "frontend/src/host/sidebarHost.ts",
         "frontend/src/host/surroundingsDiff.ts",
         "frontend/src/lifecycle/managedProjectMember.ts",
+        "frontend/src/lifecycle/managedSerialWithheldSuccess.ts",
         "frontend/src/lifecycle/shellSession.ts",
         "frontend/src/state/managedJournal.ts",
         "frontend/src/state/shellState.ts"
       ],
       "language": "typescript",
-      "lines": 1197,
+      "lines": 1200,
       "path": "frontend/src/lifecycle/appModeCorrelation.ts",
       "source_reachability": {
         "class": "product",
@@ -15481,6 +15713,23 @@
     },
     {
       "imports": [
+        "frontend/src/components/H3Sidebar.tsx",
+        "frontend/src/contracts/projectDocumentCodec.ts"
+      ],
+      "language": "typescript",
+      "lines": 17,
+      "path": "frontend/src/lifecycle/draftContent.ts",
+      "source_reachability": {
+        "class": "product",
+        "evidence": "product_closure",
+        "owners": [
+          "frontend/src/entry.tsx"
+        ],
+        "retained_reason": "reachable from a shipped entry point"
+      }
+    },
+    {
+      "imports": [
         "frontend/src/host/appMode.ts",
         "frontend/src/host/fastGenerationSettings.ts",
         "frontend/src/host/generationSteps.ts",
@@ -15497,7 +15746,7 @@
         "frontend/src/state/sidebarWorkspace.ts"
       ],
       "language": "typescript",
-      "lines": 897,
+      "lines": 937,
       "path": "frontend/src/lifecycle/extensionRegistration.tsx",
       "source_reachability": {
         "class": "product",
@@ -15586,7 +15835,26 @@
     },
     {
       "imports": [
+        "frontend/src/host/comfyPromptHistory.ts",
+        "frontend/src/host/sidebarHost.ts",
+        "frontend/src/lifecycle/shellSession.ts"
+      ],
+      "language": "typescript",
+      "lines": 149,
+      "path": "frontend/src/lifecycle/managedReconnectFollow.ts",
+      "source_reachability": {
+        "class": "product",
+        "evidence": "product_closure",
+        "owners": [
+          "frontend/src/entry.tsx"
+        ],
+        "retained_reason": "reachable from a shipped entry point"
+      }
+    },
+    {
+      "imports": [
         "frontend/src/host/appModeContract.ts",
+        "frontend/src/host/canvasOwnedWrite.ts",
         "frontend/src/host/comfyPromptHistory.ts",
         "frontend/src/host/managedSequence.ts",
         "frontend/src/host/modelFileSettings.ts",
@@ -15595,8 +15863,27 @@
         "frontend/src/lifecycle/shellSession.ts"
       ],
       "language": "typescript",
-      "lines": 265,
+      "lines": 380,
       "path": "frontend/src/lifecycle/managedSerialSession.ts",
+      "source_reachability": {
+        "class": "product",
+        "evidence": "product_closure",
+        "owners": [
+          "frontend/src/entry.tsx"
+        ],
+        "retained_reason": "reachable from a shipped entry point"
+      }
+    },
+    {
+      "imports": [
+        "frontend/src/host/canvasOwnedWrite.ts",
+        "frontend/src/host/sidebarHost.ts",
+        "frontend/src/lifecycle/shellSession.ts",
+        "frontend/src/state/shellState.ts"
+      ],
+      "language": "typescript",
+      "lines": 56,
+      "path": "frontend/src/lifecycle/managedSerialWithheldSuccess.ts",
       "source_reachability": {
         "class": "product",
         "evidence": "product_closure",
@@ -15614,7 +15901,7 @@
         "frontend/src/state/mediaRuntimeState.ts"
       ],
       "language": "typescript",
-      "lines": 237,
+      "lines": 298,
       "path": "frontend/src/lifecycle/mediaRuntimeSession.ts",
       "source_reachability": {
         "class": "product",
@@ -15628,8 +15915,22 @@
     {
       "imports": [],
       "language": "typescript",
-      "lines": 193,
+      "lines": 204,
       "path": "frontend/src/lifecycle/mountController.tsx",
+      "source_reachability": {
+        "class": "product",
+        "evidence": "product_closure",
+        "owners": [
+          "frontend/src/entry.tsx"
+        ],
+        "retained_reason": "reachable from a shipped entry point"
+      }
+    },
+    {
+      "imports": [],
+      "language": "typescript",
+      "lines": 133,
+      "path": "frontend/src/lifecycle/nleAssemblyFollow.ts",
       "source_reachability": {
         "class": "product",
         "evidence": "product_closure",
@@ -15650,6 +15951,25 @@
       "language": "typescript",
       "lines": 108,
       "path": "frontend/src/lifecycle/nleFastGenerationStart.ts",
+      "source_reachability": {
+        "class": "product",
+        "evidence": "product_closure",
+        "owners": [
+          "frontend/src/entry.tsx"
+        ],
+        "retained_reason": "reachable from a shipped entry point"
+      }
+    },
+    {
+      "imports": [
+        "frontend/src/runtime/nleLayoutGeometry.ts",
+        "frontend/src/runtime/nleOverlayGeometry.ts",
+        "frontend/src/state/nleWorkspaceState.ts",
+        "frontend/src/state/sidebarRetention.ts"
+      ],
+      "language": "typescript",
+      "lines": 70,
+      "path": "frontend/src/lifecycle/nleOverlayViewActions.ts",
       "source_reachability": {
         "class": "product",
         "evidence": "product_closure",
@@ -15713,12 +16033,70 @@
     },
     {
       "imports": [
+        "frontend/src/host/managedSequenceClient.ts",
+        "frontend/src/lifecycle/shellSession.ts",
+        "frontend/src/state/nleWorkspaceState.ts"
+      ],
+      "language": "typescript",
+      "lines": 165,
+      "path": "frontend/src/lifecycle/nleSequenceFinalRows.ts",
+      "source_reachability": {
+        "class": "product",
+        "evidence": "product_closure",
+        "owners": [
+          "frontend/src/entry.tsx"
+        ],
+        "retained_reason": "reachable from a shipped entry point"
+      }
+    },
+    {
+      "imports": [
+        "frontend/src/host/hostSeams.ts",
+        "frontend/src/lifecycle/shellSession.ts",
+        "frontend/src/state/nleWorkspaceState.ts"
+      ],
+      "language": "typescript",
+      "lines": 153,
+      "path": "frontend/src/lifecycle/nleSequenceRewrite.ts",
+      "source_reachability": {
+        "class": "product",
+        "evidence": "product_closure",
+        "owners": [
+          "frontend/src/entry.tsx"
+        ],
+        "retained_reason": "reachable from a shipped entry point"
+      }
+    },
+    {
+      "imports": [
         "frontend/src/host/managedSequenceRunnerContract.ts",
         "frontend/src/state/nleWorkspaceState.ts"
       ],
       "language": "typescript",
-      "lines": 75,
+      "lines": 76,
       "path": "frontend/src/lifecycle/nleSequenceUi.ts",
+      "source_reachability": {
+        "class": "product",
+        "evidence": "product_closure",
+        "owners": [
+          "frontend/src/entry.tsx"
+        ],
+        "retained_reason": "reachable from a shipped entry point"
+      }
+    },
+    {
+      "imports": [
+        "frontend/src/host/appMode.ts",
+        "frontend/src/host/appModeContract.ts",
+        "frontend/src/host/canvasParameters.ts",
+        "frontend/src/host/generationCanvas.ts",
+        "frontend/src/host/hostSeams.ts",
+        "frontend/src/host/sequenceMediaBindings.ts",
+        "frontend/src/lifecycle/shellSession.ts"
+      ],
+      "language": "typescript",
+      "lines": 74,
+      "path": "frontend/src/lifecycle/nleStartCanvas.ts",
       "source_reachability": {
         "class": "product",
         "evidence": "product_closure",
@@ -15736,7 +16114,7 @@
         "frontend/src/state/nleWorkspaceState.ts"
       ],
       "language": "typescript",
-      "lines": 717,
+      "lines": 720,
       "path": "frontend/src/lifecycle/nleWorkspaceImport.ts",
       "source_reachability": {
         "class": "product",
@@ -15749,11 +16127,12 @@
     },
     {
       "imports": [
+        "frontend/src/lifecycle/nleAssemblyFollow.ts",
         "frontend/src/lifecycle/nleOwnerRenewal.ts",
         "frontend/src/lifecycle/shellSession.ts"
       ],
       "language": "typescript",
-      "lines": 88,
+      "lines": 154,
       "path": "frontend/src/lifecycle/nleWorkspaceOwnerRenewal.ts",
       "source_reachability": {
         "class": "product",
@@ -15794,12 +16173,13 @@
         "frontend/src/components/ProductionWorkbench.tsx",
         "frontend/src/contracts/managedQualificationCodec.ts",
         "frontend/src/contracts/nleSurfaceCapability.ts",
+        "frontend/src/contracts/productionPlanningCodec.ts",
         "frontend/src/contracts/productionWorkbenchCodec.ts",
-        "frontend/src/host/appMode.ts",
-        "frontend/src/host/appModeContract.ts",
         "frontend/src/host/canvasOwnedWrite.ts",
+        "frontend/src/host/canvasParameters.ts",
         "frontend/src/host/hostSeams.ts",
         "frontend/src/host/managedQualificationActions.ts",
+        "frontend/src/host/managedSequenceClient.ts",
         "frontend/src/host/modelFileSettings.ts",
         "frontend/src/host/ownedGraphIdentity.ts",
         "frontend/src/host/productionManagedChildResolver.ts",
@@ -15809,8 +16189,12 @@
         "frontend/src/host/sequenceMediaCapture.ts",
         "frontend/src/host/visualSequenceMediaCapture.ts",
         "frontend/src/lifecycle/nleFastGenerationStart.ts",
+        "frontend/src/lifecycle/nleOverlayViewActions.ts",
         "frontend/src/lifecycle/nleRenderCapabilityRead.ts",
+        "frontend/src/lifecycle/nleSequenceFinalRows.ts",
+        "frontend/src/lifecycle/nleSequenceRewrite.ts",
         "frontend/src/lifecycle/nleSequenceUi.ts",
+        "frontend/src/lifecycle/nleStartCanvas.ts",
         "frontend/src/lifecycle/nleWorkspaceImport.ts",
         "frontend/src/lifecycle/nleWorkspaceOwnerRenewal.ts",
         "frontend/src/lifecycle/nleWorkspacePlanning.ts",
@@ -15825,7 +16209,7 @@
         "frontend/src/state/sidebarRetention.ts"
       ],
       "language": "typescript",
-      "lines": 1188,
+      "lines": 1198,
       "path": "frontend/src/lifecycle/nleWorkspaceSession.ts",
       "source_reachability": {
         "class": "product",
@@ -15879,7 +16263,7 @@
         "frontend/src/state/shellState.ts"
       ],
       "language": "typescript",
-      "lines": 859,
+      "lines": 861,
       "path": "frontend/src/lifecycle/presentationBinding.tsx",
       "source_reachability": {
         "class": "product",
@@ -15897,7 +16281,7 @@
         "frontend/src/lifecycle/projectRecoverySession.ts"
       ],
       "language": "typescript",
-      "lines": 341,
+      "lines": 347,
       "path": "frontend/src/lifecycle/projectFileSession.ts",
       "source_reachability": {
         "class": "product",
@@ -15910,14 +16294,17 @@
     },
     {
       "imports": [
+        "frontend/src/components/SidebarStages.tsx",
         "frontend/src/contracts/projectDocumentCodec.ts",
+        "frontend/src/lifecycle/draftContent.ts",
         "frontend/src/lifecycle/projectFileSession.ts",
         "frontend/src/lifecycle/projectRecoverySession.ts",
         "frontend/src/lifecycle/shellSession.ts",
+        "frontend/src/lifecycle/unsavedDraftGuard.ts",
         "frontend/src/state/nleWorkspaceState.ts"
       ],
       "language": "typescript",
-      "lines": 259,
+      "lines": 290,
       "path": "frontend/src/lifecycle/projectPersistenceSession.ts",
       "source_reachability": {
         "class": "product",
@@ -15932,10 +16319,11 @@
       "imports": [
         "frontend/src/contracts/projectDocumentCodec.ts",
         "frontend/src/contracts/projectRecoveryCodec.ts",
-        "frontend/src/host/projectRecoveryClient.ts"
+        "frontend/src/host/projectRecoveryClient.ts",
+        "frontend/src/lifecycle/draftContent.ts"
       ],
       "language": "typescript",
-      "lines": 323,
+      "lines": 381,
       "path": "frontend/src/lifecycle/projectRecoverySession.ts",
       "source_reachability": {
         "class": "product",
@@ -16028,6 +16416,7 @@
         "frontend/src/lifecycle/interpreter.ts",
         "frontend/src/lifecycle/managedArtifactAwait.ts",
         "frontend/src/lifecycle/managedProjectMember.ts",
+        "frontend/src/lifecycle/managedReconnectFollow.ts",
         "frontend/src/lifecycle/mediaRuntimeSession.ts",
         "frontend/src/lifecycle/mountController.tsx",
         "frontend/src/lifecycle/nleWorkspaceSession.ts",
@@ -16049,8 +16438,22 @@
         "frontend/src/state/sidebarWorkspace.ts"
       ],
       "language": "typescript",
-      "lines": 533,
+      "lines": 542,
       "path": "frontend/src/lifecycle/shellSession.ts",
+      "source_reachability": {
+        "class": "product",
+        "evidence": "product_closure",
+        "owners": [
+          "frontend/src/entry.tsx"
+        ],
+        "retained_reason": "reachable from a shipped entry point"
+      }
+    },
+    {
+      "imports": [],
+      "language": "typescript",
+      "lines": 44,
+      "path": "frontend/src/lifecycle/unsavedDraftGuard.ts",
       "source_reachability": {
         "class": "product",
         "evidence": "product_closure",
@@ -16067,7 +16470,7 @@
         "frontend/src/lifecycle/shellSession.ts"
       ],
       "language": "typescript",
-      "lines": 239,
+      "lines": 260,
       "path": "frontend/src/lifecycle/workspaceStateSession.ts",
       "source_reachability": {
         "class": "product",
@@ -16575,12 +16978,13 @@
         "frontend/src/contracts/compositionCodec.ts",
         "frontend/src/host/authoringMediaSourceLease.ts",
         "frontend/src/host/nleLeaseScheduler.ts",
+        "frontend/src/host/secureRandomId.ts",
         "frontend/src/runtime/packagedFontAssets.ts",
         "frontend/src/runtime/publicAssetManifest.ts",
         "frontend/src/runtime/visualCompositor.ts"
       ],
       "language": "typescript",
-      "lines": 871,
+      "lines": 872,
       "path": "frontend/src/runtime/visualCompositionResources.ts",
       "source_reachability": {
         "class": "product",
@@ -16691,7 +17095,7 @@
         "frontend/src/host/mediaRuntimeClient.ts"
       ],
       "language": "typescript",
-      "lines": 83,
+      "lines": 92,
       "path": "frontend/src/state/mediaRuntimeState.ts",
       "source_reachability": {
         "class": "product",
@@ -16721,7 +17125,7 @@
         "frontend/src/runtime/nleOverlayGeometry.ts"
       ],
       "language": "typescript",
-      "lines": 363,
+      "lines": 455,
       "path": "frontend/src/state/nleWorkspaceState.ts",
       "source_reachability": {
         "class": "product",

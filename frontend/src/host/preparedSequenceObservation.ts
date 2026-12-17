@@ -14,6 +14,11 @@ import {
   type PreparedVisualSequenceMedia,
 } from "./preparedSequenceMedia";
 import {
+  frameLoaderId,
+  frameSizeRole,
+  frameSourceScale,
+} from "./sequenceGeometry";
+import {
   observeSequenceMediaBlueprints,
   sequenceMediaBlueprint,
   type SequenceMediaObserver,
@@ -32,7 +37,6 @@ import {
   FRAME_BINDINGS,
   I2VA_SCALE_NODE_TYPE,
   I2VA_SIZE_NODE_TYPE,
-  I2VA_SCALE_WIDGET_VALUES,
   type SpliceMediaIds,
 } from "./templateGraphTopology";
 import {
@@ -246,7 +250,9 @@ export async function observePreparedSequenceMedia(
       roleRows,
     );
   }
-  if (prepared.sequenceTaskMode === "i2va") {
+  const bound = frameSourceScale(prepared.canvasParameters);
+  if (bound !== null) {
+    const sizeRole = frameSizeRole(prepared.sequenceTaskMode);
     const scale = one(
       nodes.filter(({ node }) => node.class_type === I2VA_SCALE_NODE_TYPE),
     );
@@ -255,7 +261,7 @@ export async function observePreparedSequenceMedia(
     );
     const scaleInputs = record(scale.node.inputs) ?? changed(),
       sizeInputs = record(size.node.inputs) ?? changed();
-    const donor = endpoint(ids, ids.firstFrame ?? ids.geometryDonor);
+    const donor = endpoint(ids, frameLoaderId(ids, sizeRole));
     const scaleSeen = one(
       graphNodes(visibleGraph)
         .map(record)
@@ -266,29 +272,33 @@ export async function observePreparedSequenceMedia(
       !link(sizeInputs.image, scale.id) ||
       !link(native.width, size.id, 0) ||
       !link(native.height, size.id, 1) ||
-      scaleInputs.upscale_method !== I2VA_SCALE_WIDGET_VALUES[0] ||
-      scaleInputs.megapixels !== I2VA_SCALE_WIDGET_VALUES[1] ||
-      scaleInputs.resolution_steps !== I2VA_SCALE_WIDGET_VALUES[2] ||
-      JSON.stringify(scaleSeen.widgets_values) !==
-        JSON.stringify(I2VA_SCALE_WIDGET_VALUES)
+      scaleInputs.upscale_method !== bound[0] ||
+      scaleInputs.megapixels !== bound[1] ||
+      scaleInputs.resolution_steps !== bound[2] ||
+      JSON.stringify(scaleSeen.widgets_values) !== JSON.stringify(bound)
     )
       return changed();
-    if (inputs.task_mode === "t2va") {
+    // A child that does not load the chain's size image proves it from the scale node instead;
+    // one that loads its other frame proves that one from the Registry, as above.
+    if (!(FRAME_BINDINGS[inputs.task_mode] ?? []).includes(sizeRole)) {
       if (
-        roleRows.length ||
+        inputs.task_mode === "t2va" &&
         nodes.some(
           ({ node }) => node.class_type === H3_NODE_TYPES.referenceRegistry,
         )
       )
         return changed();
-      sources = sequenceMediaBlueprint(
-        visibleGraph,
-        compiled,
-        scale.id,
-        entries,
-        I2VA_SCALE_NODE_TYPE,
-        "image",
-      );
+      sources = [
+        ...sequenceMediaBlueprint(
+          visibleGraph,
+          compiled,
+          scale.id,
+          entries.filter((entry) => entry.role === sizeRole),
+          I2VA_SCALE_NODE_TYPE,
+          "image",
+        ),
+        ...sources,
+      ];
     }
   }
   if (sources.length !== entries.length) return changed();
@@ -298,10 +308,7 @@ export async function observePreparedSequenceMedia(
     const actual =
       sources.find((row) => row.asset_id === expected.asset_id) ??
       unavailable();
-    const loaderId =
-      expected.role === "first_frame"
-        ? (ids.firstFrame ?? ids.geometryDonor)
-        : ids.lastFrame;
+    const loaderId = frameLoaderId(ids, expected.role);
     const crop =
       loaderId === undefined
         ? undefined

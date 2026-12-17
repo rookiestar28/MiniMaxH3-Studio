@@ -57,6 +57,8 @@ export type MediaRuntimeState = Readonly<{
   busy: MediaRuntimeAction | null;
   refusal: MediaRuntimeClientCode | null;
   notice: MediaRuntimeNotice | null;
+  /** Features refused while the runtime was starting whose status now reads ready. */
+  tryAgain: readonly MediaRuntimeFeature[];
   /** Bumped when focus returns to the card's primary control. */
   focusPrimary: number;
 }>;
@@ -67,6 +69,7 @@ export const initialMediaRuntimeState: MediaRuntimeState = Object.freeze({
   busy: null,
   refusal: null,
   notice: null,
+  tryAgain: Object.freeze([]),
   focusPrimary: 0,
 });
 
@@ -75,6 +78,12 @@ export type MediaToolsBinding = Readonly<{
   state: MediaRuntimeState;
   ensure(): void;
   report(feature: MediaRuntimeFeature): void;
+  /** The one status read of the Production media surface's first mount. */
+  prepare(): void;
+  /** A media action of this feature was refused for a runtime reason. */
+  refused(feature: MediaRuntimeFeature): void;
+  /** The next media action of this feature began, or the refusal no longer shows. */
+  clear(feature: MediaRuntimeFeature): void;
   dismiss(): void;
   rescan(): void;
   reclaim(): void;

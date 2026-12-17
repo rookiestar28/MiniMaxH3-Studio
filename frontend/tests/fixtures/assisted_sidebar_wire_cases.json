@@ -1,0 +1,390 @@
+{
+  "context_exceeded": {
+    "execution": {
+      "draft": null,
+      "outcome": {
+        "outcome_id": "prompt_model.context_exceeded",
+        "parameters": {
+          "ceiling_tokens": 256,
+          "estimated_input_tokens": 358,
+          "requested_step": 0,
+          "required_tokens": 4454,
+          "reserved_output_tokens": 4096
+        },
+        "remediation": "reduce_request",
+        "retryable": false,
+        "schema": "h3-context-prompt-model-provider/1",
+        "severity": "error",
+        "untrusted_provider_detail": null
+      },
+      "receipt": {
+        "action_id": "action_00000000000000000000000000000000",
+        "attempts": 1,
+        "completion_tokens": 0,
+        "downgraded": false,
+        "duration_ms": 0,
+        "evidence_fingerprint": "sha256:1b8b4c0b6f6ad1d32565952720bc004eeb1f188f62045e4d5525ae2af8c78432",
+        "model_id": "qwen3.8:27b-q4_K_M",
+        "observed_model_id": "",
+        "outcome_id": "prompt_model.context_exceeded",
+        "profile_id": "ollama.qwen3_8_27b.local",
+        "prompt_tokens": 0,
+        "provider_family": "ollama",
+        "provider_revision": 6,
+        "request_bytes": 0,
+        "requests": 0,
+        "response_bytes": 0,
+        "schema": "h3.context.assisted_draft.receipt.v2"
+      },
+      "schema": "h3.context.assisted_draft.execution.v1"
+    },
+    "proposal": null,
+    "schema": "h3.context.assisted_sidebar_result.v1",
+    "state": "failed"
+  },
+  "proposal": {
+    "execution": {
+      "draft": {
+        "adoption": null,
+        "attempts": 1,
+        "audit": {
+          "description_characters": 42,
+          "diagnostics": [
+            {
+              "diagnostic_id": "fidelity.soundscape.unspecified",
+              "evidence_level": "official",
+              "location": "intent_graph.soundscape",
+              "message": "the whole-video soundscape is unspecified, so no silence claim may be rendered",
+              "parameters": {},
+              "remediation": "Describe the ambient sound, or state explicitly that the video is completely silent.",
+              "severity": "warning"
+            },
+            {
+              "diagnostic_id": "fidelity.description.semantic_empty",
+              "evidence_level": "official",
+              "location": "intent_graph.segments.segment_1",
+              "message": "the shot declares no subject, action or scene, so it has no concrete content",
+              "parameters": {
+                "segment_id": "segment_1"
+              },
+              "remediation": "Describe the subjects, the scene and what happens in this shot.",
+              "severity": "warning"
+            },
+            {
+              "diagnostic_id": "fidelity.description.length_band",
+              "evidence_level": "community_recommended",
+              "location": "prompt_document.text",
+              "message": "the generation description length is outside the applicable advisory band",
+              "parameters": {
+                "band": "severely_short",
+                "characters": 42,
+                "words": 8
+              },
+              "remediation": "Develop the English generation description toward 350 to 500 words, or trim it toward that range.",
+              "severity": "info"
+            }
+          ],
+          "length_band": "severely_short",
+          "schema": "h3.context.prompt_fidelity.v2"
+        },
+        "characters": 138,
+        "outcome": {
+          "outcome_id": "prompt_model.ok",
+          "parameters": {
+            "attempts": 1
+          },
+          "remediation": "none",
+          "retryable": false,
+          "schema": "h3-context-prompt-model-provider/1",
+          "severity": "info",
+          "untrusted_provider_detail": null
+        },
+        "repair_shape": null,
+        "schema": "h3-context-assisted-draft/1"
+      },
+      "outcome": {
+        "outcome_id": "prompt_model.ok",
+        "parameters": {
+          "attempts": 1
+        },
+        "remediation": "none",
+        "retryable": false,
+        "schema": "h3-context-prompt-model-provider/1",
+        "severity": "info",
+        "untrusted_provider_detail": null
+      },
+      "receipt": {
+        "action_id": "action_00000000000000000000000000000000",
+        "attempts": 1,
+        "completion_tokens": 0,
+        "downgraded": false,
+        "duration_ms": 0,
+        "evidence_fingerprint": "sha256:1b8b4c0b6f6ad1d32565952720bc004eeb1f188f62045e4d5525ae2af8c78432",
+        "model_id": "qwen3.8:27b-q4_K_M",
+        "observed_model_id": "qwen3.8:27b-q4_K_M",
+        "outcome_id": "prompt_model.ok",
+        "profile_id": "ollama.qwen3_8_27b.local",
+        "prompt_tokens": 0,
+        "provider_family": "ollama",
+        "provider_revision": 4,
+        "request_bytes": 1283,
+        "requests": 2,
+        "response_bytes": 495,
+        "schema": "h3.context.assisted_draft.receipt.v2"
+      },
+      "schema": "h3.context.assisted_draft.execution.v1"
+    },
+    "proposal": {
+      "audit": {
+        "description_characters": 42,
+        "diagnostics": [
+          {
+            "diagnostic_id": "fidelity.soundscape.unspecified",
+            "evidence_level": "official",
+            "location": "intent_graph.soundscape",
+            "message": "the whole-video soundscape is unspecified, so no silence claim may be rendered",
+            "parameters": {},
+            "remediation": "Describe the ambient sound, or state explicitly that the video is completely silent.",
+            "severity": "warning"
+          },
+          {
+            "diagnostic_id": "fidelity.description.semantic_empty",
+            "evidence_level": "official",
+            "location": "intent_graph.segments.segment_1",
+            "message": "the shot declares no subject, action or scene, so it has no concrete content",
+            "parameters": {
+              "segment_id": "segment_1"
+            },
+            "remediation": "Describe the subjects, the scene and what happens in this shot.",
+            "severity": "warning"
+          },
+          {
+            "diagnostic_id": "fidelity.description.length_band",
+            "evidence_level": "community_recommended",
+            "location": "prompt_document.text",
+            "message": "the generation description length is outside the applicable advisory band",
+            "parameters": {
+              "band": "severely_short",
+              "characters": 42,
+              "words": 8
+            },
+            "remediation": "Develop the English generation description toward 350 to 500 words, or trim it toward that range.",
+            "severity": "info"
+          }
+        ],
+        "length_band": "severely_short",
+        "schema": "h3.context.prompt_fidelity.v2"
+      },
+      "candidate_text": "integrated_multimodal_description: [Shot 1] A paper kite crosses a quiet sky.\n\noverall_soundscape: Not specified.\n\nnon_diegetic_music: N/A",
+      "prompt_fingerprint": "sha256:671827b85f988c444adb0671f20e3c16e508a0b832cfc93e5612c88ea6ac8977",
+      "proposal_id": "assist_00000000000000000000000000000000",
+      "proposal_revision": 1,
+      "receipt": {
+        "action_id": "action_00000000000000000000000000000000",
+        "attempts": 1,
+        "completion_tokens": 0,
+        "downgraded": false,
+        "duration_ms": 0,
+        "evidence_fingerprint": "sha256:1b8b4c0b6f6ad1d32565952720bc004eeb1f188f62045e4d5525ae2af8c78432",
+        "model_id": "qwen3.8:27b-q4_K_M",
+        "observed_model_id": "qwen3.8:27b-q4_K_M",
+        "outcome_id": "prompt_model.ok",
+        "profile_id": "ollama.qwen3_8_27b.local",
+        "prompt_tokens": 0,
+        "provider_family": "ollama",
+        "provider_revision": 4,
+        "request_bytes": 1283,
+        "requests": 2,
+        "response_bytes": 495,
+        "schema": "h3.context.assisted_draft.receipt.v2"
+      },
+      "report_fingerprint": "sha256:80f53ef91a82799c7641df972d64762cae8e2154d7afdd9655f8968773a2554c",
+      "report_revision": 0,
+      "schema": "h3.context.assisted_prompt_proposal.v1",
+      "state": "active",
+      "workspace_id": "workspace_fixture"
+    },
+    "schema": "h3.context.assisted_sidebar_result.v1",
+    "state": "proposal"
+  },
+  "repair_adopted": {
+    "execution": {
+      "draft": {
+        "adoption": {
+          "adopted": true,
+          "failed_condition": null,
+          "outcome": {
+            "outcome_id": "prompt_model.ok",
+            "parameters": {
+              "adopted": true
+            },
+            "remediation": "none",
+            "retryable": false,
+            "schema": "h3-context-prompt-model-provider/1",
+            "severity": "info",
+            "untrusted_provider_detail": null
+          },
+          "schema": "h3-context-assisted-draft/1"
+        },
+        "attempts": 2,
+        "audit": {
+          "description_characters": 42,
+          "diagnostics": [
+            {
+              "diagnostic_id": "fidelity.soundscape.unspecified",
+              "evidence_level": "official",
+              "location": "intent_graph.soundscape",
+              "message": "the whole-video soundscape is unspecified, so no silence claim may be rendered",
+              "parameters": {},
+              "remediation": "Describe the ambient sound, or state explicitly that the video is completely silent.",
+              "severity": "warning"
+            },
+            {
+              "diagnostic_id": "fidelity.description.semantic_empty",
+              "evidence_level": "official",
+              "location": "intent_graph.segments.segment_1",
+              "message": "the shot declares no subject, action or scene, so it has no concrete content",
+              "parameters": {
+                "segment_id": "segment_1"
+              },
+              "remediation": "Describe the subjects, the scene and what happens in this shot.",
+              "severity": "warning"
+            },
+            {
+              "diagnostic_id": "fidelity.description.length_band",
+              "evidence_level": "community_recommended",
+              "location": "prompt_document.text",
+              "message": "the generation description length is outside the applicable advisory band",
+              "parameters": {
+                "band": "severely_short",
+                "characters": 42,
+                "words": 8
+              },
+              "remediation": "Develop the English generation description toward 350 to 500 words, or trim it toward that range.",
+              "severity": "info"
+            }
+          ],
+          "length_band": "severely_short",
+          "schema": "h3.context.prompt_fidelity.v2"
+        },
+        "characters": 138,
+        "outcome": {
+          "outcome_id": "prompt_model.ok",
+          "parameters": {
+            "adopted": true
+          },
+          "remediation": "none",
+          "retryable": false,
+          "schema": "h3-context-prompt-model-provider/1",
+          "severity": "info",
+          "untrusted_provider_detail": null
+        },
+        "repair_shape": "narrow_text_correction",
+        "schema": "h3-context-assisted-draft/1"
+      },
+      "outcome": {
+        "outcome_id": "prompt_model.ok",
+        "parameters": {
+          "adopted": true
+        },
+        "remediation": "none",
+        "retryable": false,
+        "schema": "h3-context-prompt-model-provider/1",
+        "severity": "info",
+        "untrusted_provider_detail": null
+      },
+      "receipt": {
+        "action_id": "action_00000000000000000000000000000000",
+        "attempts": 2,
+        "completion_tokens": 0,
+        "downgraded": false,
+        "duration_ms": 0,
+        "evidence_fingerprint": "sha256:1b8b4c0b6f6ad1d32565952720bc004eeb1f188f62045e4d5525ae2af8c78432",
+        "model_id": "qwen3.8:27b-q4_K_M",
+        "observed_model_id": "qwen3.8:27b-q4_K_M",
+        "outcome_id": "prompt_model.ok",
+        "profile_id": "ollama.qwen3_8_27b.local",
+        "prompt_tokens": 0,
+        "provider_family": "ollama",
+        "provider_revision": 4,
+        "request_bytes": 2919,
+        "requests": 3,
+        "response_bytes": 792,
+        "schema": "h3.context.assisted_draft.receipt.v2"
+      },
+      "schema": "h3.context.assisted_draft.execution.v1"
+    },
+    "proposal": {
+      "audit": {
+        "description_characters": 42,
+        "diagnostics": [
+          {
+            "diagnostic_id": "fidelity.soundscape.unspecified",
+            "evidence_level": "official",
+            "location": "intent_graph.soundscape",
+            "message": "the whole-video soundscape is unspecified, so no silence claim may be rendered",
+            "parameters": {},
+            "remediation": "Describe the ambient sound, or state explicitly that the video is completely silent.",
+            "severity": "warning"
+          },
+          {
+            "diagnostic_id": "fidelity.description.semantic_empty",
+            "evidence_level": "official",
+            "location": "intent_graph.segments.segment_1",
+            "message": "the shot declares no subject, action or scene, so it has no concrete content",
+            "parameters": {
+              "segment_id": "segment_1"
+            },
+            "remediation": "Describe the subjects, the scene and what happens in this shot.",
+            "severity": "warning"
+          },
+          {
+            "diagnostic_id": "fidelity.description.length_band",
+            "evidence_level": "community_recommended",
+            "location": "prompt_document.text",
+            "message": "the generation description length is outside the applicable advisory band",
+            "parameters": {
+              "band": "severely_short",
+              "characters": 42,
+              "words": 8
+            },
+            "remediation": "Develop the English generation description toward 350 to 500 words, or trim it toward that range.",
+            "severity": "info"
+          }
+        ],
+        "length_band": "severely_short",
+        "schema": "h3.context.prompt_fidelity.v2"
+      },
+      "candidate_text": "integrated_multimodal_description: [Shot 1] A paper kite crosses a quiet sky.\n\noverall_soundscape: Not specified.\n\nnon_diegetic_music: N/A",
+      "prompt_fingerprint": "sha256:671827b85f988c444adb0671f20e3c16e508a0b832cfc93e5612c88ea6ac8977",
+      "proposal_id": "assist_00000000000000000000000000000000",
+      "proposal_revision": 1,
+      "receipt": {
+        "action_id": "action_00000000000000000000000000000000",
+        "attempts": 2,
+        "completion_tokens": 0,
+        "downgraded": false,
+        "duration_ms": 0,
+        "evidence_fingerprint": "sha256:1b8b4c0b6f6ad1d32565952720bc004eeb1f188f62045e4d5525ae2af8c78432",
+        "model_id": "qwen3.8:27b-q4_K_M",
+        "observed_model_id": "qwen3.8:27b-q4_K_M",
+        "outcome_id": "prompt_model.ok",
+        "profile_id": "ollama.qwen3_8_27b.local",
+        "prompt_tokens": 0,
+        "provider_family": "ollama",
+        "provider_revision": 4,
+        "request_bytes": 2919,
+        "requests": 3,
+        "response_bytes": 792,
+        "schema": "h3.context.assisted_draft.receipt.v2"
+      },
+      "report_fingerprint": "sha256:80f53ef91a82799c7641df972d64762cae8e2154d7afdd9655f8968773a2554c",
+      "report_revision": 0,
+      "schema": "h3.context.assisted_prompt_proposal.v1",
+      "state": "active",
+      "workspace_id": "workspace_fixture"
+    },
+    "schema": "h3.context.assisted_sidebar_result.v1",
+    "state": "proposal"
+  }
+}

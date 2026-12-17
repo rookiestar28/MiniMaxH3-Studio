@@ -1,5 +1,6 @@
 import regular from "../../../../comfyui_h3_context/fonts/NotoSans-Regular.ttf";
 import bold from "../../../../comfyui_h3_context/fonts/NotoSans-Bold.ttf";
+import { secureRandomUuid } from "../../host/secureRandomId";
 import { loadPackagedFace } from "../../runtime/visualCompositionResources";
 
 export type PresetFontOwner = Readonly<{ family: string; close(): void }>;
@@ -55,7 +56,7 @@ export function getTitlePresetFonts() {
         throw new Error("packaged font unavailable");
       return loadPackagedFace(
         bytes,
-        `h3-preset-${crypto.randomUUID()}`,
+        `h3-preset-${secureRandomUuid()}`,
         String(weight),
         "normal",
       );

@@ -11,6 +11,8 @@ import {
 } from "../contracts/projectDocumentCodec";
 import { readExactByob } from "./authoringMediaPreview";
 
+export const PROJECT_RECOVERY_ROUTE = "/h3-context/project-recovery" as const;
+
 export function createProjectRecoveryClient({
   fetchApi,
 }: {
@@ -23,7 +25,7 @@ export function createProjectRecoveryClient({
     const body = JSON.stringify(action);
     if (new TextEncoder().encode(body).byteLength > MAX_PROJECT_REQUEST_BYTES)
       throw new Error("document_size");
-    const response = await fetchApi("/h3-context/project-recovery", {
+    const response = await fetchApi(PROJECT_RECOVERY_ROUTE, {
       method: "POST",
       body,
       signal,

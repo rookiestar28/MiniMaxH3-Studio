@@ -22,6 +22,7 @@ function subject() {
     renderCurrent: vi.fn(),
     nleImportSelectedOutputs: vi.fn(),
     nleReadRenderCapability: vi.fn(),
+    runProductionIntent: vi.fn(async () => undefined),
   };
   const media = createMediaRuntimeSession({
     session,
@@ -117,6 +118,78 @@ describe("manual runtime session", () => {
     await flush();
     expect(s.session.mediaRuntime.refusal).toBe("config_conflict");
     expect(s.client.readStatus).not.toHaveBeenCalled();
+  });
+  const activating = () => {
+    const raw = JSON.parse(
+      JSON.stringify(fixture.samples.status_ready_recovery),
+    ) as { features: Record<string, unknown> };
+    for (const feature of Object.keys(raw.features))
+      raw.features[feature] = { state: "unavailable", reason: "activating" };
+    return decodeMediaRuntimeStatus(raw);
+  };
+  const unread = () => {
+    const s = subject();
+    s.session.mediaRuntime = {
+      ...s.session.mediaRuntime,
+      status: "unread",
+      wire: null,
+    };
+    return s;
+  };
+  it("says try again once a start-up refusal settles ready, and does nothing else", async () => {
+    vi.useFakeTimers();
+    try {
+      const s = unread();
+      s.client.readStatus.mockResolvedValueOnce({
+        ok: true,
+        status: activating(),
+      });
+      s.media.mediaRuntimeRefused("import");
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(s.session.mediaRuntime.tryAgain).toEqual(["import"]);
+      expect(s.client.readStatus).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(s.client.readStatus).toHaveBeenCalledTimes(2);
+      expect(s.client.send).not.toHaveBeenCalled();
+      expect(s.actions.nleImportSelectedOutputs).not.toHaveBeenCalled();
+      s.media.mediaRuntimeClear("import");
+      expect(s.session.mediaRuntime.tryAgain).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("reads the status once per page session for the Production media surface", async () => {
+    const s = unread();
+    s.media.mediaRuntimePrepare();
+    s.media.mediaRuntimePrepare();
+    await flush();
+    s.media.releaseMediaRuntime();
+    s.media.mediaRuntimePrepare();
+    await flush();
+    expect(s.client.readStatus).toHaveBeenCalledTimes(1);
+  });
+  it("offers nothing for a preview refused while the runtime already reads ready", async () => {
+    const s = subject();
+    s.session.mediaRuntime = { ...s.session.mediaRuntime, wire: ready };
+    s.media.mediaRuntimeRefused("preview");
+    await flush();
+    expect(s.client.readStatus).not.toHaveBeenCalled();
+    expect(s.session.mediaRuntime.tryAgain).toEqual([]);
+  });
+  it("re-reads the projection once per assembly refusal, not once per observation", async () => {
+    const s = unread();
+    s.media.mediaRuntimeRefused("assembly");
+    await flush();
+    s.media.mediaRuntimeRefused("assembly");
+    await flush();
+    expect(s.actions.runProductionIntent).toHaveBeenCalledTimes(1);
+    expect(s.actions.runProductionIntent).toHaveBeenCalledWith({
+      action: "read_projection",
+    });
+    s.media.mediaRuntimeClear("assembly");
+    s.media.mediaRuntimeRefused("assembly");
+    await flush();
+    expect(s.actions.runProductionIntent).toHaveBeenCalledTimes(2);
   });
   it("a contextual remount does not poll an already explained refusal", async () => {
     const s = subject();

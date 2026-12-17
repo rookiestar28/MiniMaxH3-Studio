@@ -310,6 +310,155 @@ export function probeApiEventTarget(api: unknown): SeamResult<EventSourceSeam> {
     : seamUnavailable("api_event_target_unavailable");
 }
 
+// --- host fetch timeout policy (frontend.api.fetch_api) ----------------------------------
+
+/**
+ * The init a ComfyUI frontend 1.57+ `api.fetchApi` reads: it aborts a request whose response
+ * headers take over 60 s unless the caller passes `timeoutMs: null`. Older frontends hand the
+ * unknown key to `fetch`, which ignores it.
+ */
+export type HostFetchInit = RequestInit & { timeoutMs?: number | null };
+
+export type HostFetch = (path: string, init: HostFetchInit) => Promise<unknown>;
+
+export type HostFetchRule =
+  | Readonly<{ kind: "host-default" }>
+  | Readonly<{ kind: "long"; budgetMs: number | null }>;
+
+/** The preview route's cap of 120 s plus 15 s; the preview client's own timer uses it too. */
+export const OUTPUT_PREVIEW_BUDGET_MS = 135_000;
+
+/** A route the server caps at 60 s from handler start, plus 15 s. */
+const EDGE_BUDGET_MS = 75_000;
+
+const hostDefault: HostFetchRule = Object.freeze({ kind: "host-default" });
+const long = (budgetMs: number | null): HostFetchRule =>
+  Object.freeze({ kind: "long", budgetMs });
+
+/**
+ * Every route the product asks the host's fetch for, keyed by a path pattern: whole segments,
+ * `{name}` for one non-empty segment, no query string.
+ *
+ * IMPORTANT: a new route gets a row here. A missing one still works, on the host's 60 s bound,
+ * which is why the census test and not the runtime refuses it. A `host-default` row means the
+ * server answers well inside 60 s; give a `long` row the server's own bound plus 15 s, never a
+ * shorter one, or the browser abandons work the server is still doing.
+ */
+export const HOST_FETCH_POLICY: Readonly<Record<string, HostFetchRule>> =
+  Object.freeze({
+    // No client budget: the server waits on the model provider with no time limit of its own
+    // (the Ollama path), and the Cancel action is the bound.
+    "/h3-context/v1/sidebar/assisted": long(null),
+    // comfyui_authoring_output: OUTPUT_RESPONSE_SECONDS = 120.
+    "/h3-context/v1/authoring/output/{handle}/preview": long(
+      OUTPUT_PREVIEW_BUDGET_MS,
+    ),
+    // comfyui_media_runtime_setup: resolution 30 s, activation 60 s, then another 30 s.
+    "/h3-context/v1/media-runtime/setup": long(150_000),
+    // comfyui_media_runtime_setup.status: resolve 30 s, then ensure 60 s.
+    "/h3-context/v1/media-runtime": long(105_000),
+    // production_authoring_import_service: 30 s, plus an activation of 60 s outside it.
+    "/h3-context/v1/production/authoring-import": long(105_000),
+    // REQUEST_DEADLINE_SECONDS = 60 in each route's adapter.
+    "/h3-context/v1/production/media-preview": long(EDGE_BUDGET_MS),
+    "/h3-context/v1/authoring/media-preview": long(EDGE_BUDGET_MS),
+    "/h3-context/retained-assets": long(EDGE_BUDGET_MS),
+    "/h3-context/retained-assets/preview": long(EDGE_BUDGET_MS),
+    "/h3-context/project-document": long(EDGE_BUDGET_MS),
+    "/h3-context/project-recovery": long(EDGE_BUDGET_MS),
+    // comfyui_authoring_media_leases: a 60 s deadline from handler start.
+    "/h3-context/v1/authoring/media-source-leases": long(EDGE_BUDGET_MS),
+    "/h3-context/v1/authoring/media-source-leases/open": long(EDGE_BUDGET_MS),
+    // A chosen ceiling: the route has no hard cap, only a 30 s artifact inspection deadline.
+    "/h3-context/v1/generation/coordinator": long(75_000),
+    // The output family's cap is 120 s, but creating a render only queues it, and status and
+    // cancel read the job.
+    "/h3-context/v1/authoring/render": hostDefault,
+    "/h3-context/v1/authoring/render/{handle}": hostDefault,
+    "/h3-context/v1/authoring/render/{handle}/cancel": hostDefault,
+    // ComfyUI's own route.
+    "/history/{id}": hostDefault,
+    // Server bound at most 45 s.
+    "/h3-context/v1/authoring/action": hostDefault,
+    "/h3-context/v1/authoring/output-capability": hostDefault,
+    "/h3-context/v1/build/provenance": hostDefault,
+    "/h3-context/v1/duration/resolve": hostDefault,
+    "/h3-context/v1/generation/profile": hostDefault,
+    "/h3-context/v1/input/geometry": hostDefault,
+    "/h3-context/v1/managed-sequences": hostDefault,
+    "/h3-context/v1/managed-sequences/{id}": hostDefault,
+    "/h3-context/v1/perception/status": hostDefault,
+    "/h3-context/v1/production/action": hostDefault,
+    "/h3-context/v1/production/film-download": hostDefault,
+    "/h3-context/v1/production/planning/action": hostDefault,
+    "/h3-context/v1/provider/settings": hostDefault,
+    "/h3-context/v1/sidebar/action": hostDefault,
+    "/h3-context/workspace-state": hostDefault,
+  });
+
+/** The policy patterns a request path matches. The table is correct when that is at most one. */
+export function matchingHostFetchPatterns(path: string): readonly string[] {
+  const segments = path.split(/[?#]/u, 1)[0]!.split("/");
+  return Object.keys(HOST_FETCH_POLICY).filter((pattern) => {
+    const parts = pattern.split("/");
+    return (
+      parts.length === segments.length &&
+      parts.every((part, index) =>
+        part.startsWith("{")
+          ? segments[index] !== ""
+          : part === segments[index],
+      )
+    );
+  });
+}
+
+/** `AbortSignal.any`, or the same over its own controller where the browser lacks it. */
+function anySignal(signals: AbortSignal[]): AbortSignal {
+  const native = (
+    AbortSignal as { any?: (signals: AbortSignal[]) => AbortSignal }
+  ).any;
+  if (typeof native === "function") return native.call(AbortSignal, signals);
+  const controller = new AbortController();
+  for (const signal of signals) {
+    if (signal.aborted) {
+      controller.abort(signal.reason);
+      break;
+    }
+    // Forwarding the reason keeps a budget expiry named `TimeoutError`.
+    signal.addEventListener("abort", () => controller.abort(signal.reason), {
+      once: true,
+      signal: controller.signal,
+    });
+  }
+  return controller.signal;
+}
+
+/**
+ * The host's fetch with the policy applied. A `long` route loses the host's 60 s timer and, when
+ * it has a budget, gains that bound over headers and body; its expiry rejects like any other
+ * failed request. Every other route is passed through unchanged.
+ *
+ * IMPORTANT: no session may treat a `TimeoutError` differently from a network failure. Some
+ * clients hand the rejection up unchanged, and a budget expiry counts as an ordinary failed request.
+ */
+export function withHostFetchPolicy<Fetch extends HostFetch>(
+  fetchApi: Fetch,
+): Fetch {
+  const policed: HostFetch = (path, init) => {
+    const [pattern] = matchingHostFetchPatterns(path);
+    const rule =
+      pattern === undefined ? hostDefault : HOST_FETCH_POLICY[pattern]!;
+    if (rule.kind !== "long") return fetchApi(path, init);
+    const next: HostFetchInit = { ...init, timeoutMs: null };
+    if (rule.budgetMs !== null) {
+      const budget = AbortSignal.timeout(rule.budgetMs);
+      next.signal = init?.signal ? anySignal([init.signal, budget]) : budget;
+    }
+    return fetchApi(path, next);
+  };
+  return policed as Fetch;
+}
+
 // --- UI settings and registration (frontend.app.ui_settings, .register_extension,
 //     .extension_manager.*_sidebar_tab) ----------------------------------------------------
 

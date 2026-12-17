@@ -20,11 +20,17 @@ async function openReference(page: Page): Promise<Locator> {
 }
 
 async function assemble(page: Page, overlay: Locator) {
-  await page.evaluate(() =>
-    window.nleShellHarness.applyTimelineCommands(
+  // IMPORTANT: start the command; do not hand its promise back to the driver. Returning it
+  // failed intermittently with "Resulting promise was garbage collected" although the command
+  // had run: in both traced failures (2026-12-17) the transaction answered 200 about 810 ms
+  // after the call, and the snapshot taken as the call failed, at about 836 ms, already showed
+  // the three clips. Only the render after the refreshed history draws them, so the count below
+  // is the proof that the commands took effect, and a command that fails still fails there.
+  await page.evaluate(() => {
+    void window.nleShellHarness.applyTimelineCommands(
       window.nleShellHarness.referenceAssemblyCommands(),
-    ),
-  );
+    );
+  });
   await expect(overlay.locator("[data-h3-nle-clip]")).toHaveCount(3);
 }
 

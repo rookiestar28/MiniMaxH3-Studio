@@ -577,22 +577,22 @@ class ToolingContractTests(unittest.TestCase):
                 "de59fba914-e703ea8eba-b52f4f6ab4-3dedbfacba-0b025544d4-590bfd7296-45b1"
             ).replace("-", ""),
             ("i2va", "chosen"): (
-                "cedb0dbb6d-25a8ca1e4c-a4d5f52e33-828802d9ea-58af0c8641-f83c2fce2b-8eac"
+                "966fbb3532-6a6472dbe0-3d17726012-1471c10e54-0984199b60-56d0fa4c57-cbf2"
             ).replace("-", ""),
             ("i2va", "template_defaults"): (
-                "44a5beed9b-8a631f2dc9-2b65374238-0b7384f480-018ff8c5e1-658994b1e9-9441"
+                "615a57dd45-574a50cd45-de869f62da-37adbb4722-4d5a6435c8-0d1a6db532-4327"
             ).replace("-", ""),
             ("fl2va", "chosen"): (
-                "1363374d13-40b5a48104-d2d7fcce7c-d92396a7fc-8bacc48024-95dc28fe86-c85b"
+                "9ae2f60523-6363cf6d0b-7cdd9f3a2b-50daa459ee-6f037fdfa5-926ea9430e-8b1e"
             ).replace("-", ""),
             ("fl2va", "template_defaults"): (
-                "5d33a2363b-343b02d46b-c4f941b657-5f79c5c8b8-998424913a-a70468385f-5196"
+                "1244892419-e3db7c7252-32ab8a7c89-c68af93e76-b35387106b-fed16f1d36-68b8"
             ).replace("-", ""),
             ("l2va", "chosen"): (
-                "5371ffa07e-5f77e6d93b-50d41cfc2d-b2a446491b-2a5e1eb991-8b4d7bdd05-c8f7"
+                "248f9b4280-290e92e441-3dd77f4097-134acc15a2-34db84807f-8fc0184dd7-8e39"
             ).replace("-", ""),
             ("l2va", "template_defaults"): (
-                "f5910b16ae-9c12ee17ff-90daa40cde-733dab9034-34ac706f4c-a665038918-fdcb"
+                "ddb9f783b4-91adb18666-d38414c3ef-8e78879910-acd410e5b8-0fcabdacf9-d017"
             ).replace("-", ""),
             ("ref2va", "chosen"): (
                 "b6b380ff06-fcf40b0bbb-a82c049334-19491c3997-888f8d1ffa-e254f574cd-8e14"
@@ -614,11 +614,39 @@ class ToolingContractTests(unittest.TestCase):
             {(mode, policy): digest for policy, mode, digest in crop_rows},
             crop_workflow_digests,
         )
+        # IMPORTANT: where the canvas carries the size a placed graph keeps the bytes it had before
+        # frame binding. The crop test holds those four digests outside its table and recomputes
+        # them from the same pinned templates; bind each one here and in the register too.
+        earlier_digests = {
+            ("fl2va", "chosen"): (
+                "1363374d13-40b5a48104-d2d7fcce7c-d92396a7fc-8bacc48024-95dc28fe86-c85b"
+            ).replace("-", ""),
+            ("fl2va", "template_defaults"): (
+                "5d33a2363b-343b02d46b-c4f941b657-5f79c5c8b8-998424913a-a70468385f-5196"
+            ).replace("-", ""),
+            ("l2va", "chosen"): (
+                "5371ffa07e-5f77e6d93b-50d41cfc2d-b2a446491b-2a5e1eb991-8b4d7bdd05-c8f7"
+            ).replace("-", ""),
+            ("l2va", "template_defaults"): (
+                "f5910b16ae-9c12ee17ff-90daa40cde-733dab9034-34ac706f4c-a665038918-fdcb"
+            ).replace("-", ""),
+        }
+        self.assertEqual(
+            {
+                (mode, policy): digest
+                for mode, policy, digest in re.findall(
+                    r'\[\s*"([a-z0-9]+)",\s*"([a-z_]+)",\s*"([a-f0-9]{64})",\s*\]', crop_text
+                )
+            },
+            earlier_digests,
+        )
         crop_literals = set(crop_workflow_digests.values())
         self.assertEqual(len(crop_literals), 9)
+        earlier_literals = set(earlier_digests.values())
+        self.assertEqual(len(earlier_literals), 4)
         self.assertEqual(
             set(re.findall(r"[\"']([a-f0-9]{40}|[a-f0-9]{64})[\"']", crop_text)),
-            crop_literals,
+            crop_literals | earlier_literals,
         )
         for literal in crop_literals:
             with self.subTest(crop_workflow_digest=literal):
@@ -628,7 +656,12 @@ class ToolingContractTests(unittest.TestCase):
                 )
             match_hash = hashlib.sha1(literal.encode(), usedforsecurity=False).hexdigest()
             expected[(crop_path, "Hex High Entropy String", match_hash)] = 1
-        self.assertEqual(sum(expected.values()), 87)
+        for literal in earlier_literals:
+            with self.subTest(earlier_crop_digest=literal):
+                self.assertEqual(crop_text.count(literal), 1)
+            match_hash = hashlib.sha1(literal.encode(), usedforsecurity=False).hexdigest()
+            expected[(crop_path, "Hex High Entropy String", match_hash)] = 1
+        self.assertEqual(sum(expected.values()), 91)
         # CRITICAL: approve public hex values only inside independently pinned complete inputs.
         # Learning this census from scanner output or unpinned files would admit new credentials.
         public_hash_inputs = {
@@ -653,7 +686,7 @@ class ToolingContractTests(unittest.TestCase):
             for literal in literals:
                 match_hash = hashlib.sha1(literal, usedforsecurity=False).hexdigest()
                 expected[(path, "Hex High Entropy String", match_hash)] = 1
-        self.assertEqual(sum(expected.values()), 2011)
+        self.assertEqual(sum(expected.values()), 2015)
         # CRITICAL: approve AWS fragments only inside these sha256-pinned font payloads,
         # inlined once in the bundle; learning matches from scanner output admits real keys.
         # The denylist's second pattern requires quotes, which base64 never contains.
@@ -680,7 +713,7 @@ class ToolingContractTests(unittest.TestCase):
             for match in matches:
                 match_hash = hashlib.sha1(match, usedforsecurity=False).hexdigest()
                 expected[(bundle_path, "AWS Access Key", match_hash)] = 1
-        self.assertEqual(sum(expected.values()), 2014)
+        self.assertEqual(sum(expected.values()), 2018)
         observed: Counter[tuple[str, str, str]] = Counter()
         for path, findings in baseline.get("results", {}).items():
             normalized_path = path.replace("\\", "/")
@@ -691,7 +724,7 @@ class ToolingContractTests(unittest.TestCase):
                 observed[
                     (normalized_path, finding.get("type", ""), finding.get("hashed_secret", ""))
                 ] += 1
-        self.assertEqual(sum(observed.values()), 2014)
+        self.assertEqual(sum(observed.values()), 2018)
         self.assertEqual(observed, expected)
 
     def test_hosted_ci_uses_separate_public_lanes(self) -> None:

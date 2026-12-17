@@ -5,7 +5,7 @@ import {
   type GenerationTurboLoraStatus,
 } from "../contracts/generationProfileCodec";
 import { createGenerationProfileClient } from "./generationProfileClient";
-import { probeFetchApi } from "./hostSeams";
+import { probeFetchApi, withHostFetchPolicy } from "./hostSeams";
 import { admitGenerationProfile } from "./appModeAdmission";
 import type {
   AppModeApi,
@@ -20,7 +20,10 @@ export function createAppModeProfileAdmission(
   // Bind fetchApi: its route resolver requires the host's this value.
   const fetchApiSeam = probeFetchApi(api);
   const profileClient = createGenerationProfileClient({
-    fetchApi: fetchApiSeam.status === "ready" ? fetchApiSeam.value : undefined,
+    fetchApi:
+      fetchApiSeam.status === "ready"
+        ? withHostFetchPolicy(fetchApiSeam.value)
+        : undefined,
   });
   const loadProfile =
     options.loadProfile ??

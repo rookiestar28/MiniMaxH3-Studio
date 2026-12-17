@@ -3,6 +3,9 @@ import {
   type PerceptionHostStatus,
 } from "../contracts/perceptionHostCodec";
 
+export const PERCEPTION_STATUS_ROUTE =
+  "/h3-context/v1/perception/status" as const;
+
 export type PerceptionHostClientCode =
   | "seam_unavailable"
   | "transport_failure"
@@ -24,7 +27,7 @@ export function createPerceptionHostClient({
         return { ok: false, code: "seam_unavailable" };
       let response: FetchResponse;
       try {
-        response = await fetchApi("/h3-context/v1/perception/status", {
+        response = await fetchApi(PERCEPTION_STATUS_ROUTE, {
           method: "GET",
           credentials: "same-origin",
           headers: { accept: "application/json" },

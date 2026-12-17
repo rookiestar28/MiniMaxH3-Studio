@@ -129,7 +129,20 @@ export function mediaInsertionDurationFrames(
   const numerator =
     sourceTicks * BigInt(asset.sourceTimeBase.num) * BigInt(frameRate.num);
   const denominator = BigInt(asset.sourceTimeBase.den) * BigInt(frameRate.den);
-  const frames = numerator / denominator;
+  let frames = numerator / denominator;
+  // CRITICAL: sound often ends a few milliseconds before the picture (AAC). The composition
+  // contract needs the source samples of every output frame, so a clip as long as the video alone
+  // is refused at its last frame and cannot be rendered. Shorten the clip to what the sound
+  // covers; never pad the sound and never relax the contract's check.
+  if (
+    asset.embeddedAudio === "present_bound" &&
+    asset.sourceSampleCount !== null
+  ) {
+    const covered =
+      (BigInt(asset.sourceSampleCount) * BigInt(frameRate.num)) /
+      (48_000n * BigInt(frameRate.den));
+    if (covered < frames) frames = covered;
+  }
   if (frames < 1n || frames > BigInt(Number.MAX_SAFE_INTEGER)) return null;
   return Number(frames);
 }

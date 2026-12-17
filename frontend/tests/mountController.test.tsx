@@ -198,7 +198,7 @@ describe("mount controller", () => {
     expect(container.childNodes).toHaveLength(0);
   });
 
-  it("releases managed successor authority when the host takes over the shared mount", async () => {
+  it("keeps the managed run through a mount takeover and detaches when the page ends", async () => {
     type RegisteredView = {
       mountView(container: HTMLElement): void;
       unmountView(): void;
@@ -303,22 +303,25 @@ describe("mount controller", () => {
     container.replaceChildren(replacement);
     await Promise.resolve();
 
-    expect(detachManagedSerialSequence).toHaveBeenCalledOnce();
+    // The page owns a managed run, not this view: opening another host tab must not pause it.
+    expect(detachManagedSerialSequence).not.toHaveBeenCalled();
     expect(actions.retainedAssetsLeave).toHaveBeenCalledOnce();
     expect(actions.workspaceStateLeave).toHaveBeenCalledOnce();
-    expect(
-      detachManagedSerialSequence.mock.invocationCallOrder[0],
-    ).toBeLessThan(captureViewFocus.mock.invocationCallOrder[0]!);
+    expect(captureViewFocus).toHaveBeenCalledOnce();
     expect(session.container).toBeUndefined();
     expect(container.firstChild).toBe(replacement);
 
     registered.unmountView();
-    expect(detachManagedSerialSequence).toHaveBeenCalledOnce();
+    // A host destroy after the takeover is still only the view going away.
+    expect(detachManagedSerialSequence).not.toHaveBeenCalled();
     expect(container.firstChild).toBe(replacement);
 
     registered.mountView(container);
     registered.unmountView();
-    expect(detachManagedSerialSequence).toHaveBeenCalledTimes(2);
+    // Nor is an ordinary unmount; the listener that ends the run is the page's.
+    expect(detachManagedSerialSequence).not.toHaveBeenCalled();
+    window.dispatchEvent(new Event("pagehide"));
+    expect(detachManagedSerialSequence).toHaveBeenCalledOnce();
     expect(actions.retainedAssetsLeave).toHaveBeenCalledTimes(2);
     expect(actions.workspaceStateLeave).toHaveBeenCalledTimes(2);
     expect(container.childNodes).toHaveLength(0);

@@ -311,6 +311,9 @@ for (const row of frameSequenceRows) {
       // IMPORTANT: the real UI captures bindings and updates its accepted owned-graph reference.
       // A second test runner or a synthetic executed event would bypass that lifecycle proof.
       await sequence.locator('[data-h3-nle-control="sequence.start"]').click();
+      await sequence
+        .locator('[data-h3-nle-control="sequence.replace_confirm"]')
+        .click();
       await expect
         .poll(
           async () => {

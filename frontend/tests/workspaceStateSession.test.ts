@@ -58,7 +58,7 @@ describe("workspace state UI lifecycle", () => {
     expect(fetchApi).toHaveBeenCalledTimes(1);
   });
 
-  it("lost save acknowledgement disables mutation until explicit refresh, with no replay", async () => {
+  it("lost save acknowledgement disables mutation until a status read confirms the state, with no replay", async () => {
     const { createWorkspaceStateSession } = await loadSession();
     const fetchApi = vi.fn(async (_path: string, init: RequestInit) => {
       if (JSON.parse(init.body as string).intent === "save")
@@ -126,5 +126,142 @@ describe("workspace state UI lifecycle", () => {
     );
     expect(session.binding().state.recovered).toBe(null);
     session.release();
+  });
+
+  describe("after a failed request", () => {
+    const readyReply = () => ({
+      status: 200,
+      json: async () => structuredClone(fixture),
+    });
+    const bodyIntent = (call: unknown[]) =>
+      JSON.parse((call[1] as RequestInit).body as string).intent as string;
+    // `mode` switches the fake host between a dropped connection and a good reply.
+    const flakyHost = (mode: { down: boolean }) =>
+      vi.fn(async (_path: string, init: RequestInit) => {
+        const intent = JSON.parse(init.body as string).intent as string;
+        if (mode.down) throw new Error(`${intent} lost`);
+        return readyReply();
+      });
+    const openSession = async (fetchApi: ReturnType<typeof flakyHost>) => {
+      const { createWorkspaceStateSession } = await loadSession();
+      const session = createWorkspaceStateSession({
+        client: createWorkspaceStateClient({ fetchApi }),
+        changed: () => {},
+      });
+      session.binding().ensure();
+      await vi.advanceTimersByTimeAsync(0);
+      return session;
+    };
+
+    it("re-reads the status after 2 seconds and recovers without a user action", async () => {
+      vi.useFakeTimers();
+      const mode = { down: true };
+      const fetchApi = flakyHost(mode);
+      const session = await openSession(fetchApi);
+      expect(session.binding().state.confirmed).toBe(false);
+      expect(session.binding().state.error).toBe("transport_failure");
+      expect(fetchApi).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(1999);
+      expect(fetchApi).toHaveBeenCalledTimes(1);
+      mode.down = false;
+      await vi.advanceTimersByTimeAsync(1);
+      expect(fetchApi).toHaveBeenCalledTimes(2);
+      expect(bodyIntent(fetchApi.mock.calls[1]!)).toBe("status");
+      expect(session.binding().state.confirmed).toBe(true);
+      expect(session.binding().state.error).toBe(null);
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(fetchApi).toHaveBeenCalledTimes(3);
+      session.release();
+    });
+
+    it("retries at 2, 5 and 15 seconds, then stops until an explicit refresh", async () => {
+      vi.useFakeTimers();
+      const mode = { down: true };
+      const fetchApi = flakyHost(mode);
+      const session = await openSession(fetchApi);
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(fetchApi).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(4999);
+      expect(fetchApi).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(fetchApi).toHaveBeenCalledTimes(3);
+      await vi.advanceTimersByTimeAsync(14999);
+      expect(fetchApi).toHaveBeenCalledTimes(3);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(fetchApi).toHaveBeenCalledTimes(4);
+      await vi.advanceTimersByTimeAsync(10 * 60 * 1000);
+      expect(fetchApi).toHaveBeenCalledTimes(4);
+      expect(session.binding().state.confirmed).toBe(false);
+      mode.down = false;
+      await session.binding().refresh();
+      expect(fetchApi).toHaveBeenCalledTimes(5);
+      expect(session.binding().state.confirmed).toBe(true);
+      session.release();
+    });
+
+    it("starts the back-off again after a success", async () => {
+      vi.useFakeTimers();
+      const mode = { down: true };
+      const fetchApi = flakyHost(mode);
+      const session = await openSession(fetchApi);
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(fetchApi).toHaveBeenCalledTimes(2);
+      mode.down = false;
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(fetchApi).toHaveBeenCalledTimes(3);
+      expect(session.binding().state.confirmed).toBe(true);
+      mode.down = true;
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(fetchApi).toHaveBeenCalledTimes(4);
+      expect(session.binding().state.confirmed).toBe(false);
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(fetchApi).toHaveBeenCalledTimes(5);
+      session.release();
+    });
+
+    it("reconciles an unknown save with a status read and never repeats the save", async () => {
+      vi.useFakeTimers();
+      const fetchApi = vi.fn(async (_path: string, init: RequestInit) => {
+        if (JSON.parse(init.body as string).intent === "save")
+          throw new Error("lost commit");
+        return readyReply();
+      });
+      const session = await openSession(fetchApi);
+      await session.binding().save();
+      expect(session.binding().state.error).toBe("outcome_unknown");
+      expect(session.binding().state.confirmed).toBe(false);
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(fetchApi.mock.calls.map(bodyIntent)).toEqual([
+        "status",
+        "save",
+        "status",
+      ]);
+      expect(session.binding().state.confirmed).toBe(true);
+      expect(session.binding().state.error).toBe(null);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(
+        fetchApi.mock.calls.map(bodyIntent).filter((x) => x === "save"),
+      ).toHaveLength(1);
+      session.release();
+    });
+
+    it("leaves no pending read after release or after a newer request", async () => {
+      vi.useFakeTimers();
+      const mode = { down: true };
+      const fetchApi = flakyHost(mode);
+      const session = await openSession(fetchApi);
+      await vi.advanceTimersByTimeAsync(500);
+      mode.down = false;
+      await session.binding().refresh();
+      expect(fetchApi).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(1500);
+      expect(fetchApi).toHaveBeenCalledTimes(2);
+      mode.down = true;
+      await vi.advanceTimersByTimeAsync(500);
+      expect(fetchApi).toHaveBeenCalledTimes(3);
+      session.release();
+      await vi.advanceTimersByTimeAsync(10 * 60 * 1000);
+      expect(fetchApi).toHaveBeenCalledTimes(3);
+    });
   });
 });

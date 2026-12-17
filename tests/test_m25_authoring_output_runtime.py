@@ -5,13 +5,17 @@ from __future__ import annotations
 import importlib
 import importlib.util
 import json
+import logging
 from collections.abc import Callable
+from contextlib import nullcontext
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 
 from comfyui_h3_context.adapters import composition_root
+from comfyui_h3_context.adapters.authoring_render_store import RenderStoreError
 from comfyui_h3_context.adapters.av_reconstruction_media import QualifiedAVMediaAdapter
 from comfyui_h3_context.adapters.media_runtime_manager import MediaRuntimeManager
 from comfyui_h3_context.adapters.media_runtime_resolution import (
@@ -181,3 +185,59 @@ def test_output_component_has_one_owning_factory(monkeypatch: pytest.MonkeyPatch
         composition_root.reset(component)
         if previous is not None:
             composition_root.install(component, previous)
+
+
+def _construction_stand_ins(module: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    # The pair is admitted by stand-ins, so the construction itself is what each case decides.
+    identity = SimpleNamespace(renderer_fingerprint="renderer", probe_fingerprint="probe")
+    monkeypatch.setattr(module, "sys", SimpleNamespace(platform="win32"))
+    monkeypatch.setattr(module, "load_renderer_qualification", lambda: identity)
+    monkeypatch.setattr(module, "pin_render_executable", lambda *_a, **_kw: nullcontext())
+
+
+@pytest.mark.parametrize(
+    ("error", "logged"),
+    [
+        (RenderStoreError("resource_limit"), "error=RenderStoreError code=resource_limit"),
+        (OSError("C:/private/scratch/h3-media-secret"), "error=OSError code=none"),
+    ],
+)
+def test_render_capability_construction_failure_logs_one_content_free_line(
+    error: Exception,
+    logged: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    module = runtime_module()
+    _construction_stand_ins(module, monkeypatch)
+
+    def refuse(*_args: Any, **_kwargs: Any) -> Any:
+        raise error
+
+    monkeypatch.setattr(module, "RenderOutputStore", refuse)
+    caplog.set_level(logging.DEBUG, logger=module.__name__)
+
+    assert module._build_registry(_unqualified(tmp_path), object()) is None
+
+    [record] = [record for record in caplog.records if record.name == module.__name__]
+    assert record.levelno == logging.WARNING
+    assert record.getMessage() == "render capability unavailable: " + logged
+    assert record.exc_info is None
+
+
+def test_render_capability_construction_success_logs_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    module = runtime_module()
+    _construction_stand_ins(module, monkeypatch)
+    registry = object()
+    for name in ("RenderOutputStore", "NativeOutputPreview", "NativeAuthoringRenderer"):
+        monkeypatch.setattr(module, name, lambda *_a, **_kw: object())
+    monkeypatch.setattr(module, "AuthoringRenderService", lambda *_a, **_kw: object())
+    monkeypatch.setattr(module, "AuthoringOutputRegistry", lambda **_kw: registry)
+    caplog.set_level(logging.DEBUG, logger=module.__name__)
+
+    assert module._build_registry(_unqualified(tmp_path), object()) is registry
+
+    assert not [record for record in caplog.records if record.name == module.__name__]

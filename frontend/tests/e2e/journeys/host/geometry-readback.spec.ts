@@ -23,7 +23,6 @@ import {
   type Json,
 } from "../../../../src/host/templateMaterialization";
 import {
-  assertDrivesDimensions,
   assertNamedWidgetValues,
   assertNoIncomingEdges,
   assertNoOutputEdges,
@@ -36,8 +35,9 @@ import {
 
 // Row 1 characterizes the base; the committed removal candidate changes only this expectation.
 const I2VA_SELECTOR_STATE: "present" | "removed" = "removed";
+// The i2v file the supplied host serves, from comfyui-workflow-templates 0.11.124 (2026-12-16).
 const TEMPLATE_SHA256 =
-  "34ee39544808fd3b0dc8de9df082940d4d41c3771beb80d3988c1ea5531cec0d"; // pragma: allowlist secret
+  "2a687889e1abe0b29ca29cc1d0f640db8ab07801ae7ed5a5def4759755bcc08c"; // pragma: allowlist secret
 type Edge = [number, number, number, number, number, string];
 type Node = {
   id: number;
@@ -405,10 +405,15 @@ test("prepares I2VA and FL2VA and reads geometry without execution", async ({
                 edge.target_id !== native.id
               )
                 throw new Error(`native promoted input join failed: ${name}`);
+              // The input the link actually lands on, and how many inputs carry that name.
+              const landed = native.inputs?.[edge.target_slot]?.name;
               return {
                 name,
                 source_slot: edge.origin_slot,
-                target_slot: edge.target_slot,
+                target_input: landed,
+                target_input_matches: (native.inputs ?? []).filter(
+                  (p) => p.name === landed,
+                ).length,
               };
             },
           );
@@ -572,8 +577,7 @@ test("prepares I2VA and FL2VA and reads geometry without execution", async ({
     expect(projection.scale.id).toBe(119);
     expect(projection.size.id).toBe(120);
     if (projection.selector) expect(projection.selector.id).toBe(115);
-    const dimensionId =
-      mode === "i2va" ? projection.size.id : projection.selector!.id;
+    const dimensionId = projection.size.id;
     expect(projection.dimensions.map((s) => [s?.id, s?.slot])).toEqual([
       [String(dimensionId), 0],
       [String(dimensionId), 1],
@@ -590,57 +594,42 @@ test("prepares I2VA and FL2VA and reads geometry without execution", async ({
     );
     expect(projection.media[0]?.type).toBe("LoadImage");
     expect(projection.size.image?.id).toBe(String(projection.scale.id));
+    // 2026-12-17: the served template 0.11.124 keeps the native inputs in file order, and
+    // frontend 1.60.3 relists them in the node's define_schema order on load. A target index
+    // is therefore host-defined: assert the named input each link lands on, exactly one each.
     expect(
-      projection.promoted.map((p) => [p.name, p.source_slot, p.target_slot]),
+      projection.promoted.map((p) => [p.name, p.source_slot, p.target_input]),
     ).toEqual([
-      ["first_frame", 0, 2],
-      ["last_frame", 1, 3],
-      ["width", 3, 5],
-      ["height", 4, 6],
+      ["first_frame", 0, "first_frame"],
+      ["last_frame", 1, "last_frame"],
+      ["width", 3, "width"],
+      ["height", 4, "height"],
     ]);
+    expect(projection.promoted.map((p) => p.target_input_matches)).toEqual([
+      1, 1, 1, 1,
+    ]);
+    // every placed frame graph binds its size frame, so both modes drop the selector and
+    // size from the first frame.
+    expect(projection.selector === null ? "removed" : "present").toBe(
+      I2VA_SELECTOR_STATE,
+    );
+    if (projection.selector) {
+      assertNoIncomingEdges(projection.selector, projection.geometryEdges);
+      assertNoOutputEdges(projection.selector, projection.geometryEdges);
+    }
+    assertNamedWidgetValues(projection.scale, {
+      upscale_method: "nearest-exact",
+      megapixels: 0.8,
+      resolution_steps: 32,
+    });
+    expect(projection.scale.image?.id).toBe(projection.media[0]?.id);
+    expect(projection.compiledScaleMegapixels).toBe(0.8);
+    expect(projection.compiledScaleImage?.id).toBe(projection.media[0]?.id);
+    expect(projection.compiledSizeImage?.id).toBe(String(projection.scale.id));
+    expect(projection.scaleReachesAnchor).toBe(true);
     if (mode === "i2va") {
-      expect(projection.selector === null ? "removed" : "present").toBe(
-        I2VA_SELECTOR_STATE,
-      );
-      if (projection.selector) {
-        assertNoIncomingEdges(projection.selector, projection.geometryEdges);
-        assertNoOutputEdges(projection.selector, projection.geometryEdges);
-      }
-      assertNamedWidgetValues(projection.scale, {
-        upscale_method: "nearest-exact",
-        megapixels: 0.8,
-        resolution_steps: 32,
-      });
-      expect(projection.scale.image?.id).toBe(projection.media[0]?.id);
-      expect(projection.compiledScaleMegapixels).toBe(0.8);
-      expect(projection.compiledScaleImage?.id).toBe(projection.media[0]?.id);
-      expect(projection.compiledSizeImage?.id).toBe(
-        String(projection.scale.id),
-      );
-      expect(projection.scaleReachesAnchor).toBe(true);
       expect(projection.media[1]).toBeNull();
     } else {
-      if (!projection.selector) throw new Error("FL2VA selector missing");
-      assertNoIncomingEdges(projection.selector, projection.geometryEdges);
-      assertNamedWidgetValues(projection.selector, {
-        aspect_ratio: "1:1 (Square)",
-        megapixels: 0.4,
-        multiple: 32,
-      });
-      assertDrivesDimensions(
-        projection.selector,
-        projection.anchor.id,
-        projection.dimensionTargets,
-        projection.geometryEdges,
-      );
-      assertNamedWidgetValues(projection.scale, {
-        upscale_method: "nearest-exact",
-        megapixels: 0.9,
-        resolution_steps: 32,
-      });
-      expect(projection.scale.image).toBeNull();
-      assertNoOutputEdges(projection.size, projection.geometryEdges);
-      expect(projection.scaleReachesAnchor).toBe(false);
       expect(projection.media[1]?.type).toBe("LoadImage");
       expect(projection.media[1]?.id).not.toBe(projection.media[0]?.id);
     }

@@ -7,9 +7,14 @@ import {
   encodeProductionAction,
   type ProductionWorkbenchProjection,
 } from "../../../../src/contracts/productionWorkbenchCodec";
-import { decodeProductionAuthoringImportResponseV1 as decodeProductionAuthoringImportResponse } from "../../../../src/contracts/productionAuthoringImportCodec";
+// 2026-12-17: since 4e1a70e97 the import is answered with response.v2 (history_projection), so
+// the dispatching decoder is used; it still accepts v1.
 import {
-  decodeTimelineHistoryProjection,
+  decodeProductionAuthoringImportResponse,
+  PRODUCTION_AUTHORING_IMPORT_RESPONSE_SCHEMA_V2,
+} from "../../../../src/contracts/productionAuthoringImportCodec";
+import {
+  decodeTimelineHistoryProjectionV2,
   encodeAuthoringAction,
 } from "../../../../src/contracts/authoringWorkbenchCodec";
 import {
@@ -419,6 +424,8 @@ test("automatic assembly retains original outputs for explicit NLE import and re
             expected_planning_revision: 0,
             target_seconds: 30,
             policy: "fixed_15",
+            // A fixed 15 s segment is past the continued length, so a continuous plan cannot be imported.
+            segment_joins: "cuts",
           },
         );
         const admitted = await planning.send(
@@ -700,7 +707,15 @@ test("automatic assembly retains original outputs for explicit NLE import and re
       beforeImportGraph,
       producer.ownedReference,
     );
-    await shell
+    // 2026-12-17: since cd222857d (2026-09-20) the editor's Import is in the Clip editor's Media
+    // pane (the bin toolbar), not on Production's own tab. Open the editor first, import there.
+    await shell.locator('[data-h3-director-function="clip_editor"]').click();
+    await shell.locator('[data-h3-nle-entry="open"]').click();
+    const overlay = page.locator('[data-h3-nle-surface="overlay_v1"]');
+    await expect(overlay).toBeVisible();
+    const assetsPane = overlay.locator('[data-h3-nle-pane="assets"]');
+    if ((await assetsPane.count()) > 0) await assetsPane.first().click();
+    await overlay
       .locator('[data-h3-nle-control="asset.import_production"]')
       .click();
     await expect.poll(() => imports.length, { timeout: 60_000 }).toBe(1);
@@ -713,6 +728,10 @@ test("automatic assembly retains original outputs for explicit NLE import and re
       )
       .toBe(true);
     const imported = decodeProductionAuthoringImportResponse(imports[0]!.body);
+    // 2026-12-17: since 4e1a70e97 the editor imports and edits with content-extent v2: the
+    // receipt names nleAuthoring, and history carries authoring instead of snapshot.
+    if (imported.schema !== PRODUCTION_AUTHORING_IMPORT_RESPONSE_SCHEMA_V2)
+      throw new Error("the current host import must return content-extent v2");
     authoringHandle = imported.receipt.authoringWorkspaceHandle;
     expect(imported.authoringProjection.workspaceHandle).toBe(authoringHandle);
     expect(imported.receipt.productionWorkspaceId).toBe(current.workspaceId);
@@ -729,16 +748,16 @@ test("automatic assembly retains original outputs for explicit NLE import and re
       },
     ]);
     expect(imported.receipt.rows).toHaveLength(1);
-    expect(imported.receipt.nle.nextTimelineRevision).toBe(
-      imported.receipt.nle.priorTimelineRevision,
+    expect(imported.receipt.nleAuthoring.nextTimelineRevision).toBe(
+      imported.receipt.nleAuthoring.priorTimelineRevision,
     );
-    const history = decodeTimelineHistoryProjection(
+    const history = decodeTimelineHistoryProjectionV2(
       authoringResponses.find((row) => row.action === "read_timeline_history")!
         .body,
     );
-    expect(history.snapshot.clips).toHaveLength(0);
+    expect(history.authoring.clips).toHaveLength(0);
     const assetId = imported.receipt.rows[0]!.assetId;
-    const initializedHistory = decodeTimelineHistoryProjection(
+    const initializedHistory = decodeTimelineHistoryProjectionV2(
       authoringResponses.find(
         (row) => row.action === "initialize_timeline_history",
       )!.body,
@@ -746,16 +765,17 @@ test("automatic assembly retains original outputs for explicit NLE import and re
     // IMPORTANT: initialization includes packaged fonts; a total of one falsely rejects import.
     // Preserve the existing catalog and assert the exact receipt-owned video delta separately.
     expect(
-      history.snapshot.assets.filter((asset) => asset.assetId !== assetId),
-    ).toEqual(initializedHistory.snapshot.assets);
+      history.authoring.assets.filter((asset) => asset.assetId !== assetId),
+    ).toEqual(initializedHistory.authoring.assets);
     expect(
-      history.snapshot.assets.filter((asset) => asset.assetId === assetId),
+      history.authoring.assets.filter((asset) => asset.assetId === assetId),
     ).toEqual([expect.objectContaining({ assetId, kind: "video" })]);
-    await shell.locator('[data-h3-nle-entry="open"]').click();
-    const overlay = page.locator('[data-h3-nle-surface="overlay_v1"]');
-    await expect(overlay).toBeVisible();
     const importedCard = overlay.locator(`[data-h3-nle-asset="${assetId}"]`);
-    await expect(importedCard).toHaveAttribute("data-highlighted", "true");
+    // 2026-12-17: since e2aafd085 the bin card shows the one-shot import cue as its
+    // "Imported" badge.
+    await expect(
+      importedCard.locator('[data-h3-nle-media-badge="added"]'),
+    ).toHaveText("Imported");
     const insertResponse = page.waitForResponse(
       (response) =>
         new URL(response.url()).pathname.endsWith("/authoring/action") &&
@@ -775,24 +795,30 @@ test("automatic assembly retains original outputs for explicit NLE import and re
     const play = overlay.locator('[data-h3-nle-control="transport.play"]');
     await expect(play).toBeEnabled();
     const pixels = () =>
-      overlay.locator("canvas").evaluate((canvas: HTMLCanvasElement) => {
-        const data = canvas
-          .getContext("2d")!
-          .getImageData(0, 0, canvas.width, canvas.height).data;
-        let checksum = 2166136261,
-          colors = 0;
-        for (let i = 0; i < data.length; i += 64) {
-          checksum = Math.imul(checksum ^ data[i]!, 16777619);
-          if (data[i]! + data[i + 1]! + data[i + 2]! > 40) colors++;
-        }
-        return { checksum: checksum >>> 0, colors };
-      });
+      // 2026-12-17: the monitor's picture only, since b4b99ae5a in the causal journey: the
+      // bin's thumbnails and the timeline are canvases too.
+      overlay
+        .locator(".h3-nle-monitor canvas")
+        .evaluate((canvas: HTMLCanvasElement) => {
+          const data = canvas
+            .getContext("2d")!
+            .getImageData(0, 0, canvas.width, canvas.height).data;
+          let checksum = 2166136261,
+            colors = 0;
+          for (let i = 0; i < data.length; i += 64) {
+            checksum = Math.imul(checksum ^ data[i]!, 16777619);
+            if (data[i]! + data[i + 1]! + data[i + 2]! > 40) colors++;
+          }
+          return { checksum: checksum >>> 0, colors };
+        });
     await expect.poll(async () => (await pixels()).colors).toBeGreaterThan(100);
     const first = await pixels();
+    // 2026-12-17: since 039c2e11d the seek control is the timeline ruler (a slider with no
+    // input value); its frame is aria-valuenow.
     const seek = overlay.locator('[data-h3-nle-control="transport.seek"]');
     await seek.press("Home");
     for (let frame = 0; frame < 12; frame++) await seek.press("ArrowRight");
-    await expect(seek).toHaveValue("12");
+    await expect(seek).toHaveAttribute("aria-valuenow", "12");
     await expect
       .poll(async () => (await pixels()).checksum)
       .not.toBe(first.checksum);
@@ -801,7 +827,7 @@ test("automatic assembly retains original outputs for explicit NLE import and re
       overlay.locator('[data-h3-nle-status="audio"]'),
     ).toHaveAttribute("data-h3-nle-audio-state", "following");
     await expect
-      .poll(async () => Number(await seek.inputValue()))
+      .poll(async () => Number(await seek.getAttribute("aria-valuenow")))
       .toBeGreaterThan(12);
     await overlay.locator('[data-h3-nle-control="transport.pause"]').click();
     // Pause must stop advancement, not only accept the click: the position settles, then holds
@@ -809,14 +835,14 @@ test("automatic assembly retains original outputs for explicit NLE import and re
     let pausedFrame = -1;
     await expect
       .poll(async () => {
-        const before = Number(await seek.inputValue());
+        const before = Number(await seek.getAttribute("aria-valuenow"));
         await page.waitForTimeout(250);
-        pausedFrame = Number(await seek.inputValue());
+        pausedFrame = Number(await seek.getAttribute("aria-valuenow"));
         return pausedFrame === before;
       })
       .toBe(true);
     await page.waitForTimeout(1_000);
-    await expect(seek).toHaveValue(String(pausedFrame));
+    await expect(seek).toHaveAttribute("aria-valuenow", String(pausedFrame));
     observations.transport = { seekFrame: 12, pausedFrame };
     // the final-video card lives in the chrome bar's Export popover.
     await openExportPanel(overlay);

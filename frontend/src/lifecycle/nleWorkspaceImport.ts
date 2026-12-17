@@ -361,6 +361,7 @@ export function createNleWorkspaceImport(core: NleImportSessionCore) {
     const abort = new AbortController();
     let failureResult: ProductionAuthoringImportError | null = null;
     importAbort = abort;
+    actions.mediaRuntimeClear("import");
     patch({
       import: Object.freeze({
         ...state().import,
@@ -437,6 +438,8 @@ export function createNleWorkspaceImport(core: NleImportSessionCore) {
           highlightedAssetIds: Object.freeze([]),
         }),
       });
+      if (!failure.outcomeUnknown && failure.code === "service_unavailable")
+        actions.mediaRuntimeRefused("import");
       if (failure.code === "conflict_or_replay" || failure.status === 409) {
         try {
           await actions.runProductionIntent({ action: "read_projection" });

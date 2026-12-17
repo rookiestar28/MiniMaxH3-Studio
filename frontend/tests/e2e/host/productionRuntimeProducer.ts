@@ -662,8 +662,12 @@ export async function installProductionRuntimeProducer(
             output?.animated?.length !== 1 ||
             output.animated[0] !== true ||
             !locator ||
-            Object.keys(locator).sort().join(",") !==
-              "filename,subfolder,type" ||
+            // 2026-12-17: ComfyUI 0.47.0's SaveVideo adds a "metadata" entry to the saved
+            // locator. Ignore that one key only; any other extra or missing key still refuses.
+            Object.keys(locator)
+              .filter((key) => key !== "metadata")
+              .sort()
+              .join(",") !== "filename,subfolder,type" ||
             typeof locator.filename !== "string" ||
             typeof locator.subfolder !== "string" ||
             locator.type !== "output"
@@ -672,7 +676,12 @@ export async function installProductionRuntimeProducer(
           state.executed.push({
             promptId: detail.prompt_id,
             outputNodeId: String(detail.node),
-            locator: structuredClone(locator),
+            // Record the three product keys, as the production listener does.
+            locator: {
+              filename: locator.filename,
+              subfolder: locator.subfolder,
+              type: locator.type,
+            },
           });
         };
         const resolveChild = module.createProductionManagedChildResolver({
@@ -788,16 +797,25 @@ export async function installProductionRuntimeProducer(
       await Promise.all(responseReads);
       if (observationFailure) throw observationFailure;
       const workspace = decodeProductionWorkbenchProjection(observed.wire);
+      const handleMatches =
+        workspace.workspaceHandle === options.workspaceHandle;
+      const promptIds = new Set(
+        observed.queues.map((row: any) => row.promptId),
+      );
       if (
-        workspace.workspaceHandle !== options.workspaceHandle ||
+        !handleMatches ||
         workspace.runState !== "succeeded" ||
         observed.queues.length !== count ||
         observed.executed.length !== count ||
         captures.length !== count ||
-        new Set(observed.queues.map((row: any) => row.promptId)).size !== count
+        promptIds.size !== count
       )
+        // Counts and closed states only: never a handle, an id, a path or a prompt.
         throw new Error(
-          "stock producer completion or real capture cardinality mismatch",
+          "stock producer completion or real capture cardinality mismatch: " +
+            `handle_matches=${handleMatches} run_state=${workspace.runState} ` +
+            `queued=${observed.queues.length} executed=${observed.executed.length} ` +
+            `captures=${captures.length} prompt_ids=${promptIds.size} expected=${count}`,
         );
       for (const [index, row] of observed.queues.entries()) {
         if (

@@ -58,8 +58,17 @@ const fastSteps = Number(search.get("steps") ?? 6);
 const fastTemplate = search.get("template");
 const fp = (digit: string) => `sha256:${digit.repeat(64)}`;
 const profile = { name: "h3_base", version: "1.0" };
-const retained = preparedSequenceMediaFixture(mode, mode, cropped).prepared
-  .bindings!;
+const media = preparedSequenceMediaFixture(mode, mode, cropped).prepared;
+const retained = media.bindings!;
+// IMPORTANT: a frame mode's prepared context carries a size donor exactly when its sizes come from the
+// image, and the donor's row travels in the bindings of every child. This page sends no canvas settings,
+// so every child of every frame mode sizes from one image: the last frame where the chain only ends on
+// one, the first frame otherwise. The media fixture names that image, so the page reads it there and
+// never keys on the mode. A context with no donor, or a donor sent only to some children or some modes,
+// is refused when it is read, before anything is queued, and the journey then reads "failed" at the
+// start. The tempting change this forbids: keeping the donor for the first-frame mode alone because it
+// was the only mode that once needed one.
+const sizeDonorAssetId = media.geometryDonorAssetId!;
 const activeWorkflow = {};
 let visible: Json = {
   nodes: [
@@ -242,7 +251,7 @@ const resolver = createProductionManagedChildResolver({
     const roles =
       task === "i2va" ? ["first_frame"] : task === "l2va" ? ["last_frame"] : [];
     const entries = retained.entries.filter(
-      (row) => roles.includes(row.role) || mode === "i2va",
+      (row) => roles.includes(row.role) || row.asset_id === sizeDonorAssetId,
     );
     const canonicalPrompt = "A blue sphere turns slowly.";
     return new Response(
@@ -281,7 +290,7 @@ const resolver = createProductionManagedChildResolver({
         // asked for a fast run.
         generation_acceleration: engine.snapshot().authorizedAcceleration,
         sequence_task_mode: mode,
-        geometry_donor_asset_id: mode === "i2va" ? "first_frame_1" : null,
+        geometry_donor_asset_id: sizeDonorAssetId,
         media_bindings: entries.length
           ? { schema: retained.schema, entries }
           : null,

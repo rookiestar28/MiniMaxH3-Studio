@@ -67,6 +67,13 @@ const DEFAULT_DEPENDENCIES: NleLeaseSchedulerDependencies = Object.freeze({
 });
 
 const BACKOFF_MS = Object.freeze([1_000, 2_000, 4_000] as const);
+// IMPORTANT: once the 1, 2 and 4 s back-off is spent the scheduler re-arms itself a bounded number
+// of times, slowly. Without it a busy spell longer than 7 s (a long encode, another job on the single
+// derivative worker) left thumbnails and filmstrips blank until an edit changed the demand list. The
+// re-arm must stay slower than the back-off and bounded: a fast or unbounded one lets decoration
+// retries compete with playback and the derivative worker for ever.
+const EXHAUSTED_REARM_MS = 15_000;
+const MAX_EXHAUSTED_REARMS = 3;
 const PLAYBACK_PREEMPTION_WAIT_MS = 5_000;
 const PLAYBACK_BUSY_RETRY_DELAY_MS = 1_000;
 
@@ -94,6 +101,9 @@ export const createNleLeaseScheduler = <T>(
   let publish: (value: T) => void = () => undefined;
   let active: ActiveDecoration<T> | null = null;
   let scheduled: unknown | null = null;
+  // Its own handle, never `scheduled`: the scheduler stays idle while it waits for a re-arm.
+  let rearmHandle: unknown | null = null;
+  let rearmCount = 0;
   let generation = 0;
   let retryIndex = 0;
   let playbackDepth = 0;
@@ -143,6 +153,27 @@ export const createNleLeaseScheduler = <T>(
     scheduled = null;
   };
 
+  const cancelRearm = (): void => {
+    if (rearmHandle === null) return;
+    schedulerDependencies.cancelScheduled(rearmHandle);
+    rearmHandle = null;
+  };
+
+  const armRearm = (): void => {
+    if (rearmHandle !== null || rearmCount >= MAX_EXHAUSTED_REARMS) return;
+    rearmCount += 1;
+    const owned = generation;
+    rearmHandle = schedulerDependencies.schedule(() => {
+      rearmHandle = null;
+      if (closed || generation !== owned || !idleAfterBackoff) return;
+      idleAfterBackoff = false;
+      retryIndex = 0;
+      emit("decoration.rearm.ready");
+      pump();
+    }, EXHAUSTED_REARM_MS);
+    emit("decoration.rearm.scheduled");
+  };
+
   let pump: () => void;
 
   const run = async (work: ActiveDecoration<T>): Promise<void> => {
@@ -168,6 +199,8 @@ export const createNleLeaseScheduler = <T>(
       else lease.discard?.();
       retryIndex = 0;
       idleAfterBackoff = false;
+      rearmCount = 0;
+      cancelRearm();
       emit("decoration.publish");
       if (
         work.preemptedForPlayback &&
@@ -208,6 +241,7 @@ export const createNleLeaseScheduler = <T>(
           queue.unshift(work.demand);
           idleAfterBackoff = true;
           emit("decoration.retry.exhausted", dispositionOf(error));
+          armRearm();
         }
       }
     } finally {
@@ -341,12 +375,22 @@ export const createNleLeaseScheduler = <T>(
       ) {
         queue = keepFirst(exhaustedRetry);
         emit("demand.update");
+        if (rearmHandle === null) {
+          // The slow re-arms are spent and the same head is offered again: start one new bounded
+          // cycle instead of staying blank until the head changes.
+          idleAfterBackoff = false;
+          retryIndex = 0;
+          rearmCount = 0;
+          pump();
+        }
         return;
       }
 
       generation += 1;
       retryIndex = 0;
       idleAfterBackoff = false;
+      rearmCount = 0;
+      cancelRearm();
       cancelTimer();
       if (active !== null) {
         const reason = byKey.has(active.demand.key)
@@ -427,6 +471,7 @@ export const createNleLeaseScheduler = <T>(
       if (closed) return;
       closed = true;
       generation += 1;
+      cancelRearm();
       cancelTimer();
       for (const cancel of [...cancelPlaybackRetryWaits]) cancel();
       queue = [];

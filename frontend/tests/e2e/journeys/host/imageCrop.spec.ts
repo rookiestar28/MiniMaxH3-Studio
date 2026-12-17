@@ -492,8 +492,12 @@ for (const mode of ["ref2va", "fl2va"] as const) {
     expect(
       Object.values(prompt).some(
         (node) =>
-          node.class_type === "ResolutionSelector" &&
-          node.inputs.megapixels === 0.2,
+          // a placed frame graph is sized by its scale node, a reference graph by
+          // its selector.
+          node.class_type ===
+            (mode === "ref2va"
+              ? "ResolutionSelector"
+              : "ImageScaleToTotalPixels") && node.inputs.megapixels === 0.2,
       ),
     ).toBe(true);
     const { history, id } = await execute(request, prompt, 40 * 60_000);

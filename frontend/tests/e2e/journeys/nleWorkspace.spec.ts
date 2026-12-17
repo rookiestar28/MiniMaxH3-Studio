@@ -151,6 +151,7 @@ test("NLE sequence keyboard review, import, serial start and separate assembly",
   ).toBe(0);
   await activate("readiness.request");
   await activate("sequence.start");
+  await activate("sequence.replace_confirm");
   await expect(page.locator('[data-h3-nle-status="sequence"]')).toHaveAttribute(
     "data-state",
     "detach_ready",
@@ -359,6 +360,7 @@ async function detachAtChildBoundary(page: Page, completed: boolean) {
     "planning.approve_import",
     "readiness.request",
     "sequence.start",
+    "sequence.replace_confirm",
     "sequence.detach",
   ]) {
     const control = page.locator(

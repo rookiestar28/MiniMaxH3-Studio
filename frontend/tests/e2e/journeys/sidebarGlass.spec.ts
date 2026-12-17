@@ -14,8 +14,10 @@ const BAR = ".h3-context-header";
 const GLASS = `${BAR}, ${ROOT} :is(.h3-icon-tip, .h3-reference-combobox [role="listbox"])`;
 const PANEL_WIDTH = 704;
 // the Context page is shorter in the board layout, so the panel is too, to keep at least
-// 200 px of content under the bar.
-const SCROLLER = 420;
+// 200 px of content under the bar. then took the hint text to the meta type step, whose
+// non-CJK line is 13.97 px where the hint's was 16.8 px, so the English page lost about 3 px and
+// the 420 px panel left 198. The 200 px floor stays; the panel is 20 px shorter to hold it.
+const SCROLLER = 400;
 const BAR_TOP = 8;
 // The one-row bar (--h3-bar-height) and the 16 px the focus rule adds.
 const SCROLL_MARGIN = 48 + 16;

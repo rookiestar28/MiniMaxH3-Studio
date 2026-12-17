@@ -23,12 +23,17 @@ import {
   type NleRoutedDecorationValue,
 } from "../src/host/nleDecorationDemandBroker";
 import { createNleDecorationCache } from "../src/host/nleDecorationCache";
+import { resolveCompositionScene } from "../src/runtime/sceneResolver";
 import {
   AUTHORING_MEDIA_DERIVATIVE_PROFILE_ID,
   canonicalPublicRuntimeAssetFingerprint,
 } from "../src/contracts/authoringMediaLeaseCodec";
 import type { AuthoringIntent } from "../src/state/authoringViewState";
-import { SMOKE_SHAPE, snapshotFixture } from "./support/nleWorkspaceFixture";
+import {
+  REFERENCE_SHAPE,
+  SMOKE_SHAPE,
+  snapshotFixture,
+} from "./support/nleWorkspaceFixture";
 
 afterEach(cleanup);
 
@@ -452,6 +457,101 @@ describe("M25-48 media-bin model", () => {
     expect(mediaInsertionDurationFrames(imported, { num: 30, den: 1 })).toBe(
       124,
     );
+  });
+
+  /** A video whose picture lasts `frameCount` source frames and whose sound has `samples` at 48 kHz. */
+  const soundedVideo = (
+    sourceFps: number,
+    frameCount: number,
+    samples: number,
+  ) =>
+    asset("sounded", "video", {
+      sourceTimeBase: { num: 1, den: sourceFps },
+      sourceFrameCount: frameCount,
+      sourceSampleCount: samples,
+      embeddedAudio: "present_bound",
+      landmarks: [
+        { frameIndex: 0, pts: 0, dts: 0, durationTicks: 1 },
+        {
+          frameIndex: frameCount - 1,
+          pts: frameCount - 1,
+          dts: frameCount - 1,
+          durationTicks: 1,
+        },
+      ],
+    });
+
+  /** Every blocker the real resolver reports over a primary clip of `durationFrames`. */
+  const blockersOver = (
+    source: PublicCompositionAsset,
+    durationFrames: number,
+  ) => {
+    const base = snapshotFixture(REFERENCE_SHAPE);
+    const snapshot = {
+      ...base,
+      output: { ...base.output, durationFrames },
+      assets: [source],
+      clips: [
+        {
+          ...base.clips[0]!,
+          assetId: source.assetId,
+          startFrame: 0,
+          durationFrames,
+          sourceStartFrame: 0,
+        },
+      ],
+      blockers: [],
+    };
+    return Array.from({ length: durationFrames }, (_, frame) =>
+      resolveCompositionScene(snapshot, frame).blockers.map(
+        (blocker) => `${frame}:${blocker.code}`,
+      ),
+    ).flat();
+  };
+
+  it.each([
+    // The host clip: 24 fps, 362 frames, sound 544 samples short of the last frame.
+    { sourceFps: 24, frameCount: 362, samples: 723_456, inserted: 361 },
+    { sourceFps: 30, frameCount: 300, samples: 479_000, inserted: 239 },
+    { sourceFps: 25, frameCount: 250, samples: 479_456, inserted: 239 },
+  ])(
+    "M26-80: a $sourceFps fps source whose sound ends early inserts only the covered frames",
+    ({ sourceFps, frameCount, samples, inserted }) => {
+      const source = soundedVideo(sourceFps, frameCount, samples);
+      const rate = { num: 24, den: 1 };
+      expect(mediaInsertionDurationFrames(source, rate)).toBe(inserted);
+      expect(blockersOver(source, inserted)).toEqual([]);
+      // One frame more is what the resolver refuses, so the cap is not merely cautious.
+      expect(blockersOver(source, inserted + 1)).toEqual([
+        `${inserted}:embedded_audio_unavailable`,
+      ]);
+    },
+  );
+
+  it("M26-80: sound that covers the picture, or none, leaves the length unchanged", () => {
+    const rate = { num: 24, den: 1 };
+    const covering = [724_000, 800_000].map((samples) =>
+      soundedVideo(24, 362, samples),
+    );
+    for (const source of covering) {
+      expect(mediaInsertionDurationFrames(source, rate)).toBe(362);
+      expect(blockersOver(source, 362)).toEqual([]);
+    }
+    const silent = {
+      ...soundedVideo(24, 362, 723_456),
+      sourceSampleCount: null,
+      embeddedAudio: "absent" as const,
+    };
+    expect(mediaInsertionDurationFrames(silent, rate)).toBe(362);
+  });
+
+  it("M26-80: sound shorter than one output frame has no insertable length", () => {
+    expect(
+      mediaInsertionDurationFrames(soundedVideo(24, 48, 1_999), {
+        num: 24,
+        den: 1,
+      }),
+    ).toBeNull();
   });
 
   it("mounts visible rows plus exactly one overscan row on each side", () => {

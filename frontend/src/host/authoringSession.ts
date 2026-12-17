@@ -27,6 +27,7 @@ import {
   type TimelineReceipt,
   type TimelineReceiptV2,
 } from "../contracts/authoringWorkbenchCodec";
+import { sha256Text } from "../contracts/canonicalFingerprint";
 import {
   AuthoringClientError,
   type AuthoringClientResult,
@@ -150,15 +151,10 @@ export function createAuthoringSession(ctx: ShellRuntime) {
     return `authoring-${browserRequestSessionToken}-${session.authoringRequestCounter}`;
   }
 
+  // IMPORTANT: keep this off the native Web Crypto digest, which a plain-HTTP page does not have.
+  // The verdict below swallows errors, so the failure would be silent.
   async function sha256Fingerprint(text: string): Promise<string> {
-    const digest = await crypto.subtle.digest(
-      "SHA-256",
-      new TextEncoder().encode(text),
-    );
-    const hex = [...new Uint8Array(digest)]
-      .map((byte) => byte.toString(16).padStart(2, "0"))
-      .join("");
-    return `sha256:${hex}`;
+    return sha256Text(text);
   }
 
   //  F1: the one qualified availability producer. The verdict is the boolean
@@ -919,6 +915,7 @@ export function createAuthoringSession(ctx: ShellRuntime) {
     session.assistedAbort = abort;
     session.assistedBusy = true;
     session.assistedFailure = undefined;
+    session.assistedShortfall = undefined;
     const actionDraft = currentWorkspaceDraft();
     actions.renderCurrent();
     try {
@@ -975,9 +972,13 @@ export function createAuthoringSession(ctx: ShellRuntime) {
         session.assistedFailure = undefined;
         return;
       }
-      if (result.result.state === "failed")
+      if (result.result.state === "failed") {
+        // IMPORTANT: the only writer of an outcome id, so the numbers are replaced with it and
+        // one refusal's shortfall is never shown for the next.
         session.assistedFailure =
           result.result.outcomeId ?? "assisted.client_request_failed";
+        session.assistedShortfall = result.result.contextShortfall;
+      }
       if (result.result.state === "cancelled")
         session.assistedProposal = undefined;
     } catch {

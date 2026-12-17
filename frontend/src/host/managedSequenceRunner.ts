@@ -10,6 +10,8 @@ import {
   serialProjectionProgress,
   validateReuseAuthority,
   parentMutationPayload,
+  preparedExecutionDrifted,
+  childPlanInvalid,
 } from "./managedSequenceAuthority";
 import {
   validatePreparedMediaFailurePayload,
@@ -42,6 +44,7 @@ import {
 } from "./managedSequenceRunnerContract";
 
 import { createSequenceDiagnosticsRecorder } from "./managedSequenceDiagnostics";
+import { createSuccessorGate } from "./managedSequenceSuccessorGate";
 
 const fingerprint = /^sha256:[0-9a-f]{64}$/;
 
@@ -62,6 +65,7 @@ export function createManagedSerialSequenceRunner({
   historyClient,
   resolveReuse,
   readModelFiles,
+  isWorkflowCurrent,
 }: ManagedSerialSequenceRunnerDependencies) {
   assertManagedSerialSequenceRunnerDependencies({
     parentClient,
@@ -71,6 +75,7 @@ export function createManagedSerialSequenceRunner({
     resolveChild,
     historyClient,
     resolveReuse,
+    isWorkflowCurrent,
   });
 
   let authority: ParentAuthority | null = null;
@@ -89,11 +94,7 @@ export function createManagedSerialSequenceRunner({
   let effectEpoch = 0;
   let lastSuccessfulTerminalFingerprint: string | null = null;
   let reattachedTerminal: ReattachedTerminal | null = null;
-  let boundCanvas: Readonly<{
-    parentSequenceId: string;
-    workflowAuthority: object;
-    activeWorkflowFingerprint: string;
-  }> | null = null;
+  const gate = createSuccessorGate(isWorkflowCurrent);
   let tail: Promise<unknown> = Promise.resolve();
   // IMPORTANT: updates only observe acknowledged transitions; reading diagnostics here would
   // make observation authorize execution. Only snapshot may consume this per-runner recorder.
@@ -335,6 +336,10 @@ export function createManagedSerialSequenceRunner({
       await launchNext();
       return;
     }
+    // IMPORTANT: decided immediately before the send. A prepared slot can be neither resumed nor
+    // prepared again, so whatever must stop this successor has to stop it before this point.
+    if (!attached || gate.holds(current.parentSequenceId)) return;
+    const mayQueue = gate.launchAuthority();
     const prepared = await parentClient.send(
       // IMPORTANT: explicit retry advances parent authority but keeps segment/index unchanged.
       // Bind the prepare ID to that authority; transport replay still reuses one exact payload.
@@ -357,14 +362,13 @@ export function createManagedSerialSequenceRunner({
       nextIndex === 0 ? null : lastSuccessfulTerminalFingerprint;
     if (
       prepared.execution === null ||
-      prepared.execution.segmentId !== segmentId ||
-      prepared.execution.parentSequenceId !== current.parentSequenceId ||
-      prepared.execution.parentAuthorizationFingerprint !==
-        current.authorizationFingerprint ||
-      prepared.execution.slotRevision !== prepared.revision ||
-      prepared.execution.predecessorTerminalFingerprint !==
-        expectedPredecessorTerminalFingerprint ||
-      prepared.contextWorkspaceHandle === null
+      prepared.contextWorkspaceHandle === null ||
+      preparedExecutionDrifted(
+        prepared,
+        current,
+        segmentId,
+        expectedPredecessorTerminalFingerprint,
+      )
     ) {
       await failPrepared(prepared, "prepared_authority_drift");
       throw new ManagedSerialSequenceRunnerError("child_authority_mismatch");
@@ -382,12 +386,7 @@ export function createManagedSerialSequenceRunner({
       await failPrepared(prepared, "resolve_child", mediaFailureCode(error));
       throw error;
     }
-    if (
-      typeof plan.workflowAuthority !== "object" ||
-      plan.workflowAuthority === null ||
-      !fingerprint.test(plan.activeWorkflowFingerprint) ||
-      !fingerprint.test(plan.previousOwnedProjectionFingerprint)
-    ) {
+    if (childPlanInvalid(plan)) {
       await failPrepared(prepared, "invalid_child_plan");
       throw new ManagedSerialSequenceRunnerError("child_authority_mismatch");
     }
@@ -397,7 +396,8 @@ export function createManagedSerialSequenceRunner({
     const prepareManaged = async (
       preflight: ManagedAppModePreflight,
     ): Promise<ManagedAppModeQueueAuthority> => {
-      if (!attached)
+      // CRITICAL: not `attached`. A leave lets this child finish; refusing it spends the retry.
+      if (!mayQueue())
         throw new ManagedSerialSequenceRunnerError("sequence_unavailable");
       managedPrepared = true;
       const beforeBind = requireAuthority();
@@ -436,7 +436,7 @@ export function createManagedSerialSequenceRunner({
       const childAuthority = bound.childAuthority;
       if (childAuthority === null)
         throw new ManagedSerialSequenceRunnerError("child_authority_mismatch");
-      boundCanvas = Object.freeze({
+      gate.bind({
         parentSequenceId: boundAuthority.parentSequenceId,
         workflowAuthority: plan.workflowAuthority,
         activeWorkflowFingerprint: plan.activeWorkflowFingerprint,
@@ -675,6 +675,7 @@ export function createManagedSerialSequenceRunner({
   const reattach = (): Promise<ManagedSerialReattachResult> =>
     exclusive(async () => {
       attached = false;
+      gate.clearHold();
       const pointer = reattachStore.read();
       if (pointer === undefined)
         return Object.freeze({
@@ -917,6 +918,11 @@ export function createManagedSerialSequenceRunner({
     });
   };
 
+  const releaseHold = (): Promise<void> =>
+    exclusive(async () => {
+      if (gate.holdReason() !== null) await launchNext();
+    });
+
   const recordRunning = (promptId: string): Promise<void> =>
     exclusive(async () => {
       const child = active;
@@ -1061,6 +1067,7 @@ export function createManagedSerialSequenceRunner({
     // correctness does not depend on an unload handler delivering them.
     effectEpoch += 1;
     attached = false;
+    gate.clearHold();
     return exclusive(async () => {
       const current = requireAuthority();
       adopt(
@@ -1104,6 +1111,7 @@ export function createManagedSerialSequenceRunner({
     // report its exact terminal and release proof after the parent becomes cancelled.
     effectEpoch += 1;
     attached = false;
+    gate.revoke();
     return exclusive(async () => {
       const current = requireAuthority();
       const cancelled = await parentClient.send(
@@ -1169,21 +1177,13 @@ export function createManagedSerialSequenceRunner({
     detach,
     cancel,
     retry,
-    // IMPORTANT (B-M2522-RESUME-01): the backend fences resume and retry with the opaque workflow
-    // label the parent's children were bound with, never a hash of the canvas now. Only a child
-    // bound by this runner establishes it; it is process-local and the reattach pointer carries
-    // none, so a runner created after a reload has no label and resume stays unavailable.
-    canvasLabel: () =>
-      boundCanvas !== null &&
-      boundCanvas.parentSequenceId === authority?.parentSequenceId
-        ? Object.freeze({
-            workflowAuthority: boundCanvas.workflowAuthority,
-            activeWorkflowFingerprint: boundCanvas.activeWorkflowFingerprint,
-          })
-        : null,
+    releaseHold,
+    revoke: gate.revoke,
+    canvasLabel: () => gate.label(authority?.parentSequenceId),
     snapshot: () =>
       Object.freeze({
         attached,
+        holdReason: gate.holdReason(),
         parentSequenceId: authority?.parentSequenceId ?? null,
         parentState: authority?.state ?? null,
         parentRevision: authority?.revision ?? null,

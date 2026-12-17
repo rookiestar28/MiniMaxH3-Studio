@@ -318,6 +318,12 @@ class EditorRecoveryService:
                         existing = {self._handles[key] for key in keys if key in self._handles}
                         if existing:
                             row = self._rows[next(iter(existing))]
+                            # IMPORTANT: a view that owns a record sends its project id. One that
+                            # found it only by handle has just reattached, after a reload or in a
+                            # duplicated tab, and holds default drafts. Refuse before any field is
+                            # assigned, or the writer replaces the saved planning text and title.
+                            if row.planning != planning or row.title != title:
+                                raise EditorRecoveryError("revision_conflict")
                         else:
                             admitted = set(self._rows) | {
                                 item["project_id"] for item in self._inventory["records"]

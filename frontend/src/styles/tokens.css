@@ -431,6 +431,7 @@
   --h3-accent: #2468e8;
   --h3-accent-text: #ffffff;
   --h3-accent-ink: #6ea8ff;
+  --h3-hint-ink: #6ea8ff;
   --h3-accent-ink-raised: #8dbcff;
   --h3-danger-ink: #ffa39e;
   /*  corrective, from the distinct review of 5156e41. This was
@@ -667,6 +668,7 @@
   --h3-text-dim: #555962;
   --h3-text-disabled: #a0a3ab;
   --h3-accent-ink: #1a56c4;
+  --h3-hint-ink: #1a56c4;
   --h3-accent-ink-raised: #1a56c4;
   --h3-danger-ink: #b3211f;
   --h3-signal-orange: #b72a0d;
@@ -3927,11 +3929,22 @@
   color: var(--h3-text-primary);
   font: var(--h3-t-title);
 }
-.h3c .h3-hint {
-  max-inline-size: var(--h3-text-measure);
+/* IMPORTANT: the App Mode form styles `label > span` with a stronger selector than `.h3-hint`, so a
+   hint inside such a label is named here too; without it that one hint keeps the label's ink and
+   size. */
+.h3c .h3-hint,
+.h3c .h3-app-mode-form label > span.h3-hint {
+  max-inline-size: none;
   margin: 0;
-  color: var(--h3-text-dim);
-  font: 400 12px/1.4 var(--h3-font);
+  color: var(--h3-hint-ink);
+  font: var(--h3-t-meta);
+}
+/* A hint directly under a control stands 6px off it, where the container leaves less than that. A
+   container that already spaces its children keeps its own spacing. */
+.h3c .h3-reference-kind > :not(.h3-hint) + .h3-hint,
+.h3c .h3-app-mode-connect > :not(.h3-hint) + .h3-hint,
+.h3c .h3-app-mode-form label > span.h3-hint {
+  margin-block-start: 6px;
 }
 .h3c .h3-text-section {
   display: grid;

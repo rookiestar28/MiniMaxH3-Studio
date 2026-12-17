@@ -220,23 +220,26 @@ const LATEST = join(
   "workflow_templates-zimage-latest",
   "templates",
 );
+// Re-pinned 2026-12-16 to Comfy-Org/workflow_templates b78a0d5. Since the earlier pins the
+// three templates changed only in MarkdownNote text (1ae3909, ea7faae, e0f5574, ece24f0,
+// eabca39) and in the R2V example prompt, which lost a dangling <Audio 1> clause (0831d6d).
 const TEMPLATES: ReadonlyArray<
   readonly [string, keyof typeof OFFICIAL_TURBO_BASENAMES, string]
 > = [
   [
     "video_minimax_h3_r2v",
     "reference_to_video",
-    "afeea99e9fd5a1456df348e0573e289c1243f2f28546fc95c1c963f808d61ddb", // pragma: allowlist secret -- pinned template file hash
+    "b210eaffb9383503324a458091426d8ae913cf7cf8e9389e1e34053c6a2219c0", // pragma: allowlist secret -- pinned template file hash
   ],
   [
     "video_minimax_h3_t2v",
     "image_to_video",
-    "8a5eb23b0dd2df9e99b6f7af9684e770f188feca820d241364b729e01dedf3b6", // pragma: allowlist secret -- pinned template file hash
+    "e8aa0281dd524fe73a45dcac92bf12d5795be2b499e11f007f773a4ed8dcaf79", // pragma: allowlist secret -- pinned template file hash
   ],
   [
     "video_minimax_h3_i2v",
     "image_to_video",
-    "34ee39544808fd3b0dc8de9df082940d4d41c3771beb80d3988c1ea5531cec0d", // pragma: allowlist secret -- pinned template file hash
+    "dbe7dcf201fbc66fc48fba13fd0fe824d3cec2b074176c0fc94a986cf4ee76d9", // pragma: allowlist secret -- pinned template file hash
   ],
 ];
 

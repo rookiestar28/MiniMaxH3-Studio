@@ -19,9 +19,9 @@ ROOT = Path(__file__).resolve().parents[1]
 # IMPORTANT: move this pin only with the rebuilt bundle and supply-chain manifest; otherwise HEAD
 # fails its own deterministic runtime-parity contract.
 RUNTIME_BUNDLE_SHA256 = (
-    "2eb9d4c232a9b5232309057aa281dbdde6c5704c4d26c7160addc063aacb4e7b"  # pragma: allowlist secret
+    "21aa70f67b33af4b7795d902924f8b3af2c8fc81e1cc60b23c17d979fb009d9d"  # pragma: allowlist secret
 )
-RUNTIME_BUNDLE_SIZE = 4136047
+RUNTIME_BUNDLE_SIZE = 4182326
 
 
 def supply_chain() -> ModuleType:

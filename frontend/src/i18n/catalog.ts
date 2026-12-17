@@ -1260,6 +1260,10 @@ const stageChromeBaseCatalog = {
     acceptProposal: "Accept proposal",
     rejectProposal: "Reject proposal",
     assistedFailure: "No reviewable proposal was produced.",
+    assistedContextShortfall:
+      "The request exceeds the model's context by about {count} tokens. Shorten the description, the Context or the instruction, or choose a model with a larger context.",
+    assistedContextNeedsLargerModel:
+      "The request exceeds the model's context by about {count} tokens. Choose a model with a larger context.",
     assistedProfileNotQualified:
       "This provider profile cannot run in this version.",
     diagnostics: "Audit diagnostics",
@@ -1377,6 +1381,10 @@ const stageChromeBaseCatalog = {
     acceptProposal: "接受提案",
     rejectProposal: "拒絕提案",
     assistedFailure: "未產生可供檢視的提案。",
+    assistedContextShortfall:
+      "請求超出模型的脈絡長度約 {count} 個 token。請縮短描述、Context 或修訂指令，或改用脈絡長度較大的模型。",
+    assistedContextNeedsLargerModel:
+      "請求超出模型的脈絡長度約 {count} 個 token。請改用脈絡長度較大的模型。",
     assistedProfileNotQualified: "此提供者設定檔無法在此版本中執行。",
     diagnostics: "稽核診斷",
     noDiagnostics: "沒有阻擋診斷。",
@@ -1493,6 +1501,10 @@ const stageChromeBaseCatalog = {
     acceptProposal: "接受提案",
     rejectProposal: "拒绝提案",
     assistedFailure: "未产生可供检查的提案。",
+    assistedContextShortfall:
+      "请求超出模型的上下文长度约 {count} 个 token。请缩短描述、Context 或修订指令，或改用上下文长度更大的模型。",
+    assistedContextNeedsLargerModel:
+      "请求超出模型的上下文长度约 {count} 个 token。请改用上下文长度更大的模型。",
     assistedProfileNotQualified: "此提供者配置文件无法在此版本中运行。",
     diagnostics: "审核诊断",
     noDiagnostics: "没有阻止性诊断。",

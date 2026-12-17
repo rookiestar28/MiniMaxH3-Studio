@@ -866,9 +866,11 @@ def test_builder_withholds_exactly_the_named_actions() -> None:
     assert set(default.allowed_actions) - set(without_selection.allowed_actions) == {
         "set_selection"
     }
-    assert set(default.allowed_actions) - set(without_edits.allowed_actions) == set(
-        MANUAL_EDIT_ACTIONS
-    )
+    # Release goes with the manual edits: between two children it strands the run like any edit.
+    assert set(default.allowed_actions) - set(without_edits.allowed_actions) == {
+        *MANUAL_EDIT_ACTIONS,
+        "release_workspace",
+    }
     assert MANUAL_EDIT_ACTIONS == frozenset(EDITS)
     with pytest.raises(ProductionWorkbenchProjectionError, match="invalid_allowed_actions"):
         build_production_workbench_projection(
@@ -909,3 +911,53 @@ def test_live_probe_answers_while_the_service_lock_is_held(tmp_path: Path) -> No
         answered_under_lock = list(answers)
     assert finished_under_lock
     assert answered_under_lock == [True]
+
+
+# G13: between two children no child is live, so only the parent keeps its workspace.
+def _release(run: _ManagedRun, request_id: str) -> ProductionDispatchResult:
+    projection = run.read()
+    return run.production.dispatch(
+        {
+            "schema": PRODUCTION_ACTION_SCHEMA,
+            "request_id": request_id,
+            "action": "release_workspace",
+            "payload": {
+                "workspace_handle": run.handle,
+                "expected_workspace_revision": projection.workspace_revision,
+                "expected_workspace_fingerprint": projection.workspace_fingerprint,
+            },
+        }
+    )
+
+
+def test_release_is_withheld_between_children_and_the_run_completes(tmp_path: Path) -> None:
+    run = _ManagedRun(tmp_path)
+    run.child(1)
+    before = run.read()
+    result = _release(run, "selection.release.between")
+    _refused_while_live(run, result, before, resume_at=2)
+    assert "release_workspace" not in before.allowed_actions
+    run.run_from(2)
+    assert run.parent_state() == "succeeded"
+    assert "release_workspace" in run.read().allowed_actions
+
+
+def test_release_of_a_paused_parent_waits_for_cancel(tmp_path: Path) -> None:
+    run = _ManagedRun(tmp_path)
+    run.child(1)
+    run.prepare(2)
+    assert run.bind(2, frame_drift=1) == "paused_failure"
+    assert _release(run, "selection.release.paused").code == "workspace_sequence_live"
+    cancelled = run.service.cancel(run.mutation("selection.cancel"))
+    run.revision = cancelled.revision
+    assert _release(run, "selection.release.cancelled").status == 204
+
+
+def test_a_live_parent_keeps_its_workspace_past_the_idle_expiry(tmp_path: Path) -> None:
+    run = _ManagedRun(tmp_path)
+    run.child(1)
+    idle = run.production._clock() + run.production._ttl_seconds + 1.0
+    run.production._clock = lambda: idle
+    assert run.read().workspace_handle == run.handle
+    run.run_from(2)
+    assert run.parent_state() == "succeeded"

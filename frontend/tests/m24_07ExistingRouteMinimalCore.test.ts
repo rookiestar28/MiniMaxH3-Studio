@@ -359,4 +359,132 @@ describe("M24-07 existing-route minimum core", () => {
       }),
     ).not.toThrow();
   });
+
+  describe("a graph pinned by an audit override", () => {
+    // A managed sequence child leaves this shape in the tab: the Context pipeline with an
+    // AuditOverride that holds the fingerprint of the report compiled from the segment's own
+    // intent and duration. The rebind may not change either value under that pin.
+    function pinnedGraph(): Json {
+      const workflow = structuredClone(
+        existingManagedHostGraphFixture(INPUTS).workflow,
+      );
+      const id =
+        Math.max(...nodes(workflow).map((node) => Number(node.id))) + 1;
+      nodes(workflow).push({
+        id,
+        type: H3_NODE_TYPES.auditOverride,
+        inputs: [],
+        outputs: [],
+        widgets_values: [
+          `sha256:${"a".repeat(64)}`,
+          1,
+          "Materialize approved Production segment prompt",
+          "A pinned segment prompt.",
+        ],
+      });
+      workflow.last_node_id = id;
+      return workflow;
+    }
+
+    function authored(workflow: Json): { intent: unknown; seconds: unknown } {
+      const request = nodeOf(workflow, H3_NODE_TYPES.request);
+      const source = nodes(workflow).find(
+        (node) => String(node.id) === subjectOf(workflow).durationSourceNodeId,
+      )!;
+      return {
+        intent: (request.widgets_values as unknown[])[1],
+        seconds: (source.widgets_values as unknown[])[0],
+      };
+    }
+
+    it("refuses a different intent, a different duration, or both, before any write", () => {
+      const workflow = pinnedGraph();
+      const before = structuredClone(workflow);
+      const { intent, seconds } = authored(workflow);
+      for (const options of [
+        {
+          taskMode: "i2va",
+          userIntent: "A different sidebar intent.",
+          durationSeconds: seconds as number,
+        },
+        {
+          taskMode: "i2va",
+          userIntent: intent as string,
+          durationSeconds: (seconds as number) + 1,
+        },
+        {
+          taskMode: "i2va",
+          userIntent: "A different sidebar intent.",
+          durationSeconds: (seconds as number) + 1,
+        },
+      ])
+        expect(() =>
+          rebindExistingContextAuthoring(workflow, options),
+        ).toThrowError(
+          expect.objectContaining({ code: "pinned_audit_override" }),
+        );
+      expect(workflow).toEqual(before);
+    });
+
+    it("refuses when the audit override sits in a subgraph definition", () => {
+      const workflow = structuredClone(
+        existingManagedHostGraphFixture(INPUTS).workflow,
+      );
+      workflow.definitions = {
+        subgraphs: [
+          {
+            id: "packed-pipeline",
+            nodes: [
+              {
+                id: 1,
+                type: H3_NODE_TYPES.auditOverride,
+                inputs: [],
+                outputs: [],
+                widgets_values: [],
+              },
+            ],
+          },
+        ],
+      };
+
+      expect(() =>
+        rebindExistingContextAuthoring(workflow, {
+          taskMode: "i2va",
+          userIntent: "A different sidebar intent.",
+          durationSeconds: authored(workflow).seconds as number,
+        }),
+      ).toThrowError(
+        expect.objectContaining({ code: "pinned_audit_override" }),
+      );
+    });
+
+    it("still binds when the intent and duration already equal the graph's", () => {
+      const workflow = pinnedGraph();
+      const before = structuredClone(workflow);
+      const { intent, seconds } = authored(workflow);
+      const result = rebindExistingContextAuthoring(workflow, {
+        taskMode: "i2va",
+        userIntent: intent as string,
+        durationSeconds: seconds as number,
+      });
+
+      expect(result.workflow).toEqual(before);
+    });
+
+    it("binds a graph without the node as before", () => {
+      const workflow = structuredClone(
+        existingManagedHostGraphFixture(INPUTS).workflow,
+      );
+      const result = rebindExistingContextAuthoring(workflow, {
+        taskMode: "i2va",
+        userIntent: "A different sidebar intent.",
+        durationSeconds: 8,
+      });
+
+      expect(authored(result.workflow)).toEqual({
+        intent: "A different sidebar intent.",
+        seconds: 8,
+      });
+    });
+  });
 });

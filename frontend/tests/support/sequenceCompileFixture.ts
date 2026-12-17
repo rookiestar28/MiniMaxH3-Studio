@@ -10,6 +10,7 @@ export function compileSequenceWorkflow(
     LoadImage: ["image"],
     ImageCropV2: ["crop_region"],
     PrimitiveFloat: ["value"],
+    ResolutionSelector: ["aspect_ratio", "megapixels", "multiple"],
     ComfyMathExpression: ["expression"],
     ImageScaleToTotalPixels: [
       "upscale_method",

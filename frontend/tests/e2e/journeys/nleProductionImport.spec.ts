@@ -790,12 +790,20 @@ test.describe("AC11 causal import journeys", () => {
         before.authoringWorkspaceHandle,
       );
       // The Media-bin decoration path owns no runtime setup or final-output capability side effect;
-      // the V2 surface performs only its read-only media-runtime status probe across this journey.
+      // the V2 surface performs only its read-only media-runtime status probe. That probe is one
+      // read per page session, issued when the first Production media surface mounts ( D1),
+      // which is before this journey's first snapshot. So it is counted over the whole session
+      // (none, or a repeat after an edit or a remount, fails), and everything else foreign is
+      // counted over the window after that snapshot.
+      const statusReads = redoneB.fetchPaths.filter(
+        (path) => path === MEDIA_RUNTIME_STATUS_ROUTE,
+      );
+      expect(statusReads).toHaveLength(1);
       const foreign = foreignPaths(
         redoneB.fetchPaths,
         before.fetchPaths.length,
-      );
-      expect(foreign).toEqual([MEDIA_RUNTIME_STATUS_ROUTE]);
+      ).filter((path) => path !== MEDIA_RUNTIME_STATUS_ROUTE);
+      expect(foreign).toEqual([]);
       expect(redoneB.queuedPrompts).toBe(0);
       expect(redoneB.renderJobRequests).toBe(0);
     } finally {

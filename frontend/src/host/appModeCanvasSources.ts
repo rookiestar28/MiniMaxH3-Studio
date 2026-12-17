@@ -11,14 +11,27 @@ import {
   type AppModeImageSource,
   type AppModeMediaSource,
 } from "./appModeContract";
+import type { AppModeTemplateLoader } from "./appModeTemplateSources";
+import {
+  readGenerationCanvas,
+  type GenerationCanvasRequest,
+} from "./generationCanvas";
 import { serializeGraph } from "./hostSeams";
 import {
   admitCanvasForConnect,
   type CanvasAdmission,
 } from "./templateMaterialization";
 
-export function createAppModeCanvasSources(app: AppModeApp) {
+export function createAppModeCanvasSources(
+  app: AppModeApp,
+  loadTemplate: AppModeTemplateLoader,
+) {
   return {
+    // what a longer video takes from the canvas, or why it cannot start.
+    generationCanvas: (
+      visible: Parameters<typeof readGenerationCanvas>[0],
+      request: GenerationCanvasRequest,
+    ) => readGenerationCanvas(visible, request, loadTemplate),
     imageSources: (): AppModeImageSource[] => {
       const visible = serializeGraph(app);
       if (visible.status !== "ready") return [];

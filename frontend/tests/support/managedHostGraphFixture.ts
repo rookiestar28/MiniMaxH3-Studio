@@ -77,6 +77,9 @@ export function existingManagedHostGraphFixture(
     { name: "INT", type: "INT", links: [nativeLength[0]] },
   ];
   const workflowLinks = result.workflow.links as unknown[][];
+  // the size the product places. A text or reference graph takes 0.6 MP.
+  const selectorMegapixels =
+    inputs.task_mode === "t2va" || inputs.task_mode === "ref2va" ? 0.6 : 0.4;
   let resolutionNodeId: number | undefined;
   if (inputs.task_mode !== "i2va") {
     resolutionNodeId = Math.max(
@@ -102,7 +105,7 @@ export function existingManagedHostGraphFixture(
         { name: "width", type: "INT", links: [nextLinkId] },
         { name: "height", type: "INT", links: [nextLinkId + 1] },
       ],
-      widgets_values: ["16:9 (Widescreen)", 0.4, 32],
+      widgets_values: ["16:9 (Widescreen)", selectorMegapixels, 32],
     });
     workflowLinks.push(
       [nextLinkId, resolutionNodeId, 0, anchorNode.id, widthSlot, "INT"],
@@ -185,7 +188,7 @@ export function existingManagedHostGraphFixture(
       class_type: "ResolutionSelector",
       inputs: {
         aspect_ratio: "16:9 (Widescreen)",
-        megapixels: 0.4,
+        megapixels: selectorMegapixels,
         multiple: 32,
       },
     };

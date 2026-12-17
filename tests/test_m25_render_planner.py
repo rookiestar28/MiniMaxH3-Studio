@@ -762,7 +762,7 @@ def test_authoring_capacity_does_not_become_a_96_frame_render_plan(
     monkeypatch.setattr(
         authoring_render_source,
         "claim_render_source",
-        lambda _receipt, _source_id: source_claim,
+        lambda _receipt, _source_id, *, deadline=None: source_claim,
     )
     projection: dict[str, object] = {
         "schema": "h3.context.authoring_workbench.projection.v1",

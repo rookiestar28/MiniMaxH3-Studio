@@ -51,6 +51,22 @@ import {
   bindingFixture,
 } from "./support/nleWorkspaceBinding";
 
+// What the runtime answers while no sequence is live; the type is the real action's.
+const idleSerialSnapshot: ReturnType<
+  ShellRuntime["actions"]["managedSerialSequenceSnapshot"]
+> = {
+  attached: false,
+  parentSequenceId: null,
+  parentState: null,
+  parentRevision: null,
+  activeSegmentId: null,
+  activeQueuePromptId: null,
+  holdReason: null,
+  diagnostics: undefined,
+  live: false,
+  failure: null,
+};
+
 const harness = vi.hoisted(() => ({
   create: null as
     null | ((canvas: HTMLCanvasElement, binding: unknown) => unknown),
@@ -172,6 +188,7 @@ describe("M25-21 NLE overlay geometry retention", () => {
         renderCurrent: vi.fn(),
         runAuthoringIntent,
         mediaRuntimeLeaveContext: vi.fn(),
+        managedSerialSequenceSnapshot: vi.fn(() => idleSerialSnapshot),
       },
     } as unknown as ShellRuntime;
     return { session, nle: createNleWorkspaceSession(runtime) };
@@ -675,6 +692,115 @@ describe("M25-21 NLE paused playhead restoration", () => {
     expect(monitor.session.seek).toHaveBeenCalledExactlyOnceWith(24);
     expect(monitor.openingTarget()).toBe(24);
     expect(monitor.session.play).not.toHaveBeenCalled();
+  });
+
+  // A ruler seek the monitor cannot take yet must still reach it: the ruler showed the chosen frame,
+  // the monitor never got it, and a reopened editor came back at the older one. Each case loses the
+  // seek in a different way without the delivery rule.
+  const rulerOf = (container: HTMLElement) =>
+    container.querySelector<HTMLElement>(
+      '[data-h3-nle-control="transport.seek"]',
+    )!;
+  const never = () => new Promise<void>(() => undefined);
+
+  function publishStatus(
+    monitor: ReturnType<typeof monitorHarness>,
+    status: VisualCompositionStatus["status"],
+  ): void {
+    act(() => {
+      monitor.publish({ composition: compositionStatus(status), frame: 0 });
+    });
+  }
+
+  it("sends the newest ruler frame once when the monitor becomes available", () => {
+    const monitor = monitorHarness();
+    const view = render(workspace(createSidebarRetention()));
+    const ruler = rulerOf(view.container);
+    fireEvent.keyDown(ruler, { key: "PageUp" });
+    fireEvent.keyDown(ruler, { key: "PageUp" });
+    expect(ruler.getAttribute("aria-valuenow")).toBe("48");
+    expect(monitor.session.seek).not.toHaveBeenCalled();
+    publishStatus(monitor, "paused");
+    expect(monitor.session.seek).toHaveBeenCalledExactlyOnceWith(48);
+    // The monitor registering again sends nothing a second time.
+    publishStatus(monitor, "blocked");
+    publishStatus(monitor, "paused");
+    expect(monitor.session.seek).toHaveBeenCalledExactlyOnceWith(48);
+  });
+
+  it("sends the waiting frame to a monitor that registers again while the pause is pending", () => {
+    const monitor = monitorHarness();
+    vi.mocked(monitor.session.pause).mockImplementationOnce(never);
+    const view = render(workspace(createSidebarRetention()));
+    publishStatus(monitor, "playing");
+    fireEvent.keyDown(rulerOf(view.container), { key: "PageUp" });
+    expect(monitor.session.pause).toHaveBeenCalledTimes(1);
+    expect(monitor.session.seek).not.toHaveBeenCalled();
+    publishStatus(monitor, "blocked");
+    expect(monitor.session.seek).not.toHaveBeenCalled();
+    publishStatus(monitor, "paused");
+    expect(monitor.session.seek).toHaveBeenCalledExactlyOnceWith(24);
+  });
+
+  it("sends the waiting frame once when the pause is rejected", async () => {
+    const monitor = monitorHarness();
+    let rejectPause!: (reason: Error) => void;
+    vi.mocked(monitor.session.pause).mockImplementationOnce(
+      () => new Promise<void>((_, reject) => (rejectPause = reject)),
+    );
+    const view = render(workspace(createSidebarRetention()));
+    publishStatus(monitor, "playing");
+    fireEvent.keyDown(rulerOf(view.container), { key: "PageUp" });
+    expect(monitor.session.seek).not.toHaveBeenCalled();
+    await act(async () => rejectPause(new Error("synthetic pause refusal")));
+    expect(monitor.session.seek).toHaveBeenCalledExactlyOnceWith(24);
+  });
+
+  it("drops an unsent ruler frame when the workspace changes", () => {
+    const monitor = monitorHarness();
+    const retention = createSidebarRetention();
+    const view = render(workspace(retention));
+    fireEvent.keyDown(rulerOf(view.container), { key: "PageUp" });
+    publishStatus(monitor, "paused");
+    expect(monitor.session.seek).toHaveBeenCalledExactlyOnceWith(24);
+    publishStatus(monitor, "blocked");
+    fireEvent.keyDown(rulerOf(view.container), { key: "PageUp" });
+    const ready = authoringReady(SMOKE_SHAPE);
+    const history = ready.status === "ready" ? ready.timelineHistory : null;
+    if (!history?.snapshot) throw new Error("fixture holds no timeline");
+    const workspaceHandle = `authoring-${"b".repeat(32)}`;
+    const other = {
+      ...ready,
+      timelineHistory: {
+        ...history,
+        workspaceHandle,
+        snapshot: { ...history.snapshot, workspaceHandle },
+      },
+    } as typeof ready;
+    view.rerender(
+      <NleWorkspace
+        binding={bindingFixture({
+          runtime: availableDisposition(),
+          authoring: other,
+          retention,
+        })}
+        onEdgeGestureActive={() => undefined}
+      />,
+    );
+    publishStatus(monitor, "paused");
+    expect(monitor.session.seek).toHaveBeenCalledExactlyOnceWith(24);
+  });
+
+  it("reopens at a ruler frame chosen before the monitor was available", () => {
+    const monitor = monitorHarness();
+    vi.mocked(monitor.session.seek).mockImplementationOnce(never);
+    const retention = createSidebarRetention();
+    const first = render(workspace(retention));
+    fireEvent.keyDown(rulerOf(first.container), { key: "PageUp" });
+    publishStatus(monitor, "paused");
+    first.unmount();
+    render(workspace(retention));
+    expect(monitor.openingTarget()).toBe(24);
   });
 
   it("accumulates rapid ruler page steps from the latest requested frame", async () => {

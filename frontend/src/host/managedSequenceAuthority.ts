@@ -1,4 +1,5 @@
 // Pure serial authority encoding and validation; the runner owns all effects.
+import { decodeCanvasParameters } from "./canvasParametersWire";
 import { sha256Text } from "../contracts/canonicalFingerprint";
 import {
   decodeSequenceMediaBindingSet,
@@ -125,6 +126,8 @@ export function validateStartIntent(
     // The digest must be of exactly the files this Start will load, and absent when there are none.
     authorization.asset_choice_fingerprint !==
       assetChoiceFingerprint(intent.modelFiles) ||
+    (authorization.canvas_parameters !== undefined &&
+      decodeCanvasParameters(authorization.canvas_parameters) === undefined) ||
     authorization.explicit_intent !== "generate_approved_sequence"
   )
     throw new ManagedSerialSequenceRunnerError("invalid_start_intent");
@@ -301,6 +304,34 @@ export function serialProjectionProgress(
     nextIndex,
     lastSuccessfulTerminalFingerprint,
   });
+}
+
+/** Whether a prepared child is not the one the runner asked for. */
+export function preparedExecutionDrifted(
+  prepared: ManagedSequenceMutationResult,
+  current: ParentAuthority,
+  segmentId: string,
+  predecessorTerminalFingerprint: string | null,
+): boolean {
+  const execution = prepared.execution;
+  return (
+    execution === null ||
+    execution.segmentId !== segmentId ||
+    execution.parentSequenceId !== current.parentSequenceId ||
+    execution.parentAuthorizationFingerprint !==
+      current.authorizationFingerprint ||
+    execution.slotRevision !== prepared.revision ||
+    execution.predecessorTerminalFingerprint !== predecessorTerminalFingerprint
+  );
+}
+
+export function childPlanInvalid(plan: ManagedSerialChildPlan): boolean {
+  return (
+    typeof plan.workflowAuthority !== "object" ||
+    plan.workflowAuthority === null ||
+    !fingerprint.test(plan.activeWorkflowFingerprint) ||
+    !fingerprint.test(plan.previousOwnedProjectionFingerprint)
+  );
 }
 
 export function validateReuseAuthority(

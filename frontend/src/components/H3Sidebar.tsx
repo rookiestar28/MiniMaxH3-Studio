@@ -94,6 +94,7 @@ import type {
   ProviderSettingsProjection,
 } from "../contracts/providerSettingsCodec";
 import type {
+  AssistedContextShortfall,
   AssistedFailureId,
   AssistedPromptProposalProjection,
 } from "../contracts/assistedPromptProposalCodec";
@@ -187,6 +188,10 @@ export type AppModeDraft = {
 const APP_MODE_INTENT_SEEDS: ReadonlySet<string> = new Set(
   SUPPORTED_LOCALES.map((locale) => sidebarCatalog[locale].intentSeed),
 );
+
+export function isSeededUserIntent(userIntent: string): boolean {
+  return APP_MODE_INTENT_SEEDS.has(userIntent);
+}
 
 export function seededUserIntent(userIntent: string, locale: unknown): string {
   return APP_MODE_INTENT_SEEDS.has(userIntent)
@@ -1516,6 +1521,7 @@ export function H3Sidebar({
   assistedProposal,
   assistedBusy,
   assistedFailure,
+  assistedShortfall,
   onProviderIntent,
   providerRejection,
   providerBusy,
@@ -1597,6 +1603,7 @@ export function H3Sidebar({
   assistedProposal?: AssistedPromptProposalProjection;
   assistedBusy?: boolean;
   assistedFailure?: AssistedFailureId;
+  assistedShortfall?: AssistedContextShortfall;
   onProviderIntent?(
     intent: ProviderIntent,
     payload?: ProviderIntentPayload,
@@ -2250,6 +2257,7 @@ export function H3Sidebar({
               assistedProposal={assistedProposal}
               assistedBusy={assistedBusy}
               assistedFailure={assistedFailure}
+              assistedShortfall={assistedShortfall}
             />
           ) : state.status === "projected" ? (
             <div

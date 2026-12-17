@@ -361,6 +361,8 @@ describe("visual Ref2VA prepared context V2", () => {
       ...visualPreparedContextWire(["image"]),
       task_mode: "fl2va",
       sequence_task_mode: "fl2va",
+      // A frame sequence takes its size from its first frame.
+      geometry_donor_asset_id: "first_frame_1",
       profile,
       profile_fingerprint: sha256Text(JSON.stringify(profile)),
       ordered_references: roles.map((role, index) => ({

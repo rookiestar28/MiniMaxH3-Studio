@@ -20,6 +20,7 @@ describe("private prepared sequence media materialization", () => {
     ["fl2va", "fl2va"],
     ["l2va", "l2va"],
     ["t2va", "fl2va"],
+    ["t2va", "l2va"],
   ] as const)(
     "maps retained bindings for child %s of %s without consulting the replaced canvas",
     (task, global) => {
@@ -35,13 +36,17 @@ describe("private prepared sequence media materialization", () => {
           type: "LoadImage",
           widgetValues: ["synthetic/last_frame.png", "image"],
         });
+      // A child that does not load the chain's size image takes it as a geometry-only donor.
+      const sizeRole = global === "l2va" ? "last_frame" : "first_frame";
+      const loadsIt =
+        global === "l2va" ? task === "l2va" : ["i2va", "fl2va"].includes(task);
       expect(media.geometryDonor).toEqual(
-        task === "t2va" && global === "i2va"
-          ? {
+        loadsIt
+          ? undefined
+          : {
               type: "LoadImage",
-              widgetValues: ["synthetic/first_frame.png", "image"],
-            }
-          : undefined,
+              widgetValues: [`synthetic/${sizeRole}.png`, "image"],
+            },
       );
       for (const source of [
         media.firstFrame,
@@ -52,10 +57,15 @@ describe("private prepared sequence media materialization", () => {
     },
   );
 
-  it.each(["i2va", "t2va", "fl2va"] as const)(
-    "reroutes every %s consumer through the exact retained region without source dimensions",
-    (task) => {
-      const global = task === "fl2va" ? "fl2va" : "i2va";
+  it.each([
+    ["i2va", "i2va"],
+    ["t2va", "i2va"],
+    ["fl2va", "fl2va"],
+    ["l2va", "fl2va"],
+    ["t2va", "l2va"],
+  ] as const)(
+    "reroutes every %s consumer of %s through the exact retained region without source dimensions",
+    (task, global) => {
       const { inputs, prepared } = fixture(task, global, true);
       const media = resolvePreparedSequenceSpliceMedia(inputs, prepared);
       const spliced = spliceContextPipeline(
@@ -103,6 +113,35 @@ describe("private prepared sequence media materialization", () => {
         prepared.bindings!.entries.length,
       );
       expect(validateSerializedLinks(graph, nodes)).toBeUndefined();
+    },
+  );
+
+  it.each([
+    ["t2va", "fl2va"],
+    ["l2va", "fl2va"],
+    ["t2va", "l2va"],
+  ] as const)(
+    "takes no donor for child %s of %s where the canvas carries the size",
+    (task, global) => {
+      const { inputs, prepared } = fixture(task, global);
+      const canvasParameters = { aspect_ratio: "16:9 (Widescreen)" };
+      const own = (prepared.bindings?.entries ?? []).filter(
+        (row) => row.asset_id !== prepared.geometryDonorAssetId,
+      );
+      const media = resolvePreparedSequenceSpliceMedia(inputs, {
+        ...prepared,
+        bindings:
+          own.length === 0 ? null : { ...prepared.bindings!, entries: own },
+        geometryDonorAssetId: null,
+        canvasParameters,
+      });
+      expect(media.geometryDonor).toBeUndefined();
+      expect(() =>
+        resolvePreparedSequenceSpliceMedia(inputs, {
+          ...prepared,
+          canvasParameters,
+        }),
+      ).toThrow(/sequence_media/);
     },
   );
 

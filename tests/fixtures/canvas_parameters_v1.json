@@ -1,0 +1,21 @@
+{
+  "every_setting": {
+    "aspect_ratio": "16:9 (Widescreen)",
+    "clip_device": "cpu",
+    "denoise": "3fe999999999999a",
+    "megapixels": "3fdae147ae147ae1",
+    "multiple": 16,
+    "noise_seed": 9007199254740991,
+    "ref_image_size": "max",
+    "sampler_name": "euler",
+    "scheduler": "beta",
+    "schema": "h3.context.canvas_parameters.v1",
+    "upscale_method": "lanczos",
+    "weight_dtype": "fp8_e4m3fn"
+  },
+  "explicit_size": {
+    "height": 544,
+    "schema": "h3.context.canvas_parameters.v1",
+    "width": 960
+  }
+}

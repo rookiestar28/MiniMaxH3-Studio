@@ -7,14 +7,19 @@ export function preparedSequenceMediaFixture(
   global: PreparedSequenceMedia["sequenceTaskMode"],
   cropped = false,
 ) {
-  const roles =
+  // The one image every segment of the chain takes its size from; the backend always binds it.
+  const sizeRole = global === "l2va" ? "last_frame" : "first_frame";
+  const childRoles =
     task === "fl2va"
       ? ["first_frame", "last_frame"]
-      : task === "i2va" || global === "i2va"
+      : task === "i2va"
         ? ["first_frame"]
         : task === "l2va"
           ? ["last_frame"]
           : [];
+  const roles = ["first_frame", "last_frame"].filter(
+    (role) => role === sizeRole || childRoles.includes(role),
+  );
   const rows = roles.map((role, index) => ({
     asset_id: `${role}_1`,
     role,
@@ -67,7 +72,7 @@ export function preparedSequenceMediaFixture(
           entries: rows,
         })
       : null,
-    geometryDonorAssetId: global === "i2va" ? "first_frame_1" : null,
+    geometryDonorAssetId: `${sizeRole}_1`,
   };
   return { inputs, prepared };
 }

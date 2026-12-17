@@ -116,6 +116,7 @@ export type NleWorkspaceBinding = Readonly<{
     detachSequence(): Promise<void>;
     reattachSequence(): Promise<void>;
     resumeSequence(): Promise<void>;
+    answerReplaceQuestion(replace: boolean): void;
     cancelSequence(): Promise<void>;
     retrySegment(segmentId: string): Promise<void>;
     refreshSequence(): Promise<void>;

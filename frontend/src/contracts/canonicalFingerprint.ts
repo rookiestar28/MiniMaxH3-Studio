@@ -145,8 +145,13 @@ export function inertImmutable(
   });
 }
 
+/** The same digest form for bytes, for pages where the browser offers no native digest. */
+export function sha256Bytes(bytes: Uint8Array): string {
+  return `sha256:${hex(digestBytes(bytes))}`;
+}
+
 export function sha256Text(value: string): string {
-  return `sha256:${hex(digestBytes(new TextEncoder().encode(value)))}`;
+  return sha256Bytes(new TextEncoder().encode(value));
 }
 
 export function canonicalStringFingerprint(value: string): string {

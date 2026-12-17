@@ -519,6 +519,20 @@ describe("M25-16 sequence pane B1 controls", () => {
     expect(resumable.binding.actions.resumeSequence).toHaveBeenCalledTimes(1);
     expect(resumable.binding.actions.startSequence).not.toHaveBeenCalled();
     cleanup();
+    // A held run is resumed with the same key, and its line says what to do first.
+    const held = subject({
+      sequence: { ui: "workflow_not_current", parentSequenceId: "parent.1" },
+    });
+    expect(held.control("sequence.resume").disabled).toBe(false);
+    expect(held.control("sequence.detach").disabled).toBe(true);
+    expect(held.control("sequence.cancel").disabled).toBe(false);
+    expect(
+      held.view.container.querySelector('[data-h3-nle-status="workflow-hold"]')
+        ?.textContent,
+    ).toContain("Return to the workflow this sequence started in");
+    fireEvent.click(held.control("sequence.resume"));
+    expect(held.binding.actions.resumeSequence).toHaveBeenCalledTimes(1);
+    cleanup();
     const noPointer = subject({ sequence: { ui: "idle" }, pointer: false });
     expect(noPointer.control("sequence.reattach").disabled).toBe(true);
     expect(noPointer.control("sequence.refresh").disabled).toBe(true);
@@ -535,6 +549,12 @@ describe("M25-16 sequence pane B1 controls", () => {
         '[data-h3-nle-status="recovery-pointer"]',
       ),
     ).not.toBeNull();
+    // A stored pointer on an idle pane means the page was reloaded under a run.
+    expect(
+      withPointer.view.container.querySelector(
+        '[data-h3-nle-status="recovery-pointer"]',
+      )?.textContent,
+    ).toContain("interrupted when the page reloaded");
     expect(withPointer.control("sequence.reattach").disabled).toBe(false);
   });
 

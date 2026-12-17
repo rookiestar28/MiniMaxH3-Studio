@@ -9,6 +9,7 @@ import time
 from collections.abc import Callable
 from contextlib import ExitStack
 from dataclasses import dataclass
+from pathlib import Path
 from typing import NoReturn, SupportsIndex
 
 from ..core.authoring_render_jobs import RenderJobLimits
@@ -191,9 +192,13 @@ class AuthoringRenderJobSources:
 
         video = source.video
         generated = source.generated
-        if video is not None and video.current() and video._path is not None:
-            source_path = video._path
+        original: tuple[Path, str] | None = None
+        if video is not None and video.current() and video.media_path is not None:
+            source_path = video.media_path
             current = video.current
+            # A converted copy carries the claim; its original must still be proven on every read.
+            if video.original_fingerprint is not None and video._path is not None:
+                original = (video._path, video.original_fingerprint)
         elif generated is not None and generated.current() and generated.path is not None:
             source_path = generated.path
             current = generated.current
@@ -203,6 +208,19 @@ class AuthoringRenderJobSources:
             raise RenderSourceLeaseError("source_replaced")
         body: bytearray | None = None
         try:
+            if original is not None and video is not None:
+                body, fingerprint = _read_regular_media_body(
+                    original[0],
+                    video._maximum_bytes,
+                    deadline=self._deadline,
+                    cancellation=self,
+                    clock=self._clock,
+                )
+                body.clear()
+                self._guard()
+                if fingerprint != original[1]:
+                    self._failure = "source_replaced"
+                    self._guard()
             body, fingerprint = _read_regular_media_body(
                 source_path,
                 source.size,
@@ -275,12 +293,7 @@ def _transfer_source(claim: AuthoringRenderSourceClaim, limits: RenderJobLimits)
             raise RenderSourceLeaseError("source_replaced")
         # This duplicates only a factory-admitted identity, never a caller locator. The original
         # receipt may release its wrapper after handoff without erasing this job's verifier.
-        owned = _PathBackedAuthoringVideoSource(
-            root=source._root,
-            path=source._path,
-            identity=source._identity,
-            maximum_bytes=min(source._maximum_bytes, limits.max_source_bytes),
-        )
+        owned = source.duplicate(maximum_bytes=min(source._maximum_bytes, limits.max_source_bytes))
         return _JobSource(claim.source_fingerprint, claim.byte_count, None, owned, None, timing)
     if type(source) is GeneratedAuthoringVideoSource and claim.origin is SourceOrigin.GENERATED:
         # IMPORTANT: transfer a borrower, not the workspace owner.  A running render may outlive

@@ -4,17 +4,25 @@
 // qualification, B1 detach/reattach/resume map runner dispositions to typed UI states, and the
 // bounded ETag poll stops with the overlay.
 
+import { render } from "@testing-library/react";
+import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { observeOwnedGraph } from "../src/host/ownedGraphIdentity";
 import { createProductionManagedChildResolver } from "../src/host/productionManagedChildResolver";
+import type { GenerationCanvas } from "../src/host/generationCanvas";
 import { existingManagedHostGraphFixture } from "./support/managedHostGraphFixture";
+import { bindingFixture } from "./support/nleWorkspaceBinding";
 import {
   PLAIN_REASON_TABLES,
   plainReason,
 } from "../src/components/plainReasons";
 import { H3_NODE_TYPES } from "../src/host/graphAdapter";
-import type { ManagedSequenceState } from "../src/host/managedSequenceClient";
+import {
+  managedSequenceSlotStates,
+  type ManagedSequenceState,
+} from "../src/host/managedSequenceClient";
+import { NLE_ENDED_SEQUENCE_READ_BOUND_MS } from "../src/lifecycle/nleSequenceFinalRows";
 import {
   NLE_SEQUENCE_POLL_INTERVAL_MS,
   createNleWorkspaceSession,
@@ -42,6 +50,13 @@ import {
   type ParentKind,
 } from "./support/visualParentGraphFixture";
 import { wholeShotTooLong } from "../src/state/storyboardScript";
+import { NleSequencePanel } from "../src/components/nle/NleSequencePanel";
+import { reattachUi } from "../src/lifecycle/nleSequenceUi";
+import {
+  NLE_IN_FLIGHT_SLOT_STATES,
+  projectionRowsAreFinal,
+  sequenceRowsAreCurrent,
+} from "../src/state/nleWorkspaceState";
 
 type Snapshot = {
   attached: boolean;
@@ -51,6 +66,7 @@ type Snapshot = {
   activeSegmentId: string | null;
   activeQueuePromptId: string | null;
   failure: string | null;
+  holdReason?: "workflow_not_current" | null;
 };
 
 function subject() {
@@ -99,6 +115,13 @@ function subject() {
       turbo: "present" | "absent" | "relocated" | undefined;
       hasSwitch: boolean;
     }> => ({ turbo: "present", hasSwitch: true }),
+  );
+  // what Start reads from the canvas, by default nothing the user set.
+  const generationCanvas = vi.fn(
+    async (
+      _visible: unknown,
+      _request: { taskMode: string; continuousJoins: boolean },
+    ): Promise<GenerationCanvas> => ({ status: "ready", values: {} }),
   );
   const actions = {
     renderCurrent: vi.fn(),
@@ -154,7 +177,7 @@ function subject() {
       managedSequenceReattachStore: { read: vi.fn(() => pointer) },
       managedSequenceClient: { read: sequenceRead },
       authoringOutputCapabilityClient: { read: vi.fn() },
-      appModeController: { fastGenerationFamily },
+      appModeController: { fastGenerationFamily, generationCanvas },
     },
     actions,
   } as unknown as ShellRuntime;
@@ -179,6 +202,7 @@ function subject() {
     sequenceRead,
     runProductionIntent,
     fastGenerationFamily,
+    generationCanvas,
     snapshot,
     expand,
     setPointer: (value: typeof pointer) => {
@@ -208,6 +232,14 @@ async function planThroughImport(
   await ctx.nle.nleAdmitStoryboard("canonical_optimized_prompt");
   await ctx.nle.nlePropose();
   await ctx.nle.nleApproveAndImportPlan();
+}
+
+/** Generate over a filled tab asks first; this answers yes, as the user would. */
+async function generate(ctx: ReturnType<typeof subject>) {
+  const started = ctx.nle.nleStartSequence();
+  expect(ctx.session.nleWorkspace.sequence.replaceQuestion).toBe(true);
+  ctx.nle.nleAnswerReplaceQuestion(true);
+  await started;
 }
 
 //  A1: the factory runs for real; the spy only reads what the session handed it. The
@@ -333,7 +365,7 @@ describe("sequence projection failure precedence", () => {
 
   it.each([
     ["succeeded", "finished"],
-    ["cancelled", "finished"],
+    ["cancelled", "cancelled"],
     ["paused_failure", "failed"],
   ] as const)(
     "keeps explicit %s parent authority over a local failure",
@@ -485,7 +517,7 @@ describe("M25-16 planning inside the workspace", () => {
       });
     ctx.deps.inputGeometryClient = { observe };
     expect(observe).not.toHaveBeenCalled();
-    await ctx.nle.nleStartSequence();
+    await generate(ctx);
     expect(ctx.actions.startManagedSerialSequence).not.toHaveBeenCalled();
     expect(ctx.session.nleWorkspace.sequence).toMatchObject({
       ui: "idle",
@@ -494,7 +526,7 @@ describe("M25-16 planning inside the workspace", () => {
     });
     expect(ctx.nle.nleSequenceStartable()).toBe(true);
     expect(ctx.session.nleWorkspace.readiness.status).toBe("ready");
-    await ctx.nle.nleStartSequence();
+    await generate(ctx);
     expect(observe).toHaveBeenCalledTimes(2);
     expect(
       ctx.actions.startManagedSerialSequence,
@@ -561,7 +593,7 @@ describe("M25-16 planning inside the workspace", () => {
       }),
     };
 
-    await ctx.nle.nleStartSequence();
+    await generate(ctx);
 
     expect(ctx.actions.startManagedSerialSequence).not.toHaveBeenCalled();
     expect(ctx.session.nleWorkspace.sequence).toMatchObject({
@@ -606,7 +638,7 @@ describe("M25-16 planning inside the workspace", () => {
       const { ctx, image, video } = await ref2vaSubject(both);
       expect(image).not.toHaveBeenCalled();
       expect(video).not.toHaveBeenCalled();
-      await ctx.nle.nleStartSequence();
+      await generate(ctx);
       expect(image).toHaveBeenCalledTimes(1);
       expect(video).toHaveBeenCalledTimes(1);
       expect(
@@ -632,7 +664,7 @@ describe("M25-16 planning inside the workspace", () => {
         ["image"],
       );
       delete ctx.deps.inputVideoIdentityClient;
-      await ctx.nle.nleStartSequence();
+      await generate(ctx);
       expect(image).toHaveBeenCalledTimes(1);
       expect(video).not.toHaveBeenCalled();
       expect(ctx.actions.startManagedSerialSequence).toHaveBeenCalledTimes(1);
@@ -642,7 +674,7 @@ describe("M25-16 planning inside the workspace", () => {
       const { ctx, image, video } = await ref2vaSubject([
         { asset_id: "audio_1", kind: "audio" },
       ]);
-      await ctx.nle.nleStartSequence();
+      await generate(ctx);
       expect(image).not.toHaveBeenCalled();
       expect(video).not.toHaveBeenCalled();
       const [intent] = ctx.actions.startManagedSerialSequence.mock
@@ -654,7 +686,7 @@ describe("M25-16 planning inside the workspace", () => {
     it("refuses a video recipe without a video observer before any receipt is spent", async () => {
       const { ctx, image } = await ref2vaSubject(both);
       delete ctx.deps.inputVideoIdentityClient;
-      await ctx.nle.nleStartSequence();
+      await generate(ctx);
       expect(image).not.toHaveBeenCalled();
       expect(ctx.actions.startManagedSerialSequence).not.toHaveBeenCalled();
       expect(ctx.session.nleWorkspace.sequence).toMatchObject({
@@ -671,7 +703,7 @@ describe("M25-16 planning inside the workspace", () => {
         g.seen("loader0").widgets_values = ["synthetic/changed.native"];
         return imageReceipt();
       });
-      await ctx.nle.nleStartSequence();
+      await generate(ctx);
       expect(ctx.actions.startManagedSerialSequence).not.toHaveBeenCalled();
       expect(ctx.session.nleWorkspace.sequence).toMatchObject({
         failure: "sequence_media_changed",
@@ -681,12 +713,12 @@ describe("M25-16 planning inside the workspace", () => {
     it("leaves a refused capture retryable and captures fresh receipts on the next Generate", async () => {
       const { ctx, image, video } = await ref2vaSubject(both);
       video.mockRejectedValueOnce(new Error("synthetic unavailable"));
-      await ctx.nle.nleStartSequence();
+      await generate(ctx);
       expect(ctx.actions.startManagedSerialSequence).not.toHaveBeenCalled();
       expect(ctx.session.nleWorkspace.sequence).toMatchObject({
         failure: "sequence_media_unavailable",
       });
-      await ctx.nle.nleStartSequence();
+      await generate(ctx);
       expect(image).toHaveBeenCalledTimes(2);
       expect(video).toHaveBeenCalledTimes(2);
       expect(ctx.actions.startManagedSerialSequence).toHaveBeenCalledTimes(1);
@@ -1201,6 +1233,75 @@ describe("M25-16 readiness and managed sequence inside the workspace", () => {
     );
   });
 
+  it("authorizes the settings read from the canvas", async () => {
+    const ctx = subject();
+    await planThroughImport(ctx);
+    await ctx.nle.nleRequestReadiness();
+    ctx.generationCanvas.mockResolvedValueOnce({
+      status: "ready",
+      values: { sampler_name: "euler", noise_seed: 7 },
+    });
+    await ctx.nle.nleStartSequence();
+    expect(ctx.generationCanvas).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      { taskMode: "t2va", continuousJoins: false },
+    );
+    expect(
+      ctx.actions.startManagedSerialSequence,
+    ).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        authorization: expect.objectContaining({
+          canvas_parameters: {
+            schema: "h3.context.canvas_parameters.v1",
+            sampler_name: "euler",
+            noise_seed: 7,
+          },
+        }),
+      }),
+      expect.anything(),
+    );
+  });
+
+  it("starts nothing where the canvas is refused, and names the node", async () => {
+    const ctx = subject();
+    await planThroughImport(ctx);
+    await ctx.nle.nleRequestReadiness();
+    ctx.generationCanvas.mockResolvedValueOnce({
+      status: "refused",
+      failure: "canvas_size_unreadable",
+      failureNode: "CustomResolution",
+    });
+    await ctx.nle.nleStartSequence();
+    expect(ctx.actions.startManagedSerialSequence).not.toHaveBeenCalled();
+    expect(ctx.session.nleWorkspace.sequence).toMatchObject({
+      ui: "idle",
+      failure: "canvas_size_unreadable",
+      failureNode: "CustomResolution",
+      busy: false,
+    });
+    expect(ctx.nle.nleSequenceStartable()).toBe(true);
+  });
+
+  it("starts nothing where the plan moved while the canvas was read", async () => {
+    const ctx = subject();
+    await planThroughImport(ctx);
+    await ctx.nle.nleRequestReadiness();
+    ctx.generationCanvas.mockImplementationOnce(async () => {
+      const workspace = ctx.session.nleWorkspace;
+      ctx.session.nleWorkspace = Object.freeze({
+        ...workspace,
+        planning: Object.freeze({
+          ...workspace.planning,
+          plan: { ...workspace.planning.plan! },
+        }),
+      });
+      return { status: "ready", values: {} };
+    });
+    await ctx.nle.nleStartSequence();
+    expect(ctx.actions.startManagedSerialSequence).not.toHaveBeenCalled();
+    expect(ctx.session.nleWorkspace.sequence.failure).toBe("canvas_changed");
+  });
+
   it("starts exactly the qualified plan through the accepted runner and polls while expanded", async () => {
     const ctx = subject();
     ctx.expand();
@@ -1267,6 +1368,55 @@ describe("M25-16 readiness and managed sequence inside the workspace", () => {
     expect(ctx.sequenceRead).toHaveBeenCalledTimes(reads);
   });
 
+  // A sequence writes only into the workflow where Generate was pressed. The replace question and
+  // the reads after it wait on the user, who may switch tabs meanwhile; the Start must still carry
+  // the tab that was shown at the press, never the one shown when the question is answered.
+  it("hands the Start the workflow shown at the press, not the one shown when the replace question is answered", async () => {
+    const ctx = subject();
+    ctx.expand();
+    await planThroughImport(ctx);
+    await ctx.nle.nleRequestReadiness();
+    const tabA = {};
+    const tabB = {};
+    let active: object = tabA;
+    ctx.deps.app = {
+      extensionManager: {
+        workflow: {
+          get activeWorkflow() {
+            return active;
+          },
+        },
+      },
+      graph: { serialize: () => ({ nodes: [{ id: 1 }], links: [] }) },
+    };
+
+    const started = ctx.nle.nleStartSequence();
+    expect(ctx.session.nleWorkspace.sequence.replaceQuestion).toBe(true);
+    // The user switches to another tab while the question is open, then answers yes.
+    active = tabB;
+    ctx.nle.nleAnswerReplaceQuestion(true);
+    await started;
+
+    const [, bindings] = (
+      ctx.actions.startManagedSerialSequence as ReturnType<typeof vi.fn>
+    ).mock.calls[0] as [unknown, { generatedOn?: object }];
+    expect(bindings.generatedOn).toBe(tabA);
+  });
+
+  it("hands the Start no workflow when no tab was open at the press", async () => {
+    const ctx = subject();
+    ctx.expand();
+    await planThroughImport(ctx);
+    await ctx.nle.nleRequestReadiness();
+
+    await ctx.nle.nleStartSequence();
+
+    const [, bindings] = (
+      ctx.actions.startManagedSerialSequence as ReturnType<typeof vi.fn>
+    ).mock.calls[0] as [unknown, { generatedOn?: object }];
+    expect(bindings.generatedOn).toBeUndefined();
+  });
+
   it("gives the child resolver the host fetchApi bound to its api object", async () => {
     // The host's api.fetchApi reads `this` (its user header), so a detached reference throws a
     // TypeError before any request is sent, and the first child fails as managed_sequence_failed.
@@ -1331,13 +1481,16 @@ describe("M25-16 readiness and managed sequence inside the workspace", () => {
   it("refuses a start whose readiness does not qualify the exact plan", async () => {
     const ctx = subject();
     await planThroughImport(ctx);
-    ctx.readinessSend.mockResolvedValueOnce({
+    // Start reads the readiness again, so every answer names another plan, not only the first.
+    // Each read gets its own object, as the real client decodes one per response: Start tells a
+    // read that ran from one that did not by the object it finds.
+    ctx.readinessSend.mockImplementation(async () => ({
       ...readyReadiness(),
       qualification: {
         ...(readyReadiness().qualification as Record<string, unknown>),
         production_plan_fingerprint: fp("9"),
       },
-    });
+    }));
     await ctx.nle.nleRequestReadiness();
     await ctx.nle.nleStartSequence();
     expect(ctx.actions.startManagedSerialSequence).not.toHaveBeenCalled();
@@ -1345,6 +1498,140 @@ describe("M25-16 readiness and managed sequence inside the workspace", () => {
     expect(ctx.session.nleWorkspace.readiness.error).toBe(
       "managed_start_unqualified",
     );
+  });
+
+  // A qualification lives 60 seconds and the server refuses a Start that carries an expired one.
+  // Start therefore never uses the readiness held in the session: it reads it again after the last
+  // user decision, and goes on only with that answer.
+  describe("the readiness read again when Start begins", () => {
+    const freshReadiness = () => ({
+      ...readyReadiness(),
+      qualification_fingerprint: fp("9"),
+    });
+    const intentOf = (ctx: ReturnType<typeof subject>) =>
+      (ctx.actions.startManagedSerialSequence as ReturnType<typeof vi.fn>).mock
+        .calls[0]![0] as { qualificationFingerprint: string };
+    const requests = (ctx: ReturnType<typeof subject>) =>
+      ctx.readinessSend.mock.calls as unknown as [
+        string,
+        string,
+        Record<string, unknown>,
+      ][];
+    async function held() {
+      const ctx = subject();
+      ctx.expand();
+      await planThroughImport(ctx);
+      await ctx.nle.nleRequestReadiness();
+      return ctx;
+    }
+
+    it("authorizes with the fresh fingerprint when the held readiness is older than its lifetime", async () => {
+      const ctx = await held();
+      expect(ctx.readinessSend).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(61_000);
+      ctx.readinessSend.mockResolvedValueOnce(freshReadiness());
+      await ctx.nle.nleStartSequence();
+      expect(ctx.readinessSend).toHaveBeenCalledTimes(2);
+      // The same route and the same exact selection as the button.
+      expect(requests(ctx)[1]![1]).toBe("prepare_managed_readiness");
+      expect(requests(ctx)[1]![2]).toEqual(requests(ctx)[0]![2]);
+      expect(ctx.actions.startManagedSerialSequence).toHaveBeenCalledOnce();
+      expect(intentOf(ctx).qualificationFingerprint).toBe(fp("9"));
+      expect(ctx.session.nleWorkspace.readiness).toMatchObject({
+        status: "ready",
+        readiness: { qualification_fingerprint: fp("9") },
+      });
+    });
+
+    it("starts nothing when the answer holds the plan, and shows the reason", async () => {
+      const ctx = await held();
+      ctx.readinessSend.mockResolvedValueOnce({
+        ...readyReadiness(),
+        status: "held",
+        reason: "host_capability_mismatch",
+        qualification_fingerprint: null,
+        qualification: null,
+      });
+      await ctx.nle.nleStartSequence();
+      expect(ctx.actions.startManagedSerialSequence).not.toHaveBeenCalled();
+      expect(ctx.session.nleWorkspace.readiness).toMatchObject({
+        status: "held",
+        readiness: { reason: "host_capability_mismatch" },
+      });
+      expect(ctx.session.nleWorkspace.sequence).toMatchObject({
+        ui: "idle",
+        busy: false,
+      });
+    });
+
+    it("starts nothing when the read fails, and shows the readiness failure", async () => {
+      const ctx = await held();
+      ctx.readinessSend.mockRejectedValueOnce(new Error("offline"));
+      await ctx.nle.nleStartSequence();
+      expect(ctx.actions.startManagedSerialSequence).not.toHaveBeenCalled();
+      expect(ctx.session.nleWorkspace.readiness).toMatchObject({
+        status: "error",
+        error: "managed_readiness_unavailable",
+      });
+    });
+
+    it("starts nothing when the answer qualifies another plan", async () => {
+      const ctx = await held();
+      ctx.readinessSend.mockResolvedValueOnce({
+        ...readyReadiness(),
+        qualification: {
+          ...(readyReadiness().qualification as Record<string, unknown>),
+          production_plan_fingerprint: fp("9"),
+        },
+      });
+      await ctx.nle.nleStartSequence();
+      expect(ctx.actions.startManagedSerialSequence).not.toHaveBeenCalled();
+      expect(ctx.session.nleWorkspace.readiness).toMatchObject({
+        status: "error",
+        error: "managed_start_unqualified",
+      });
+    });
+
+    it("does not start a plan that a material edit dropped while the readiness was being read", async () => {
+      const ctx = await held();
+      let release: (value: Record<string, unknown>) => void = () => undefined;
+      ctx.readinessSend.mockReturnValueOnce(
+        new Promise((resolve) => {
+          release = resolve;
+        }),
+      );
+      const pending = ctx.nle.nleStartSequence();
+      await vi.waitFor(() =>
+        expect(ctx.readinessSend).toHaveBeenCalledTimes(2),
+      );
+      ctx.nle.nleSetTargetSeconds(30);
+      release(freshReadiness());
+      await pending;
+      expect(ctx.actions.startManagedSerialSequence).not.toHaveBeenCalled();
+      expect(ctx.session.nleWorkspace.sequence).toMatchObject({
+        ui: "idle",
+        busy: false,
+      });
+    });
+
+    it("lets a second click start nothing while the read is open", async () => {
+      const ctx = await held();
+      let release: (value: Record<string, unknown>) => void = () => undefined;
+      ctx.readinessSend.mockReturnValueOnce(
+        new Promise((resolve) => {
+          release = resolve;
+        }),
+      );
+      const first = ctx.nle.nleStartSequence();
+      await vi.waitFor(() =>
+        expect(ctx.readinessSend).toHaveBeenCalledTimes(2),
+      );
+      await ctx.nle.nleStartSequence();
+      expect(ctx.readinessSend).toHaveBeenCalledTimes(2);
+      release(freshReadiness());
+      await first;
+      expect(ctx.actions.startManagedSerialSequence).toHaveBeenCalledOnce();
+    });
   });
 
   it("maps B1 detach, reattach, resume and cancel onto typed UI states", async () => {
@@ -1496,7 +1783,7 @@ describe("M25-16 readiness and managed sequence inside the workspace", () => {
 
   it.each([
     ["succeeded", "finished"],
-    ["cancelled", "finished"],
+    ["cancelled", "cancelled"],
     ["paused_failure", "failed"],
     ["paused_unknown_ownership", "paused_unknown_ownership"],
   ] as const)(
@@ -1528,7 +1815,14 @@ describe("M25-16 readiness and managed sequence inside the workspace", () => {
     ctx.setPointer(undefined);
     await ctx.nle.nleRefreshSequenceProjection();
     expect(ctx.session.nleWorkspace.sequence.ui).toBe("finished");
-    expect(ctx.sequenceRead).not.toHaveBeenCalled();
+    // The pointer is gone, so the final rows are asked for once, with the read authority the run
+    // held. This read replaces the earlier rule that no read follows a cleared pointer.
+    expect(ctx.sequenceRead).toHaveBeenCalledTimes(1);
+    expect(ctx.sequenceRead.mock.calls[0]!.slice(0, 3)).toEqual([
+      "parent.1",
+      fp("f"),
+      undefined,
+    ]);
   });
 
   it("reads the Production projection once when the sequence finishes, so assembly reflects it", async () => {
@@ -1590,7 +1884,7 @@ describe("M25-16 readiness and managed sequence inside the workspace", () => {
     expect(ctx.session.nleWorkspace.sequence.ui).toBe("failed");
     expect(ctx.nle.nleSequenceStartable()).toBe(false);
     await ctx.nle.nleCancelSequence();
-    expect(ctx.session.nleWorkspace.sequence.ui).toBe("finished");
+    expect(ctx.session.nleWorkspace.sequence.ui).toBe("cancelled");
     expect(ctx.nle.nleSequenceStartable()).toBe(true);
   });
 
@@ -1604,8 +1898,51 @@ describe("M25-16 readiness and managed sequence inside the workspace", () => {
     await ctx.nle.nleStartSequence();
     await ctx.nle.nleCancelSequence();
     expect(ctx.actions.cancelManagedSerialSequence).toHaveBeenCalledTimes(1);
-    expect(ctx.session.nleWorkspace.sequence.ui).toBe("finished");
+    expect(ctx.session.nleWorkspace.sequence.ui).toBe("cancelled");
   });
+
+  it("M26-82: a cancelled sequence is terminal: one projection read, no polling, no second cancel", async () => {
+    const ctx = subject();
+    ctx.expand();
+    await planThroughImport(ctx);
+    await ctx.nle.nleRequestReadiness();
+    await ctx.nle.nleStartSequence();
+    const readsBefore = ctx.runProductionIntent.mock.calls.length;
+    await ctx.nle.nleCancelSequence();
+    expect(ctx.session.nleWorkspace.sequence.ui).toBe("cancelled");
+    await vi.advanceTimersByTimeAsync(NLE_SEQUENCE_POLL_INTERVAL_MS + 1);
+    expect(ctx.session.nleWorkspace.sequence.polling).toBe(false);
+    const sequenceReads = ctx.sequenceRead.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(NLE_SEQUENCE_POLL_INTERVAL_MS * 3);
+    expect(ctx.sequenceRead).toHaveBeenCalledTimes(sequenceReads);
+    // The read that brings selection and Assemble back after a run.
+    expect(ctx.runProductionIntent.mock.calls.slice(readsBefore)).toEqual([
+      [{ action: "read_projection" }],
+    ]);
+    await ctx.nle.nleCancelSequence();
+    expect(ctx.actions.cancelManagedSerialSequence).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["cancelled", "cancelled"],
+    ["succeeded", "finished"],
+  ] as const)(
+    "M26-82: a reattach to a %s parent reads %s",
+    async (parentState, ui) => {
+      expect(reattachUi({ disposition: "current", parentState })).toBe(ui);
+      const ctx = subject();
+      ctx.expand();
+      ctx.setPointer({
+        parentSequenceId: "parent.9",
+        readAuthorityFingerprint: fp("f"),
+      });
+      (
+        ctx.actions.reattachManagedSerialSequence as ReturnType<typeof vi.fn>
+      ).mockResolvedValueOnce({ disposition: "current", parentState });
+      await ctx.nle.nleReattachSequence();
+      expect(ctx.session.nleWorkspace.sequence.ui).toBe(ui);
+    },
+  );
 
   it("offers assembly actions only when Production allows them", async () => {
     const ctx = subject();
@@ -2046,7 +2383,7 @@ describe("Production re-reads around a managed run", () => {
     const before = reads(ctx);
     offerSelectionOnRead(ctx);
     await ctx.nle.nleCancelSequence();
-    expect(ctx.session.nleWorkspace.sequence.ui).toBe("finished");
+    expect(ctx.session.nleWorkspace.sequence.ui).toBe("cancelled");
     expect(reads(ctx)).toBe(before + 1);
     expect(offered(ctx)).toBe(true);
   });
@@ -2083,7 +2420,7 @@ describe("Production re-reads around a managed run", () => {
     };
     const before = reads(ctx);
     offerSelectionOnRead(ctx);
-    await ctx.nle.nleStartSequence();
+    await generate(ctx);
     expect(ctx.session.nleWorkspace.sequence.ui).toBe("idle");
     expect(reads(ctx)).toBe(before + 1);
     expect(offered(ctx)).toBe(true);
@@ -2583,5 +2920,801 @@ describe("a text-only film that runs on its reference card", () => {
     expect(begins).toHaveLength(2);
     expect(begins[1]![1].expected_planning_revision).toBe(4);
     expect(ctx.session.nleWorkspace.planning.status).toBe("imported");
+  });
+});
+
+describe("a run that went on while the pane was gone", () => {
+  // The pane is retained across a view destroy, and no poll runs until something starts one.
+  const reopen = (ctx: ReturnType<typeof subject>) => {
+    (
+      ctx.deps.authoringOutputCapabilityClient as {
+        read: ReturnType<typeof vi.fn>;
+      }
+    ).read.mockResolvedValue(undefined);
+    ctx.session.nleWorkspace = Object.freeze({
+      ...ctx.session.nleWorkspace,
+      surface: Object.freeze({
+        ...ctx.session.nleWorkspace.surface,
+        status: "opening" as const,
+        generation: 1,
+      }),
+    });
+    ctx.nle.nleOverlayMounted(1);
+  };
+
+  it("shows the runner's state on reopen and polls again", async () => {
+    const ctx = subject();
+    Object.assign(ctx.snapshot, {
+      attached: true,
+      parentSequenceId: "parent.1",
+      parentState: "active",
+      activeSegmentId: "segment.two",
+      activeQueuePromptId: "prompt.2",
+    });
+    reopen(ctx);
+    expect(ctx.session.nleWorkspace.sequence.ui).toBe("detach_ready");
+    ctx.setPointer({
+      parentSequenceId: "parent.1",
+      readAuthorityFingerprint: fp("f"),
+    });
+    await vi.advanceTimersByTimeAsync(NLE_SEQUENCE_POLL_INTERVAL_MS);
+    expect(ctx.sequenceRead).toHaveBeenCalled();
+    ctx.nle.nleDisposeOverlay();
+  });
+
+  it("shows a hold that no backend revision announces", async () => {
+    const ctx = subject();
+    Object.assign(ctx.snapshot, {
+      attached: true,
+      parentSequenceId: "parent.1",
+      parentState: "active",
+      activeSegmentId: "segment.two",
+      activeQueuePromptId: "prompt.2",
+    });
+    ctx.setPointer({
+      parentSequenceId: "parent.1",
+      readAuthorityFingerprint: fp("f"),
+    });
+    reopen(ctx);
+    expect(ctx.session.nleWorkspace.sequence.ui).toBe("detach_ready");
+
+    // The runner holds the next segment; the parent read stays 304.
+    Object.assign(ctx.snapshot, {
+      activeSegmentId: null,
+      activeQueuePromptId: null,
+      holdReason: "workflow_not_current",
+    });
+    await vi.advanceTimersByTimeAsync(NLE_SEQUENCE_POLL_INTERVAL_MS);
+    expect(ctx.session.nleWorkspace.sequence.ui).toBe("workflow_not_current");
+    ctx.nle.nleDisposeOverlay();
+  });
+
+  it("starts no poll on open when this page holds no sequence", async () => {
+    const ctx = subject();
+    reopen(ctx);
+    await vi.advanceTimersByTimeAsync(NLE_SEQUENCE_POLL_INTERVAL_MS);
+    expect(ctx.session.nleWorkspace.sequence.ui).toBe("idle");
+    expect(ctx.sequenceRead).not.toHaveBeenCalled();
+    ctx.nle.nleDisposeOverlay();
+  });
+
+  it("offers Resume on a held run and presents no canvas identity", async () => {
+    const ctx = subject();
+    Object.assign(ctx.snapshot, {
+      attached: true,
+      parentSequenceId: "parent.1",
+      parentState: "active",
+      holdReason: "workflow_not_current",
+    });
+    reopen(ctx);
+    expect(ctx.session.nleWorkspace.sequence.ui).toBe("workflow_not_current");
+    await ctx.nle.nleResumeSequence();
+    expect(
+      ctx.actions.resumeManagedSerialSequence,
+    ).toHaveBeenCalledExactlyOnceWith(undefined);
+    ctx.nle.nleDisposeOverlay();
+  });
+
+  // The slot rows come only from a projection the server returned, in real slot states: `running`
+  // and `pending` at the start of a 3-segment run, `succeeded` at its end. The chip comes from the
+  // runner. These cases drive a run as a user does: read it once, collapse the sidebar, let it end.
+  type Subject = ReturnType<typeof subject>;
+  const FIRST_ROWS = ["running", "pending", "pending"];
+  const FINAL_ROWS = ["succeeded", "succeeded", "succeeded"];
+  const answer = (
+    state: "active" | "succeeded" | "paused_failure" | "cancelled",
+    slots: readonly string[],
+    etag: string,
+  ) =>
+    ({
+      status: 200,
+      etag,
+      projection: {
+        schema: "h3.context.managed_sequence_projection.v1",
+        parentSequenceId: "parent.1",
+        state,
+        revision: slots.length,
+        etag,
+        activeSegmentId: null,
+        slots: slots.map((slotState, index) => ({
+          segmentId: `segment.${index + 1}`,
+          ordinal: index + 1,
+          state: slotState,
+        })),
+      },
+    }) as never;
+  const rowStates = (ctx: Subject) =>
+    ctx.session.nleWorkspace.sequence.projection?.slots.map(
+      (slot) => slot.state,
+    );
+  const current = (ctx: Subject) =>
+    sequenceRowsAreCurrent(
+      ctx.session.nleWorkspace.sequence.ui,
+      ctx.session.nleWorkspace.sequence.projection,
+      ctx.session.nleWorkspace.sequence.lastReadFailed,
+    );
+  const runnerFinishes = (ctx: Subject) => {
+    Object.assign(ctx.snapshot, {
+      parentState: "succeeded",
+      attached: false,
+      activeSegmentId: null,
+      activeQueuePromptId: null,
+    });
+    // A run that succeeds clears its recovery pointer.
+    ctx.setPointer(undefined);
+  };
+  /** Starts the run with the view open and reads its rows once, at their first state. */
+  const startAndReadOnce = async (ctx: Subject) => {
+    ctx.expand();
+    await planThroughImport(ctx);
+    await ctx.nle.nleRequestReadiness();
+    await ctx.nle.nleStartSequence();
+    ctx.sequenceRead.mockResolvedValueOnce(
+      answer("active", FIRST_ROWS, '"e1"'),
+    );
+    await vi.advanceTimersByTimeAsync(NLE_SEQUENCE_POLL_INTERVAL_MS + 1);
+    expect(rowStates(ctx)).toEqual(FIRST_ROWS);
+  };
+
+  it("reads the rows a run ended with when the pane reopens after the run", async () => {
+    const ctx = subject();
+    await startAndReadOnce(ctx);
+    ctx.nle.nleCloseOverlay("explicit_close");
+    runnerFinishes(ctx);
+    const reads = ctx.sequenceRead.mock.calls.length;
+    ctx.sequenceRead.mockResolvedValueOnce(
+      answer("succeeded", FINAL_ROWS, '"e9"'),
+    );
+    reopen(ctx);
+    // The chip is the runner's and is right at once; the rows follow the one read.
+    expect(ctx.session.nleWorkspace.sequence.ui).toBe("finished");
+    await vi.advanceTimersByTimeAsync(1);
+    expect(rowStates(ctx)).toEqual(FINAL_ROWS);
+    expect(ctx.session.nleWorkspace.sequence.ui).toBe("finished");
+    expect(current(ctx)).toBe(true);
+    expect(ctx.sequenceRead).toHaveBeenCalledTimes(reads + 1);
+    expect(ctx.sequenceRead.mock.calls[reads]!.slice(0, 3)).toEqual([
+      "parent.1",
+      fp("f"),
+      undefined,
+    ]);
+    // It is the only read: the run is over, nothing polls, and the rows are final.
+    await vi.advanceTimersByTimeAsync(NLE_SEQUENCE_POLL_INTERVAL_MS * 3);
+    expect(ctx.sequenceRead).toHaveBeenCalledTimes(reads + 1);
+    expect(ctx.session.nleWorkspace.sequence.polling).toBe(false);
+    ctx.nle.nleDisposeOverlay();
+  });
+
+  it.each([
+    [
+      "is refused",
+      (read: Subject["sequenceRead"]) =>
+        read.mockRejectedValueOnce(new Error("refused")),
+    ],
+    [
+      "answers with a sequence that is not over",
+      (read: Subject["sequenceRead"]) =>
+        read.mockResolvedValueOnce(answer("active", FIRST_ROWS, '"e2"')),
+    ],
+    [
+      "answers that nothing changed",
+      (read: Subject["sequenceRead"]) =>
+        read.mockResolvedValueOnce({
+          status: 304,
+          etag: '"e1"',
+          projection: null,
+        }),
+    ],
+  ] as const)(
+    "keeps the rows as last read, never from the chip, and marks them not current when the read %s",
+    async (_cause, arrange) => {
+      const ctx = subject();
+      await startAndReadOnce(ctx);
+      ctx.nle.nleCloseOverlay("explicit_close");
+      runnerFinishes(ctx);
+      arrange(ctx.sequenceRead);
+      reopen(ctx);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(ctx.session.nleWorkspace.sequence.ui).toBe("finished");
+      expect(rowStates(ctx)).toEqual(FIRST_ROWS);
+      expect(current(ctx)).toBe(false);
+      // The authority is kept, so an explicit refresh asks once more and the rows can recover.
+      ctx.sequenceRead.mockResolvedValueOnce(
+        answer("succeeded", FINAL_ROWS, '"e9"'),
+      );
+      await ctx.nle.nleRefreshSequenceProjection();
+      expect(rowStates(ctx)).toEqual(FINAL_ROWS);
+      expect(current(ctx)).toBe(true);
+      ctx.nle.nleDisposeOverlay();
+    },
+  );
+
+  it("asks nothing and marks the rows when this page never held the run's read authority", async () => {
+    const ctx = subject();
+    ctx.expand();
+    await planThroughImport(ctx);
+    await ctx.nle.nleRequestReadiness();
+    // A start that left no pointer behind: nothing here can ask the server for the final rows.
+    (
+      ctx.actions.startManagedSerialSequence as ReturnType<typeof vi.fn>
+    ).mockImplementationOnce(async () => {
+      Object.assign(ctx.snapshot, {
+        attached: true,
+        parentSequenceId: "parent.1",
+        parentState: "running",
+        activeSegmentId: "segment.one",
+        activeQueuePromptId: "prompt.1",
+      });
+    });
+    await ctx.nle.nleStartSequence();
+    ctx.session.nleWorkspace = Object.freeze({
+      ...ctx.session.nleWorkspace,
+      sequence: Object.freeze({
+        ...ctx.session.nleWorkspace.sequence,
+        projection: (
+          answer("active", FIRST_ROWS, '"e1"') as unknown as {
+            projection: never;
+          }
+        ).projection,
+      }),
+    });
+    runnerFinishes(ctx);
+    await ctx.nle.nleRefreshSequenceProjection();
+    expect(ctx.sequenceRead).not.toHaveBeenCalled();
+    expect(ctx.session.nleWorkspace.sequence.ui).toBe("finished");
+    expect(rowStates(ctx)).toEqual(FIRST_ROWS);
+    expect(current(ctx)).toBe(false);
+  });
+
+  it("reads the final rows once when the run ends under an open view, before the chip says finished", async () => {
+    const ctx = subject();
+    await startAndReadOnce(ctx);
+    const reads = ctx.sequenceRead.mock.calls.length;
+    // The run ends between two polls and clears its pointer.
+    runnerFinishes(ctx);
+    let uiAtRead: string | undefined;
+    ctx.sequenceRead.mockImplementationOnce(async () => {
+      uiAtRead = ctx.session.nleWorkspace.sequence.ui;
+      return answer("succeeded", FINAL_ROWS, '"e9"');
+    });
+    await vi.advanceTimersByTimeAsync(NLE_SEQUENCE_POLL_INTERVAL_MS + 1);
+    expect(rowStates(ctx)).toEqual(FINAL_ROWS);
+    expect(ctx.session.nleWorkspace.sequence.ui).toBe("finished");
+    expect(current(ctx)).toBe(true);
+    // The rows are read before the chip changes, so no finished chip sits over running rows.
+    expect(uiAtRead).not.toBe("finished");
+    expect(ctx.sequenceRead).toHaveBeenCalledTimes(reads + 1);
+    await vi.advanceTimersByTimeAsync(NLE_SEQUENCE_POLL_INTERVAL_MS * 3);
+    expect(ctx.sequenceRead).toHaveBeenCalledTimes(reads + 1);
+    expect(ctx.session.nleWorkspace.sequence.polling).toBe(false);
+    ctx.nle.nleDisposeOverlay();
+  });
+
+  it("draws the final rows on a panel that stays mounted and open when the run ends under it", async () => {
+    const ctx = subject();
+    await startAndReadOnce(ctx);
+    const bind = () => bindingFixture({ state: ctx.session.nleWorkspace });
+    const rendered = render(
+      createElement(NleSequencePanel, { binding: bind() }),
+    );
+    const drawn = () =>
+      Array.from(
+        rendered.container.querySelectorAll("[data-h3-nle-segment]"),
+        (row) => row.getAttribute("data-state"),
+      );
+    expect(drawn()).toEqual(FIRST_ROWS);
+    // The run ends between two polls. The panel is never unmounted and the view never reopens.
+    runnerFinishes(ctx);
+    ctx.sequenceRead.mockResolvedValueOnce(
+      answer("succeeded", FINAL_ROWS, '"e9"'),
+    );
+    await vi.advanceTimersByTimeAsync(NLE_SEQUENCE_POLL_INTERVAL_MS + 1);
+    rendered.rerender(createElement(NleSequencePanel, { binding: bind() }));
+    expect(drawn()).toEqual(FINAL_ROWS);
+    expect(
+      rendered.container
+        .querySelector("[data-h3-nle-sequence-ui]")
+        ?.getAttribute("data-h3-nle-sequence-ui"),
+    ).toBe("finished");
+    expect(
+      rendered.container.querySelector(
+        '[data-h3-nle-status="rows-not-current"]',
+      ),
+    ).toBeNull();
+    rendered.unmount();
+    ctx.nle.nleDisposeOverlay();
+  });
+
+  it("reads the rows a run paused on a failure with when the pane reopens after it", async () => {
+    const ctx = subject();
+    await startAndReadOnce(ctx);
+    ctx.nle.nleCloseOverlay("explicit_close");
+    // The runner stops on a failed segment. A failed run keeps its recovery pointer.
+    Object.assign(ctx.snapshot, {
+      attached: false,
+      parentState: "paused_failure",
+      activeSegmentId: null,
+      activeQueuePromptId: null,
+    });
+    const reads = ctx.sequenceRead.mock.calls.length;
+    const stopped = ["failed", "pending", "pending"];
+    ctx.sequenceRead.mockResolvedValueOnce(
+      answer("paused_failure", stopped, '"e5"'),
+    );
+    reopen(ctx);
+    expect(ctx.session.nleWorkspace.sequence.ui).toBe("failed");
+    await vi.advanceTimersByTimeAsync(1);
+    expect(rowStates(ctx)).toEqual(stopped);
+    expect(ctx.session.nleWorkspace.sequence.ui).toBe("failed");
+    // The one read is the ordinary one, with the pointer's authority and the ETag last held.
+    expect(ctx.sequenceRead).toHaveBeenCalledTimes(reads + 1);
+    expect(ctx.sequenceRead.mock.calls[reads]!.slice(0, 3)).toEqual([
+      "parent.1",
+      fp("f"),
+      '"e1"',
+    ]);
+    await vi.advanceTimersByTimeAsync(NLE_SEQUENCE_POLL_INTERVAL_MS * 3);
+    expect(ctx.sequenceRead).toHaveBeenCalledTimes(reads + 1);
+    ctx.nle.nleDisposeOverlay();
+  });
+
+  it("marks the rows of a failed run when the read made on reopen fails, and not when the answer is unchanged", async () => {
+    const stopped = ["failed", "pending", "pending"];
+    const reopenFailed = async (arrange: (ctx: Subject) => void) => {
+      const ctx = subject();
+      await startAndReadOnce(ctx);
+      ctx.nle.nleCloseOverlay("explicit_close");
+      Object.assign(ctx.snapshot, {
+        attached: false,
+        parentState: "paused_failure",
+        activeSegmentId: null,
+        activeQueuePromptId: null,
+      });
+      arrange(ctx);
+      reopen(ctx);
+      await vi.advanceTimersByTimeAsync(1);
+      return ctx;
+    };
+    // The read is refused: the rows stay as read, are marked, and no slot is taken from the chip.
+    const refused = await reopenFailed((ctx) =>
+      ctx.sequenceRead.mockRejectedValueOnce(new Error("refused")),
+    );
+    expect(refused.session.nleWorkspace.sequence.ui).toBe("failed");
+    expect(rowStates(refused)).toEqual(FIRST_ROWS);
+    expect(refused.session.nleWorkspace.sequence.lastReadFailed).toBe(true);
+    expect(current(refused)).toBe(false);
+    // An explicit refresh reads again; the answer clears the mark and replaces the rows.
+    refused.sequenceRead.mockResolvedValueOnce(
+      answer("paused_failure", stopped, '"e5"'),
+    );
+    await refused.nle.nleRefreshSequenceProjection();
+    expect(rowStates(refused)).toEqual(stopped);
+    expect(current(refused)).toBe(true);
+    expect(refused.session.nleWorkspace.sequence.lastReadFailed ?? false).toBe(
+      false,
+    );
+    refused.nle.nleDisposeOverlay();
+    // An unchanged answer (304) confirms the rows: nothing is marked.
+    const unchanged = await reopenFailed(() => undefined);
+    expect(rowStates(unchanged)).toEqual(FIRST_ROWS);
+    expect(current(unchanged)).toBe(true);
+    expect(
+      Object.hasOwn(unchanged.session.nleWorkspace.sequence, "lastReadFailed"),
+    ).toBe(false);
+    unchanged.nle.nleDisposeOverlay();
+  });
+
+  it("drops the held read authority at the next Start", async () => {
+    const ctx = subject();
+    await startAndReadOnce(ctx);
+    ctx.nle.nleCloseOverlay("explicit_close");
+    runnerFinishes(ctx);
+    // The one read is refused, so the authority is still held for an explicit retry.
+    ctx.sequenceRead.mockRejectedValueOnce(new Error("refused"));
+    reopen(ctx);
+    await vi.advanceTimersByTimeAsync(1);
+    const reads = ctx.sequenceRead.mock.calls.length;
+    // The next Start leaves no pointer behind, and its run ends at once, under the same parent id.
+    (
+      ctx.actions.startManagedSerialSequence as ReturnType<typeof vi.fn>
+    ).mockImplementationOnce(async () => {
+      Object.assign(ctx.snapshot, {
+        attached: true,
+        parentSequenceId: "parent.1",
+        parentState: "running",
+        activeSegmentId: "segment.one",
+        activeQueuePromptId: "prompt.1",
+      });
+    });
+    await ctx.nle.nleStartSequence();
+    runnerFinishes(ctx);
+    await ctx.nle.nleRefreshSequenceProjection();
+    expect(ctx.sequenceRead).toHaveBeenCalledTimes(reads);
+    ctx.nle.nleDisposeOverlay();
+  });
+
+  // A cancelled parent keeps the segment that was running: the server accepts that segment's late
+  // artifact and terminal. The chip says "cancelled" at once, and the rows follow the segment's own
+  // end, so the pane reads on until nothing is in flight.
+  const CANCELLED_ROWS = ["running", "cancelled", "cancelled"];
+  const SETTLED_ROWS = ["succeeded", "cancelled", "cancelled"];
+  /** Starts a run, reads it once, and cancels it while segment 1 runs. */
+  const cancelWhileRunning = async (ctx: Subject) => {
+    await startAndReadOnce(ctx);
+    ctx.sequenceRead.mockResolvedValueOnce(
+      answer("cancelled", CANCELLED_ROWS, '"e2"'),
+    );
+    await ctx.nle.nleCancelSequence();
+  };
+  const polling = (ctx: Subject) => ctx.session.nleWorkspace.sequence.polling;
+
+  it("keeps reading a cancelled sequence whose segment is still running, and marks its rows", async () => {
+    const ctx = subject();
+    await cancelWhileRunning(ctx);
+    expect(ctx.session.nleWorkspace.sequence.ui).toBe("cancelled");
+    expect(rowStates(ctx)).toEqual(CANCELLED_ROWS);
+    expect(current(ctx)).toBe(false);
+    expect(polling(ctx)).toBe(true);
+    const reads = ctx.sequenceRead.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(NLE_SEQUENCE_POLL_INTERVAL_MS + 1);
+    expect(ctx.sequenceRead).toHaveBeenCalledTimes(reads + 1);
+    expect(polling(ctx)).toBe(true);
+    ctx.nle.nleDisposeOverlay();
+  });
+
+  it.each([
+    ["the runner still holds its pointer", false],
+    ["the runner has recorded the end and cleared its pointer", true],
+  ] as const)(
+    "shows the segment's own end under a cancelled sequence, then stops reading, when %s",
+    async (_cause, pointerCleared) => {
+      const ctx = subject();
+      await cancelWhileRunning(ctx);
+      // The first read after the Cancel still finds the segment running; its end comes later. That
+      // is what the old rule missed: it stopped reading at this first read.
+      await vi.advanceTimersByTimeAsync(NLE_SEQUENCE_POLL_INTERVAL_MS + 1);
+      expect(rowStates(ctx)).toEqual(CANCELLED_ROWS);
+      expect(polling(ctx)).toBe(true);
+      if (pointerCleared) ctx.setPointer(undefined);
+      ctx.sequenceRead.mockResolvedValueOnce(
+        answer("cancelled", SETTLED_ROWS, '"e3"'),
+      );
+      const reads = ctx.sequenceRead.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(NLE_SEQUENCE_POLL_INTERVAL_MS + 1);
+      expect(rowStates(ctx)).toEqual(SETTLED_ROWS);
+      expect(ctx.session.nleWorkspace.sequence.ui).toBe("cancelled");
+      expect(current(ctx)).toBe(true);
+      expect(ctx.sequenceRead).toHaveBeenCalledTimes(reads + 1);
+      // With the pointer gone, the read is the one the run's held authority makes, without an ETag.
+      if (pointerCleared)
+        expect(ctx.sequenceRead.mock.calls[reads]!.slice(0, 3)).toEqual([
+          "parent.1",
+          fp("f"),
+          undefined,
+        ]);
+      await vi.advanceTimersByTimeAsync(NLE_SEQUENCE_POLL_INTERVAL_MS * 3);
+      expect(ctx.sequenceRead).toHaveBeenCalledTimes(reads + 1);
+      expect(polling(ctx)).toBe(false);
+      ctx.nle.nleDisposeOverlay();
+    },
+  );
+
+  it("stops reading a cancelled sequence at the bound, leaves its rows marked, and lets Refresh read again", async () => {
+    const ctx = subject();
+    await cancelWhileRunning(ctx);
+    // The bound runs from the first read after the Cancel, a poll interval or so after it.
+    await vi.advanceTimersByTimeAsync(
+      NLE_ENDED_SEQUENCE_READ_BOUND_MS - NLE_SEQUENCE_POLL_INTERVAL_MS * 3,
+    );
+    expect(polling(ctx)).toBe(true);
+    await vi.advanceTimersByTimeAsync(NLE_SEQUENCE_POLL_INTERVAL_MS * 6);
+    expect(polling(ctx)).toBe(false);
+    expect(rowStates(ctx)).toEqual(CANCELLED_ROWS);
+    expect(current(ctx)).toBe(false);
+    const reads = ctx.sequenceRead.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(NLE_SEQUENCE_POLL_INTERVAL_MS * 3);
+    expect(ctx.sequenceRead).toHaveBeenCalledTimes(reads);
+    ctx.sequenceRead.mockResolvedValueOnce(
+      answer("cancelled", SETTLED_ROWS, '"e3"'),
+    );
+    await ctx.nle.nleRefreshSequenceProjection();
+    expect(rowStates(ctx)).toEqual(SETTLED_ROWS);
+    expect(current(ctx)).toBe(true);
+    ctx.nle.nleDisposeOverlay();
+  });
+
+  it.each([
+    ["every slot has ended", ["cancelled", "cancelled", "cancelled"]],
+    [
+      "a slot waits for the user, not for the host",
+      ["unknown_ownership", "cancelled", "cancelled"],
+    ],
+  ] as const)(
+    "treats the rows of a cancelled sequence as final at once, and reads no more, when %s",
+    async (_cause, rows) => {
+      const ctx = subject();
+      await startAndReadOnce(ctx);
+      ctx.sequenceRead.mockResolvedValueOnce(answer("cancelled", rows, '"e2"'));
+      await ctx.nle.nleCancelSequence();
+      expect(ctx.session.nleWorkspace.sequence.ui).toBe("cancelled");
+      expect(rowStates(ctx)).toEqual(rows);
+      expect(current(ctx)).toBe(true);
+      await vi.advanceTimersByTimeAsync(NLE_SEQUENCE_POLL_INTERVAL_MS + 1);
+      expect(polling(ctx)).toBe(false);
+      const reads = ctx.sequenceRead.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(NLE_SEQUENCE_POLL_INTERVAL_MS * 3);
+      expect(ctx.sequenceRead).toHaveBeenCalledTimes(reads);
+      ctx.nle.nleDisposeOverlay();
+    },
+  );
+
+  it("names the slot states the host still owns, and classifies every state the server can send", () => {
+    expect(NLE_IN_FLIGHT_SLOT_STATES).toEqual([
+      "bound",
+      "submitted",
+      "running",
+      "artifact_verified",
+    ]);
+    // A state added to the client's list fails here until it is classified as in flight or not.
+    expect(
+      managedSequenceSlotStates.filter(
+        (state) => !NLE_IN_FLIGHT_SLOT_STATES.includes(state),
+      ),
+    ).toEqual([
+      "pending",
+      "eligible",
+      "prepared",
+      "succeeded",
+      "reused",
+      "failed",
+      "interrupted",
+      "cancelled",
+      "unknown_ownership",
+    ]);
+    for (const state of managedSequenceSlotStates) {
+      const { projection } = answer(
+        "cancelled",
+        [state],
+        '"e1"',
+      ) as unknown as {
+        projection: Parameters<typeof projectionRowsAreFinal>[0];
+      };
+      expect(projectionRowsAreFinal(projection)).toBe(
+        !NLE_IN_FLIGHT_SLOT_STATES.includes(state),
+      );
+    }
+  });
+});
+
+describe("the question before a longer video replaces the workflow in the tab", () => {
+  const filled = { nodes: [{ id: 1, type: "Anything" }], groups: [] };
+  const sequence = (ctx: ReturnType<typeof subject>) =>
+    ctx.session.nleWorkspace.sequence;
+  const ownedReference = {
+    nodeIds: ["1"],
+    linkIds: [],
+    anchorNodeId: "1",
+    authoredWidgetNodeIds: [],
+  };
+
+  /** Ready for Generate, with `serialize` standing for what the tab holds. */
+  async function startable(serialize: () => unknown = () => filled) {
+    const ctx = subject();
+    ctx.expand();
+    await planThroughImport(ctx);
+    await ctx.nle.nleRequestReadiness();
+    Object.assign(ctx.deps, { app: { graph: { serialize } } });
+    return ctx;
+  }
+
+  /** What a page holds when it may resume: the bound label and the accepted owned reference. */
+  function bindCanvas(ctx: ReturnType<typeof subject>) {
+    const bound = {};
+    Object.assign(ctx.deps, {
+      app: {
+        graph: { serialize: () => structuredClone(filled) },
+        extensionManager: {
+          workflow: { activeWorkflow: bound, openWorkflows: [bound] },
+        },
+      },
+    });
+    ctx.session.acceptedManagedIdentity = {
+      ownedReference,
+    } as unknown as typeof ctx.session.acceptedManagedIdentity;
+    ctx.actions.managedSerialCanvasLabel.mockReturnValue({
+      workflowAuthority: bound,
+      activeWorkflowFingerprint: fp("1"),
+    });
+  }
+
+  function show(ctx: ReturnType<typeof subject>, ui: "idle" | "resume_ready") {
+    ctx.session.nleWorkspace = Object.freeze({
+      ...ctx.session.nleWorkspace,
+      sequence: Object.freeze({ ...sequence(ctx), ui }),
+    });
+  }
+
+  /** A sequence this page never agreed to, as after a reload: it may resume, nothing was asked. */
+  function unconsented() {
+    const ctx = subject();
+    ctx.expand();
+    bindCanvas(ctx);
+    show(ctx, "resume_ready");
+    Object.assign(ctx.snapshot, {
+      attached: true,
+      parentSequenceId: "parent.1",
+      parentState: "paused_client_absent",
+    });
+    return ctx;
+  }
+
+  it("asks before anything is decided, and Cancel leaves it all as it was", async () => {
+    const ctx = await startable();
+    const started = ctx.nle.nleStartSequence();
+    expect(sequence(ctx)).toMatchObject({
+      ui: "idle",
+      replaceQuestion: true,
+      busy: true,
+    });
+    // A second press while the question is open starts nothing.
+    await ctx.nle.nleStartSequence();
+    expect(ctx.fastGenerationFamily).not.toHaveBeenCalled();
+    ctx.nle.nleAnswerReplaceQuestion(false);
+    await started;
+    expect(sequence(ctx)).toMatchObject({
+      ui: "idle",
+      replaceQuestion: false,
+      busy: false,
+    });
+    expect(ctx.fastGenerationFamily).not.toHaveBeenCalled();
+    expect(ctx.actions.startManagedSerialSequence).not.toHaveBeenCalled();
+    // No sequence came of it, so the next press asks again.
+    const again = ctx.nle.nleStartSequence();
+    expect(sequence(ctx).replaceQuestion).toBe(true);
+    ctx.nle.nleAnswerReplaceQuestion(false);
+    await again;
+  });
+
+  it("starts once the replacement is accepted, and a later retry is covered", async () => {
+    const ctx = await startable();
+    const started = ctx.nle.nleStartSequence();
+    ctx.nle.nleAnswerReplaceQuestion(true);
+    await started;
+    expect(ctx.actions.startManagedSerialSequence).toHaveBeenCalledOnce();
+    ctx.nle.nleAnswerReplaceQuestion(false);
+    bindCanvas(ctx);
+    await ctx.nle.nleRetrySegment("segment.one");
+    expect(sequence(ctx).replaceQuestion).toBeUndefined();
+    expect(ctx.actions.retryManagedSerialSequence).toHaveBeenCalledOnce();
+  });
+
+  it("starts with the readiness read after the answer, not the one held when the question was asked", async () => {
+    const ctx = await startable();
+    expect(ctx.readinessSend).toHaveBeenCalledTimes(1);
+    const started = ctx.nle.nleStartSequence();
+    // The user takes over a minute to decide: the qualification held so far has expired.
+    await vi.advanceTimersByTimeAsync(61_000);
+    ctx.readinessSend.mockResolvedValueOnce({
+      ...readyReadiness(),
+      qualification_fingerprint: fp("9"),
+    });
+    ctx.nle.nleAnswerReplaceQuestion(true);
+    await started;
+    expect(ctx.readinessSend).toHaveBeenCalledTimes(2);
+    expect(ctx.actions.startManagedSerialSequence).toHaveBeenCalledOnce();
+    expect(
+      (
+        (ctx.actions.startManagedSerialSequence as ReturnType<typeof vi.fn>)
+          .mock.calls[0]![0] as { qualificationFingerprint: string }
+      ).qualificationFingerprint,
+    ).toBe(fp("9"));
+  });
+
+  it("asks again for the next sequence", async () => {
+    const ctx = await startable();
+    const started = ctx.nle.nleStartSequence();
+    ctx.nle.nleAnswerReplaceQuestion(true);
+    await started;
+    Object.assign(ctx.snapshot, {
+      attached: false,
+      parentSequenceId: null,
+      parentState: null,
+    });
+    show(ctx, "idle");
+    const next = ctx.nle.nleStartSequence();
+    expect(sequence(ctx).replaceQuestion).toBe(true);
+    ctx.nle.nleAnswerReplaceQuestion(false);
+    await next;
+    expect(ctx.actions.startManagedSerialSequence).toHaveBeenCalledOnce();
+  });
+
+  it("does not ask over an empty tab", async () => {
+    const ctx = await startable(() => ({ nodes: [], groups: [] }));
+    await ctx.nle.nleStartSequence();
+    expect(sequence(ctx).replaceQuestion).toBeUndefined();
+    expect(ctx.actions.startManagedSerialSequence).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ["groups only", () => ({ nodes: [], groups: [{ title: "kept" }] })],
+    [
+      "an unreadable graph",
+      () => {
+        throw new Error("synthetic unreadable");
+      },
+    ],
+  ] as const)("asks over %s", async (_name, serialize) => {
+    const ctx = await startable(serialize);
+    const started = ctx.nle.nleStartSequence();
+    expect(sequence(ctx).replaceQuestion).toBe(true);
+    ctx.nle.nleAnswerReplaceQuestion(false);
+    await started;
+    expect(ctx.actions.startManagedSerialSequence).not.toHaveBeenCalled();
+  });
+
+  it.each(["resume", "retry"] as const)(
+    "asks before %s writes when this page was never asked",
+    async (act) => {
+      const ctx = unconsented();
+      const run = () =>
+        act === "resume"
+          ? ctx.nle.nleResumeSequence()
+          : ctx.nle.nleRetrySegment("segment.one");
+      const write =
+        act === "resume"
+          ? ctx.actions.resumeManagedSerialSequence
+          : ctx.actions.retryManagedSerialSequence;
+      const refused = run();
+      expect(sequence(ctx).replaceQuestion).toBe(true);
+      ctx.nle.nleAnswerReplaceQuestion(false);
+      await refused;
+      expect(write).not.toHaveBeenCalled();
+      expect(sequence(ctx).busy).toBe(false);
+      const accepted = run();
+      ctx.nle.nleAnswerReplaceQuestion(true);
+      await accepted;
+      expect(write).toHaveBeenCalledOnce();
+    },
+  );
+
+  it("asks once: the yes at Resume covers the retry after it", async () => {
+    const ctx = unconsented();
+    const resumed = ctx.nle.nleResumeSequence();
+    ctx.nle.nleAnswerReplaceQuestion(true);
+    await resumed;
+    await ctx.nle.nleRetrySegment("segment.one");
+    expect(sequence(ctx).replaceQuestion).toBe(false);
+    expect(ctx.actions.retryManagedSerialSequence).toHaveBeenCalledOnce();
+  });
+
+  it("does not ask before a refusal", async () => {
+    const ctx = unconsented();
+    ctx.session.acceptedManagedIdentity = undefined;
+    await ctx.nle.nleRetrySegment("segment.one");
+    await ctx.nle.nleResumeSequence();
+    expect(sequence(ctx).replaceQuestion).toBeUndefined();
+    expect(sequence(ctx).failure).toBe("canvas_revalidation_unavailable");
+    expect(ctx.actions.resumeManagedSerialSequence).not.toHaveBeenCalled();
+    expect(ctx.actions.retryManagedSerialSequence).not.toHaveBeenCalled();
   });
 });

@@ -23,7 +23,7 @@ import {
   type TimelineReceiptV2,
 } from "../contracts/authoringWorkbenchCodec";
 
-const route = "/h3-context/v1/authoring/action";
+export const AUTHORING_ACTION_ROUTE = "/h3-context/v1/authoring/action";
 
 type FetchResponse = {
   ok: boolean;
@@ -145,7 +145,7 @@ export function createAuthoringActionClient({
       const request = encodeAuthoringAction(requestId, action, payload);
       let response: FetchResponse;
       try {
-        response = await fetchApi(route, {
+        response = await fetchApi(AUTHORING_ACTION_ROUTE, {
           method: "POST",
           credentials: "same-origin",
           headers: { "content-type": "application/json" },

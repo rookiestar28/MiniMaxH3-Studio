@@ -6,6 +6,8 @@ import {
   type WorkspaceStateResponse,
 } from "../contracts/workspaceStateCodec";
 
+export const WORKSPACE_STATE_ROUTE = "/h3-context/workspace-state" as const;
+
 export type WorkspaceStateClientCode =
   | WorkspaceStateCode
   | "transport_failure"
@@ -45,7 +47,7 @@ export function createWorkspaceStateClient({
     const mutation = !["status", "list", "restore"].includes(action.intent);
     let response: Awaited<ReturnType<WorkspaceStateFetch>>;
     try {
-      response = await fetchApi("/h3-context/workspace-state", {
+      response = await fetchApi(WORKSPACE_STATE_ROUTE, {
         method: "POST",
         credentials: "same-origin",
         headers: { "content-type": "application/json" },

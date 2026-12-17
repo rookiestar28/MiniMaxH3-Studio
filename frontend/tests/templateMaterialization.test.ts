@@ -1279,10 +1279,40 @@ describe("prepared I2VA orphan selector", () => {
     expect(template).toEqual(original);
   });
 
-  it("keeps selector 115 output 0 and 1 as FL2VA dimension sources", () => {
+  const lastFrame = {
+    type: "LoadImage",
+    widgetValues: ["synthetic-last.png", "image"],
+  };
+
+  it.each([
+    ["fl2va", { ...media, lastFrame }, "firstFrame"],
+    ["l2va", { lastFrame }, "lastFrame"],
+  ] as const)(
+    "sizes prepared %s from its frame and removes selector 115",
+    (taskMode, frames, role) => {
+      const result = spliceContextPipeline(identifiedTemplate(), {
+        ...OPTIONS,
+        taskMode,
+        media: frames,
+      });
+      const graph = nodes(result.workflow);
+      expect(graph.some((node) => Number(node.id) === 115)).toBe(false);
+      const scale = graph.find((node) => Number(node.id) === 119)!;
+      expect(scale.widgets_values).toEqual(["nearest-exact", 0.8, 32]);
+      const image = (scale.inputs as Json[]).find(
+        (input) => input.name === "image",
+      )!;
+      expect(
+        links(result.workflow).find((edge) => edge[0] === image.link)![1],
+      ).toBe(result.mediaNodeIds[role]);
+    },
+  );
+
+  it("keeps selector 115 output 0 and 1 as FL2VA dimension sources where the canvas sizes the run", () => {
     const template = identifiedTemplate();
     const result = spliceContextPipeline(template, {
       ...OPTIONS,
+      canvasParameters: { aspect_ratio: "1:1 (Square)" },
       taskMode: "fl2va",
       media: {
         ...media,
@@ -1402,14 +1432,26 @@ describe("prepared I2VA orphan selector", () => {
     const expected116 =
       "Keep this heading.\n- **width / height**: Output dimensions follow the source aspect ratio, scaled to 0.8 MP and rounded in 32-pixel steps.\nKeep this footer.";
     const expected118 =
-      "FL2VA uses this Resolution Selector size reference. I2VA output dimensions follow source-image scaling.\n\n" +
+      "Output dimensions here follow source-image scaling. This table applies where a size is chosen on a Resolution Selector.\n\n" +
       table;
     expect(note116.widgets_values).toEqual([expected116]);
     expect(note116.widgets_values_named).toEqual({ text: expected116 });
     expect(note118.widgets_values).toEqual([expected118]);
     expect(note118.widgets_values_named).toEqual({ text: expected118 });
+    const resized = spliceContextPipeline(template, {
+      ...OPTIONS,
+      canvasParameters: { megapixels: 0.5, multiple: 64 },
+      taskMode: "i2va",
+      media,
+    });
+    expect(
+      nodes(resized.workflow).find((node) => node.id === 116)!.widgets_values,
+    ).toEqual([
+      "Keep this heading.\n- **width / height**: Output dimensions follow the source aspect ratio, scaled to 0.5 MP and rounded in 64-pixel steps.\nKeep this footer.",
+    ]);
     const fl2va = spliceContextPipeline(template, {
       ...OPTIONS,
+      canvasParameters: { aspect_ratio: "1:1 (Square)" },
       taskMode: "fl2va",
       media: {
         ...media,

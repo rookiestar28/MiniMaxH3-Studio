@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+import re
 import sys
 import threading
 import time
@@ -23,6 +25,9 @@ from .composition_root import AUTHORING_OUTPUT, AUTHORING_WORKSPACE, MEDIA_RUNTI
 
 if TYPE_CHECKING:
     from .media_runtime_manager import MediaRuntimeBinding, MediaRuntimeManager
+
+_LOGGER = logging.getLogger(__name__)
+_ERROR_CODE = re.compile(r"[a-z0-9_]{1,64}")
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,9 +73,16 @@ def _build_registry(
             return AuthoringOutputRegistry(
                 workspace=owner, service=service, store=store, preview=preview
             )
-    except Exception:
+    except Exception as error:
         # A pair that does not match the packaged renderer qualification is an unavailable render
         # capability, never a fallback and never a reason to fail the other media features.
+        # Only the class and a closed code are logged: an exception message can carry a path.
+        code = getattr(error, "code", None)
+        _LOGGER.warning(
+            "render capability unavailable: error=%s code=%s",
+            type(error).__name__,
+            code if isinstance(code, str) and _ERROR_CODE.fullmatch(code) else "none",
+        )
         if service is not None:
             service.close()
         elif store is not None:

@@ -3,7 +3,7 @@
 // leave/return controls, and the assembly actions. Every button is one explicit
 // accepted action; mount, remount and polling never plan, qualify, queue or assemble.
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   emptySequenceDiagnostics,
   sequenceDiagnosticFailure,
@@ -19,9 +19,12 @@ import {
 import { plainReason } from "../plainReasons";
 import {
   liveContinuousJoins,
+  sequenceHasEnded,
+  sequenceRowsAreCurrent,
   type NleWorkspaceState,
 } from "../../state/nleWorkspaceState";
 import { fill, nleCopy } from "./nleCopy";
+import { NleReplaceQuestion } from "./NleReplaceQuestion";
 import type { NleWorkspaceBinding } from "./nleWorkspaceBinding";
 import { NleReadinessSummary } from "./NlePlanningSection";
 
@@ -38,6 +41,7 @@ function tone(state: string): "ok" | "info" | "warn" | "danger" | "idle" {
   if (
     state.startsWith("paused") ||
     state === "held" ||
+    state === "workflow_not_current" ||
     state.startsWith("recovery") ||
     state.startsWith("current_segment")
   )
@@ -128,6 +132,7 @@ export function NleSequencePanel({
         locale={locale}
         production={production}
         actions={actions}
+        mediaTools={binding.mediaTools}
       />
     </div>
   );
@@ -150,6 +155,14 @@ function SequenceSection({
   const ui = sequence.ui;
   const pointer = actions.recoveryPointerPresent();
   const diagnostic = sequence.diagnostics ?? emptySequenceDiagnostics();
+  const asking = sequence.replaceQuestion === true;
+  const asker = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    // The buttons are disabled while the question is open, so focus returns once it closed.
+    if (asking) return;
+    asker.current?.focus();
+    asker.current = null;
+  }, [asking]);
   return (
     <section
       aria-label={text.sequence.state[ui]}
@@ -186,6 +199,12 @@ function SequenceSection({
       }
     >
       <div className="h3-nle-form">
+        {asking ? (
+          <NleReplaceQuestion
+            text={text.sequence.replaceQuestion}
+            onAnswer={actions.answerReplaceQuestion}
+          />
+        ) : null}
         <div className="h3-nle-actions">
           <span
             className="h3-nle-chip"
@@ -203,7 +222,10 @@ function SequenceSection({
               data-h3-nle-status="sequence-failure"
               data-code={sequence.failure}
             >
-              {plainReason(locale, "sequence", sequence.failure)}
+              {plainReason(locale, "sequence", sequence.failure).replace(
+                "{node}",
+                sequence.failureNode ?? "",
+              )}
             </span>
           ) : null}
         </div>
@@ -216,7 +238,10 @@ function SequenceSection({
             type="button"
             data-h3-nle-control="sequence.start"
             disabled={!startable || readiness.status !== "ready"}
-            onClick={() => void actions.startSequence()}
+            onClick={(event) => {
+              asker.current = event.currentTarget;
+              void actions.startSequence();
+            }}
           >
             {text.sequence.start}
           </button>
@@ -237,6 +262,7 @@ function SequenceSection({
               !pointer ||
               ui === "attached_current_child" ||
               ui === "detach_ready" ||
+              ui === "workflow_not_current" ||
               ui === "starting"
             }
             onClick={() => void actions.reattachSequence()}
@@ -246,8 +272,14 @@ function SequenceSection({
           <button
             type="button"
             data-h3-nle-control="sequence.resume"
-            disabled={ui !== "resume_ready" || sequence.busy}
-            onClick={() => void actions.resumeSequence()}
+            disabled={
+              (ui !== "resume_ready" && ui !== "workflow_not_current") ||
+              sequence.busy
+            }
+            onClick={(event) => {
+              asker.current = event.currentTarget;
+              void actions.resumeSequence();
+            }}
           >
             {text.sequence.resume}
           </button>
@@ -257,7 +289,7 @@ function SequenceSection({
             disabled={
               sequence.busy ||
               ui === "idle" ||
-              ui === "finished" ||
+              sequenceHasEnded(ui) ||
               ui === "recovery_unavailable_or_expired"
             }
             onClick={() => void actions.cancelSequence()}
@@ -294,9 +326,33 @@ function SequenceSection({
             })}
           </p>
         ) : null}
+        {ui === "workflow_not_current" ? (
+          <p
+            className="h3-nle-note"
+            role="status"
+            data-h3-nle-status="workflow-hold"
+          >
+            {text.sequence.workflowHold}
+          </p>
+        ) : null}
         {pointer && ui === "idle" ? (
           <p className="h3-nle-note" data-h3-nle-status="recovery-pointer">
             {text.sequence.recoveryPointer}
+          </p>
+        ) : null}
+        {/* The rows are the last the server returned. Only the note is drawn from `ui`, never a row. */}
+        {sequence.projection !== null &&
+        !sequenceRowsAreCurrent(
+          ui,
+          sequence.projection,
+          sequence.lastReadFailed,
+        ) ? (
+          <p
+            className="h3-nle-note"
+            role="status"
+            data-h3-nle-status="rows-not-current"
+          >
+            {text.sequence.rowsNotCurrent}
           </p>
         ) : null}
         {sequence.projection !== null ? (
@@ -332,7 +388,10 @@ function SequenceSection({
                     type="button"
                     data-h3-nle-control="sequence.retry_segment"
                     disabled={sequence.busy}
-                    onClick={() => void actions.retrySegment(slot.segmentId)}
+                    onClick={(event) => {
+                      asker.current = event.currentTarget;
+                      void actions.retrySegment(slot.segmentId);
+                    }}
                   >
                     {fill(text.sequence.retrySegment, {
                       ordinal: slot.ordinal,
@@ -428,12 +487,27 @@ function AssemblySection({
   locale,
   production,
   actions,
+  mediaTools,
 }: {
   locale: Locale;
   production: ProductionViewState;
   actions: NleWorkspaceBinding["actions"];
+  mediaTools: NleWorkspaceBinding["mediaTools"];
 }) {
   const text = nleCopy(locale);
+  const failureCode =
+    "projection" in production
+      ? production.projection?.assembly.failureCode
+      : undefined;
+  const refused = mediaTools?.refused;
+  const clear = mediaTools?.clear;
+  // A projection that says the runtime is not authorized may only predate its start-up. The
+  // session re-reads it once, when the status reads ready; an absent projection changes nothing.
+  useEffect(() => {
+    if (failureCode === undefined) return;
+    if (failureCode === "media_runtime_not_authorized") refused?.("assembly");
+    else clear?.("assembly");
+  }, [failureCode, refused, clear]);
   const [chosenProfile, setChosenProfile] =
     useState<AssemblyOutputProfileId | null>(null);
   const projection =

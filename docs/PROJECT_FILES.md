@@ -27,6 +27,7 @@ refuse to edit or render those titles.
 
 **Save project** uses the browser's native save picker when available. **File written** means
 the write and close completed for the captured revision. Edits made afterward remain unsaved.
+The browser asks before you leave or reload the page while there are edits that would be lost.
 **Download project** is also available. Browsers without the native picker use this fallback
 automatically. **Download prepared** does not confirm that the browser wrote a file to disk.
 
@@ -73,6 +74,8 @@ On a qualified Linux host, use **Keep recovery metadata** in Settings and **Save
 under **Project file** in Production. Saving and restoring editable Production drafts works from
 that page. **Keep verified media** can enable the retained-media catalog, and adding verified
 generated clips to it requires the Windows media tools.
+
+Opening a project or reloading the page writes no recovery record until you edit something.
 
 **Save draft recovery** is off by default. Enabling it stores draft prompts, titles, accepted
 editable content and a bounded data-only undo/redo history on this trusted, single-user local

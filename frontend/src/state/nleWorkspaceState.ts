@@ -26,7 +26,10 @@ import type { ProductionAuthoringImportRefusal } from "../host/productionAuthori
 import { PIN_FRAMES } from "../contracts/continuationLattice";
 import type { ProductionSegment } from "../contracts/productionWorkbenchCodec";
 import type { OutputCapability } from "../contracts/authoringOutputCodec";
-import type { ManagedSequenceProjection } from "../host/managedSequenceClient";
+import type {
+  ManagedSequenceProjection,
+  ManagedSequenceSlotState,
+} from "../host/managedSequenceClient";
 import type { ManagedSerialReattachResult } from "../host/managedSequenceRunnerContract";
 import type { SequenceRunnerDiagnostics } from "../host/managedSequenceDiagnostics";
 import type { ReferenceRouteReason } from "../host/referenceRouteReason";
@@ -162,9 +165,89 @@ export type NleSequenceUiState =
   | "current_segment_still_owned"
   | "paused_unknown_ownership"
   | "resume_ready"
+  | "workflow_not_current"
   | "recovery_unavailable_or_expired"
   | "finished"
+  | "cancelled"
   | "failed";
+
+/**
+ * A sequence that is over: it succeeded (`finished`) or the user cancelled it (`cancelled`). The two
+ * differ only in what the pane says. IMPORTANT: every "is it over" check must accept both, or a
+ * cancelled sequence keeps Start disabled, keeps polling, or offers Cancel again.
+ */
+export function sequenceHasEnded(ui: NleSequenceUiState): boolean {
+  return ui === "finished" || ui === "cancelled";
+}
+
+/**
+ * A parent state the server never leaves. It says the parent is over, not that its slots have
+ * stopped moving: see `projectionRowsAreFinal`.
+ */
+export function projectionIsTerminal(
+  projection: ManagedSequenceProjection,
+): boolean {
+  return projection.state === "succeeded" || projection.state === "cancelled";
+}
+
+/** The slot states the host still owns: a segment is bound to, queued in or finishing in the host. */
+export const NLE_IN_FLIGHT_SLOT_STATES: readonly ManagedSequenceSlotState[] = [
+  "bound",
+  "submitted",
+  "running",
+  "artifact_verified",
+];
+
+/**
+ * Whether the slot rows of a projection are the sequence's last: the parent is over and no slot is
+ * in flight.
+ *
+ * CRITICAL: a cancelled parent is not enough. The server keeps a host-owned slot through a Cancel
+ * and accepts the segment's late artifact and terminal, so the rows of a cancelled parent still
+ * move until nothing is in flight. Treating the parent's state as final rows freezes a segment
+ * that has ended at "generating" under a chip that says the sequence is cancelled. Never fill a
+ * slot's state in from `ui` either: that would invent an outcome the server did not report.
+ */
+export function projectionRowsAreFinal(
+  projection: ManagedSequenceProjection,
+): boolean {
+  return (
+    projectionIsTerminal(projection) &&
+    !projection.slots.some((slot) =>
+      (NLE_IN_FLIGHT_SLOT_STATES as readonly string[]).includes(slot.state),
+    )
+  );
+}
+
+/**
+ * Whether the slot rows on screen can be the final rows of a sequence the pane says is over.
+ *
+ * IMPORTANT: `ui` comes from the runner and the rows come only from a projection the server
+ * returned. A run that ends while the view is gone, or between two reads, leaves the two apart.
+ * The rows then stay as last read and are marked as not current. A slot state is never filled in
+ * from `ui`: that would invent an outcome the server did not report, and a rewritten row would
+ * pass for one it read.
+ */
+export function sequenceRowsAreCurrent(
+  ui: NleSequenceUiState,
+  projection: ManagedSequenceProjection | null,
+  lastReadFailed = false,
+): boolean {
+  if (projection === null) return true;
+  if (sequenceHasEnded(ui)) return projectionRowsAreFinal(projection);
+  // A failed run polls no more, so a lost read is the only sign its rows are behind. A local
+  // failure leaves the server's parent active, so the rows alone never show it.
+  return !(ui === "failed" && lastReadFailed);
+}
+
+/** The sequence with `lastReadFailed` set; the same object when it already says so. */
+export function withLastReadFailed(
+  sequence: NleSequenceState,
+  failed: boolean,
+): NleSequenceState {
+  if ((sequence.lastReadFailed ?? false) === failed) return sequence;
+  return Object.freeze({ ...sequence, lastReadFailed: failed });
+}
 
 export type NleSequenceState = Readonly<{
   diagnostics?: SequenceRunnerDiagnostics | null;
@@ -173,10 +256,19 @@ export type NleSequenceState = Readonly<{
   recoveryExpiresAtEpochMs: number | null;
   projection: ManagedSequenceProjection | null;
   etag: string | null;
+  /**
+   * The last read of the managed-sequence route failed, so the rows may be older than the server's.
+   * Written only when it changes, so a sequence that never lost a read has no such member.
+   */
+  lastReadFailed?: boolean;
   reattach: ManagedSerialReattachResult | null;
   failure: string | null;
+  /** The node class a canvas refusal names, for the message's `{node}`. */
+  failureNode?: string | null;
   polling: boolean;
   busy: boolean;
+  /** The question asked before a longer video replaces the workflow in the tab is open. */
+  replaceQuestion?: boolean;
   /**
    * What the last Start decided about fast generation, with the notice when the setting was on but
    * the sequence runs on the standard path. Absent until a Start decides; a new Start replaces it,

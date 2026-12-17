@@ -203,6 +203,20 @@ const en: Tables = {
         "Browser storage is blocked, so the sequence could not be kept. Allow site storage and start again.",
       sequence_unavailable:
         "The sequence is no longer active. Reconnect, or start again.",
+      canvas_sampling_unreadable:
+        "The sampling nodes on the canvas could not be read ({node}), so nothing was generated. Use the template's sampler, scheduler and noise nodes, then generate again.",
+      canvas_size_unreadable:
+        "The size on the canvas could not be read ({node}), so nothing was generated. Set it with a resolution selector or with width and height values, then generate again.",
+      canvas_seed_unsupported:
+        "The seed on {node} is not a whole number from 0 to 9007199254740991, so nothing was generated. Change it, then generate again.",
+      canvas_values_ambiguous:
+        "The canvas has two {node} nodes with different settings, so nothing was generated. Keep one, or set them the same, then generate again.",
+      canvas_size_too_large:
+        "The size on the canvas ({node}) is larger than 1344 × 768, the most a continuous join can carry, so nothing was generated. Lower it, or choose Cuts only and plan again.",
+      canvas_template_unavailable:
+        "ComfyUI's official H3 template could not be read, so nothing was generated. Check that ComfyUI is running, then generate again.",
+      canvas_changed:
+        "The plan changed while Generate was starting, so nothing was generated. Generate again.",
       model_choice_drift:
         "The chosen model files differ from the ones this sequence was started with. Restore that choice in Settings, or start the sequence again.",
       child_authority_mismatch:
@@ -637,6 +651,20 @@ const zhTW: Tables = {
       pointer_unavailable:
         "瀏覽器儲存空間遭封鎖，無法保留序列。請允許網站儲存後重新開始。",
       sequence_unavailable: "序列已不在執行中。請重新連線或重新開始。",
+      canvas_sampling_unreadable:
+        "畫布上的取樣節點（{node}）無法讀取，因此沒有產生任何內容。請使用範本的取樣器、排程器與雜訊節點，再重新產生。",
+      canvas_size_unreadable:
+        "畫布上的尺寸來源（{node}）無法讀取，因此沒有產生任何內容。請用解析度選擇器，或直接填寬高來設定尺寸，再重新產生。",
+      canvas_seed_unsupported:
+        "{node} 的種子不是 0 到 9007199254740991 之間的整數，因此沒有產生任何內容。請修改後重新產生。",
+      canvas_values_ambiguous:
+        "畫布上有兩個設定不同的 {node} 節點，因此沒有產生任何內容。請只保留一個，或把兩者設成相同，再重新產生。",
+      canvas_size_too_large:
+        "畫布上的尺寸（{node}）超過 1344 × 768，這是連續銜接能承接的上限，因此沒有產生任何內容。請調低尺寸，或選擇「一律切換」後重新規劃。",
+      canvas_template_unavailable:
+        "無法讀取 ComfyUI 的官方 H3 範本，因此沒有產生任何內容。請確認 ComfyUI 正在執行，再重新產生。",
+      canvas_changed:
+        "開始產生時計畫有變動，因此沒有產生任何內容。請重新產生。",
       model_choice_drift:
         "目前選擇的模型檔案，與這個序列開始時的不同。請在設定中改回原本的選擇，或重新開始序列。",
       child_authority_mismatch:
@@ -1022,6 +1050,20 @@ const zhCN: Tables = {
       pointer_unavailable:
         "浏览器存储被阻止，无法保留序列。请允许网站存储后重新开始。",
       sequence_unavailable: "序列已不再运行。请重新连接或重新开始。",
+      canvas_sampling_unreadable:
+        "画布上的采样节点（{node}）无法读取，因此没有生成任何内容。请使用模板的采样器、调度器与噪声节点，再重新生成。",
+      canvas_size_unreadable:
+        "画布上的尺寸来源（{node}）无法读取，因此没有生成任何内容。请用分辨率选择器，或直接填写宽高来设置尺寸，再重新生成。",
+      canvas_seed_unsupported:
+        "{node} 的种子不是 0 到 9007199254740991 之间的整数，因此没有生成任何内容。请修改后重新生成。",
+      canvas_values_ambiguous:
+        "画布上有两个设置不同的 {node} 节点，因此没有生成任何内容。请只保留一个，或把两者设成相同，再重新生成。",
+      canvas_size_too_large:
+        "画布上的尺寸（{node}）超过 1344 × 768，这是连续衔接能承接的上限，因此没有生成任何内容。请调低尺寸，或选择“一律切换”后重新规划。",
+      canvas_template_unavailable:
+        "无法读取 ComfyUI 的官方 H3 模板，因此没有生成任何内容。请确认 ComfyUI 正在运行，再重新生成。",
+      canvas_changed:
+        "开始生成时计划有变动，因此没有生成任何内容。请重新生成。",
       model_choice_drift:
         "当前选择的模型文件，与此序列开始时的不同。请在设置中改回原来的选择，或重新开始序列。",
       child_authority_mismatch:

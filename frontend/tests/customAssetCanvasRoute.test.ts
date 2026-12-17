@@ -376,6 +376,10 @@ const routeFiles = (modelFiles: ModelFileChoices | undefined) => ({
   modelFiles,
   readNodeDefinitions: definitions,
   nodeDefinitionReadinessReached: () => true,
+  // These cases are about the chosen files: with no served template, the size stays as it is.
+  loadTemplate: async () => {
+    throw new Error("no served template");
+  },
 });
 
 describe("the step count a run's choices carry on a canvas", () => {
@@ -456,8 +460,8 @@ describe("the canvas routes", () => {
     ["existing", existing],
   ])(
     "the %s route carries the chosen file in the candidate it fingerprints",
-    (_, run) => {
-      const result = run(choose(["video_unet"]));
+    async (_, run) => {
+      const result = await run(choose(["video_unet"]));
       const candidate = result.candidateWorkflow as Json;
       expect(value(candidate, specId("video_unet"))).toBe(OWN.video_unet);
       expect(result.expectedGraphFingerprint).toBe(graphFingerprint(candidate));
@@ -469,9 +473,11 @@ describe("the canvas routes", () => {
     ["existing", existing],
   ])(
     "the %s route leaves every loader alone when nothing is chosen",
-    (_, run) => {
-      const candidate = run().candidateWorkflow as Json;
-      expect(run(AUTOMATIC_MODEL_FILES).candidateWorkflow).toEqual(candidate);
+    async (_, run) => {
+      const candidate = (await run()).candidateWorkflow as Json;
+      expect((await run(AUTOMATIC_MODEL_FILES)).candidateWorkflow).toEqual(
+        candidate,
+      );
       expect(value(candidate, specId("video_unet"))).toBe(
         templateDefault("video_unet"),
       );
@@ -481,10 +487,10 @@ describe("the canvas routes", () => {
   it.each([
     ["connect", connect],
     ["existing", existing],
-  ])("the %s route refuses a file the host no longer lists", (_, run) => {
-    expect(() =>
+  ])("the %s route refuses a file the host no longer lists", async (_, run) => {
+    await expect(
       run(choose(["video_unet"], { video_unet: "gone.safetensors" })),
-    ).toThrow(
+    ).rejects.toThrow(
       expect.objectContaining({
         reason: {
           kind: "custom_asset_refused",

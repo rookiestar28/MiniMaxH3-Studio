@@ -192,17 +192,23 @@ function createV2BaseAuthoringWire(): V2AuthoringWire {
       duration_ticks: 512,
     }),
   );
+  // CRITICAL: the sound of a present_bound asset must cover its picture. An insertion is capped at
+  // the sound the source has, so the template's 3 s of sound under a longer picture would shorten
+  // every clip to 72 frames, and each length these journeys expect would read short. 2000 samples
+  // is one frame at 48 kHz and at the 24 fps the landmarks above describe (512 ticks of 1/12288 s).
   authoring.assets = [
     {
       ...template,
       asset_id: "generated.asset.1",
       source_frame_count: authoringV2Frames,
+      source_sample_count: authoringV2Frames * 2000,
       landmarks,
     },
     {
       ...template,
       asset_id: "generated.asset.2",
       source_frame_count: authoringV2Frames,
+      source_sample_count: authoringV2Frames * 2000,
       landmarks,
     },
   ];
@@ -905,6 +911,7 @@ function Harness() {
       detachSequence: noop,
       reattachSequence: noop,
       resumeSequence: noop,
+      answerReplaceQuestion: noop,
       cancelSequence: noop,
       retrySegment: noop,
       refreshSequence: noop,

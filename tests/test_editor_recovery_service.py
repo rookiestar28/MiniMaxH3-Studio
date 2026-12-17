@@ -9,12 +9,15 @@ import tempfile
 import threading
 import time
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, cast
 from unittest.mock import Mock, patch
 
 from test_m25_timeline_history_v2 import transaction
 from test_project_document import document_wire
+from test_segment_workspace import _segment as segment
+from test_segment_workspace import _workspace as segment_workspace
 
 from comfyui_h3_context.adapters.comfyui_authoring_workspace import (
     AUTHORING_ACTION_SCHEMA,
@@ -23,11 +26,16 @@ from comfyui_h3_context.adapters.comfyui_authoring_workspace import (
 )
 from comfyui_h3_context.adapters.comfyui_production_workspace import (
     ProductionWorkspaceRegistry,
+    _ProductionEntry,
 )
-from comfyui_h3_context.adapters.project_document_service import ProjectDocumentService
+from comfyui_h3_context.adapters.project_document_service import (
+    OWNER_FIELDS,
+    ProjectDocumentService,
+)
 from comfyui_h3_context.adapters.recovery_owner import RecoveryOwner
 from comfyui_h3_context.adapters.segment_artifact_store import _windows_native_path
 from comfyui_h3_context.core.editor_recovery import EditorRecoveryError
+from comfyui_h3_context.core.segment_workspace import SegmentDuration
 from comfyui_h3_context.core.timeline_authoring import NleCommand, NleCommandKind
 
 MODULE = "comfyui_h3_context.adapters.editor_recovery_service"
@@ -101,6 +109,50 @@ class EditorRecoveryServiceTests(unittest.TestCase):
             }
         )
         self.assertEqual(result.status, 200)
+
+    def production_only(self, projects: ProjectDocumentService) -> dict[str, Any]:
+        """A live production workspace with no editor anchor: what a reloaded view reattaches."""
+        workspace = segment_workspace(
+            "workspace.reattached",
+            (replace(segment("s1"), duration=SegmentDuration.from_frame_count(121)),),
+            selected_segment_ids=("s1",),
+        )
+        handle = "pw_" + "r" * 43
+        projects.production._entries[handle] = _ProductionEntry(
+            workspace, projects.production._clock(), len(workspace.to_wire_bytes())
+        )
+        return {
+            **dict.fromkeys(OWNER_FIELDS),
+            "production_handle": handle,
+            "production_id": workspace.workspace_id,
+            "production_revision": workspace.revision,
+            "production_fingerprint": workspace.fingerprint,
+        }
+
+    def test_reattached_view_cannot_overwrite_a_record_with_reset_content(self) -> None:
+        service, projects, _clock = self.service()
+        owner = self.production_only(projects)
+        wire = document_wire()
+        planning, title = wire["planning"], wire["title"]
+        service.settings(True, False, expected_revision=0)
+        project = service.watch(owner, planning, title)["current"]["project_id"]
+        service.flush(project, deadline=time.monotonic() + 5)
+        reset = {**planning, "intent": "Synthetic reset seed"}
+
+        # A reattaching view sends no project id and holds post-reload defaults.
+        for incoming_planning, incoming_title in ((reset, title), (planning, "")):
+            with self.assertRaises(EditorRecoveryError) as refusal:
+                service.watch(owner, incoming_planning, incoming_title)
+            self.assertEqual(refusal.exception.code, "revision_conflict")
+        service.flush(project, deadline=time.monotonic() + 5)
+        document = service._store.read(project)["document"]
+        self.assertEqual((document["planning"], document["title"]), (planning, title))
+
+        # The same content is the same view; the view that owns the record still edits it.
+        self.assertEqual(service.watch(owner, planning, title)["current"]["project_id"], project)
+        service.watch(owner, reset, title, project_id=project)
+        service.flush(project, deadline=time.monotonic() + 5)
+        self.assertEqual(service._store.read(project)["document"]["planning"], reset)
 
     def test_defaults_off_no_thread_no_content_writes(self) -> None:
         service, _projects, _clock = self.service()

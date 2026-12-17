@@ -13,7 +13,10 @@ import {
   initialNlePlanningState,
   initialNleReadinessState,
 } from "../state/nleWorkspaceState";
+import { sidebarStagesAuthority } from "../components/SidebarStages";
 import type { ShellRuntime } from "./shellSession";
+import { draftContent } from "./draftContent";
+import { createUnsavedDraftGuard } from "./unsavedDraftGuard";
 import { createProjectRecoverySession } from "./projectRecoverySession";
 export function createProjectPersistenceSession(ctx: ShellRuntime) {
   const { session, deps, actions } = ctx;
@@ -174,6 +177,11 @@ export function createProjectPersistenceSession(ctx: ShellRuntime) {
           },
           adopt,
           discard: (value) => deps.projectDocumentClient!.discard(value.owner),
+          saved: (written, title) => guard.saved(draftContent(written, title)),
+          opened: () => {
+            guard.saved();
+            recovery?.rebase();
+          },
           beforeReplace: () =>
             recovery?.beforeReplace(false) ?? Promise.resolve(true),
         });
@@ -192,6 +200,7 @@ export function createProjectPersistenceSession(ctx: ShellRuntime) {
           title: value.title,
           missingMedia: value.missingMedia,
         });
+        guard.saved();
       },
       discard: (value) => deps.projectDocumentClient!.discard(value.owner),
       visible: () =>
@@ -199,6 +208,21 @@ export function createProjectPersistenceSession(ctx: ShellRuntime) {
         document.visibilityState === "visible",
     });
   }
+  function reviewedPromptEdited(): boolean {
+    const state = session.workspaceState,
+      draft = session.workspaceDraft;
+    const projection =
+      state.status === "awaiting" ? undefined : state.projection;
+    if (projection === undefined || draft === undefined) return false;
+    return (
+      draft.authority === sidebarStagesAuthority(projection) &&
+      draft.promptText !== projection.prompt_text
+    );
+  }
+  const guard = createUnsavedDraftGuard({
+    content: () => draftContent(planning(), file?.binding().state.title ?? ""),
+    unsavedElsewhere: reviewedPromptEdited,
+  });
   async function refreshRetained() {
     const result = await deps.retainedAssetsClient?.send({ intent: "list" });
     retained =
@@ -248,9 +272,16 @@ export function createProjectPersistenceSession(ctx: ShellRuntime) {
             }),
       };
     },
-    projectRecoveryObserve: () => recovery?.observe(),
+    // Both run for every render, and at extension teardown, so the leave prompt follows them.
+    projectRecoveryObserve: () => {
+      guard.update();
+      recovery?.observe();
+    },
     projectRecoveryLeave: () => recovery?.leave(),
-    projectRecoveryDispose: () => recovery?.dispose(),
+    projectRecoveryDispose: () => {
+      guard.dispose();
+      recovery?.dispose();
+    },
     projectFileDispose: () => {
       file?.dispose();
       recovery?.leave();

@@ -444,6 +444,7 @@ export function createPresentationBinding(ctx: ShellRuntime) {
         detachSequence: actions.nleDetachSequence,
         reattachSequence: actions.nleReattachSequence,
         resumeSequence: actions.nleResumeSequence,
+        answerReplaceQuestion: actions.nleAnswerReplaceQuestion,
         cancelSequence: actions.nleCancelSequence,
         retrySegment: actions.nleRetrySegment,
         refreshSequence: actions.nleRefreshSequenceProjection,
@@ -614,6 +615,7 @@ export function createPresentationBinding(ctx: ShellRuntime) {
         }
         assistedBusy={session.assistedBusy}
         assistedFailure={session.assistedFailure}
+        assistedShortfall={session.assistedShortfall}
         onProviderIntent={actions.runProviderIntent}
         providerRejection={session.providerSettingsRejection}
         providerBusy={session.providerSettingsBusy}

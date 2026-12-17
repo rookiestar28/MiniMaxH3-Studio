@@ -13,7 +13,12 @@ import {
   type ProductionActionInput,
   type ProductionWorkbenchProjection,
 } from "../contracts/productionWorkbenchCodec";
-import { ProductionClientError } from "./productionActions";
+import {
+  PRODUCTION_CONFLICT_REFUSED,
+  ProductionClientError,
+  ProductionDestinationError,
+  type ProductionClientResult,
+} from "./productionActions";
 import {
   buildProductionGenerationBinding,
   productionGenerationKey,
@@ -78,16 +83,119 @@ export function createProductionSession(ctx: ShellRuntime) {
 
   function resumeProductionSession(): void {
     if (
-      !productionStartupPending ||
-      session.productionState.status !== "absent" ||
-      session.productionSessionHandle === undefined ||
-      deps.productionDestinations.ownedByAnotherWorkflow(
+      productionStartupPending &&
+      session.productionState.status === "absent" &&
+      session.productionSessionHandle !== undefined &&
+      !deps.productionDestinations.ownedByAnotherWorkflow(
         session.productionSessionHandle,
         activeProductionWorkflow(),
       )
-    )
+    ) {
+      void runProductionIntent({ action: "read_projection" });
       return;
-    void runProductionIntent({ action: "read_projection" });
+    }
+    // CRITICAL: every graph configure resets the Production state (the configure hook in
+    // the extension registration), so a tab bound to a project must read it again when its graph is
+    // shown again. Without this the clip editor says the Production workspace is unavailable for a
+    // project the tab still owns, and nothing reads it until the Production page is opened. Do not
+    // drop that reset to keep the state: it is what stops one tab's graph from showing another
+    // tab's project. One read per configure: the loading state it sets ends any further call. A
+    // project of the older kind refuses that read and is opened by one projection read instead.
+    // Not while `productionAwaitsLoad` is set: a configure hook still sees the tab being left as
+    // the active workflow, so a read made there reads that tab's project (refused on the way out,
+    // nothing on the way back). The host's `afterLoadGraph` clears the flag and calls this function
+    // again once the tab is active. Never read the active workflow inside a configure hook.
+    if (
+      session.productionState.status === "absent" &&
+      !session.productionAwaitsLoad
+    )
+      readBoundProject(activeProductionWorkflow());
+  }
+
+  // Reads the project a workflow is bound to (its destination), through the accumulated read
+  // and with the authority the tab already holds. True when the workflow is bound to one, so the
+  // caller stops there; false leaves every state untouched.
+  function readBoundProject(workflow: object | undefined): boolean {
+    const destination = deps.productionDestinations.peek(workflow);
+    if (destination?.kind !== "project") return false;
+    session.productionSessionHandle = destination.workspaceHandle;
+    const loading = { status: "loading" } as const;
+    session.productionState = loading;
+    actions.renderCurrent();
+    void deps.productionActions
+      .readAccumulated(actions.nextProductionRequestId("read_projection"), {
+        workspaceHandle: destination.workspaceHandle,
+        workspaceId: destination.workspaceId,
+      })
+      .then((project) => {
+        // IMPORTANT: a reply that settles after the state moved on, such as a configure of another
+        // tab's graph or a newer read, must not install this project there.
+        if (session.productionState !== loading) return;
+        // IMPORTANT: the workflow this read was made for must still be the one shown. A
+        // read made while another tab was still the active workflow, or one that outlives a tab
+        // switch the state did not see, would otherwise show this tab's project on another tab.
+        if (activeProductionWorkflow() !== workflow) {
+          session.productionState = { status: "absent" };
+          return;
+        }
+        const current = deps.productionDestinations.peek(workflow);
+        if (
+          current?.kind !== "project" ||
+          current.workspaceHandle !== project.workspaceHandle ||
+          current.workspaceId !== project.workspaceId
+        )
+          return;
+        session.productionState =
+          project.workspace === null
+            ? { status: "empty", project }
+            : { status: "ready", projection: project.workspace };
+        if (project.workspace !== null)
+          actions.nleNoteProductionExchange(project.workspace);
+      })
+      .catch((error: unknown) => {
+        // CRITICAL: only the server's "not here" (404 or 410) may mark the destination
+        // unavailable. The mark is permanent and covers the whole store, and a destination that
+        // reads as unavailable is never read again, so a tab whose read was merely refused could
+        // not be read on its return. A 409 refuses this read, not the project: a project made by
+        // Start from the Context page has no accumulated revision, and this read cannot open it.
+        // Do not widen the mark to every failure to keep the code short.
+        const refusal =
+          error instanceof ProductionDestinationError
+            ? error.reason
+            : undefined;
+        if (refusal === "destination_unavailable") {
+          deps.productionDestinations.markUnavailable(
+            destination.workspaceHandle,
+          );
+          if (session.productionState !== loading) return;
+          session.productionState = {
+            status: "gone",
+            reason: "workspace_unavailable",
+            recovery: "create",
+          };
+          return;
+        }
+        if (session.productionState !== loading) return;
+        if (refusal === "destination_changed") {
+          // The project is of the older kind: open it through the projection read that the
+          // start-up path makes, on the same handle. That call runs only over a state that is not
+          // loading, and only for the workflow this read was made for.
+          session.productionState = { status: "absent" };
+          if (activeProductionWorkflow() === workflow)
+            void runProductionIntent({ action: "read_projection" });
+          return;
+        }
+        session.productionState = {
+          status: "error",
+          reason: "internal_failure",
+          recovery: "read",
+        };
+      })
+      .finally(() => {
+        actions.renderCurrent();
+        actions.nleSyncOwnerRenewal();
+      });
+    return true;
   }
 
   function productionEnsureAdmission(
@@ -384,6 +492,7 @@ export function createProductionSession(ctx: ShellRuntime) {
         ? deps.productionProposalDispatcher.captureCurrent()
         : undefined;
     const request = claimProductionRequest(intent.action, input);
+    let rereadAfterRefusal = false;
     const abort = new AbortController();
     session.productionAbort = abort;
     session.productionState =
@@ -557,6 +666,21 @@ export function createProductionSession(ctx: ShellRuntime) {
           error.status === 410
             ? { status: "gone", reason: error.code, recovery: "create" }
             : { status: "error", reason: error.code, recovery: "create" };
+      } else if (
+        error instanceof ProductionClientError &&
+        error.code === PRODUCTION_CONFLICT_REFUSED &&
+        projection !== undefined
+      ) {
+        // IMPORTANT: the server sends a projection only with a conflict the page can reconcile
+        // against. Every other 409 (a Cancel that finds no running assembly, the last segment, a
+        // stale request) is an empty answer that says "refused, nothing changed". It is not an
+        // internal failure: the error state keeps the stale projection on screen and stops the
+        // owner renewal and the assembly follow, which run only while the state is ready. Keep the
+        // last good projection under the conflict notice and read the server once, below, so the
+        // page shows what the server holds. Do not map this to `error` again, and do not skip the
+        // read: the refusal usually means the page is behind the server.
+        session.productionState = { status: "conflict", projection };
+        rereadAfterRefusal = intent.action !== "read_projection";
       } else {
         session.productionState = {
           status: "error",
@@ -583,6 +707,87 @@ export function createProductionSession(ctx: ShellRuntime) {
       actions.renderCurrent();
       actions.nleSyncOwnerRenewal();
     }
+    // One read after a refusal, never after the read itself (no loop). It runs once the intent has
+    // released the abort slot and the state is no longer pending.
+    if (rereadAfterRefusal)
+      await runProductionIntent({ action: "read_projection" });
+  }
+
+  // One read of the assembly follow (the lifecycle's `createNleAssemblyFollow` schedules it). It
+  // reads the server's projection and installs it where `runProductionIntent` would install a
+  // `read_projection`, but it is not an intent.
+  //
+  // CRITICAL: do not route this through `runProductionIntent`. That runner returns early while an
+  // intent is pending, so a follow read in flight would drop the user's own click; it closes an
+  // open preview before it reads; and it takes the one abort slot of the owner. Here the request
+  // has its own abort signal, and the answer is installed only if the page is exactly as it was when
+  // the read was sent: the same ready state, no intent in flight, no preview or film check open and
+  // the same workflow. Anything else discards the answer (`yielded`) and leaves the page to the user.
+  async function followProductionProjection(
+    signal: AbortSignal,
+  ): Promise<"installed" | "unchanged" | "yielded" | "failed"> {
+    const sent = session.productionState;
+    const workflow = activeProductionWorkflow();
+    const userIsBusy = () =>
+      session.productionAbort !== undefined ||
+      session.productionMediaPreview.status !== "closed" ||
+      session.productionFilmDownload.status === "checking";
+    if (sent.status !== "ready" || userIsBusy()) return "yielded";
+    const before = sent.projection;
+    let result: ProductionClientResult;
+    try {
+      result = await deps.productionActions.send(
+        nextProductionRequestId("read_projection"),
+        "read_projection",
+        { projection: before },
+        signal,
+      );
+    } catch (error) {
+      if (signal.aborted || session.productionState !== sent || userIsBusy())
+        return "yielded";
+      // The workspace is gone or never was: the intent runner owns that state change, and the
+      // state it sets (not ready) ends the follow. Any other failure is read again later.
+      if (
+        error instanceof ProductionClientError &&
+        (error.status === 404 || error.status === 410)
+      ) {
+        void runProductionIntent({ action: "read_projection" });
+        return "yielded";
+      }
+      return "failed";
+    }
+    if (
+      signal.aborted ||
+      session.productionState !== sent ||
+      userIsBusy() ||
+      activeProductionWorkflow() !== workflow
+    )
+      return "yielded";
+    const next = result.projection;
+    if (result.status !== 200 || next === undefined) return "failed";
+    // The read refreshed the server's inactivity clock, so the owner renewal need not read again.
+    actions.nleNoteProductionExchange(next);
+    if (JSON.stringify(next) === JSON.stringify(before)) return "unchanged";
+    // IMPORTANT: the steps below are a copy of the install of a `read_projection` reply in
+    // `runProductionIntent`, kept apart so that function stays untouched. Whoever adds a step to
+    // one must add it to the other: the test "installs a reply exactly as a read_projection intent
+    // does" in the assembly follow tests compares the two (state, handle, binding, destination,
+    // proposal, exchange note) and fails when they drift.
+    deps.productionDestinations.bindProject(workflow, next);
+    if (
+      session.productionContextBinding?.productionWorkspaceHandle !==
+        next.workspaceHandle ||
+      session.productionContextBinding.productionWorkspaceId !==
+        next.workspaceId
+    )
+      session.productionContextBinding = undefined;
+    deps.productionProposalDispatcher.refreshProjection(next);
+    session.productionSessionHandle = next.workspaceHandle;
+    writeProductionSessionHandle(session.productionSessionHandle);
+    session.productionState = { status: "ready", projection: next };
+    actions.renderCurrent();
+    actions.nleSyncOwnerRenewal();
+    return "installed";
   }
 
   function ensureProductionWorkspace(): void {
@@ -597,47 +802,8 @@ export function createProductionSession(ctx: ShellRuntime) {
       return;
 
     const workflow = activeProductionWorkflow();
+    if (readBoundProject(workflow)) return;
     const destination = deps.productionDestinations.peek(workflow);
-    if (destination?.kind === "project") {
-      session.productionSessionHandle = destination.workspaceHandle;
-      session.productionState = { status: "loading" };
-      actions.renderCurrent();
-      void deps.productionActions
-        .readAccumulated(actions.nextProductionRequestId("read_projection"), {
-          workspaceHandle: destination.workspaceHandle,
-          workspaceId: destination.workspaceId,
-        })
-        .then((project) => {
-          const current = deps.productionDestinations.peek(workflow);
-          if (
-            current?.kind !== "project" ||
-            current.workspaceHandle !== project.workspaceHandle ||
-            current.workspaceId !== project.workspaceId
-          )
-            return;
-          session.productionState =
-            project.workspace === null
-              ? { status: "empty", project }
-              : { status: "ready", projection: project.workspace };
-          if (project.workspace !== null)
-            actions.nleNoteProductionExchange(project.workspace);
-        })
-        .catch(() => {
-          deps.productionDestinations.markUnavailable(
-            destination.workspaceHandle,
-          );
-          session.productionState = {
-            status: "gone",
-            reason: "workspace_unavailable",
-            recovery: "create",
-          };
-        })
-        .finally(() => {
-          actions.renderCurrent();
-          actions.nleSyncOwnerRenewal();
-        });
-      return;
-    }
     if (destination?.kind === "new" || destination?.kind === "unavailable")
       return;
 
@@ -831,6 +997,7 @@ export function createProductionSession(ctx: ShellRuntime) {
     downloadProductionFilm,
     ensureProductionWorkspace,
     exactProductionGeneration,
+    followProductionProjection,
     nextProductionRequestId,
     openProductionMediaPreview,
     productionEnsureAdmission,

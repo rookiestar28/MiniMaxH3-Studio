@@ -460,6 +460,9 @@ for (const row of visualSequenceRows) {
       stage = "start";
       census.markStart();
       await sequence.locator('[data-h3-nle-control="sequence.start"]').click();
+      await sequence
+        .locator('[data-h3-nle-control="sequence.replace_confirm"]')
+        .click();
       stage = "children";
       if (accelerationMode === "product") {
         // The panel's fast generation line exists only once Start has made its decision; it is recorded as

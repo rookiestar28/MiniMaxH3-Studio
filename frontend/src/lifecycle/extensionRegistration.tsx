@@ -55,10 +55,8 @@ export function createExtensionRegistration(ctx: ShellRuntime) {
   // user's unsent drafts and view settings on every collapse. Only `disposeExtension` clears it.
   const releaseViewState = (expectedContainer: HTMLElement): void => {
     if (session.container !== expectedContainer) return;
-    // CRITICAL: losing the shared sidebar slot is the same browser-owner loss as explicit
-    // unmount. Revoke managed successor authority before clearing render ownership, or a host
-    // takeover without destroy can leave the serial sequence attached to a vanished client.
-    void actions.detachManagedSerialSequence();
+    // CRITICAL: the page owns a managed serial run, not this view. Do not detach it here: opening
+    // the Queue tab or collapsing the sidebar paused it. `pagehide` and disposal detach.
     actions.captureViewFocus();
     // full view destroy records `view_destroy` and resets overlay mount memory before
     // render authority is cleared; the portal root unmounts with the React tree.
@@ -197,6 +195,16 @@ export function createExtensionRegistration(ctx: ShellRuntime) {
               };
             },
             mountView(nextContainer: HTMLElement) {
+              // CRITICAL: the host may call render with the same element on each redraw of its
+              // slot, and that call keeps the mounted view. Releasing it here closes the editor
+              // and drops the provider session under the user. Replaced content, or a destroy,
+              // still mounts again. Do not reduce this to comparing the element: that would keep
+              // a view the host has already replaced.
+              if (
+                session.container === nextContainer &&
+                deps.mount.owns(nextContainer)
+              )
+                return;
               deps.performanceRecorder.measure("mount", () => {
                 const previousWidthDispose = session.widthDispose;
                 session.widthDispose = undefined;
@@ -315,6 +323,7 @@ export function createExtensionRegistration(ctx: ShellRuntime) {
                 session.transactionTransparency = undefined;
                 session.acceptedGenerationSequence = undefined;
                 deps.productionProposalDispatcher.dispose();
+                actions.stopManagedReconnectFollow?.();
                 actions.nleStopOwnerRenewal();
                 actions.releaseMediaRuntime();
                 actions.workspaceStateLeave?.();
@@ -646,9 +655,7 @@ export function createExtensionRegistration(ctx: ShellRuntime) {
               accept();
             },
             onExecutionTerminal(event) {
-              actions.observeManagedSerialTerminal(event);
-              if (actions.consumeManagedTerminal(event)) return;
-              actions.observeAppModeExecutionTerminal(event);
+              actions.deliverExecutionTerminal(event);
             },
             onSaveVideoArtifact(event) {
               actions.observeManagedSerialArtifact(event);
@@ -779,9 +786,14 @@ export function createExtensionRegistration(ctx: ShellRuntime) {
                         ?.structureFingerprint
                     : undefined,
               });
+              // CRITICAL: a live serial run resolves its next child against the canvas the last
+              // one wrote. Coming back to its workflow reports a graph while nothing is projected,
+              // and dropping the identity there makes the successor report an empty canvas, which
+              // the backend reads as drift.
               if (
                 session.state.status !== "projected" &&
-                session.state.status !== "editing_setup"
+                session.state.status !== "editing_setup" &&
+                !actions.managedSerialSequenceSnapshot().live
               )
                 session.acceptedManagedIdentity = undefined;
               actions.renderCurrent();
@@ -834,16 +846,23 @@ export function createExtensionRegistration(ctx: ShellRuntime) {
         configured !== session.runRootGraph
       )
         return;
-      session.runRootGraph = undefined;
+      // CRITICAL: a live serial run keeps what its current and next child need. invalidate()
+      // detaches it and supersedes the launch in flight, and without the accepted identity no
+      // successor resolves. A wrong canvas is still refused at write, bind and queue by the host
+      // workflow authority, and the runner holds the next child until its workflow is open.
+      const serialRunLive = actions.managedSerialSequenceSnapshot().live;
       const priorSuppression = actions.currentProjectionSuppression();
       session.pendingSidebarFocusKey = undefined;
-      deps.appModeLifecycle.invalidate();
-      session.pendingAppMode = undefined;
-      actions.clearDeferredAppModeProjections();
-      actions.clearDeferredAppModeTerminals();
-      actions.clearDeferredManagedArtifacts();
-      actions.clearActiveAppModeExecution();
-      session.acceptedManagedIdentity = undefined;
+      if (!serialRunLive) {
+        session.runRootGraph = undefined;
+        deps.appModeLifecycle.invalidate();
+        session.pendingAppMode = undefined;
+        actions.clearDeferredAppModeProjections();
+        actions.clearDeferredAppModeTerminals();
+        actions.clearDeferredManagedArtifacts();
+        actions.clearActiveAppModeExecution();
+        session.acceptedManagedIdentity = undefined;
+      }
       session.graphChangedDuringRun = false;
       session.executedGraphRefresh = undefined;
       session.ignoreProjectionUntilGraphRefresh =
@@ -862,9 +881,18 @@ export function createExtensionRegistration(ctx: ShellRuntime) {
       session.productionEnsureAttemptedIdentities.clear();
       session.productionEnsureClosedIdentities.clear();
       session.productionState = { status: "absent" };
-      session.state = wasWorking
-        ? { status: "interactive", reason: "cancelled" }
-        : initialShellState;
+      // CRITICAL: the host makes the new tab the active workflow only after
+      // `afterConfigureGraph` (frontend 1.60.3, the host's graph load: `beforeConfigureGraph`, the
+      // configure, `afterConfigureGraph`, `afterLoadNewGraph`, `afterLoadGraph`). Every configure
+      // hook therefore reads the tab being left. Hold the bound-project read back until
+      // `afterLoadGraph` releases it; reading inside a hook reads another tab's project (a refused
+      // 409 on the way out, nothing on the way back) and can show it on this tab.
+      session.productionAwaitsLoad = true;
+      // A live serial run was not cancelled, so the cleared view must not say it was.
+      session.state =
+        wasWorking && !serialRunLive
+          ? { status: "interactive", reason: "cancelled" }
+          : initialShellState;
       session.assistedAbort?.abort();
       session.assistedAbort = undefined;
       session.assistedProposal = undefined;
@@ -879,6 +907,18 @@ export function createExtensionRegistration(ctx: ShellRuntime) {
     },
     afterConfigureGraph() {
       deps.host.refreshGraph();
+    },
+    // The host's load has finished and the tab is now the active workflow: the first moment the
+    // Production state of the tab can be read. Only a load whose configure reset it needs this, so
+    // a load that did not (a graph the hook skipped, an API-format load) leaves everything alone.
+    afterLoadGraph() {
+      if (!session.productionAwaitsLoad) return;
+      session.productionAwaitsLoad = false;
+      actions.resumeProductionSession();
+    },
+    // A failed or replaced load never reaches `afterLoadGraph`; the next load sets the flag again.
+    onGraphLoadError() {
+      session.productionAwaitsLoad = false;
     },
     nodeCreated() {
       deps.host.refreshGraph();

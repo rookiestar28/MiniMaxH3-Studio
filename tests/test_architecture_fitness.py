@@ -194,7 +194,24 @@ def test_inventory_covers_both_stacks_and_the_shipped_entrypoint() -> None:
     #  A1 adds one: the derivation and writer of a long film's per-segment seed.
     #  adds host/productionFilmDownload.ts, the browser edge of the film download.
     #  adds host/generationSteps.ts, the reader and writer of the step counts.
-    assert len([row for row in document["modules"] if row["language"] == "typescript"]) == 352
+    #  (2026-12-16) adds two frontend owners: the leave-prompt guard and the one
+    # definition of typed draft content it shares with recovery.
+    #  adds host/secureRandomId.ts, the one maker of random UUIDs on any page origin.
+    #  adds host/managedSequenceSuccessorGate.ts, what holds or revokes a successor launch.
+    # 1.4.9 integration (2026-12-16): the merged tree's total.
+    # 1.4.9 integration (2026-12-17): the merged tree's total.
+    #  adds the question before a longer video replaces the tab: its flow owner, its dialog
+    # and the dialog's test.
+    #  adds lifecycle/managedSerialWithheldSuccess.ts, the one owner that ends a withheld
+    # success under another workflow, which keeps the App Mode correlation owner within its budget.
+    #  adds lifecycle/nleSequenceFinalRows.ts: the one read of the rows a finished run
+    # ended with.
+    # 1.4.9 integration (2026-12-17): the merged tree's total.
+    #  adds lifecycle/nleAssemblyFollow.ts: the scheduler that reads Production again while
+    # the server runs an assembly, so the sequence panel follows it to its end.
+    #  adds lifecycle/managedReconnectFollow.ts, the bounded history follow after a host
+    # reconnect, and the one dispatcher of a host terminal.
+    assert len([row for row in document["modules"] if row["language"] == "typescript"]) == 372
     assert document["entrypoints"] == [
         {
             "kind": "shipped_frontend_runtime",

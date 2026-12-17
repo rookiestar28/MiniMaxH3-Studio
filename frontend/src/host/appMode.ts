@@ -242,7 +242,7 @@ export function createAppModeController(
   // The exact workflow object is the only durable in-session owner. Retaining
   // the write-time IDs here avoids rediscovering ownership from user topology.
   const ownedByWorkflow = new WeakMap<object, OwnedGraphReference>();
-  const hostFiles = createAppModeModelFiles(api, options);
+  const hostFiles = createAppModeModelFiles(api, options, loadTemplate);
   const { readNodeDefinitions, nodeDefinitionReadinessReached } = hostFiles;
   const { admission, turboLora } = hostFiles.views;
   const preparedCanvases = new WeakSet<object>();
@@ -275,7 +275,7 @@ export function createAppModeController(
       );
     },
     activeWorkflow: () => readActiveWorkflow(app),
-    ...createAppModeCanvasSources(app),
+    ...createAppModeCanvasSources(app, loadTemplate),
     start: (inputs: AppModeInputs, options: AppModeStartOptions = {}) =>
       execute(inputs, options, false),
     prepareCanvas: (inputs: AppModeInputs, options: AppModeStartOptions = {}) =>
@@ -535,7 +535,7 @@ export function createAppModeController(
     let materializedMedia: SpliceMediaIds | undefined;
     let fastGenerationOutcome: FastGenerationOutcome | undefined;
     if (options.useExisting === true) {
-      const resolved = resolveExistingRoute(
+      const resolved = await resolveExistingRoute(
         serialized,
         inputs,
         signal,
@@ -553,7 +553,6 @@ export function createAppModeController(
       const resolved = await resolveMaterializeRoute(serialized, inputs, {
         signal,
         artifactScope: options.artifactScope,
-        loadTemplate,
         ...hostFiles.assets(options.modelFiles),
         admitted,
         preparedCanonicalPrompt: options.preparedCanonicalPrompt,
@@ -561,6 +560,7 @@ export function createAppModeController(
         preparedSequenceMedia: options.preparedSequenceMedia,
         preparedContinuation: options.preparedContinuation,
         segmentSeedIndex: options.segmentSeedIndex,
+        canvasParameters: options.canvasParameters,
         fastGeneration: options.fastGeneration,
       });
       fastGenerationOutcome = resolved.fastGeneration;
@@ -571,7 +571,7 @@ export function createAppModeController(
       expectedOwnedGraph = resolved.expectedOwnedGraph;
     }
     if (connecting) {
-      const resolved = resolveConnectRoute(
+      const resolved = await resolveConnectRoute(
         serialized,
         inputs,
         signal,

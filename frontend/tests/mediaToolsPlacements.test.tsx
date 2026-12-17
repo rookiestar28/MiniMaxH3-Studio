@@ -14,6 +14,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import wireFixture from "./fixtures/media_runtime_wire_v4.json";
 import { AuthoringPreviewMonitor } from "../src/components/AuthoringPreviewMonitor";
+import { mediaToolsCopy } from "../src/components/MediaToolsCard";
 import { NleExportMenu } from "../src/components/nle/NleExportMenu";
 import { NleWorkspace } from "../src/components/nle/NleWorkspace";
 import {
@@ -35,6 +36,11 @@ import {
 } from "../src/state/mediaRuntimeState";
 import { SMOKE_SHAPE, authoringReady } from "./support/nleWorkspaceFixture";
 import { bindingFixture, expandedState } from "./support/nleWorkspaceBinding";
+import {
+  activatingStatus,
+  liveMedia,
+  readyStatus,
+} from "./support/mediaRuntimeLive";
 import { unavailableProductionAssemblyWire } from "./support/productionAssemblyWire";
 
 type Raw = Record<string, unknown> & {
@@ -57,6 +63,9 @@ function tools(state: MediaRuntimeState): MediaToolsBinding {
     rescan: vi.fn(),
     reclaim: vi.fn(),
     useLocalDirectory: vi.fn(),
+    prepare: vi.fn(),
+    refused: vi.fn(),
+    clear: vi.fn(),
     restoreAuto: vi.fn(),
   };
 }
@@ -305,6 +314,35 @@ describe("Production import placement", () => {
     ).not.toBeNull();
   });
 
+  it("keeps the card with a try-again line once a refused import's runtime is ready", () => {
+    mount(
+      refused,
+      tools({ ...readState(wire("status_override")), tryAgain: ["import"] }),
+    );
+    expect(
+      screen.getByText("Media tools are ready now. Try again."),
+    ).toBeTruthy();
+    expect(mediaToolsCopy["zh-TW"].tryAgain).toBe(
+      "媒體工具已就緒，請再試一次。",
+    );
+    expect(mediaToolsCopy["zh-CN"].tryAgain).toBe(
+      "媒体工具已就绪，请再试一次。",
+    );
+  });
+
+  it("reads the status once when the import control first mounts, never on a remount", async () => {
+    const live = liveMedia([readyStatus()]);
+    const first = mount(idle, live.media.mediaToolsBinding());
+    await waitFor(() =>
+      expect(live.client.readStatus).toHaveBeenCalledTimes(1),
+    );
+    first.view.unmount();
+    mount(idle, live.media.mediaToolsBinding());
+    mount(idle, live.media.mediaToolsBinding(), true);
+    await act(async () => {});
+    expect(live.client.readStatus).toHaveBeenCalledTimes(1);
+  });
+
   it("never shows the card for an uncertain import, which keeps its own Retry", () => {
     const { view } = mount(
       { ...idle, status: "uncertain" },
@@ -372,6 +410,47 @@ describe("clip preview placement", () => {
     act(() => result.rerender(view(tools(readState(wire("status_override"))))));
     expect(openPreview).toHaveBeenCalledTimes(1);
     expect(result.container.querySelector("[data-h3-media-tools]")).toBeNull();
+  });
+
+  it("offers one Try again after a start-up refusal and reopens only on a press", async () => {
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:active");
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+    let runtimeReady = false;
+    const openPreview = vi.fn(async (_request: AuthoringPreviewRequest) => {
+      if (!runtimeReady)
+        throw Object.assign(new Error("unsupported"), {
+          disposition: "unsupported",
+        });
+      return { blob: new Blob(["ok"]), audioDisposition: "absent" as const };
+    });
+    const live = liveMedia([activatingStatus(), readyStatus()]);
+    const view = () => (
+      <AuthoringPreviewMonitor
+        locale="en"
+        identity={identity}
+        openPreview={openPreview}
+        returnFocus={null}
+        onClose={vi.fn()}
+        mediaTools={live.media.mediaToolsBinding()}
+      />
+    );
+    const result = render(view());
+    live.actions.renderCurrent.mockImplementation(() =>
+      queueMicrotask(() => result.rerender(view())),
+    );
+    const again = await screen.findByRole(
+      "button",
+      { name: "Try again" },
+      { timeout: 4_000 },
+    );
+    expect(openPreview).toHaveBeenCalledTimes(1);
+    runtimeReady = true;
+    fireEvent.click(again);
+    await waitFor(() => expect(openPreview).toHaveBeenCalledTimes(2));
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Try again" })).toBeNull(),
+    );
+    expect(openPreview).toHaveBeenCalledTimes(2);
   });
 
   it("keeps a genuinely unsupported source format free of setup once the runtime is ready", async () => {

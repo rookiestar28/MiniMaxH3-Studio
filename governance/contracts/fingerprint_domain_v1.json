@@ -2539,6 +2539,17 @@
     },
     {
       "authority_paths": [
+        "comfyui_h3_context/core/managed_sequence.py"
+      ],
+      "consumer_id": "h3.context.canvas_parameters.v1",
+      "domain": "semantic",
+      "domain_version": 1,
+      "evidence": "a typed runtime wire carries the instance values that decide execution, cache reuse or a receipt",
+      "kind": "contract",
+      "rule": "typed_runtime_wire_is_semantic"
+    },
+    {
+      "authority_paths": [
         "comfyui_h3_context/core/capability_manifest.py"
       ],
       "consumer_id": "h3.context.capability.registry.v1",
@@ -6550,6 +6561,6 @@
       "rule": "declared_identity_site"
     }
   ],
-  "fingerprint": "sha256:7a1f6b51e5e0dd3a97edf312374822944dde5f22c5c33c88437113531b706328",
+  "fingerprint": "sha256:4e0bcb8a3aba7d46ef1b156e1e40d41e4a065450776f3ec7168a1b254a108ea9",
   "schema": "h3-context-fingerprint-domain-assignment/1"
 }

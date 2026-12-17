@@ -95,6 +95,7 @@ function render(): void {
       detachSequence: async () => {},
       reattachSequence: async () => {},
       resumeSequence: async () => {},
+      answerReplaceQuestion: () => {},
       cancelSequence: async () => {},
       retrySegment: async () => {},
       refreshSequence: nle.nleRefreshSequenceProjection,

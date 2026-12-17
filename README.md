@@ -18,6 +18,23 @@ implementation.
 
 <details>
 
+<summary><strong>1.4.9 — Access over a local network, long requests and unsaved work</strong></summary>
+
+- When you open ComfyUI over plain HTTP at a LAN address, rendering, title presets, Clip editor
+  previews and longer-video preparation now work.
+- On newer ComfyUI frontends, long assisted drafts, previews and media setup no longer stop after
+  60 seconds.
+- A longer-video sequence keeps running when the sidebar is closed or another sidebar tab is open,
+  and waits while you are on another workflow. **Release workspace** waits until the sequence is
+  finished or cancelled. See [Generate and assemble in the editor](#generate-and-assemble-in-the-editor).
+- The browser asks before you leave the page with unsaved edits, and opening a project no longer
+  writes a recovery record until you edit something.
+- A request that is longer than the model's context now says about how much to shorten it.
+
+</details>
+
+<details>
+
 <summary><strong>1.4.8 — Continuous joins, reference-set longer videos, fast generation and project recovery</strong></summary>
 
 - The sidebar and Clip editor have a graphite palette, larger type and raised controls.
@@ -849,7 +866,8 @@ segment actions. **Relationship** appears when exactly one segment is selected.
   segment only reruns what depends on it.
 - **Generate segment N** queues one segment when it is ready; **Blockers** says why it is not.
 - **Release workspace** closes this Production workspace after **Confirm release**. The Context and
-  earlier outputs stay unchanged.
+  earlier outputs stay unchanged. While a longer-video sequence is running, paused or failed,
+  finish or cancel it first.
 
 ### Previews and idea proposals
 
@@ -1099,8 +1117,10 @@ Rendered files are kept for about an hour, at most 16 at a time. Download the on
   is cleared with a notice instead of being applied elsewhere.
 - A page reload can reconnect while the current editor workspace is still available; restarting
   ComfyUI ends that live workspace. Active, visible work renews its lease; hidden or disconnected
-  work can expire after about 15 minutes without activity. Opt-in recovery protects tracked unsaved
-  server drafts, but does not prove that browser-only edits reached the host.
+  work can expire after about 15 minutes without activity; a longer-video sequence that is
+  running, paused or failed keeps its workspace. Opt-in recovery protects tracked unsaved server
+  drafts, but does not prove that browser-only edits reached the host.
+- The browser asks before you leave or reload the page while there are edits that would be lost.
 - Use **Project file** to save or open accepted editable data. With **Save draft recovery** enabled,
   **Recovery saved** confirms an exact server revision; restore it explicitly as a new project
   after a restart. Neither recovery nor opening a file starts generation or rendering. See
@@ -1112,6 +1132,12 @@ Rendered files are kept for about an hour, at most 16 at a time. Download the on
 
 A longer video, from 4 to 60 seconds, is planned in **Production** and then generated and joined
 in the clip editor's **Sequence** tab.
+
+The segments use the sampler, scheduler, seed and size you set on the ComfyUI canvas. A canvas
+value that equals the official template's counts as not set: the video is then made at 0.6 MP, or,
+in the first- and last-frame modes, in the shape of the input image. After a longer video in
+reference mode, the canvas shows the last segment's seed. Nodes you added to the canvas are not
+used in the segments.
 
 ### Plan in Production
 
@@ -1254,6 +1280,9 @@ available on the original workflow throughout generation.
 3. To leave while it runs, choose **Continue current segment while I leave**: the current segment
    finishes and the rest pause. Later choose **Reconnect to running sequence** and **Resume
    remaining segments** before the deadline shown.
+   Closing the sidebar or opening another sidebar tab does not pause the sequence. While you are
+   on another workflow, the next segment waits: return to the sequence's workflow and resume it.
+   A page reload interrupts the sequence; reconnect to see its state. Nothing is resubmitted.
 4. Choose **Output format** before assembly: **Original size (24 fps)** is the default, with
    32 kHz stereo sound and the segments' common original size. **512 × 512 (30 fps)** keeps the
    previous format with 48 kHz stereo sound. Then choose **Assemble sequence**. While an assembly
@@ -1282,7 +1311,7 @@ A sequence that finishes before the media tools are ready can offer assembly on 
 Production refresh once the tools become available.
 
 Assembly does not apply editor overlays or effects. To edit the result, import the segments into
-the media bin, place them on the timeline and render the final video there. In 1.4.8 the editor
+the media bin, place them on the timeline and render the final video there. In 1.4.9 the editor
 holds at most 3 videos per project in total, so importing is a way to edit up to three segments,
 not a way to save a longer film; use **Download film** for that.
 

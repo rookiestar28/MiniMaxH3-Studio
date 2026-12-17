@@ -1,17 +1,31 @@
-import { readQueueMetadataCompatibleGraph } from "./graphSerialization";
-import { writeWidgetValues } from "./widgetValueWrite";
+/**
+ * Writes one run's canvas values, and the product's default size, into a materialization template
+ * before it is spliced. The splice then carries them into every graph the run queues.
+ */
 import {
-  i2vaDimensionSelector,
+  DEFAULT_SELECTOR_MEGAPIXELS,
+  locateCanvasAnchor,
+  type CanvasAnchor,
+  type CanvasParameters,
+} from "./canvasParameters";
+import {
+  I2VA_SCALE_WIDGET_VALUES,
   isRecord,
-  linkList,
-  nodeList,
-  resolveAnchor,
   TemplateSpliceError,
   type Json,
+  type ModeFamily,
 } from "./templateGraphTopology";
+import { writeWidgetValue } from "./widgetValueWrite";
 
-const keys = ["aspect_ratio", "megapixels", "multiple"] as const;
-type SelectorTuple = readonly [string, number, number];
+const SAMPLING = [
+  "sampler_name",
+  "scheduler",
+  "denoise",
+  "noise_seed",
+  "weight_dtype",
+  "clip_device",
+  "ref_image_size",
+] as const;
 
 function refuse(): never {
   throw new TemplateSpliceError(
@@ -20,99 +34,73 @@ function refuse(): never {
   );
 }
 
-function selector(workflow: Json): Json {
-  const { node: anchor } = resolveAnchor(workflow, "image_to_video");
-  const nodes = nodeList(workflow);
-  const links = linkList(workflow);
-  const origin = (name: string): readonly [Json, number] => {
-    if (!Array.isArray(anchor.inputs) || !anchor.inputs.every(isRecord))
-      return refuse();
-    const ports = anchor.inputs;
-    const matches = ports.filter((port) => port.name === name);
-    const input = matches[0];
-    if (matches.length !== 1 || !Number.isSafeInteger(input?.link))
-      return refuse();
-    const edges = links.filter(
-      (edge) => Array.isArray(edge) && edge[0] === input!.link,
-    );
-    const edge = edges[0];
-    if (
-      !Array.isArray(edge) ||
-      edges.length !== 1 ||
-      edge[3] !== anchor.id ||
-      edge[4] !== ports.indexOf(input!)
-    )
-      return refuse();
-    const sources = nodes.filter((node) => node.id === edge[1]);
-    const source = sources[0];
-    const slot = edge[2];
-    if (
-      sources.length !== 1 ||
-      source === undefined ||
-      !Number.isSafeInteger(slot) ||
-      Number(slot) < 0 ||
-      !Array.isArray(source.outputs)
-    )
-      return refuse();
-    const output: unknown = source.outputs[Number(slot)];
-    if (
-      !isRecord(output) ||
-      !Array.isArray(output.links) ||
-      !output.links.includes(input!.link)
-    )
-      return refuse();
-    return [source, Number(slot)];
-  };
-  return i2vaDimensionSelector(origin("width"), origin("height")) ?? refuse();
-}
-
-function tuple(node: Json): SelectorTuple {
-  if (
-    !Array.isArray(node.inputs) ||
-    node.inputs.some((input) => !isRecord(input) || input.link != null)
-  )
-    return refuse();
-  const values = node.widgets_values;
-  if (!Array.isArray(values) || values.length !== 3) return refuse();
-  const [aspect, megapixels, multiple] = values;
-  if (
-    typeof aspect !== "string" ||
-    aspect.trim() !== aspect ||
-    aspect.length === 0 ||
-    aspect.length > 128 ||
-    /[\u0000-\u001f\u007f]/.test(aspect) ||
-    typeof megapixels !== "number" ||
-    !Number.isFinite(megapixels) ||
-    megapixels <= 0 ||
-    typeof multiple !== "number" ||
-    !Number.isSafeInteger(multiple) ||
-    multiple <= 0
-  )
-    return refuse();
-  if (Object.hasOwn(node, "widgets_values_named")) {
-    const named = node.widgets_values_named;
-    if (
-      !isRecord(named) ||
-      keys.some((key, index) => named[key] !== values[index])
-    )
-      return refuse();
+/** A value the template has no widget for belongs to the other mode family and is left out. */
+function write(
+  anchor: CanvasAnchor,
+  key: keyof CanvasParameters,
+  value: string | number | undefined,
+): void {
+  if (value === undefined) return;
+  for (const slot of anchor.slots[key] ?? []) {
+    if (slot.index < 0) refuse();
+    writeWidgetValue(slot.node, slot.index, slot.name, value);
   }
-  return [aspect, megapixels, multiple];
 }
 
-/** Read only the native dimension seam; keep the child's model, media and sink graph. */
-export function inheritSequenceTemplateCanvas(
-  child: Json,
-  authority: Json,
+/** Take the edge out of its link list, its input and its origin, so the widget value is what runs. */
+function unlink(owner: Json, node: Json, name: string): void {
+  const input = (Array.isArray(node.inputs) ? node.inputs : [])
+    .filter(isRecord)
+    .find((candidate) => candidate.name === name);
+  const id = input?.link;
+  if (input === undefined || id === undefined || id === null) return;
+  input.link = null;
+  if (Array.isArray(owner.links))
+    owner.links = owner.links.filter(
+      (link: unknown) =>
+        (Array.isArray(link) ? link[0] : (link as Json).id) !== id,
+    );
+  for (const source of Array.isArray(owner.nodes) ? owner.nodes : [])
+    for (const output of (source as Json).outputs as Json[] | [])
+      if (Array.isArray(output.links))
+        output.links = output.links.filter((link: unknown) => link !== id);
+}
+
+/**
+ * The template with the user's values written into it. `frame` says the run sizes itself from an
+ * input image: unless the user chose an aspect or an exact size, the splice binds that image and the
+ * template's selector is left alone.
+ */
+export function applyCanvasParameters(
+  template: Json,
+  target: ModeFamily,
+  values: CanvasParameters,
+  frame: boolean,
 ): Json {
-  const source = readQueueMetadataCompatibleGraph(authority).graph;
-  const target = structuredClone(readQueueMetadataCompatibleGraph(child).graph);
-  const values = tuple(selector(source));
-  const destination = selector(target);
-  // `tuple` refused a destination whose named map lacks any of `keys` or disagrees with its
-  // positional values, so the shared writer copies the three values into the same two places the
-  // inline copy did and never has a key to add.
-  tuple(destination);
-  writeWidgetValues(destination, keys, values);
-  return target;
+  const result = structuredClone(template);
+  const anchor = locateCanvasAnchor(result, target) ?? refuse();
+  for (const key of SAMPLING) write(anchor, key, values[key]);
+  if (values.width !== undefined && values.height !== undefined) {
+    for (const side of anchor.explicit) {
+      if (side.linked)
+        unlink(side.definition ?? result, side.slot.node, side.slot.name);
+      if (side.slot.index < 0) refuse();
+      writeWidgetValue(
+        side.slot.node,
+        side.slot.index,
+        side.slot.name,
+        side.name === "width" ? values.width : values.height,
+      );
+    }
+  } else if (!frame || values.aspect_ratio !== undefined) {
+    write(anchor, "aspect_ratio", values.aspect_ratio);
+    write(
+      anchor,
+      "megapixels",
+      values.megapixels ??
+        (frame ? I2VA_SCALE_WIDGET_VALUES[1] : DEFAULT_SELECTOR_MEGAPIXELS),
+    );
+    write(anchor, "multiple", values.multiple);
+  }
+  return result;
 }

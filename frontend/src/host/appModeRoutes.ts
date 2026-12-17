@@ -14,7 +14,10 @@ import {
   applySequenceContinuation,
   continuationShapeAdmitted,
 } from "./sequenceContinuationMaterialization";
-import { inheritSequenceTemplateCanvas } from "./sequenceTemplateCanvas";
+import { applyCanvasParameters } from "./sequenceTemplateCanvas";
+import { readReplacedCanvas } from "./generationCanvas";
+import { sizeUnsetCanvas } from "./canvasSizeWrite";
+import { frameSourceScale } from "./sequenceGeometry";
 import { SequenceMediaBindingError } from "./sequenceMediaBindings";
 import { sequenceMediaAppModeError } from "./appModeError";
 import {
@@ -44,6 +47,7 @@ import {
   resolveFastGeneration,
   type FastGenerationOutcome,
 } from "./templateAcceleration";
+import { FRAME_BINDINGS } from "./templateGraphTopology";
 import {
   MODE_TEMPLATE,
   rebindExistingContextAuthoring,
@@ -109,6 +113,7 @@ export type MaterializeRouteOptions = Readonly<{
   preparedSequenceMedia?: AppModeStartOptions["preparedSequenceMedia"];
   preparedContinuation?: AppModeStartOptions["preparedContinuation"];
   segmentSeedIndex?: AppModeStartOptions["segmentSeedIndex"];
+  canvasParameters?: AppModeStartOptions["canvasParameters"];
   fastGeneration?: AppModeStartOptions["fastGeneration"];
   modelFiles?: AppModeStartOptions["modelFiles"];
 }>;
@@ -201,6 +206,8 @@ export type CanvasRouteAssets = Readonly<{
   modelFiles: ModelFileChoices | undefined;
   readNodeDefinitions: () => unknown;
   nodeDefinitionReadinessReached: () => boolean;
+  /** The served templates a canvas route judges the user's size against. */
+  loadTemplate: AppModeTemplateLoader;
 }>;
 
 /**
@@ -236,13 +243,13 @@ function withChosenFiles(
  * visible H3 graph. The rebound workflow is the candidate; its owned reference is the
  * previously written one when this workflow was materialized by this session.
  */
-export function resolveExistingRoute(
+export async function resolveExistingRoute(
   serialized: unknown,
   inputs: AppModeInputs,
   signal: AbortSignal | undefined,
   priorOwnedReference: OwnedGraphReference | undefined,
   assets: CanvasRouteAssets,
-): ResolvedExistingRoute {
+): Promise<ResolvedExistingRoute> {
   let rebound;
   try {
     throwIfCancelled(signal);
@@ -272,7 +279,12 @@ export function resolveExistingRoute(
     productShellNodeId: rebound.productShellNodeId,
   });
   const ownedReference = priorOwnedReference ?? existingOwnedReference(rebound);
-  const workflow = withChosenFiles(rebound.workflow, inputs, assets);
+  const workflow = await sizeUnsetCanvas(
+    withChosenFiles(rebound.workflow, inputs, assets),
+    inputs.task_mode,
+    rebound.anchorNodeId,
+    assets.loadTemplate,
+  );
   let candidateWorkflow: unknown;
   let expectedGraphFingerprint: string;
   let expectedOwnedGraph: OwnedGraphObservation;
@@ -341,32 +353,44 @@ export async function resolveMaterializeRoute(
   let ownedReference: OwnedGraphReference;
   let assetResolution: OfficialAssetResolution | undefined;
   let fastGeneration: FastGenerationOutcome | undefined;
+  let canvasSized = false;
   try {
     throwIfCancelled(signal);
     const template = await Promise.resolve(options.loadTemplate(templateName));
     throwIfCancelled(signal);
     let materializationTemplate = record(template) ?? {};
-    if (
-      inputs.task_mode === "t2va" &&
-      (sequence?.sequenceTaskMode === "fl2va" ||
-        sequence?.sequenceTaskMode === "l2va")
-    ) {
-      // CRITICAL: every frame-mode child inherits its parent's canvas. Falling back to
-      // T2V defaults delivers an 864x480 middle child beside 640x640 anchored children.
-      // Keep the global-mode lookup even when this child's role is T2VA.
-      const authorityName = MODE_TEMPLATE[sequence.sequenceTaskMode]!;
-      const authority =
-        authorityName === templateName
-          ? materializationTemplate
-          : (record(
-              await Promise.resolve(options.loadTemplate(authorityName)),
-            ) ?? {});
-      throwIfCancelled(signal);
-      materializationTemplate = inheritSequenceTemplateCanvas(
+    // a placed graph keeps what the user set on the tab it replaces. A sequence child runs
+    // the values stored on its authorization and never reads the tab.
+    const canvas =
+      options.canvasParameters ??
+      (sequence === undefined
+        ? await readReplacedCanvas(
+            serialized,
+            inputs.task_mode,
+            materializationTemplate,
+            options.loadTemplate,
+          )
+        : undefined);
+    throwIfCancelled(signal);
+    const spliceCanvas =
+      sequence === undefined ? canvas : sequence.canvasParameters;
+    const sizedByImage =
+      sequence === undefined
+        ? (FRAME_BINDINGS[inputs.task_mode]?.length ?? 0) > 0
+        : sequence.sequenceTaskMode !== "ref2va";
+    canvasSized = sizedByImage && frameSourceScale(spliceCanvas) === null;
+    if (canvas !== undefined)
+      // CRITICAL: the user's values and the default size are written into the template every child
+      // materializes, before the splice, so every segment of one video runs the same settings and
+      // size. A frame sequence sizes every segment from one image, so its selector is written only
+      // where the user chose an aspect. A child left to its template's own values would deliver a
+      // middle segment of another size beside its neighbours.
+      materializationTemplate = applyCanvasParameters(
         materializationTemplate,
-        authority,
+        TASK_MODE_FAMILY[inputs.task_mode]!,
+        canvas,
+        sizedByImage,
       );
-    }
     // . Resolve against the host's already-loaded combo arrays and
     // finish every serialized mutation before the first canvas write.
     // Connect/adopt never enter this block, so a later user choice cannot
@@ -485,6 +509,7 @@ export async function resolveMaterializeRoute(
       ...(sequence === undefined || sequence.sequenceTaskMode === "ref2va"
         ? {}
         : { sequenceTaskMode: sequence.sequenceTaskMode }),
+      ...(spliceCanvas === undefined ? {} : { canvasParameters: spliceCanvas }),
       userIntent: inputs.user_intent,
       durationSeconds: inputs.duration_milliseconds / MILLISECONDS_PER_SECOND,
       media,
@@ -652,7 +677,9 @@ export async function resolveMaterializeRoute(
       "the pinned generation template no longer carries the expected duration source",
       TEMPLATE_UNAVAILABLE_REASON,
     );
-  const materializedMedia = spliced.mediaNodeIds;
+  const materializedMedia: SpliceMediaIds = canvasSized
+    ? { ...spliced.mediaNodeIds, canvasSized }
+    : spliced.mediaNodeIds;
   let candidateWorkflow: unknown;
   let expectedGraphFingerprint: string;
   let expectedOwnedGraph: OwnedGraphObservation;
@@ -691,13 +718,13 @@ export async function resolveMaterializeRoute(
  * one native H3 anchor's `prompt` is rewired. Nothing else on the canvas is read or rewritten,
  * except the loaders of the files the user chose (`withChosenFiles`).
  */
-export function resolveConnectRoute(
+export async function resolveConnectRoute(
   serialized: unknown,
   inputs: AppModeInputs,
   signal: AbortSignal | undefined,
   designatedAnchorId: number | undefined,
   assets: CanvasRouteAssets,
-): ResolvedRouteCandidate {
+): Promise<ResolvedRouteCandidate> {
   //  D13. The canvas is the graph; this route inserts the context
   // pipeline into it and rewires exactly one native H3 anchor's `prompt`.
   // Everything else the user assembled is left alone, which is why the
@@ -762,7 +789,12 @@ export function resolveConnectRoute(
             : undefined,
     );
   }
-  const workflow = withChosenFiles(spliced.workflow, inputs, assets);
+  const workflow = await sizeUnsetCanvas(
+    withChosenFiles(spliced.workflow, inputs, assets),
+    inputs.task_mode,
+    spliced.anchorNodeId,
+    assets.loadTemplate,
+  );
   let candidateWorkflow: unknown;
   let expectedGraphFingerprint: string;
   let expectedOwnedGraph: OwnedGraphObservation;

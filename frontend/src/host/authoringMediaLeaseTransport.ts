@@ -4,6 +4,7 @@ import {
   type AuthoringMediaLeaseErrorReason,
   type AuthoringMediaLeaseSuccess,
 } from "../contracts/authoringMediaLeaseCodec";
+import { sha256Bytes } from "../contracts/canonicalFingerprint";
 
 const MAX_CONTROL_BYTES = 8 * 1024;
 
@@ -188,7 +189,11 @@ export function assertReceipt(
 }
 
 export async function defaultDigest(bytes: Uint8Array) {
+  // IMPORTANT: a plain-HTTP page has no native Web Crypto digest. Hash in JavaScript there, and
+  // never skip the check: it is what refuses a leased derivative that does not match its receipt.
+  const native = globalThis.crypto?.subtle;
+  if (native === undefined) return sha256Bytes(bytes);
   const input = Uint8Array.from(bytes).buffer;
-  const result = new Uint8Array(await crypto.subtle.digest("SHA-256", input));
+  const result = new Uint8Array(await native.digest("SHA-256", input));
   return `sha256:${Array.from(result, (value) => value.toString(16).padStart(2, "0")).join("")}`;
 }

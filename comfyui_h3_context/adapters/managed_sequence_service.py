@@ -34,6 +34,7 @@ from comfyui_h3_context.core.managed_sequence import (
     MANAGED_SEQUENCE_IDLE_SECONDS,
     MAX_COORDINATOR_RESPONSE_BYTES,
     MAX_PREPARED_CONTEXT_RESPONSE_BYTES,
+    CanvasParametersV1,
     EligibleSegmentExecutionV1,
     GenerationAccelerationV1,
     ManagedModeQualificationV1,
@@ -492,6 +493,7 @@ class AuthorizeManagedSequenceRequestV1:
     explicit_intent: str
     schema: str = MANAGED_SEQUENCE_ACTION_SCHEMA
     asset_choice_fingerprint: str | None = field(default=None, kw_only=True)
+    canvas_parameters: CanvasParametersV1 | None = field(default=None, kw_only=True)
 
     def __post_init__(self) -> None:
         if self.schema != MANAGED_SEQUENCE_ACTION_SCHEMA:
@@ -500,6 +502,11 @@ class AuthorizeManagedSequenceRequestV1:
             raise ManagedSequenceServiceError("generation_acceleration", 422)
         if self.asset_choice_fingerprint is not None:
             _fingerprint(self.asset_choice_fingerprint, "asset_choice_fingerprint")
+        if (
+            self.canvas_parameters is not None
+            and type(self.canvas_parameters) is not CanvasParametersV1
+        ):
+            raise ManagedSequenceServiceError("canvas_parameters", 422)
         _request_id(self.request_id)
         if (
             type(self.workspace_handle) is not str
@@ -534,6 +541,8 @@ class AuthorizeManagedSequenceRequestV1:
         }
         if self.asset_choice_fingerprint is not None:
             wire["asset_choice_fingerprint"] = self.asset_choice_fingerprint
+        if self.canvas_parameters is not None:
+            wire["canvas_parameters"] = self.canvas_parameters.to_wire()
         return wire
 
 
@@ -1291,6 +1300,8 @@ def decode_managed_sequence_action_json(payload: bytes) -> DecodedManagedSequenc
         }
         if type(raw) is dict and "asset_choice_fingerprint" in raw:
             fields = fields | {"asset_choice_fingerprint"}
+        if type(raw) is dict and "canvas_parameters" in raw:
+            fields = fields | {"canvas_parameters"}
         body = _closed_action_payload(raw, fields)
         # The member is optional, so a null is not another way to leave it out.
         if "asset_choice_fingerprint" in body:
@@ -1301,11 +1312,22 @@ def decode_managed_sequence_action_json(payload: bytes) -> DecodedManagedSequenc
             acceleration = GenerationAccelerationV1.from_wire(body["generation_acceleration"])
         except ManagedSequenceError as exc:
             raise ManagedSequenceServiceError("generation_acceleration", 422) from exc
+        canvas_parameters: CanvasParametersV1 | None = None
+        if "canvas_parameters" in body:
+            try:
+                canvas_parameters = CanvasParametersV1.from_wire(body["canvas_parameters"])
+            except ManagedSequenceError as exc:
+                raise ManagedSequenceServiceError("canvas_parameters", 422) from exc
         # The closed payload is the caller's own dict, so it is copied and never edited in place.
-        rest = {key: value for key, value in body.items() if key != "generation_acceleration"}
+        rest = {
+            key: value
+            for key, value in body.items()
+            if key not in ("generation_acceleration", "canvas_parameters")
+        }
         authorize_request = AuthorizeManagedSequenceRequestV1(
             request_id=request_id,
             generation_acceleration=acceleration,
+            canvas_parameters=canvas_parameters,
             **rest,  # type: ignore[arg-type]
         )
         return DecodedManagedSequenceActionV1(action, authorize_request)
@@ -1695,6 +1717,8 @@ class ManagedPreparedContextV1:
     schema: str = MANAGED_PREPARED_CONTEXT_SCHEMA
     # The parent's chosen-file digest, echoed so a child can prove it loads the same files.
     asset_choice_fingerprint: str | None = field(default=None, kw_only=True)
+    # The values the parent was authorized with, so a child never reads them from the live tab.
+    canvas_parameters: CanvasParametersV1 | None = field(default=None, kw_only=True)
 
     def __post_init__(self) -> None:
         # The exact type picks the schema: a subclass can never claim an older version's bytes.
@@ -1747,6 +1771,11 @@ class ManagedPreparedContextV1:
             or _FINGERPRINT.fullmatch(self.asset_choice_fingerprint) is None
         ):
             raise ManagedSequenceServiceError("prepared_context_asset_choice", 500)
+        if (
+            self.canvas_parameters is not None
+            and type(self.canvas_parameters) is not CanvasParametersV1
+        ):
+            raise ManagedSequenceServiceError("prepared_context_canvas_parameters", 500)
         if self.canonical_lowering is not None and type(self.canonical_lowering) not in {
             ProductionCanonicalLoweringV1,
             ProductionCanonicalLoweringV2,
@@ -1808,6 +1837,8 @@ class ManagedPreparedContextV1:
         }
         if self.asset_choice_fingerprint is not None:
             wire["asset_choice_fingerprint"] = self.asset_choice_fingerprint
+        if self.canvas_parameters is not None:
+            wire["canvas_parameters"] = self.canvas_parameters.to_wire()
         return wire
 
 
@@ -1849,7 +1880,15 @@ class ManagedPreparedContextV2(ManagedPreparedContextV1):
             raise ManagedSequenceServiceError("prepared_context_media_bindings", 500)
         if self.geometry_donor_asset_id is not None:
             _identifier(self.geometry_donor_asset_id, "geometry_donor_asset_id")
-        if (self.sequence_task_mode is TaskMode.I2VA) != (self.geometry_donor_asset_id is not None):
+        # CRITICAL: one image gives every segment of a frame sequence its size: the first frame, or
+        # the last frame where the sequence only ends on one. A segment left to the template's size
+        # would not match its neighbours, and a continuous join needs one size across the chain.
+        # Where the canvas carries the size there is no such image: the browser drops none, so
+        # binding one here would leave it unclaimed and refuse the child.
+        sizes_from_image = self.sequence_task_mode is not TaskMode.T2VA and not (
+            self.canvas_parameters is not None and self.canvas_parameters.carries_size
+        )
+        if sizes_from_image != (self.geometry_donor_asset_id is not None):
             raise ManagedSequenceServiceError("prepared_context_geometry_donor", 500)
         expected = {row.asset_id for row in self.ordered_references}
         if self.geometry_donor_asset_id is not None:
@@ -1869,9 +1908,10 @@ class ManagedPreparedContextV2(ManagedPreparedContextV1):
                 for row in self.ordered_references
             ):
                 raise ManagedSequenceServiceError("prepared_context_media_bindings", 500)
+            size_role = "last_frame" if self.sequence_task_mode is TaskMode.L2VA else "first_frame"
             if (
                 self.geometry_donor_asset_id is not None
-                and by_id[self.geometry_donor_asset_id].role.value != "first_frame"
+                and by_id[self.geometry_donor_asset_id].role.value != size_role
             ):
                 raise ManagedSequenceServiceError("prepared_context_geometry_donor", 500)
 
@@ -2233,6 +2273,7 @@ class _PreparedContextFields(TypedDict):
     canonical_lowering: ProductionCanonicalLoweringV1 | None
     generation_acceleration: GenerationAccelerationV1
     asset_choice_fingerprint: str | None
+    canvas_parameters: CanvasParametersV1 | None
 
 
 def decode_managed_sequence_result(
@@ -2542,6 +2583,7 @@ def build_managed_sequence_authorization(
     host_capability_fingerprint: str,
     generation_acceleration: GenerationAccelerationV1,
     asset_choice_fingerprint: str | None = None,
+    canvas_parameters: CanvasParametersV1 | None = None,
 ) -> ManagedSequenceAuthorizationV1:
     """Translate exactly one retained authority into a content-free parent."""
 
@@ -2642,6 +2684,7 @@ def build_managed_sequence_authorization(
         ),
         segments=tuple(segments),
         asset_choice_fingerprint=asset_choice_fingerprint,
+        canvas_parameters=canvas_parameters,
     )
 
 
@@ -3553,6 +3596,11 @@ class ManagedSequenceService:
                     if request.asset_choice_fingerprint is None
                     else {"asset_choice_fingerprint": request.asset_choice_fingerprint}
                 ),
+                **(
+                    {}
+                    if request.canvas_parameters is None
+                    else {"canvas_parameters": request.canvas_parameters}
+                ),
             )
             if type(authorization) is not ManagedSequenceAuthorizationV1:
                 raise ManagedSequenceServiceError("authorization_builder_result", 500)
@@ -3566,6 +3614,7 @@ class ManagedSequenceService:
                 or authorization.host_capability_fingerprint != request.host_capability_fingerprint
                 or authorization.generation_acceleration != request.generation_acceleration
                 or authorization.asset_choice_fingerprint != request.asset_choice_fingerprint
+                or authorization.canvas_parameters != request.canvas_parameters
                 or authorization.explicit_intent != request.explicit_intent
             ):
                 raise ManagedSequenceServiceError("authorization_builder_drift", 500)
@@ -4169,6 +4218,7 @@ class ManagedSequenceService:
             canonical_lowering=snapshot.canonical_lowering,
             generation_acceleration=entry.sequence.authorization.generation_acceleration,
             asset_choice_fingerprint=entry.sequence.authorization.asset_choice_fingerprint,
+            canvas_parameters=entry.sequence.authorization.canvas_parameters,
         )
         result: ManagedPreparedContextV1
         # The media members of a V2/V3 context; a text-only sequence has none and is a T2VA
@@ -4200,12 +4250,14 @@ class ManagedSequenceService:
                     if roles == {"first_frame"}
                     else TaskMode.L2VA
                 )
+                size_role = "last_frame" if sequence_mode is TaskMode.L2VA else "first_frame"
+                canvas = entry.sequence.authorization.canvas_parameters
                 donor = (
-                    next(
-                        row.asset_id for row in retained.entries if row.role.value == "first_frame"
+                    None
+                    if canvas is not None and canvas.carries_size
+                    else next(
+                        row.asset_id for row in retained.entries if row.role.value == size_role
                     )
-                    if sequence_mode is TaskMode.I2VA
-                    else None
                 )
                 selected = {row.asset_id for row in registry.assets}
                 if donor is not None:

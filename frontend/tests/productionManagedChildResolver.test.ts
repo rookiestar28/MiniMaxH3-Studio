@@ -207,7 +207,7 @@ function framePreparedContext() {
     schema: "h3.context.managed_prepared_context.v2",
     task_mode: "fl2va",
     sequence_task_mode: "fl2va",
-    geometry_donor_asset_id: null,
+    geometry_donor_asset_id: "first_frame_1",
     ordered_references: refs,
     canonical_lowering: null,
     media_bindings: {
@@ -283,6 +283,26 @@ describe("private prepared V2 binding contract", () => {
         schema: "h3.context.sequence_media_binding_set.v1",
         entries,
       },
+      geometry_donor_asset_id: entries[0]!.asset_id,
+      // Every canvas value at its longest: exact width and height would drop the donor, so the
+      // size is the megapixels and multiple a frame sequence still binds its image with.
+      canvas_parameters: {
+        schema: "h3.context.canvas_parameters.v1",
+        ...Object.fromEntries(
+          [
+            "sampler_name",
+            "scheduler",
+            "upscale_method",
+            "weight_dtype",
+            "clip_device",
+            "ref_image_size",
+          ].map((name) => [name, "🌟".repeat(80)]),
+        ),
+        noise_seed: Number.MAX_SAFE_INTEGER,
+        multiple: 512,
+        denoise: "3ff0000000000000",
+        megapixels: "4030000000000000",
+      },
       canonical_lowering: {
         ...(preparedContext().canonical_lowering as object),
         schema: "h3.context.production_canonical_lowering.v2",
@@ -351,6 +371,10 @@ describe("private prepared V2 binding contract", () => {
     "wrong_role",
     "wrong_mode",
     "donor",
+    "wrong_donor",
+    "donor_where_the_canvas_sizes",
+    "canvas_null",
+    "canvas_open",
   ])("rejects %s", (change) => {
     const value = framePreparedContext();
     if (change === "extra") value.foreign = true;
@@ -368,7 +392,18 @@ describe("private prepared V2 binding contract", () => {
         },
       ];
     if (change === "wrong_mode") value.sequence_task_mode = "ref2va";
-    if (change === "donor") value.geometry_donor_asset_id = "first_frame_1";
+    const canvas = { schema: "h3.context.canvas_parameters.v1" };
+    if (change === "donor") value.geometry_donor_asset_id = null;
+    if (change === "wrong_donor")
+      value.geometry_donor_asset_id = "last_frame_1";
+    if (change === "donor_where_the_canvas_sizes")
+      value.canvas_parameters = {
+        ...canvas,
+        aspect_ratio: "16:9 (Widescreen)",
+      };
+    if (change === "canvas_null") value.canvas_parameters = null;
+    if (change === "canvas_open")
+      value.canvas_parameters = { ...canvas, steps: 20 };
     expect(() => decodeProductionManagedPreparedContext(value)).toThrow();
   });
 });
@@ -429,10 +464,8 @@ function reservedFrameContext(
         : task === "l2va"
           ? ["last_frame"]
           : [];
-  const needed = new Set([
-    ...roles,
-    ...(global === "i2va" ? ["first_frame"] : []),
-  ]);
+  const sizeRole = global === "l2va" ? "last_frame" : "first_frame";
+  const needed = new Set([...roles, sizeRole]);
   const entries = (
     value.media_bindings as { entries: Array<Record<string, unknown>> }
   ).entries.filter((row) => needed.has(String(row.role)));
@@ -446,7 +479,7 @@ function reservedFrameContext(
     sequence_task_mode: global,
     canonical_prompt: text,
     canonical_prompt_fingerprint: textFingerprint,
-    geometry_donor_asset_id: global === "i2va" ? "first_frame_1" : null,
+    geometry_donor_asset_id: `${sizeRole}_1`,
     ordered_references: roles.map((role, index) =>
       reference(`${role}_1`, "image", role, index + 1),
     ),
@@ -473,6 +506,7 @@ describe("reserved private frame resolver", () => {
     ["l2va", "l2va"],
     ["fl2va", "fl2va"],
     ["t2va", "fl2va"],
+    ["t2va", "l2va"],
   ] as const)(
     "resolves 4096 astral code points and exact private media for %s of %s",
     async (task, global) => {
@@ -700,6 +734,28 @@ describe("Production managed child resolver", () => {
     );
   });
 
+  it("hands every child the canvas values its parent was authorized with", async () => {
+    const subject = environment(
+      preparedContext({
+        canvas_parameters: {
+          schema: "h3.context.canvas_parameters.v1",
+          sampler_name: "euler",
+          megapixels: "3fdae147ae147ae1",
+        },
+      }),
+    );
+    const result = await subject.resolver(
+      execution(),
+      contextWorkspaceHandle,
+      0,
+    );
+
+    expect(result.options?.canvasParameters).toEqual({
+      sampler_name: "euler",
+      megapixels: 0.42,
+    });
+  });
+
   it("reads one exact prepared authority and captures the real workflow and owned projection", async () => {
     const subject = environment();
     const result = await subject.resolver(
@@ -717,6 +773,8 @@ describe("Production managed child resolver", () => {
     expect(result.options).toEqual({
       replaceExisting: true,
       artifactScope: `managed.${execution().fingerprint.slice(-32)}`,
+      // Present and empty: the user set nothing, and the segment still gets the default size.
+      canvasParameters: {},
     });
     expect(result.canonicalLowering).toEqual({
       schema: PRODUCTION_CANONICAL_LOWERING_SCHEMA,
@@ -1373,6 +1431,7 @@ describe("continuation child (route R-G/L)", () => {
       expect(result.options).toEqual({
         replaceExisting: true,
         artifactScope: `managed.${execution().fingerprint.slice(-32)}`,
+        canvasParameters: {},
         preparedContinuation: {
           join_policy: pinned ? "continuation_v1" : "cut",
           route: "r_g_l",

@@ -121,6 +121,10 @@ def _source(
         )
         if mode is TaskMode.FL2VA
         else build_reference_registry(
+            (ReferenceAsset("asset_last", MediaKind.IMAGE, AssetRole.LAST_FRAME, 1),)
+        )
+        if mode is TaskMode.L2VA
+        else build_reference_registry(
             (ReferenceAsset("asset_ref", MediaKind.IMAGE, AssetRole.REFERENCE, 1),)
         )
         if mode is TaskMode.REF2VA

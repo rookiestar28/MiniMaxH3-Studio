@@ -20,7 +20,11 @@ export type OutputFetch = (
 ) => Promise<Response>;
 export class OutputClientError extends Error {
   constructor(
-    readonly code: OutputErrorCode | "invalid_output_contract" | "aborted",
+    readonly code:
+      | OutputErrorCode
+      | "invalid_output_contract"
+      | "aborted"
+      | "transport_failure",
     readonly status = 0,
   ) {
     super(code);
@@ -100,7 +104,13 @@ export async function readOutputBytes(
     for (;;) {
       if (signal.aborted) throw new OutputClientError("aborted");
       const supplied = backing;
-      const result = await reader.read(new Uint8Array(supplied));
+      // CRITICAL: a stream that fails while it is read is a transport failure, not a reply that
+      // broke the contract. Reporting it as the contract code stopped the status poll for good.
+      const result = await reader.read(new Uint8Array(supplied)).catch(() => {
+        throw new OutputClientError(
+          signal.aborted ? "aborted" : "transport_failure",
+        );
+      });
       if (signal.aborted) throw new OutputClientError("aborted");
       if (supplied.byteLength !== 0)
         throw new OutputClientError("invalid_output_contract");
@@ -137,20 +147,29 @@ export async function withOutputResponse<T>(
   init: RequestInit,
   signal: AbortSignal,
   consume: (response: Response, signal: AbortSignal) => Promise<T>,
+  budgetMs?: number,
 ): Promise<T> {
   const controller = new AbortController();
   const abort = () => controller.abort();
   signal.addEventListener("abort", abort, { once: true });
   if (signal.aborted) controller.abort();
-  const timer = setTimeout(abort, 120000);
+  // IMPORTANT: a caller with its own budget gets the network-failure code when it expires, the
+  // same result the host seam's budget gives it. A shorter fixed timer here would cut the
+  // request before that budget, and report it as the user's own abort.
+  let expired = false;
+  const timer = setTimeout(() => {
+    expired = budgetMs !== undefined;
+    abort();
+  }, budgetMs ?? 120000);
+  const abortCode = () => (expired ? "invalid_output_contract" : "aborted");
   let response: Response | undefined;
   let rejectAbort: (() => void) | undefined;
   const aborted = new Promise<never>((_resolve, reject) => {
-    rejectAbort = () => reject(new OutputClientError("aborted"));
+    rejectAbort = () => reject(new OutputClientError(abortCode()));
     controller.signal.addEventListener("abort", rejectAbort, { once: true });
   });
   try {
-    if (controller.signal.aborted) throw new OutputClientError("aborted");
+    if (controller.signal.aborted) throw new OutputClientError(abortCode());
     const operation = (async () => {
       response = await fetchOutput(path, {
         ...init,
@@ -162,15 +181,24 @@ export async function withOutputResponse<T>(
       });
       if (controller.signal.aborted) {
         await cancelOutputBody(response);
-        throw new OutputClientError("aborted");
+        throw new OutputClientError(abortCode());
       }
       return consume(response, controller.signal);
     })();
     return await Promise.race([operation, aborted]);
   } catch (error) {
     if (error instanceof OutputClientError) throw error;
+    // CRITICAL: only a rejected fetch, which never produced a reply, is a transport failure. A
+    // reply that arrived and then failed to decode keeps the contract code, which stops the poll.
+    // A caller with its own budget (the preview download) keeps the contract code for a rejected
+    // fetch too: its own budget expiry reports that code, and the host fetch policy test pins the
+    // two as equal, because the host's budget rejects the fetch the same way.
     throw new OutputClientError(
-      controller.signal.aborted ? "aborted" : "invalid_output_contract",
+      controller.signal.aborted
+        ? abortCode()
+        : response === undefined && budgetMs === undefined
+          ? "transport_failure"
+          : "invalid_output_contract",
     );
   } finally {
     clearTimeout(timer);
@@ -201,6 +229,25 @@ export async function rejectOutputError(
   );
   throw new OutputClientError(error.code, response.status);
 }
+// CRITICAL: a refusal that carries no typed error (a proxy 502, a bodiless 503, a body that does
+// not decode) says nothing about the output job, so the status poll may retry it. A typed refusal
+// keeps its own code. The preview download calls `rejectOutputError` directly and is unchanged.
+async function rejectUnreadableOutputError(
+  response: Response,
+  signal: AbortSignal,
+): Promise<never> {
+  try {
+    return await rejectOutputError(response, signal);
+  } catch (error) {
+    if (
+      signal.aborted ||
+      (error instanceof OutputClientError &&
+        error.code !== "invalid_output_contract")
+    )
+      throw error;
+    throw new OutputClientError("transport_failure", response.status);
+  }
+}
 export function createOutputClient(fetchOutput: OutputFetch) {
   const send = async (
     path: string,
@@ -218,7 +265,7 @@ export function createOutputClient(fetchOutput: OutputFetch) {
       signal,
       async (response, ownedSignal) => {
         if (response.status !== 200)
-          return rejectOutputError(response, ownedSignal);
+          return rejectUnreadableOutputError(response, ownedSignal);
         const status = decodeOutputStatus(
           await readOutputJson(response, ownedSignal),
         );

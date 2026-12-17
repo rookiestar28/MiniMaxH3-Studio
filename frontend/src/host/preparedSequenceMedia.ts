@@ -12,7 +12,13 @@ import {
   type VisualSequenceMediaBindingSet,
 } from "./sequenceMediaBindings";
 import { isVisualRecipe } from "./visualReferenceRecipe";
-import { sequenceUsesSourceGeometry } from "./sequenceGeometry";
+import type { CanvasParameters } from "./canvasParameters";
+import {
+  frameLoaderId,
+  frameSizeRole,
+  frameSourceScale,
+  sequenceUsesSourceGeometry,
+} from "./sequenceGeometry";
 import {
   FRAME_BINDINGS,
   type Json,
@@ -25,21 +31,33 @@ export type PreparedSequenceMedia = Readonly<{
   sequenceTaskMode: "i2va" | "l2va" | "fl2va";
   bindings: SequenceMediaBindingSet | null;
   geometryDonorAssetId: string | null;
+  /** What the user set on the canvas; absent where the run keeps the template's values. */
+  canvasParameters?: CanvasParameters;
 }>;
 /** One visual Ref2VA child: the complete retained ordered set and never a geometry donor. */
 export type PreparedVisualSequenceMedia = Readonly<{
   sequenceTaskMode: "ref2va";
   bindings: VisualSequenceMediaBindingSet;
   geometryDonorAssetId: null;
+  canvasParameters?: CanvasParameters;
 }>;
+/** The closed member count: the three always present, and the canvas values when the user set any. */
+const keysOf = (prepared: { canvasParameters?: CanvasParameters }): number =>
+  prepared.canvasParameters === undefined ? 3 : 4;
 /** The one visual child's media, from its prepared context's complete retained set. */
 export function privateVisualMediaFromPrepared(
-  prepared: Readonly<{ media_bindings: VisualSequenceMediaBindingSet }>,
+  prepared: Readonly<{
+    media_bindings: VisualSequenceMediaBindingSet;
+    canvas_parameters?: CanvasParameters;
+  }>,
 ): PreparedVisualSequenceMedia {
   return Object.freeze({
     sequenceTaskMode: "ref2va",
     bindings: prepared.media_bindings,
     geometryDonorAssetId: null,
+    ...(prepared.canvas_parameters === undefined
+      ? {}
+      : { canvasParameters: prepared.canvas_parameters }),
   });
 }
 /** Either alternative, for the seams that dispatch on the mode family. */
@@ -75,7 +93,7 @@ function resolveVisualSpliceMedia(
   prepared: PreparedVisualSequenceMedia,
 ): SpliceMedia {
   if (
-    Object.keys(prepared).length !== 3 ||
+    Object.keys(prepared).length !== keysOf(prepared) ||
     prepared.geometryDonorAssetId !== null ||
     inputs.task_mode !== "ref2va" ||
     inputs.first_frame_source !== undefined ||
@@ -156,7 +174,7 @@ export function resolvePreparedSequenceSpliceMedia(
   if (prepared.sequenceTaskMode === "ref2va")
     return resolveVisualSpliceMedia(inputs, prepared);
   if (
-    Object.keys(prepared).length !== 3 ||
+    Object.keys(prepared).length !== keysOf(prepared) ||
     inputs.image_crops !== undefined ||
     inputs.reference_image_sources !== undefined ||
     inputs.reference_video_sources !== undefined ||
@@ -171,7 +189,10 @@ export function resolvePreparedSequenceSpliceMedia(
   const entries = bindings?.entries ?? [];
   const roles = FRAME_BINDINGS[inputs.task_mode] ?? changed();
   const needed = new Set(roles);
-  if (prepared.sequenceTaskMode === "i2va") needed.add("first_frame");
+  // Unless the canvas carries the size, one image sizes every segment of the chain.
+  const sizeRole = frameSizeRole(prepared.sequenceTaskMode);
+  const bound = frameSourceScale(prepared.canvasParameters) !== null;
+  if (bound) needed.add(sizeRole);
   if (
     entries.length !== needed.size ||
     new Set(entries.map((row) => row.role)).size !== entries.length ||
@@ -202,8 +223,8 @@ export function resolvePreparedSequenceSpliceMedia(
     (row) => row.asset_id === prepared.geometryDonorAssetId,
   );
   if (
-    prepared.sequenceTaskMode === "i2va"
-      ? donor === undefined || donor.role !== "first_frame"
+    bound
+      ? donor === undefined || donor.role !== sizeRole
       : prepared.geometryDonorAssetId !== null
   )
     return changed();
@@ -214,13 +235,16 @@ export function resolvePreparedSequenceSpliceMedia(
     ...(roles.includes("last_frame")
       ? { lastFrame: source("last_frame") }
       : {}),
-    ...(prepared.sequenceTaskMode === "i2va" && inputs.task_mode === "t2va"
-      ? { geometryDonor: source("first_frame") }
+    ...(bound && !roles.includes(sizeRole)
+      ? { geometryDonor: source(sizeRole) }
       : {}),
   };
   sequenceUsesSourceGeometry({
     taskMode: inputs.task_mode,
     sequenceTaskMode: prepared.sequenceTaskMode,
+    ...(prepared.canvasParameters === undefined
+      ? {}
+      : { canvasParameters: prepared.canvasParameters }),
     userIntent: inputs.user_intent,
     durationSeconds: inputs.duration_milliseconds / 1000,
     media,
@@ -268,10 +292,7 @@ export function applyPreparedSequenceCrops(
         ? result.mediaNodeIds.referenceImages[
             entries.filter((row) => row.kind === "image").indexOf(entry)
           ]
-        : entry.role === "first_frame"
-          ? (result.mediaNodeIds.firstFrame ??
-            result.mediaNodeIds.geometryDonor)
-          : result.mediaNodeIds.lastFrame;
+        : frameLoaderId(result.mediaNodeIds, entry.role);
     const loaders = nodes.filter((node) => node.id === loaderId);
     if (loaders.length !== 1) return unavailable();
     const loader = loaders[0]!;

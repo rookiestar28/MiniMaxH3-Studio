@@ -54,6 +54,7 @@ import {
   managedMemberRetry,
   refreshManagedMemberProject,
 } from "./managedProjectMember";
+import { endWithheldSuccess } from "./managedSerialWithheldSuccess";
 
 export function createAppModeCorrelation(ctx: ShellRuntime) {
   const { session, deps, actions } = ctx;
@@ -160,12 +161,10 @@ export function createAppModeCorrelation(ctx: ShellRuntime) {
    * `verification_pending` read hint to retain waiting for output. A reconnect never queues: it
    * continues, terminalizes from recorded state, or refuses when the run is no longer known.
    *
-   * What this deliberately does not claim: the coordinator knows only what this browser recorded
-   * before it went blind. If the host finished a prompt during the interruption and no terminal was
-   * ever recorded, the run reconciles as still running and stays owned by the host, because ComfyUI
-   * replays neither `executed` nor `execution_success` on reconnect and nothing here observes its
-   * queue independently. Recovering that case needs a host history probe, which this item does not
-   * add.
+   * The coordinator knows only what this browser recorded before it went blind, so a prompt the
+   * host finished in the gap reconciles as still running: ComfyUI replays no terminal on reconnect.
+   * The bounded history follow (managedReconnectFollow) recovers that case, started by
+   * `observeHostAvailability` once this read settles. This function never ends a run on absence.
    */
   async function reconcileAfterHostReconnect(): Promise<void> {
     if (session.hostReconcileInFlight) return;
@@ -302,7 +301,9 @@ export function createAppModeCorrelation(ctx: ShellRuntime) {
     }
     recordManagedStage("host_reconnected", session.activeManagedRun?.run);
     actions.sendAppModeLifecycle({ type: "HOST_RESTORED" });
-    void reconcileAfterHostReconnect();
+    void reconcileAfterHostReconnect().finally(() =>
+      actions.followManagedRunAfterReconnect(),
+    );
   }
 
   function rememberCompletedManagedPrompt(promptId: string): void {
@@ -904,6 +905,8 @@ export function createAppModeCorrelation(ctx: ShellRuntime) {
       actions.completeAppModeLifecycle(run);
       return;
     }
+    // A withheld success under another workflow is not a failure: see the module.
+    if (event.kind === "success" && endWithheldSuccess(ctx, event)) return;
 
     // A host terminal event ends only this exact App Mode transaction. It does
     // not claim cancellation of work already submitted to ComfyUI.

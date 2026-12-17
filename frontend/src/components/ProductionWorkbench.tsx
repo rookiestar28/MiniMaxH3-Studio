@@ -228,6 +228,8 @@ const copy = {
     release: "Release workspace",
     confirmRelease: "Confirm release",
     cancelRelease: "Cancel release",
+    releaseWaitsForSequence:
+      "Finish or cancel the sequence before releasing this workspace.",
     releaseWarning:
       "Releasing closes this Production workspace. The Context and earlier outputs stay unchanged.",
     draftDiscarded:
@@ -404,6 +406,7 @@ const copy = {
     release: "釋放工作區",
     confirmRelease: "確認釋放",
     cancelRelease: "取消釋放",
+    releaseWaitsForSequence: "請先完成或取消序列，才能釋放工作區。",
     releaseWarning: "釋放會關閉此製作工作區；Context 與先前的輸出不受影響。",
     draftDiscarded: "此工作區已變更，未送出的關係與位置編輯已清除。",
     generate: "生成片段 {ordinal}",
@@ -567,6 +570,7 @@ const copy = {
     release: "释放工作区",
     confirmRelease: "确认释放",
     cancelRelease: "取消释放",
+    releaseWaitsForSequence: "请先完成或取消序列，才能释放工作区。",
     releaseWarning: "释放会关闭此制作工作区；Context 与先前的输出不受影响。",
     draftDiscarded: "此工作区已变更，未提交的关系与位置编辑已清除。",
     generate: "生成片段 {ordinal}",
@@ -1439,6 +1443,11 @@ export function ProductionWorkbench({
       : assemblyPending
         ? text.selectionWaitsForAssembly
         : text.selectionWaitsForSequence;
+  // Only a live managed sequence takes release away.
+  const releaseHint =
+    projection !== undefined && !can("release_workspace")
+      ? text.releaseWaitsForSequence
+      : undefined;
   const editsHint =
     projection !== undefined && !can("set_segment_relation")
       ? text.selectionWaitsForSequence
@@ -2930,6 +2939,11 @@ export function ProductionWorkbench({
           eligible={!busy && can("import_production_outputs_to_authoring")}
         />
       ) : null}
+      {releaseHint !== undefined ? (
+        <p className="h3ds" role="status" data-h3-release-hint="">
+          {releaseHint}
+        </p>
+      ) : null}
       <footer className="h3p-f">
         <button
           type="button"
@@ -2998,6 +3012,13 @@ export function ImportToEditor({
 }) {
   const text = copy[locale].importToEditor;
   const selection = projection.selectedSegmentIds;
+  // IMPORTANT: one status read per page session, at the first Production media surface, so a
+  // host that has just started is already activating when the user imports or assembles. It must
+  // never become an import or a preview: readiness never retries a media action for the user.
+  const prepareMedia = binding.mediaTools?.prepare;
+  useEffect(() => {
+    prepareMedia?.();
+  }, [prepareMedia]);
   const readySelection = selection.filter((segmentId) =>
     projection.outputs.some(
       (row) => row.segmentId === segmentId && row.state === "ready",

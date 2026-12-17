@@ -692,6 +692,9 @@ for (const rowName of [...Object.keys(ROWS), PLANNED_ROW]) {
       expect(queued).toEqual([]);
 
       await sequence.locator('[data-h3-nle-control="sequence.start"]').click();
+      await sequence
+        .locator('[data-h3-nle-control="sequence.replace_confirm"]')
+        .click();
       await expect
         .poll(
           async () => {

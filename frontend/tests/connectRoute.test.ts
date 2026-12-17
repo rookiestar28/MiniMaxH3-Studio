@@ -797,6 +797,37 @@ describe("App Mode's connect route", () => {
     },
   );
 
+  it("raises an unset size on the canvas before Apply and queue", async () => {
+    const fixture = existingManagedHostGraphFixture(t2va);
+    const canvas = structuredClone(fixture.workflow) as Json;
+    const selector = (graph: Json) =>
+      (graph.nodes as Json[]).find(
+        (node) => node.type === "ResolutionSelector",
+      )!;
+    selector(canvas).widgets_values = ["16:9 (Widescreen)", 0.4, 32];
+    // The served template holds the same 0.4 MP, so nobody set it.
+    const served = vi.fn(async () => structuredClone(canvas));
+    const host = hostOn(canvas);
+    host.app.graphToPrompt.mockResolvedValue(fixture.compiled);
+
+    const result = await createAppModeController(host.app, host.api, {
+      loadTemplate: served,
+      loadProfile,
+    }).start(t2va, { useExisting: true });
+
+    expect(result.route).toBe("existing");
+    expect(served).toHaveBeenCalledWith("video_minimax_h3_t2v");
+    const written = host.app.loadGraphData.mock.calls[0]![0] as Json;
+    expect(selector(written).widgets_values).toEqual([
+      "16:9 (Widescreen)",
+      0.6,
+      32,
+    ]);
+    expect(host.app.loadGraphData.mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(host.api.queuePrompt).mock.invocationCallOrder[0]!,
+    );
+  });
+
   it("does not apply unsupported-host materialization admission to useExisting", async () => {
     const fixture = existingManagedHostGraphFixture(t2va);
     const host = hostOn(fixture.workflow);
@@ -815,6 +846,86 @@ describe("App Mode's connect route", () => {
     expect(host.app.loadGraphData).toHaveBeenCalledTimes(1);
     expect(host.api.queuePrompt).toHaveBeenCalledTimes(1);
     expect(loadTemplate).not.toHaveBeenCalled();
+  });
+
+  it("connects a first-frame canvas whose unset size now follows the frame", async () => {
+    const inputs: AppModeInputs = { ...t2va, task_mode: "i2va" };
+    const canvas = communityCanvas([{ id: 20, frames: ["first_frame"] }]);
+    const native = (canvas.nodes as Json[]).find((node) => node.id === 20)!;
+    (canvas.nodes as Json[]).push({
+      id: 6,
+      type: "ResolutionSelector",
+      pos: [0, 400],
+      size: [240, 100],
+      flags: {},
+      order: 2,
+      mode: 0,
+      inputs: [],
+      outputs: [
+        { name: "width", type: "INT", links: [901] },
+        { name: "height", type: "INT", links: [902] },
+      ],
+      properties: {},
+      widgets_values: ["16:9 (Widescreen)", 0.4, 32],
+    });
+    (canvas.links as unknown[][]).push(
+      [901, 6, 0, 20, 2, "INT"],
+      [902, 6, 1, 20, 3, "INT"],
+    );
+    (native.inputs as Json[])[2]!.link = 901;
+    (native.inputs as Json[])[3]!.link = 902;
+    const host = hostOn(canvas);
+    host.app.graphToPrompt.mockImplementation(
+      compiledConnectFrameFor(
+        { ...inputs, first_frame_source: "17" },
+        {
+          first_frame: {
+            class_type: "LoadImage",
+            inputs: { image: "synthetic-frame.png" },
+          },
+        },
+        (output) => {
+          const h3 = Object.values(output as Record<string, Json>).find(
+            (node) => node.class_type === "MiniMaxH3ImageToVideo",
+          )!.inputs as Json;
+          output["91"] = {
+            class_type: "ImageScaleToTotalPixels",
+            inputs: {
+              image: h3.first_frame,
+              upscale_method: "nearest-exact",
+              megapixels: 0.8,
+              resolution_steps: 32,
+            },
+          };
+          output["92"] = {
+            class_type: "GetImageSize",
+            inputs: { image: ["91", 0] },
+          };
+          h3.width = ["92", 0];
+          h3.height = ["92", 1];
+        },
+      ),
+    );
+
+    const result = await createAppModeController(host.app, host.api, {
+      // The served template holds the same 0.4 MP, so nobody set the size.
+      loadTemplate: async () => structuredClone(canvas),
+      loadProfile,
+    }).start(inputs, { connectExisting: {} });
+
+    expect(result.route).toBe("connect");
+    expect(host.api.queuePrompt).toHaveBeenCalledTimes(1);
+    const written = host.app.loadGraphData.mock.calls[0]![0] as Json;
+    const byType = (type: string) =>
+      (written.nodes as Json[]).filter((node) => node.type === type);
+    expect(byType("GetImageSize")).toHaveLength(1);
+    expect(byType("ImageScaleToTotalPixels")).toHaveLength(1);
+    const size = byType("GetImageSize")[0]!;
+    const links = written.links as unknown[][];
+    for (const slot of [2, 3])
+      expect(
+        links.find((link) => link[3] === 20 && link[4] === slot)?.[1],
+      ).toBe(size.id);
   });
 
   it("uses an i2va canvas's graph-owned media without a caller source id", async () => {

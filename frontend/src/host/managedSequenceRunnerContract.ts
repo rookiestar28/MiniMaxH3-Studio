@@ -39,6 +39,8 @@ export type ManagedSequenceAuthorizationIntent = Readonly<{
   explicit_intent: "generate_approved_sequence";
   // The digest of the user's chosen model files; absent when every file is automatic.
   asset_choice_fingerprint?: string;
+  // What the user set on the canvas, read at Generate; absent when nothing was set.
+  canvas_parameters?: import("./canvasParametersWire").CanvasParametersWire;
 }>;
 
 export type ManagedSerialSequenceStartIntent = Readonly<{
@@ -239,6 +241,9 @@ export type ManagedSerialSequenceRunnerDependencies = {
   resolveChild: ManagedSerialResolveChild;
   // The stored choice, read only after a reattach, when this runner holds no Start snapshot.
   readModelFiles?: () => ModelFileChoices | undefined;
+  // Whether the workflow the parent's children are bound to is the open one. `null`: no child is
+  // bound yet, and the question is about the workflow where Generate was pressed (true when none).
+  isWorkflowCurrent?: (workflowAuthority: object | null) => boolean;
 };
 
 export function assertManagedSerialSequenceRunnerDependencies({
@@ -248,6 +253,7 @@ export function assertManagedSerialSequenceRunnerDependencies({
   startChild,
   resolveChild,
   resolveReuse,
+  isWorkflowCurrent,
 }: ManagedSerialSequenceRunnerDependencies): void {
   if (
     typeof parentClient?.send !== "function" ||
@@ -255,7 +261,8 @@ export function assertManagedSerialSequenceRunnerDependencies({
     typeof reattachStore?.replace !== "function" ||
     typeof startChild !== "function" ||
     typeof resolveChild !== "function" ||
-    (resolveReuse !== undefined && typeof resolveReuse !== "function")
+    (resolveReuse !== undefined && typeof resolveReuse !== "function") ||
+    (isWorkflowCurrent !== undefined && typeof isWorkflowCurrent !== "function")
   )
     throw new Error("managed serial runner dependency is unavailable");
 }

@@ -10,6 +10,7 @@ import {
   type SpliceResult,
 } from "./templateGraphTopology";
 import { closingGuideNamespace } from "./closingGuideNamespace";
+import { secureRandomUuid } from "./secureRandomId";
 
 const refuse = (): never => {
   throw new TemplateSpliceError("closing_guide_seam", "closing_guide_seam");
@@ -84,7 +85,7 @@ export function applySequenceClosingGuide(
     const shared = one(
       definitions.filter((definition) => definition.id === instance.type),
     );
-    const privateId = crypto.randomUUID();
+    const privateId = secureRandomUuid();
     if (
       definitions.some((definition) => definition.id === privateId) ||
       (instance.subgraph_id !== undefined && instance.subgraph_id !== shared.id)

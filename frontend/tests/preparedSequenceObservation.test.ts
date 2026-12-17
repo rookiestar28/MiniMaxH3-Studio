@@ -116,6 +116,10 @@ describe("fresh owned-child sequence media observation", () => {
     ["l2va", "l2va"],
     ["fl2va", "fl2va"],
     ["t2va", "fl2va"],
+    // One frame child loads the chain's size image from a donor and its own frame itself.
+    ["l2va", "fl2va"],
+    ["i2va", "fl2va"],
+    ["t2va", "l2va"],
   ] as const)(
     "admits exact private compiled child %s of %s",
     (task, global) => {
@@ -190,6 +194,10 @@ describe("fresh owned-child sequence media observation", () => {
     ["l2va", "l2va"],
     ["fl2va", "fl2va"],
     ["t2va", "fl2va"],
+    // One frame child loads the chain's size image from a donor and its own frame itself.
+    ["l2va", "fl2va"],
+    ["i2va", "fl2va"],
+    ["t2va", "l2va"],
   ] as const)(
     "renews child %s of %s against exact retained semantics after loader remapping",
     async (task, global) => {

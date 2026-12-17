@@ -15,6 +15,7 @@ import {
   createManagedQualificationClient,
   buildQualifiedManagedStartIntent,
 } from "../src/host/managedQualificationActions";
+import type { CanvasParameters } from "../src/host/canvasParameters";
 import type { AutomaticPlanProjection } from "../src/contracts/productionPlanningCodec";
 
 // Closed-wire unit vectors only. Product qualification is exercised by the backend/root journey.
@@ -269,6 +270,29 @@ describe("managed qualification closed boundary", () => {
       assetChoiceFingerprint(chosen),
     );
     expect(JSON.stringify(intent.authorization)).not.toContain("own-encoder");
+  });
+
+  it("carries the canvas values in their closed form, and nothing when the user set none", () => {
+    const build = (canvas?: CanvasParameters) =>
+      buildQualifiedManagedStartIntent(
+        decodeManagedReadiness(ready()),
+        selection,
+        importedPlan(),
+        fp("6"),
+        LIGHTNING_6,
+        undefined,
+        canvas,
+      ).authorization;
+
+    for (const plain of [build(), build({})])
+      expect(Object.hasOwn(plain, "canvas_parameters")).toBe(false);
+    expect(
+      build({ sampler_name: "euler", megapixels: 0.42 }).canvas_parameters,
+    ).toEqual({
+      schema: "h3.context.canvas_parameters.v1",
+      sampler_name: "euler",
+      megapixels: "3fdae147ae147ae1",
+    });
   });
 
   it.each([

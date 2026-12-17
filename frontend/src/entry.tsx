@@ -51,7 +51,11 @@ import { createDurationResolutionController } from "./state/durationResolutionSt
 import { managedJournal } from "./state/managedJournal";
 import styles from "./styles/tokens.css?inline";
 import { createRoot } from "react-dom/client";
-import { probeExtensionRegistrar, probeFetchApi } from "./host/hostSeams";
+import {
+  probeExtensionRegistrar,
+  probeFetchApi,
+  withHostFetchPolicy,
+} from "./host/hostSeams";
 import {
   createShellSession,
   type ShellActions,
@@ -61,6 +65,7 @@ import {
 import { createAppModeSession } from "./lifecycle/appModeSession";
 import { createAppModeCorrelation } from "./lifecycle/appModeCorrelation";
 import { createManagedArtifactAwait } from "./lifecycle/managedArtifactAwait";
+import { createManagedReconnectFollow } from "./lifecycle/managedReconnectFollow";
 import { createProductionSession } from "./host/productionSession";
 import { createAuthoringSession } from "./host/authoringSession";
 import { createProviderSession } from "./host/providerSession";
@@ -93,11 +98,14 @@ const performanceRecorder = createFrontendPerformanceRecorder();
 const host = createSidebarHost({ app, api, performanceRecorder });
 
 const fetchApiProbe = probeFetchApi(api);
-const fetchApi =
+// IMPORTANT: every client below takes this wrapped fetch. A client handed the probed one
+// directly loses its route's timeout policy.
+const fetchApi = withHostFetchPolicy(
   fetchApiProbe.status === "ready"
     ? fetchApiProbe.value
-    : (_path: string, _init: RequestInit) =>
-        Promise.reject(new Error(fetchApiProbe.reason));
+    : (_path: string, _init: RequestInit): Promise<never> =>
+        Promise.reject(new Error(fetchApiProbe.reason)),
+);
 
 const actions = createSidebarActionClient({
   fetchApi,
@@ -264,7 +272,7 @@ const appModeLifecycle = createAppModeInterpreter({
     void shellActions.detachManagedSerialSequence();
   },
   onDispose() {
-    void shellActions.detachManagedSerialSequence();
+    void shellActions.detachManagedSerialSequence("dispose");
   },
   inspect(entry) {
     if (entry.type === "event" && entry.name === "START") {
@@ -359,6 +367,7 @@ Object.assign(
   createAppModeSession(runtime),
   createAppModeCorrelation(runtime),
   createManagedArtifactAwait(runtime),
+  createManagedReconnectFollow(runtime),
   createProductionSession(runtime),
   createAuthoringSession(runtime),
   createProviderSession(runtime),

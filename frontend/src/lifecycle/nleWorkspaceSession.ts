@@ -14,20 +14,18 @@ import type { ProductionIntent } from "../components/ProductionWorkbench";
 import type { AssemblyOutputProfileId } from "../contracts/productionWorkbenchCodec";
 import { deriveNleSurfaceCapability } from "../contracts/nleSurfaceCapability";
 import type { ManagedReadinessSelection } from "../contracts/managedQualificationCodec";
+import { continuousJoinSuccessors } from "../contracts/productionPlanningCodec";
+import type { CanvasParameters } from "../host/canvasParameters";
 import { readActiveWorkflow } from "../host/canvasOwnedWrite";
 import {
   probeFetchApi,
-  probeGraphToPrompt,
   serializeGraph,
+  withHostFetchPolicy,
 } from "../host/hostSeams";
-import {
-  graphFingerprint,
-  isSafeCompiledPromptEnvelope,
-} from "../host/appModeContract";
-import type { AppModeCompiledPrompt } from "../host/appMode";
 import { captureQualifiedSequenceMediaBindings } from "../host/sequenceMediaCapture";
 import { withVisualStartMedia } from "../host/visualSequenceMediaCapture";
 import { SequenceMediaBindingError } from "../host/sequenceMediaBindings";
+import type { ManagedSequenceProjection } from "../host/managedSequenceClient";
 import {
   buildQualifiedManagedStartIntent,
   planStartHoldsResolvedByQualification,
@@ -51,28 +49,32 @@ import {
   clampOverlayBounds,
   overlayDefaultBounds,
   overlayPaneOrDefault,
-  type OverlayBounds,
-  type OverlayInternalPane,
   type OverlayViewport,
 } from "../runtime/nleOverlayGeometry";
-import { normalizeLayout, type NleLayout } from "../runtime/nleLayoutGeometry";
+import { normalizeLayout } from "../runtime/nleLayoutGeometry";
 import {
   initialNleSequenceState,
   initialNleSurfaceState,
   planningIsStale,
+  projectionIsTerminal,
   readinessIsStale,
   type NleCloseReason,
   type NleSequenceState,
+  sequenceHasEnded,
   type NleSequenceUiState,
   type NleWorkspaceState,
 } from "../state/nleWorkspaceState";
 import { UNSCOPED } from "../state/sidebarRetention";
 import { deriveSequenceUi, reattachUi } from "./nleSequenceUi";
+import { createNleSequenceFinalRows } from "./nleSequenceFinalRows";
+import { readNleStartCanvas, type StartCanvasCapture } from "./nleStartCanvas";
 import { createNleFastGenerationStart } from "./nleFastGenerationStart";
+import { createNleOverlayViewActions } from "./nleOverlayViewActions";
 import { createNleWorkspaceImport } from "./nleWorkspaceImport";
 import { createNleWorkspaceOwnerRenewal } from "./nleWorkspaceOwnerRenewal";
 import { createNleWorkspacePlanning } from "./nleWorkspacePlanning";
 import { createRenderCapabilityRead } from "./nleRenderCapabilityRead";
+import { createNleSequenceRewrite } from "./nleSequenceRewrite";
 import type { ShellRuntime } from "./shellSession";
 
 /**
@@ -107,6 +109,7 @@ const PROJECTION_REREAD_STATES: ReadonlySet<NleSequenceUiState> = new Set([
   "attached_current_child",
   "idle",
   "finished",
+  "cancelled",
   "failed",
 ]);
 
@@ -156,7 +159,7 @@ export function createNleWorkspaceSession(ctx: ShellRuntime) {
     // IMPORTANT (B-M2522-ASSEMBLY-01,): the serial runner never touches the Production
     // projection this pane renders, and that projection decides whether selection, the manual
     // edits and Assemble are offered. Read it once on each transition into a state where they
-    // change: a run attaching (they are withheld), and a run ending in `idle`, `finished` or
+    // change: a run attaching (they are withheld), and a run ending in `idle`, `finished`, `cancelled` or
     // `failed` (they come back). Without these reads the pane keeps a stale action list, so
     // Assemble stays disabled after a run, or selection stays disabled after a cancel, until a
     // reload. Trigger on the transition only, never on a repeated patch in the same state.
@@ -279,6 +282,16 @@ export function createNleWorkspaceSession(ctx: ShellRuntime) {
       return;
     patch({ surface: Object.freeze({ ...surface, status: "expanded" }) });
     void nleReadRenderCapability(generation);
+    // A run goes on while the view is gone, so a reopened pane asks its runner again.
+    if (actions.managedSerialSequenceSnapshot().parentSequenceId === null)
+      return;
+    syncSequenceFromRunner();
+    startSequencePolling();
+    // A run that ended or failed while the view was gone starts no poll, so its rows are read once
+    // here. A failed run keeps its pointer, so that read is the ordinary one, with its ETag.
+    const { ui } = state().sequence;
+    if (sequenceHasEnded(ui) || ui === "failed")
+      void refreshSequenceProjection();
   }
 
   const capabilityRead = createRenderCapabilityRead({
@@ -367,50 +380,13 @@ export function createNleWorkspaceSession(ctx: ShellRuntime) {
     });
   }
 
-  function nleResizeOverlay(requested: OverlayBounds): void {
-    const surface = state().surface;
-    if (surface.status !== "expanded") return;
-    const bounds = clampOverlayBounds(currentViewport(), requested);
-    if (
-      bounds.width === surface.bounds.width &&
-      bounds.height === surface.bounds.height
-    )
-      return;
-    retainOverlay({ bounds, pane: surface.pane, layout: surface.layout });
-    patch({ surface: Object.freeze({ ...surface, bounds }) });
-  }
-
-  function nleSelectPane(pane: OverlayInternalPane): void {
-    const surface = state().surface;
-    if (surface.status !== "expanded" || surface.pane === pane) return;
-    retainOverlay({ bounds: surface.bounds, pane, layout: surface.layout });
-    patch({ surface: Object.freeze({ ...surface, pane }) });
-  }
-
-  /** a splitter move; a local view change that issues no command. */
-  function nleSetLayout(requested: NleLayout): void {
-    const surface = state().surface;
-    if (surface.status !== "expanded") return;
-    const layout = normalizeLayout(requested);
-    const current = surface.layout;
-    if (
-      layout.bin === current.bin &&
-      layout.inspector === current.inspector &&
-      layout.top === current.top
-    )
-      return;
-    retainOverlay({ bounds: surface.bounds, pane: surface.pane, layout });
-    patch({ surface: Object.freeze({ ...surface, layout }) });
-  }
-
-  function retainOverlay(value: {
-    bounds: OverlayBounds;
-    pane: OverlayInternalPane;
-    layout: NleLayout;
-  }) {
-    const { retention } = session;
-    retention.write("nle.overlay", UNSCOPED, value, retention.generation());
-  }
+  const { nleResizeOverlay, nleSelectPane, nleSetLayout } =
+    createNleOverlayViewActions({
+      retention: session.retention,
+      state,
+      patch,
+      viewport: currentViewport,
+    });
 
   /**
    *  (one NLE): the create action the retired compact editor was the only home of. It
@@ -547,7 +523,7 @@ export function createNleWorkspaceSession(ctx: ShellRuntime) {
       // The exact-plan readiness above is the authority for the pending-qualification hold.
       planStartHoldsResolvedByQualification(planning.plan) &&
       // A paused failed parent still owns its runner (B-M1605-SEQ-02): retry or cancel it first.
-      (sequence.ui === "idle" || sequence.ui === "finished") &&
+      (sequence.ui === "idle" || sequenceHasEnded(sequence.ui)) &&
       !sequence.busy
     );
   }
@@ -565,13 +541,28 @@ export function createNleWorkspaceSession(ctx: ShellRuntime) {
     return Object.freeze({ ...sequence, busy: true, failure: null });
   }
 
+  // The pane's one read of the sequence at a time is `pollAbort`; the final read shares it.
+  const finalRows = createNleSequenceFinalRows(ctx, {
+    state,
+    patch,
+    adoptProjection,
+    beginRead: () => {
+      pollAbort?.abort();
+      return (pollAbort = new AbortController());
+    },
+    isCurrent: (read) => pollAbort === read,
+    endRead: (read) => {
+      if (pollAbort === read) pollAbort = undefined;
+    },
+  });
+
   function syncSequenceFromRunner(
     overrides: Partial<NleSequenceState> = {},
   ): void {
     const snapshot = actions.managedSerialSequenceSnapshot();
     const previous = state().sequence;
     const ui = deriveSequenceUi(previous.ui, snapshot);
-    const pointer = deps.managedSequenceReattachStore.read();
+    const pointer = finalRows.readPointer();
     patch({
       sequence: Object.freeze({
         ...previous,
@@ -606,7 +597,7 @@ export function createNleWorkspaceSession(ctx: ShellRuntime) {
     const resolveChild = createProductionManagedChildResolver({
       app: deps.app,
       fetchApi: (fetchApi.status === "ready"
-        ? fetchApi.value
+        ? withHostFetchPolicy(fetchApi.value)
         : undefined) as unknown as (
         path: string,
         init: RequestInit,
@@ -630,8 +621,31 @@ export function createNleWorkspaceSession(ctx: ShellRuntime) {
 
   const decideFastGenerationAtStart = createNleFastGenerationStart(ctx);
 
-  /** Explicit `Generate approved sequence`: authorizes and starts exactly the qualified plan. */
+  const rewrite = createNleSequenceRewrite(ctx, {
+    state,
+    patch,
+    clearedSequence,
+    syncSequenceFromRunner,
+    startSequencePolling,
+    currentCanvasIdentity,
+  });
+
+  /** Explicit `Generate approved sequence`: asks before a filled tab is replaced, then starts. */
   async function nleStartSequence(): Promise<void> {
+    if (!nleSequenceStartable()) return;
+    // CRITICAL: the tab shown at the press is the only one this run may write into. The question
+    // and the reads after it wait on the user, who may switch tabs meanwhile.
+    const generatedOn = readActiveWorkflow(deps.app);
+    // IMPORTANT: asked before anything is captured, authorized or written. After a yes,
+    // `startSequence` reads everything again, because the tab may have changed meanwhile.
+    const asked = rewrite.askForNewSequence();
+    if (asked !== undefined && !(await asked)) return;
+    finalRows.release();
+    await startSequence(generatedOn);
+  }
+
+  /** Authorizes and starts exactly the qualified plan. */
+  async function startSequence(generatedOn?: object): Promise<void> {
     if (!nleSequenceStartable()) return;
     const { planning, readiness } = state();
     const selection = readinessSelection();
@@ -660,20 +674,42 @@ export function createNleWorkspaceSession(ctx: ShellRuntime) {
       modelFiles,
     );
     if (fastGeneration === undefined) return;
-    let intent;
-    try {
-      intent = buildQualifiedManagedStartIntent(
-        readiness.readiness,
+    // CRITICAL: a qualification lives 60 seconds, and the server refuses a Start that carries an
+    // expired one (`qualification_claim_drift`). Everything before this line can wait on the user:
+    // the question about replacing the tab and the host question about fast generation. So the
+    // readiness shown when the button was pressed may already be expired, and Start reads it again
+    // here, after the last decision and before the intent. Never "save a call" by reusing the
+    // readiness held in the session, and never cache one across a decision: the retry of a Start
+    // refused for this reason would send the same expired fingerprint again.
+    await nleRequestReadiness();
+    const current = state().readiness;
+    if (
+      // A read that did not happen (the plan moved, or a read was already running) leaves the old
+      // object in place; only a new answer for this exact plan may go on.
+      current.readiness === null ||
+      current.readiness === readiness.readiness ||
+      state().planning.plan !== plan ||
+      !nleSequenceStartable()
+    )
+      return;
+    const qualified = current.readiness;
+    const buildIntent = (canvasParameters?: CanvasParameters) =>
+      buildQualifiedManagedStartIntent(
+        qualified,
         selection,
         plan,
         generationPlanFingerprint,
         fastGeneration.acceleration,
         modelFiles,
+        canvasParameters,
       );
+    let intent;
+    try {
+      intent = buildIntent();
     } catch {
       patch({
         readiness: Object.freeze({
-          ...readiness,
+          ...current,
           status: "error",
           error: "managed_start_unqualified",
         }),
@@ -692,46 +728,42 @@ export function createNleWorkspaceSession(ctx: ShellRuntime) {
     try {
       const context = contextProjection();
       const mode = context?.task_mode;
-      // CRITICAL: Generate captures the imported Context's concrete sources exactly once.
-      // Readiness and polling cannot consume receipts, and edits during observation cannot
-      // authorize a stale canvas or silently switch to a different Context/plan. The frame and
-      // the visual parent share this one read, capture and unchanged-canvas proof, so neither
-      // can skip the proof that the other relies on.
-      const captureOnCanvas = async <T>(
-        current: NonNullable<typeof context>,
-        capture: (
-          visibleGraph: unknown,
-          compiled: AppModeCompiledPrompt,
-        ) => Promise<T>,
-      ): Promise<T> => {
-        capturingMedia = true;
-        const graph = deps.app.graph;
-        const visible = serializeGraph(deps.app);
-        const compile = probeGraphToPrompt(deps.app);
-        if (visible.status !== "ready" || compile.status !== "ready")
-          throw new SequenceMediaBindingError("sequence_media_unavailable");
-        const fingerprint = graphFingerprint(visible.value);
-        const compiled = await compile.value();
-        if (!isSafeCompiledPromptEnvelope(compiled))
-          throw new SequenceMediaBindingError("sequence_media_unavailable");
-        const captured = await capture(visible.value, compiled);
-        const after = serializeGraph(deps.app);
-        if (
-          deps.app.graph !== graph ||
-          after.status !== "ready" ||
-          graphFingerprint(after.value) !== fingerprint ||
-          contextProjection() !== current ||
-          state().planning.plan !== plan ||
-          state().readiness.readiness !== readiness.readiness
-        )
-          throw new SequenceMediaBindingError("sequence_media_changed");
-        return captured;
-      };
       const card = planning.projection?.proposal;
-      if (
-        card?.card_file !== undefined &&
-        card.execution?.card?.state === "ready"
-      ) {
+      const cardFile =
+        card?.execution?.card?.state === "ready" ? card.card_file : undefined;
+      // the settings and the media come from one snapshot of the canvas.
+      const canvas = await readNleStartCanvas(
+        deps,
+        // IMPORTANT: the graph read stays here. The host seam census names every file that
+        // touches app.graph, and it names this one, not the capture helper.
+        () => deps.app.graph,
+        {
+          taskMode: cardFile === undefined ? (mode ?? "t2va") : "ref2va",
+          continuousJoins: continuousJoinSuccessors(plan).size > 0,
+        },
+        () =>
+          contextProjection() === context &&
+          state().planning.plan === plan &&
+          state().readiness.readiness === qualified,
+      );
+      if (canvas.status === "refused") {
+        const { failure, failureNode } = canvas;
+        patch({
+          sequence: Object.freeze({
+            ...state().sequence,
+            ui: "idle",
+            failure,
+            failureNode,
+          }),
+        });
+        return;
+      }
+      intent = buildIntent(canvas.values);
+      const captureOnCanvas: StartCanvasCapture = (read) => {
+        capturingMedia = true;
+        return canvas.capture(read);
+      };
+      if (cardFile !== undefined) {
         // The film runs on its card: the one picture is bound from its own file, and nothing of
         // the canvas is read, because the card is not a loader on the user's canvas.
         capturingMedia = true;
@@ -739,7 +771,7 @@ export function createNleWorkspaceSession(ctx: ShellRuntime) {
           ...intent,
           sequenceTaskMode: "ref2va" as const,
           mediaBindings: await captureReferenceCardBindings(
-            card.card_file,
+            cardFile,
             (request) => deps.inputGeometryClient.observe(request),
           ),
         };
@@ -761,16 +793,14 @@ export function createNleWorkspaceSession(ctx: ShellRuntime) {
             throw new SequenceMediaBindingError("sequence_media_unavailable");
           return { asset_id: candidate.asset_id, kind: candidate.kind, role };
         });
-        const bindings = await captureOnCanvas(
-          context,
-          (visibleGraph, compiled) =>
-            captureQualifiedSequenceMediaBindings(
-              visibleGraph,
-              compiled,
-              context.correlation.execution_node_id,
-              assets,
-              (request) => deps.inputGeometryClient.observe(request),
-            ),
+        const bindings = await captureOnCanvas((visibleGraph, compiled) =>
+          captureQualifiedSequenceMediaBindings(
+            visibleGraph,
+            compiled,
+            context.correlation.execution_node_id,
+            assets,
+            (request) => deps.inputGeometryClient.observe(request),
+          ),
         );
         intent = { ...intent, sequenceTaskMode: mode, mediaBindings: bindings };
       } else if (context !== undefined && mode === "ref2va") {
@@ -781,14 +811,17 @@ export function createNleWorkspaceSession(ctx: ShellRuntime) {
           intent,
           context,
           deps,
-          (capture) => captureOnCanvas(context, capture),
+          captureOnCanvas,
           () => {
             capturingMedia = true;
           },
         );
       }
       capturingMedia = false;
-      await actions.startManagedSerialSequence(intent, sequenceBindings());
+      await actions.startManagedSerialSequence(intent, {
+        ...sequenceBindings(),
+        generatedOn,
+      });
     } catch (error) {
       if (capturingMedia) {
         const failure =
@@ -881,35 +914,13 @@ export function createNleWorkspaceSession(ctx: ShellRuntime) {
     };
   }
 
-  /** `Resume remaining segments`: a fresh explicit mutation after current canvas revalidation. */
-  async function nleResumeSequence(): Promise<void> {
-    const sequence = state().sequence;
-    if (sequence.ui !== "resume_ready" || sequence.busy) return;
-    const identity = currentCanvasIdentity();
-    if (identity === undefined) {
-      patch({
-        sequence: Object.freeze({
-          ...sequence,
-          ui: "recovery_unavailable_or_expired",
-          failure: "canvas_revalidation_unavailable",
-        }),
-      });
-      return;
-    }
-    patch({ sequence: clearedSequence(sequence) });
-    try {
-      await actions.resumeManagedSerialSequence(identity);
-    } catch {
-      // Safe failure code retained in the session snapshot.
-    } finally {
-      syncSequenceFromRunner({ busy: false });
-      startSequencePolling();
-    }
-  }
-
   async function nleCancelSequence(): Promise<void> {
     const sequence = state().sequence;
-    if (sequence.busy || sequence.ui === "idle" || sequence.ui === "finished")
+    if (
+      sequence.busy ||
+      sequence.ui === "idle" ||
+      sequenceHasEnded(sequence.ui)
+    )
       return;
     patch({ sequence: clearedSequence(sequence) });
     try {
@@ -922,20 +933,30 @@ export function createNleWorkspaceSession(ctx: ShellRuntime) {
     }
   }
 
-  async function nleRetrySegment(segmentId: string): Promise<void> {
-    const sequence = state().sequence;
-    if (sequence.busy) return;
-    const identity = currentCanvasIdentity();
-    if (identity === undefined) return;
-    patch({ sequence: clearedSequence(sequence) });
-    try {
-      await actions.retryManagedSerialSequence({ segmentId, ...identity });
-    } catch {
-      // Retained in the snapshot.
-    } finally {
-      syncSequenceFromRunner({ busy: false });
-      startSequencePolling();
-    }
+  /** Adopts a 200 projection read: its rows, its ETag and the UI the runner and the parent agree on. */
+  function adoptProjection(read: {
+    etag: string;
+    projection: ManagedSequenceProjection;
+  }): void {
+    const snapshot = actions.managedSerialSequenceSnapshot();
+    const previous = state().sequence;
+    patch({
+      sequence: Object.freeze({
+        ...previous,
+        ui: deriveSequenceUi(previous.ui, {
+          ...snapshot,
+          parentState: read.projection.state,
+          activeSegmentId: read.projection.activeSegmentId,
+        }),
+        parentSequenceId: read.projection.parentSequenceId,
+        projection: read.projection,
+        etag: read.etag,
+        ...(previous.lastReadFailed ? { lastReadFailed: false } : {}),
+        failure: projectionIsTerminal(read.projection)
+          ? null
+          : (snapshot.failure ?? previous.failure),
+      }),
+    });
   }
 
   /**
@@ -944,11 +965,12 @@ export function createNleWorkspaceSession(ctx: ShellRuntime) {
    * lease and cannot prune or cause host effects.
    */
   async function refreshSequenceProjection(): Promise<void> {
-    const pointer = deps.managedSequenceReattachStore.read();
+    const pointer = finalRows.readPointer();
     const sequence = state().sequence;
     if (pointer === undefined) {
-      // IMPORTANT: successful completion clears the pointer before the next UI tick.
-      // Keep the runner's terminal result visible without issuing an unauthorised read.
+      // IMPORTANT: successful completion clears the pointer before the next UI tick. The rows are
+      // read first, so the pane never shows a finished chip over rows that are still running.
+      await finalRows.readEnded();
       syncSequenceFromRunner();
       return;
     }
@@ -963,30 +985,13 @@ export function createNleWorkspaceSession(ctx: ShellRuntime) {
         abort.signal,
       );
       if (pollAbort !== abort) return;
-      if (read.status === 200 && read.projection !== null) {
-        const snapshot = actions.managedSerialSequenceSnapshot();
-        const previous = state().sequence;
-        patch({
-          sequence: Object.freeze({
-            ...previous,
-            ui: deriveSequenceUi(previous.ui, {
-              ...snapshot,
-              parentState: read.projection.state,
-              activeSegmentId: read.projection.activeSegmentId,
-            }),
-            parentSequenceId: read.projection.parentSequenceId,
-            projection: read.projection,
-            etag: read.etag,
-            failure:
-              read.projection.state === "succeeded" ||
-              read.projection.state === "cancelled"
-                ? null
-                : (snapshot.failure ?? previous.failure),
-          }),
-        });
-      }
+      if (read.status === 200 && read.projection !== null)
+        adoptProjection({ etag: read.etag, projection: read.projection });
+      else finalRows.noteRead(false);
     } catch {
       // A failed read leaves the last accepted projection in place; it never infers an outcome.
+      // It is noted, unless a newer read or a stop of polling ended this one.
+      if (pollAbort === abort) finalRows.noteRead(true);
     } finally {
       if (pollAbort === abort) {
         const snapshot = actions.managedSerialSequenceSnapshot();
@@ -1021,6 +1026,10 @@ export function createNleWorkspaceSession(ctx: ShellRuntime) {
               diagnostics: snapshot.diagnostics,
             }),
           });
+        // IMPORTANT: a hold is the runner's alone. No backend revision announces it, so a 304
+        // would leave the pane saying a segment is running, with Resume off.
+        if (snapshot.holdReason && current.ui !== "workflow_not_current")
+          syncSequenceFromRunner();
         pollAbort = undefined;
       }
     }
@@ -1032,7 +1041,7 @@ export function createNleWorkspaceSession(ctx: ShellRuntime) {
     if (
       state().surface.status !== "expanded" ||
       sequence.ui === "idle" ||
-      sequence.ui === "finished" ||
+      finalRows.readsAreOver(sequence) ||
       sequence.ui === "failed" ||
       sequence.ui === "recovery_unavailable_or_expired"
     )
@@ -1044,7 +1053,7 @@ export function createNleWorkspaceSession(ctx: ShellRuntime) {
         const current = state().sequence;
         if (
           !current.polling ||
-          current.ui === "finished" ||
+          finalRows.readsAreOver(current) ||
           current.ui === "failed" ||
           current.ui === "recovery_unavailable_or_expired"
         ) {
@@ -1162,11 +1171,12 @@ export function createNleWorkspaceSession(ctx: ShellRuntime) {
     nleRefreshSequenceProjection: refreshSequenceProjection,
     nleRequestReadiness,
     nleResizeOverlay,
-    nleResumeSequence,
+    nleResumeSequence: rewrite.resume,
+    nleAnswerReplaceQuestion: rewrite.answer,
     nleRetryImport,
     nleOpenImportedEditor,
     nleImportStateForCurrentOwner,
-    nleRetrySegment,
+    nleRetrySegment: rewrite.retrySegment,
     nleRuntimeDisposition,
     nleSelectPane,
     nleSequenceStartable,

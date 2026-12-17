@@ -157,6 +157,27 @@ _M26_SRGB_TRANSFER = "iec61966-2-1"
 ENCODER_THREAD_RULE = "min_cpu_count_4"
 
 
+# The stream colour fields a source may leave unspecified, and what the conversion then assumes.
+# A declared value is never replaced. BT.709 limited is the target profile, so a fully untagged
+# source is tagged without a colour conversion.
+_UNSPECIFIED_COLOUR_INPUTS = (
+    ("color_primaries", "iprimaries=bt709"),
+    ("color_transfer", "itrc=bt709"),
+    ("color_space", "ispace=bt709"),
+    ("color_range", "irange=tv"),
+)
+
+
+def unspecified_colour_fields(probe_payload: bytes) -> frozenset[str]:
+    """The colour fields the first video stream of a probe answer leaves unspecified."""
+
+    streams = json.loads(probe_payload)["streams"]
+    video = next(row for row in streams if row["codec_type"] == "video")
+    return frozenset(
+        name for name, _option in _UNSPECIFIED_COLOUR_INPUTS if video.get(name) in (None, "unknown")
+    )
+
+
 def encoder_thread_count() -> int:
     """Threads for one encode on the user's path: the processor count, four at most."""
 
@@ -2145,8 +2166,9 @@ class QualifiedAVMediaAdapter:
         output: OwnedOutputLease,
         deadline: float,
         cancellation: CancellationProbe | None = None,
+        unspecified_colour: frozenset[str] = frozenset(),
     ) -> None:
-        """Convert one private generated MP4 into the strict Authoring source profile."""
+        """Convert one private MP4 into the strict Authoring source profile."""
 
         if (
             not isinstance(source_path, Path)
@@ -2157,6 +2179,13 @@ class QualifiedAVMediaAdapter:
             raise AVMediaAdapterError("source_unavailable")
         _preview_io_remaining(deadline, time.monotonic)
         _raise_if_cancelled(cancellation)
+        # SECURITY: only the fixed options above may reach the filter graph, never a probed value.
+        assumed = tuple(
+            option for name, option in _UNSPECIFIED_COLOUR_INPUTS if name in unspecified_colour
+        )
+        if len(assumed) != len(unspecified_colour):
+            raise AVMediaAdapterError("source_unavailable")
+        colour_filter = ":".join(("colorspace=all=bt709", *assumed))
         if not self._process_slots.acquire(blocking=False):
             raise AVMediaAdapterError("preview_busy")
         try:
@@ -2199,7 +2228,9 @@ class QualifiedAVMediaAdapter:
                         "-map",
                         "0:a:0?",
                         "-vf",
-                        "colorspace=all=bt709,setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709",
+                        colour_filter
+                        + ",setparams=range=tv:color_primaries=bt709"
+                        + ":color_trc=bt709:colorspace=bt709",
                         "-c:v",
                         "libx264",
                         "-preset",

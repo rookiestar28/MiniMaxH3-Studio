@@ -15,6 +15,14 @@ import type {
   OutputPreview,
   OutputPreviewLease,
 } from "../host/authoringOutputPreview";
+import { secureRandomUuid } from "../host/secureRandomId";
+
+// IMPORTANT: a status read that never produced a decoded reply (a dropped connection, an unreadable
+// refusal) is retried on this bounded back-off, one entry per consecutive failure; the failure after
+// the last entry stops automatic reads until a deliberate action. Retrying a reply that did decode
+// but broke the contract (a regressing job, another workspace) would keep polling a server that no
+// longer answers for this job, so only `transport_failure` takes this path.
+const OUTPUT_POLL_RETRY_MS = Object.freeze([2000, 4000, 8000, 15000] as const);
 
 export function useAuthoringOutput(
   binding: OutputBinding,
@@ -28,7 +36,8 @@ export function useAuthoringOutput(
   const [pathTooDeep, setPathTooDeep] = useState(false);
   const [autoRead, setAutoRead] = useState(true);
   const mayPoll = useRef(true),
-    activePolling = useRef(false);
+    activePolling = useRef(false),
+    failures = useRef(0);
   const [previewBusy, setPreviewBusy] = useState(false);
   const [url, setUrl] = useState<string | null>(null);
   const [previewError, setPreviewError] = useState(false);
@@ -56,6 +65,7 @@ export function useAuthoringOutput(
     setAutoRead(true);
     mayPoll.current = true;
     activePolling.current = false;
+    failures.current = 0;
     setPreviewBusy(false);
     setPreviewError(false);
     last.current = null;
@@ -120,6 +130,7 @@ export function useAuthoringOutput(
         setError(false);
         setPathTooDeep(false);
         mayPoll.current = true;
+        failures.current = 0;
         setAutoRead(true);
       }
     } catch (cause) {
@@ -140,8 +151,18 @@ export function useAuthoringOutput(
             cause instanceof OutputClientError &&
               cause.code === "path_too_deep",
           );
+          const unreadable =
+            polling &&
+            cause instanceof OutputClientError &&
+            cause.code === "transport_failure";
           closePreview();
-          if (
+          if (unreadable) {
+            failures.current += 1;
+            if (failures.current > OUTPUT_POLL_RETRY_MS.length) {
+              mayPoll.current = false;
+              setAutoRead(false);
+            }
+          } else if (
             cause instanceof OutputClientError &&
             [
               "unavailable",
@@ -181,7 +202,16 @@ export function useAuthoringOutput(
         true,
       );
       if (!cancelled && mayPoll.current)
-        timer = setTimeout(tick, job.phase === "succeeded" ? 5000 : 1000);
+        timer = setTimeout(
+          tick,
+          failures.current > 0
+            ? OUTPUT_POLL_RETRY_MS[
+                Math.min(failures.current, OUTPUT_POLL_RETRY_MS.length) - 1
+              ]!
+            : job.phase === "succeeded"
+              ? 5000
+              : 1000,
+        );
     };
     timer = setTimeout(tick, job.phase === "succeeded" ? 5000 : 1000);
     return () => {
@@ -214,7 +244,7 @@ export function useAuthoringOutput(
             schema: "h3.authoring.output_create.v1",
             ...binding,
             output_profile_id: capability.output_profile_id,
-            idempotency_key: crypto.randomUUID(),
+            idempotency_key: secureRandomUuid(),
           });
     retry.current = request;
     void run((signal) => client.create(request, capability, signal));

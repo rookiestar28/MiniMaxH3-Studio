@@ -35,7 +35,7 @@ export type RetainedAssetsFetch = (
   path: string,
   init: RequestInit,
 ) => Promise<Response>;
-const ROUTE = "/h3-context/retained-assets";
+export const RETAINED_ASSETS_ROUTE = "/h3-context/retained-assets";
 function bodyLength(
   response: Response,
   maximum: number,
@@ -97,7 +97,7 @@ export function createRetainedAssetsClient({
     // once without the aborted request's signal; do not replay or recursively decode cleanup.
     try {
       const cleanup = await fetchApi(
-        ROUTE,
+        RETAINED_ASSETS_ROUTE,
         init(
           encodeRetainedAssetsAction({
             intent: "release",
@@ -123,7 +123,7 @@ export function createRetainedAssetsClient({
     const mutation = !["status", "list"].includes(action.intent);
     let response: Response;
     try {
-      response = await fetchApi(ROUTE, init(body, signal));
+      response = await fetchApi(RETAINED_ASSETS_ROUTE, init(body, signal));
     } catch {
       return failure(
         signal?.aborted ? "aborted" : "transport_failure",
@@ -178,7 +178,7 @@ export function createRetainedAssetsClient({
     let response: Response;
     try {
       response = await fetchApi(
-        ROUTE + "/preview",
+        RETAINED_ASSETS_ROUTE + "/preview",
         init(JSON.stringify({ use_handle: useHandle }), signal),
       );
     } catch {

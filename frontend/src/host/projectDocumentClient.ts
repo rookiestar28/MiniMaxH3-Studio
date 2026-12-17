@@ -10,6 +10,8 @@ import {
   type ProjectSnapshotOwner,
 } from "../contracts/projectDocumentCodec";
 import { readExactByob } from "./authoringMediaPreview";
+
+export const PROJECT_DOCUMENT_ROUTE = "/h3-context/project-document" as const;
 export function createProjectDocumentClient({
   fetchApi,
 }: {
@@ -23,7 +25,7 @@ export function createProjectDocumentClient({
     const body = JSON.stringify({ intent, ...payload });
     if (new TextEncoder().encode(body).byteLength > MAX_PROJECT_REQUEST_BYTES)
       throw new Error("document_size");
-    const response = await fetchApi("/h3-context/project-document", {
+    const response = await fetchApi(PROJECT_DOCUMENT_ROUTE, {
       method: "POST",
       body,
       signal,
@@ -63,7 +65,7 @@ export function createProjectDocumentClient({
   }
   return {
     async discard(owner: ProjectOwner): Promise<void> {
-      const response = await fetchApi("/h3-context/project-document", {
+      const response = await fetchApi(PROJECT_DOCUMENT_ROUTE, {
         method: "POST",
         body: JSON.stringify({ intent: "discard", owner }),
         headers: { "content-type": "application/json" },

@@ -7,6 +7,7 @@ import {
   H3_FAST_GENERATION_SETTING_ID,
   H3_FAST_GENERATION_STEPS_SETTING_ID,
 } from "../src/host/fastGenerationSettings";
+import { readGenerationCanvas } from "../src/host/generationCanvas";
 import { createGenerationStepsAdapter } from "../src/host/generationSteps";
 import { observeOwnedGraph } from "../src/host/ownedGraphIdentity";
 import { createNleWorkspaceSession } from "../src/lifecycle/nleWorkspaceSession";
@@ -48,7 +49,7 @@ const engine = createManagedSequenceHarnessEngine({
 // stored setting is off), `lora_missing` (on, but the Lightning LoRA is not installed) or `no_switch`
 // (on, but the template has no Lightning switch, the older pinned corpus). The setting goes through the
 // real settings adapter and the answer through the real Start decision. Without the parameter the
-// page has no adapter and no controller, exactly as before, so every earlier journey is unchanged.
+// page has no adapter and no fast answer, exactly as before, so every earlier journey is unchanged.
 const fastVariant = new URLSearchParams(location.search).get("fast");
 const events: string[] = [];
 const container = document.getElementById("root")!;
@@ -85,6 +86,7 @@ function render() {
       detachSequence: nle.nleDetachSequence,
       reattachSequence: nle.nleReattachSequence,
       resumeSequence: nle.nleResumeSequence,
+      answerReplaceQuestion: nle.nleAnswerReplaceQuestion,
       cancelSequence: nle.nleCancelSequence,
       retrySegment: nle.nleRetrySegment,
       refreshSequence: nle.nleRefreshSequenceProjection,
@@ -222,16 +224,27 @@ function mount() {
           throw new Error("unexpected_host_effect");
         },
       },
-      ...(fastVariant === null
-        ? {}
-        : {
-            appModeController: {
+      appModeController: {
+        // every Start reads the canvas first, so the page answers this with or without
+        // `?fast=`. The product's own reader answers: this graph has no H3 anchor, so no value is
+        // the user's and each segment takes the template's. A graph that needed a template would
+        // be refused, not guessed.
+        generationCanvas: (
+          visible: Parameters<typeof readGenerationCanvas>[0],
+          request: Parameters<typeof readGenerationCanvas>[1],
+        ) =>
+          readGenerationCanvas(visible, request, async () => {
+            throw new Error("unexpected_host_effect");
+          }),
+        ...(fastVariant === null
+          ? {}
+          : {
               fastGenerationFamily: async () => ({
                 turbo: fastVariant === "lora_missing" ? "absent" : "present",
                 hasSwitch: fastVariant !== "no_switch",
               }),
-            },
-          }),
+            }),
+      },
       managedSequenceReattachStore: engine.reattachStore,
       managedSequenceClient: engine.parentClient,
       productionPlanningClient: {

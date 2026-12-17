@@ -6,6 +6,7 @@ import type {
   AppModeProfileLoader,
 } from "./appModeContract";
 import { createAppModeProfileAdmission } from "./appModeProfileAdmission";
+import type { AppModeTemplateLoader } from "./appModeTemplateSources";
 import { readHostAssetLists } from "./customAssetResolution";
 import { readNodeDefinitionRegistry } from "./hostSeams";
 import { modelFileReadiness, modelFileTurboStatus } from "./modelFileReadiness";
@@ -18,6 +19,7 @@ export function createAppModeModelFiles(
     readNodeDefinitions?: () => unknown;
     nodeDefinitionReadinessReached?: () => boolean;
   },
+  loadTemplate: AppModeTemplateLoader,
 ) {
   // IMPORTANT: read lazily. The extension module is evaluated before ComfyUI
   // finishes registering every LiteGraph node class on the supported host.
@@ -37,6 +39,7 @@ export function createAppModeModelFiles(
       modelFiles,
       readNodeDefinitions,
       nodeDefinitionReadinessReached,
+      loadTemplate,
     }),
     /** The controller members that answer for the chosen files. */
     views: {

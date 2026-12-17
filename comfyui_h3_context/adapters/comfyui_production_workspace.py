@@ -2222,16 +2222,20 @@ class ProductionWorkspaceRegistry:
         return self._managed_parent_live(handle) or self._assembly_pending(entry)
 
     def _withheld_edit_code(self, action: str, handle: str, entry: _ProductionEntry) -> str | None:
-        """The refusal code for a selection or manual edit that would strand a sequence, if any.
+        """The refusal code for an action that would strand a sequence, if any.
 
         CRITICAL: every manual revision drops the automatic plan (see the IMPORTANT note in
         ``dispatch``). While a managed parent is live, that stops its remaining children at the next
         prepare or bind; between success and assembly, it loses Assemble. Do not reuse
         ``_live_sequence_probe`` here: it is false between children, which is exactly when a click
-        stranded the parent.
+        stranded the parent. Release is withheld for the same span: between two children no child
+        is live, and releasing the workspace then strands every remaining segment.
         """
 
-        if action != "set_selection" and action not in MANUAL_EDIT_ACTIONS:
+        if (
+            action not in {"set_selection", "release_workspace"}
+            and action not in MANUAL_EDIT_ACTIONS
+        ):
             return None
         if self._managed_parent_live(handle):
             return "workspace_sequence_live"
@@ -2608,17 +2612,19 @@ class ProductionWorkspaceRegistry:
             for admission in self._admissions.values()
             if admission.state == "open" and admission.workspace_handle is not None
         }
-        # CRITICAL: an admitted destination or a live run is a lease on its project. Expiring the
-        # entry by touch time alone deletes a project while a Start targets it or a detached run
-        # can still publish into it. Both leases are bounded: admissions by their TTL, runs by the
-        # ManagedRun registry's retention. The probe keeps Production -> ManagedRun ordering and is
-        # asked only for entries already past their TTL.
+        # CRITICAL: an admitted destination, a live run or a live managed parent is a lease on its
+        # project. Expiring the entry by touch time alone deletes a project while a Start targets
+        # it, a detached run can still publish into it, or a sequence sits between two children
+        # with no live run. Admissions are bounded by their TTL and runs by the ManagedRun
+        # registry's retention; a paused or failed parent holds until Cancel. Both probes keep
+        # Production -> owner ordering and are asked only for entries already past their TTL.
         expired_handles = [
             handle
             for handle, entry in self._entries.items()
             if now - entry.touched_at >= self._ttl_seconds
             and handle not in leased
             and not (self._live_sequence_probe is not None and self._live_sequence_probe(handle))
+            and not self._managed_parent_live(handle)
             # CRITICAL: dirty content/pending IO owns a bounded recovery lease before TTL prune.
             and not (
                 self._editor_recovery_protected is not None

@@ -8,6 +8,7 @@ import type {
   RecoveryStatus,
 } from "../contracts/projectRecoveryCodec";
 import type { createProjectRecoveryClient } from "../host/projectRecoveryClient";
+import { draftContent } from "./draftContent";
 
 type Capture = Readonly<{
   owner: ProjectSnapshotOwner | null;
@@ -43,6 +44,25 @@ function sameOwner(
       b[key as keyof ProjectSnapshotOwner],
   );
 }
+// A handle the earlier owner did not have: a workspace was attached to the view, not edited.
+function attached(
+  from: ProjectSnapshotOwner | null,
+  to: ProjectSnapshotOwner | null,
+): boolean {
+  return (["production_handle", "authoring_handle"] as const).some((name) => {
+    const handle = to?.[name] ?? null;
+    return handle !== null && handle !== (from?.[name] ?? null);
+  });
+}
+// A handle that is missing for now, for example while a workspace reloads.
+function detached(
+  from: ProjectSnapshotOwner | null,
+  to: ProjectSnapshotOwner | null,
+): boolean {
+  return (["production_handle", "authoring_handle"] as const).some(
+    (name) => (from?.[name] ?? null) !== null && (to?.[name] ?? null) === null,
+  );
+}
 export function createProjectRecoverySession(ports: {
   client: ReturnType<typeof createProjectRecoveryClient>;
   capture(): Capture;
@@ -55,7 +75,9 @@ export function createProjectRecoverySession(ports: {
     projectId: string | null = null;
   let admittedKey: string | null = null,
     admittedGeneration = 0;
-  let suspendedKey: string | null = null;
+  // The capture that needs no record: the first one seen, and each one an open, a restore or a
+  // detach leaves behind.
+  let baseline: Capture | null = null;
   let error: string | null = null,
     active = false,
     left = false,
@@ -72,11 +94,40 @@ export function createProjectRecoverySession(ports: {
     failure instanceof Error && /^[a-z_]{1,64}$/.test(failure.message)
       ? failure.message
       : "recovery_unavailable";
+  function untouched(value: Capture): boolean {
+    if (baseline === null) return true;
+    return (
+      draftContent(value.planning, value.title) ===
+        draftContent(baseline.planning, baseline.title) &&
+      (attached(baseline.owner, value.owner) ||
+        detached(baseline.owner, value.owner) ||
+        sameOwner(baseline.owner, value.owner))
+    );
+  }
+  // IMPORTANT: while no record is admitted, three owner changes differ in meaning.
+  // A handle the baseline lacked is an attach, not an edit: it moves the baseline up. A reload
+  // reattaches its workspace by itself, so a strict "capture equals baseline" writes a record
+  // with no edit. A handle missing for now is ignored and never lowers the baseline, or an edit
+  // made while the workspace reloads is absorbed without a record. A new revision under the
+  // same handles is an edit.
+  function follow() {
+    if (projectId !== null) return;
+    const value = ports.capture();
+    if (
+      baseline === null ||
+      (attached(baseline.owner, value.owner) && untouched(value))
+    )
+      baseline = value;
+  }
+  function rebase() {
+    clearTimeout(draft);
+    draft = undefined;
+    baseline = ports.capture();
+  }
   function dirty(): boolean {
     if (!view?.enabled) return false;
     try {
-      if (projectId === null && key(ports.capture()) === suspendedKey)
-        return false;
+      if (projectId === null && untouched(ports.capture())) return false;
       return (
         key(ports.capture()) !== admittedKey ||
         view.current === null ||
@@ -158,6 +209,11 @@ export function createProjectRecoverySession(ports: {
     if (disposed || !ports.visible()) return;
     left = false;
     flushAfterLeave = false;
+    try {
+      follow();
+    } catch {
+      return;
+    }
     if (view === null) {
       if (error === null) void refresh();
       return;
@@ -165,11 +221,13 @@ export function createProjectRecoverySession(ports: {
     if (!view.enabled || active || error !== null) return;
     let changed = false;
     try {
-      changed = key(ports.capture()) !== admittedKey;
+      const value = ports.capture();
+      changed =
+        key(value) !== admittedKey && !(projectId === null && untouched(value));
     } catch {
       return;
     }
-    if (changed && key(ports.capture()) !== suspendedKey && draft === undefined)
+    if (changed && draft === undefined)
       draft = setTimeout(() => {
         draft = undefined;
         void operation(watch);
@@ -207,7 +265,6 @@ export function createProjectRecoverySession(ports: {
         admittedKey = null;
         admittedGeneration = 0;
       } else {
-        suspendedKey = null;
         await watch();
       }
     });
@@ -228,7 +285,7 @@ export function createProjectRecoverySession(ports: {
             discard,
           }),
         );
-      suspendedKey = key(ports.capture());
+      baseline = ports.capture();
       projectId = null;
       admittedKey = null;
       admittedGeneration = 0;
@@ -247,8 +304,8 @@ export function createProjectRecoverySession(ports: {
       ports.adopt(value);
       projectId = null;
       admittedKey = null;
-      suspendedKey = null;
       admittedGeneration = 0;
+      rebase();
       accept(await ports.client.send({ intent: "status", project_id: null }));
     });
     observe();
@@ -315,6 +372,7 @@ export function createProjectRecoverySession(ports: {
     saveNow,
     beforeReplace,
     leave,
+    rebase,
     dispose() {
       leave();
       disposed = true;

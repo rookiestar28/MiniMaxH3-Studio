@@ -99,7 +99,12 @@ function decodeM23TerminalWaitingArtifactLocator(
   const filename = record.filename;
   const subfolder = record.subfolder;
   if (
-    Object.keys(record).sort().join() !== "filename,subfolder,type" ||
+    // 2026-12-17: ComfyUI 0.47.0's SaveVideo adds a "metadata" entry to the saved locator.
+    // Ignore that one key only; the returned locator keeps the three product keys.
+    Object.keys(record)
+      .filter((key) => key !== "metadata")
+      .sort()
+      .join() !== "filename,subfolder,type" ||
     typeof filename !== "string" ||
     !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(filename) ||
     typeof subfolder !== "string" ||

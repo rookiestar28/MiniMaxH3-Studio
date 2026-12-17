@@ -74,6 +74,8 @@ export type PreparedContextFields = Readonly<{
   generation_acceleration: ManagedGenerationAcceleration;
   // The digest of the parent's chosen model files; absent for an automatic parent.
   asset_choice_fingerprint?: string;
+  // What the user had set on the canvas when the parent was authorized; absent when nothing was.
+  canvas_parameters?: import("./canvasParameters").CanvasParameters;
 }>;
 
 export type ProductionManagedPreparedContext = PreparedContextFields &

@@ -2,6 +2,14 @@ const fingerprintPattern = /^sha256:[0-9a-f]{64}$/;
 const proposalIdPattern = /^assist_[A-Za-z0-9_-]{32,96}$/;
 const actionIdPattern = /^action_[A-Za-z0-9_-]{32}$/;
 
+// IMPORTANT: these are the server's registered ids (the contract inventory), not a browser
+// spelling. With any other string every answer that carries an execution block is refused and the
+// sidebar shows its generic sentence, whatever the model. Fixtures written by hand cannot see that;
+// `tests/assistedSidebarWire.test.ts` decodes what the server really sends. Do not write a packaged
+// contract's file name here: the readership scan counts it, comments included, as a bundle read.
+const providerOutcomeSchema = "h3-context-prompt-model-provider/1";
+const assistedDraftSchema = "h3-context-assisted-draft/1";
+
 const proposalStates = ["active", "accepted", "rejected", "cancelled"] as const;
 const sidebarStates = ["proposal", "failed", "cancelled", "idle"] as const;
 const lengthBands = [
@@ -141,10 +149,18 @@ export type AssistedPromptProposalProjection = Readonly<{
   receipt: AssistedDraftReceipt;
 }>;
 
+/** The numbers of a refusal for the model's context. */
+export type AssistedContextShortfall = Readonly<{
+  requiredTokens: number;
+  ceilingTokens: number;
+  reservedOutputTokens: number;
+}>;
+
 export type AssistedSidebarResult = Readonly<{
   schema: "h3.context.assisted_sidebar_result.v1";
   state: (typeof sidebarStates)[number];
   outcomeId?: AssistedOutcomeId;
+  contextShortfall?: AssistedContextShortfall;
   proposal: AssistedPromptProposalProjection | null;
 }>;
 
@@ -318,7 +334,7 @@ function decodeOutcome(value: unknown): AssistedOutcomeId {
     "untrusted_provider_detail",
   ]);
   if (
-    wire.schema !== "h3.prompt_model.provider.v1" ||
+    wire.schema !== providerOutcomeSchema ||
     typeof wire.retryable !== "boolean" ||
     wire.untrusted_provider_detail !== null
   )
@@ -468,7 +484,37 @@ export function decodeAssistedPromptProposal(
   });
 }
 
-function decodeExecution(value: unknown): AssistedOutcomeId {
+/**
+ * Read from an outcome `decodeOutcome` has accepted. Undefined when the refusal carries no numbers
+ * (a remote provider's) or they do not describe a shortfall, so the catalog sentence stands.
+ */
+function contextShortfall(
+  outcome: unknown,
+): AssistedContextShortfall | undefined {
+  const wire = object(outcome);
+  if (wire.outcome_id !== "prompt_model.context_exceeded") return undefined;
+  const parameters = object(wire.parameters);
+  const values = [
+    parameters.required_tokens,
+    parameters.ceiling_tokens,
+    parameters.reserved_output_tokens,
+  ];
+  if (!values.every((n) => Number.isSafeInteger(n) && (n as number) >= 0))
+    return undefined;
+  const [requiredTokens, ceilingTokens, reservedOutputTokens] =
+    values as number[];
+  if (requiredTokens! <= ceilingTokens!) return undefined;
+  return Object.freeze({
+    requiredTokens: requiredTokens!,
+    ceilingTokens: ceilingTokens!,
+    reservedOutputTokens: reservedOutputTokens!,
+  });
+}
+
+function decodeExecution(value: unknown): Readonly<{
+  outcomeId: AssistedOutcomeId;
+  contextShortfall?: AssistedContextShortfall;
+}> {
   const wire = object(value);
   exact(wire, ["schema", "outcome", "draft", "receipt"]);
   if (wire.schema !== "h3.context.assisted_draft.execution.v1") incompatible();
@@ -485,7 +531,7 @@ function decodeExecution(value: unknown): AssistedOutcomeId {
       "audit",
       "outcome",
     ]);
-    if (draft.schema !== "h3.context.assisted_draft.v1") incompatible();
+    if (draft.schema !== assistedDraftSchema) incompatible();
     count(draft.characters, 65_536);
     count(draft.attempts, 2);
     if (draft.repair_shape !== null) member(draft.repair_shape, repairShapes);
@@ -495,7 +541,7 @@ function decodeExecution(value: unknown): AssistedOutcomeId {
       const adoption = object(draft.adoption);
       exact(adoption, ["schema", "adopted", "failed_condition", "outcome"]);
       if (
-        adoption.schema !== "h3.context.assisted_draft.v1" ||
+        adoption.schema !== assistedDraftSchema ||
         typeof adoption.adopted !== "boolean"
       )
         incompatible();
@@ -507,7 +553,11 @@ function decodeExecution(value: unknown): AssistedOutcomeId {
       decodeOutcome(adoption.outcome);
     }
   }
-  return outcome;
+  const shortfall = contextShortfall(wire.outcome);
+  return {
+    outcomeId: outcome,
+    ...(shortfall === undefined ? {} : { contextShortfall: shortfall }),
+  };
 }
 
 export function decodeAssistedSidebarResult(
@@ -525,13 +575,13 @@ export function decodeAssistedSidebarResult(
     wire.proposal === null ? null : decodeAssistedPromptProposal(wire.proposal);
   if (state === "proposal" && proposal === null) incompatible();
   if (state !== "proposal" && proposal !== null) incompatible();
-  const outcomeId = Object.hasOwn(wire, "execution")
+  const execution = Object.hasOwn(wire, "execution")
     ? decodeExecution(wire.execution)
     : undefined;
   return Object.freeze({
     schema: "h3.context.assisted_sidebar_result.v1",
     state,
-    ...(outcomeId === undefined ? {} : { outcomeId }),
+    ...execution,
     proposal,
   });
 }

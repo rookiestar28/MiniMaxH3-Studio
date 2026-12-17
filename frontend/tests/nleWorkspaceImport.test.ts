@@ -233,6 +233,8 @@ function subject(
       options.onProductionRead?.(session);
   });
   const selectPage = vi.fn();
+  const mediaRuntimeRefused = vi.fn();
+  const mediaRuntimeClear = vi.fn();
   const runtime = {
     session,
     deps: {
@@ -245,6 +247,8 @@ function subject(
       selectPage,
       runAuthoringIntent,
       runProductionIntent,
+      mediaRuntimeRefused,
+      mediaRuntimeClear,
     },
   } as unknown as ShellRuntime;
   const nle = createNleWorkspaceSession(runtime);
@@ -256,6 +260,8 @@ function subject(
     runAuthoringIntent,
     runProductionIntent,
     selectPage,
+    mediaRuntimeRefused,
+    mediaRuntimeClear,
   };
 }
 
@@ -328,6 +334,8 @@ describe("Production-bound Authoring creation", () => {
         renderCurrent: vi.fn(),
         selectPage: vi.fn(),
         currentAppModeRun: () => 1,
+        mediaRuntimeRefused: vi.fn(),
+        mediaRuntimeClear: vi.fn(),
       },
     } as unknown as ShellRuntime;
     Object.assign(
@@ -652,6 +660,20 @@ describe("M25-16 explicit Production import", () => {
       subject({ importable: false }).nle.nleImportSelectionState(["segment.1"])
         .reason,
     ).toBe("ineligible_or_unsupported");
+  });
+
+  it("reports a runtime-refused import to the media session once, and only that refusal", async () => {
+    const refusal = (code: "service_unavailable" | "editor_capacity") =>
+      vi.fn(async () => {
+        throw new ProductionAuthoringImportError(code, 503, false);
+      });
+    const runtimeRefused = subject({ send: refusal("service_unavailable") });
+    await runtimeRefused.nle.nleImportSelectedOutputs(["segment.1"]);
+    expect(runtimeRefused.mediaRuntimeClear).toHaveBeenCalledWith("import");
+    expect(runtimeRefused.mediaRuntimeRefused.mock.calls).toEqual([["import"]]);
+    const full = subject({ send: refusal("editor_capacity") });
+    await full.nle.nleImportSelectedOutputs(["segment.1"]);
+    expect(full.mediaRuntimeRefused).not.toHaveBeenCalled();
   });
 
   it("captures identities once, adopts the response, refreshes and focuses the clip editor", async () => {

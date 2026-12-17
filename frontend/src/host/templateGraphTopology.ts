@@ -397,6 +397,23 @@ export type ExistingContextAuthoringResult = Readonly<{
   nestedAnchor: boolean;
 }>;
 
+/** Whether the graph, or a subgraph definition it carries, holds an audit override node. */
+function holdsAuditOverride(
+  roots: readonly Json[],
+  definitions: ReadonlyMap<string, Json>,
+): boolean {
+  const pinned = (node: Json): boolean =>
+    node.type === H3_NODE_TYPES.auditOverride;
+  if (roots.some(pinned)) return true;
+  for (const definition of definitions.values()) {
+    const inner = Array.isArray(definition.nodes)
+      ? definition.nodes.filter(isRecord)
+      : [];
+    if (inner.some(pinned)) return true;
+  }
+  return false;
+}
+
 /**
  * Apply Sidebar-owned authoring to a graph the user explicitly chose to queue.
  *
@@ -804,6 +821,28 @@ export function rebindExistingContextAuthoring(
       "the current graph has no single Product Shell correlation seam",
     );
 
+  // CRITICAL: a graph pinned by an audit override is valid only for the Request it
+  // was compiled from. A managed sequence child leaves such a graph in the tab: its
+  // AuditOverride carries the fingerprint of the report compiled from that segment's
+  // own intent and duration, and the node refuses to run when its live report differs
+  // (`stale_report`). Rebinding the Sidebar's intent or duration under that pin would
+  // queue a prompt the host then fails at the audit node, after the user was told it
+  // was accepted. Refuse here, before any write, so the session offers its existing
+  // Replace decision. The tempting changes this forbids: rebinding the Request under
+  // the pin, dropping the node, or refreshing the pin in the browser. The fingerprint
+  // is the server's canonical report identity, which the browser cannot compute, and
+  // a refreshed pin would approve the old prompt text over a new Request. Values that
+  // already equal the graph's change nothing, so such a graph still queues as before.
+  if (
+    (options.userIntent !== requestWidgets[1] ||
+      options.durationSeconds !== sharedWidgets[0]) &&
+    holdsAuditOverride(roots, definitions)
+  )
+    throw new TemplateSpliceError(
+      "pinned_audit_override",
+      "the current graph is pinned by an audit override for a different request",
+    );
+
   // CRITICAL: inference controls belong to the visible canvas. Duration is the
   // sole generation scalar the Sidebar may replace; user intent is context
   // authoring, not inference tuning. Adding model, sampler, scheduler,
@@ -856,43 +895,12 @@ export function detachInput(
   }
 }
 
-export type SpliceOptions = {
-  readonly sequenceTaskMode?: "i2va" | "l2va" | "fl2va";
-  readonly taskMode: string;
-  readonly userIntent: string;
-  readonly durationSeconds: number;
-  readonly media?: SpliceMedia;
-  /**
-   *  D5: where this run's artifact is written, as a deterministic
-   * content-free path prefix. The template ships `video/MiniMax_H3` for every
-   * workflow, so two revisions of the same segment would write into the same
-   * place and the second would be indistinguishable from the first. The caller
-   * computes the value; this module only writes it.
-   */
-  readonly artifactPrefix?: string;
-  /**
-   *  D13: splice into a graph the user assembled rather than into a
-   * template this repository materializes.
-   *
-   * In connect mode the repository owns exactly the splice seam — inserting the
-   * context pipeline and rewiring the designated anchor's `prompt` widget to a
-   * link. It touches no media input, discards no node and rewrites no artifact
-   * location, because every one of those belongs to a graph it does not own and
-   * cannot warrant.
-   */
-  readonly connect?: boolean;
-  /** The anchor the user designated; mandatory when the graph has more than one. */
-  readonly designatedAnchorId?: number;
-  readonly canonicalLowering?: Readonly<{
-    readonly baseReportFingerprint: string;
-    readonly baseReportRevision: number;
-    readonly overrideRevision: number;
-    readonly reason: "Materialize approved Production segment prompt";
-  }>;
-};
+export type { SpliceOptions } from "./spliceOptions";
 
 export type SpliceMediaIds = {
   readonly geometryDonor?: number;
+  /** The canvas carries this run's size, so no input image sizes it. */
+  readonly canvasSized?: true;
   readonly retainedCrops?: Readonly<
     Record<
       string,
@@ -978,7 +986,10 @@ export function assertI2vaSelectorDetached(
     );
 }
 
-export function scopeI2vaGeometryNotes(nodes: Json[]): void {
+export function scopeI2vaGeometryNotes(
+  nodes: Json[],
+  scale: readonly [string, number, number],
+): void {
   for (const note of nodes.filter(
     (node) =>
       node.type === "MarkdownNote" && [116, 118].includes(Number(node.id)),
@@ -990,11 +1001,11 @@ export function scopeI2vaGeometryNotes(nodes: Json[]): void {
     if (Number(note.id) === 116)
       text = original.replace(
         /^- \*\*width \/ height\*\*: set via Resolution Selector\.[^\r\n]*/m,
-        "- **width / height**: Output dimensions follow the source aspect ratio, scaled to 0.8 MP and rounded in 32-pixel steps.",
+        `- **width / height**: Output dimensions follow the source aspect ratio, scaled to ${scale[1]} MP and rounded in ${scale[2]}-pixel steps.`,
       );
     else if (original.startsWith("| megapixels | Aspect |"))
       text =
-        "FL2VA uses this Resolution Selector size reference. I2VA output dimensions follow source-image scaling.\n\n" +
+        "Output dimensions here follow source-image scaling. This table applies where a size is chosen on a Resolution Selector.\n\n" +
         original;
     if (text === original) continue;
     values[0] = text;

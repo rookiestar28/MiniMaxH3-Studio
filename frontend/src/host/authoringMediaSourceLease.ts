@@ -59,6 +59,7 @@ import {
 } from "./authoringMediaPlaybackPreparation";
 import { createAuthoringLeaseRenewal } from "./authoringLeaseRenewal";
 import { acquireAuthoringVideoSource } from "./authoringVideoSourceOwner";
+import { secureRandomUuid } from "./secureRandomId";
 export { AuthoringMediaSourceLeaseError } from "./authoringMediaLeaseTransport";
 export type { AuthoringMediaSourceLeaseDisposition } from "./authoringMediaLeaseTransport";
 export type { AuthoringMediaPreparedPlayback } from "./authoringMediaPlaybackPreparation";
@@ -323,7 +324,7 @@ export function createAuthoringMediaSourceLeaseClient(
   dependencies: ClientDependencies,
 ): AuthoringMediaDecorationLeaseClient {
   const digest = dependencies.digest ?? defaultDigest;
-  const requestId = dependencies.requestId ?? (() => crypto.randomUUID());
+  const requestId = dependencies.requestId ?? (() => secureRandomUuid());
   const createVideoElement =
     dependencies.createVideoElement ?? (() => document.createElement("video"));
   const decodeImageBitmap =

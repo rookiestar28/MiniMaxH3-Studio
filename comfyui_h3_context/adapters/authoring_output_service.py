@@ -41,6 +41,8 @@ from ..core.authoring_render_jobs import (
 from ..core.authoring_render_receipts import AuthoringRenderReceiptV1, MeasuredRenderOutput
 from ..core.composition_contract import OUTPUT_PROFILE_ID, decode_public_snapshot
 from ..core.nle_authoring_contract import TIMELINE_HISTORY_PROJECTION_SCHEMA_V2
+from ..core.render_planner import RenderPlannerError
+from .authoring_fonts import AuthoringFontError
 from .authoring_output_preview import validate_preview
 from .authoring_render_service import AuthoringRenderService, RenderServiceError
 from .authoring_render_source import BoundAuthoringRenderPlan
@@ -439,6 +441,12 @@ class AuthoringOutputRegistry:
                 )
                 raise OutputProtocolError(code) from None
             except AuthoringWorkbenchError:
+                raise OutputProtocolError("unavailable") from None
+            except (RenderPlannerError, AuthoringFontError):
+                # IMPORTANT: planning refuses a composition or a font it cannot render, for
+                # example a clip that runs past the end of its source's sound. These are answers
+                # about the user's timeline; uncaught, they reached the route as `internal_error`
+                # (500). Nothing has been allocated at this point.
                 raise OutputProtocolError("unavailable") from None
             except AuthoringSourceBindingError:
                 # IMPORTANT (B-M2522-REVOKE-01): planning refuses a revoked source (for example an

@@ -403,6 +403,28 @@ const fetchApi = async (path: string, init: RequestInit) => {
       });
     }
   }
+  // Opt-in: a spec that does not ask keeps the unhandled 503 for this route.
+  if (
+    path === "/h3-context/project-document" &&
+    Reflect.get(globalThis, "__h3HarnessProjectExport") === true
+  ) {
+    const request = JSON.parse(String(init.body)) as Record<string, unknown>;
+    if (request.intent === "export") {
+      return retainedResponse({
+        schema: "h3.context.project_document.export.v1",
+        owner: request.owner,
+        document: {
+          format: "h3proj",
+          schema_version: 1,
+          title: request.title,
+          planning: request.planning,
+          production: { segments: [], selection: [] },
+          editor: null,
+          media: [],
+        },
+      });
+    }
+  }
   if (path === "/h3-context/project-recovery") {
     const request = JSON.parse(String(init.body)) as Record<string, unknown>;
     if (request.intent === "status" && request.project_id === null) {

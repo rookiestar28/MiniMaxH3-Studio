@@ -33,6 +33,7 @@ const copy = {
     play: "Play preview",
     pause: "Pause preview",
     close: "Close preview",
+    tryAgain: "Try again",
     loading: "Loading preview",
     ready: "Ready at frame {frame}",
     paused: "Paused at frame {frame}",
@@ -71,6 +72,7 @@ const copy = {
     play: "播放預覽",
     pause: "暫停預覽",
     close: "關閉預覽",
+    tryAgain: "再試一次",
     loading: "正在載入預覽",
     ready: "已就緒，影格 {frame}",
     paused: "已暫停，影格 {frame}",
@@ -109,6 +111,7 @@ const copy = {
     play: "播放预览",
     pause: "暂停预览",
     close: "关闭预览",
+    tryAgain: "再试一次",
     loading: "正在加载预览",
     ready: "已就绪，帧 {frame}",
     paused: "已暂停，帧 {frame}",
@@ -196,7 +199,7 @@ export function AuthoringPreviewMonitor({
   const restoreCloseOnFailure = useRef(false);
   const audioArmed = useRef(false);
   const lastObservedFrame = useRef<number | undefined>(undefined);
-  // bumped once when a media setup continues exactly this preview; it reopens it.
+  // Bumped by one press of Try again, after a start-up refusal; it reopens this preview once.
   const [reopened, reopen] = useState(0);
   const coordinator = useMemo(
     () =>
@@ -296,6 +299,19 @@ export function AuthoringPreviewMonitor({
   );
   const runtimeBlocked =
     snapshot.status === "unavailable" && snapshot.reason === "unsupported";
+  const opened = !["idle", "loading", "unavailable", "failed"].includes(
+    snapshot.status,
+  );
+  const refused = mediaTools?.refused;
+  const clear = mediaTools?.clear;
+  // IMPORTANT: a layout effect, so that the refusal is recorded before the card's own effect
+  // reports it; otherwise the status route is read twice for one refusal.
+  useLayoutEffect(() => {
+    if (runtimeBlocked) refused?.("preview");
+    else if (opened) clear?.("preview");
+  }, [runtimeBlocked, opened, refused, clear]);
+  const offerRetry =
+    runtimeBlocked && mediaTools?.state.tryAgain.includes("preview") === true;
   const activeIdentity =
     warmIdentity !== undefined && snapshot.clipId === warmIdentity.clipId
       ? warmIdentity
@@ -484,6 +500,18 @@ export function AuthoringPreviewMonitor({
         >
           {announcement}
         </p>
+      ) : null}
+      {offerRetry ? (
+        <button
+          type="button"
+          data-h3-preview-try-again="true"
+          onClick={() => {
+            clear?.("preview");
+            reopen((value) => value + 1);
+          }}
+        >
+          {text.tryAgain}
+        </button>
       ) : null}
       {mediaTools !== undefined &&
       mediaToolsCardVisible(mediaTools.state, "preview", runtimeBlocked) ? (

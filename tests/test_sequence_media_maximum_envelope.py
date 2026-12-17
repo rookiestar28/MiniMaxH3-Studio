@@ -11,6 +11,7 @@ from comfyui_h3_context.adapters.sequence_media_bindings import SequenceMediaBin
 from comfyui_h3_context.core.canonical import canonical_bytes, canonical_fingerprint
 from comfyui_h3_context.core.managed_sequence import (
     MAX_PREPARED_CONTEXT_RESPONSE_BYTES,
+    CanvasParametersV1,
     EligibleSegmentExecutionV1,
 )
 from comfyui_h3_context.core.registry import build_reference_registry
@@ -70,6 +71,21 @@ def test_maximum_closed_frame_prepared_envelope_remains_inside_unchanged_caps() 
             build_reference_registry(references).to_wire()
         ),
         media_bindings=maximum_bindings,
+        geometry_donor_asset_id=cast(str, entries[0]["asset_id"]),
+        # Every canvas value at its longest. Exact width and height, or an aspect, would drop the
+        # size image, so the two that travel beside one are its megapixels and multiple.
+        canvas_parameters=CanvasParametersV1(
+            sampler_name="\U0001f31f" * 80,
+            scheduler="\U0001f31f" * 80,
+            upscale_method="\U0001f31f" * 80,
+            weight_dtype="\U0001f31f" * 80,
+            clip_device="\U0001f31f" * 80,
+            ref_image_size="\U0001f31f" * 80,
+            noise_seed=2**53 - 1,
+            multiple=512,
+            denoise=1.0,
+            megapixels=16.0,
+        ),
     )
     wire = maximum.to_wire()
     entry_sizes = [len(canonical_bytes(entry)) for entry in entries]

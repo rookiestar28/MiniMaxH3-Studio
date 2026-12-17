@@ -5,7 +5,11 @@ import { ProjectRecoveryControls } from "../src/components/ProjectRecoveryContro
 import type { ProjectRecoveryBinding } from "../src/lifecycle/projectRecoverySession";
 import { createProjectRecoverySession } from "../src/lifecycle/projectRecoverySession";
 import { decodeRecoveryStatus } from "../src/contracts/projectRecoveryCodec";
-import type { ProjectPlanning } from "../src/contracts/projectDocumentCodec";
+import type {
+  ProjectPlanning,
+  ProjectSnapshotOwner,
+} from "../src/contracts/projectDocumentCodec";
+import { sidebarCatalog } from "../src/i18n/catalog";
 
 const project = "project_" + "a".repeat(32);
 const planning: ProjectPlanning = {
@@ -332,4 +336,118 @@ describe("opted-in recovery session", () => {
       }
     },
   );
+});
+
+describe("a view that has admitted no record", () => {
+  const owner = (revision: number): ProjectSnapshotOwner => ({
+    production_handle: "pw_" + "b".repeat(32),
+    production_id: "project_synthetic",
+    production_revision: revision,
+    production_fingerprint: "sha256:" + String(revision).repeat(64),
+    authoring_handle: null,
+    reference_revision: null,
+    legacy_timeline_revision: null,
+    workspace_revision: null,
+    timeline_revision: null,
+    authoring_fingerprint: null,
+  });
+  async function loaded(refuse = false) {
+    vi.useFakeTimers();
+    let held: ProjectSnapshotOwner | null = null,
+      intent = "Describe the intended H3 shot.",
+      title = "";
+    const sent: string[] = [];
+    const client = {
+      send: vi.fn(async (action: Record<string, unknown>) => {
+        const name = action.intent as string;
+        sent.push(name);
+        if (name === "watch" && refuse) throw new Error("revision_conflict");
+        return { ...status(true), current: null } as ReturnType<typeof status>;
+      }),
+      restore: vi.fn(async () => ({}) as never),
+    };
+    const controller = createProjectRecoverySession({
+      client,
+      capture: () => ({
+        owner: held,
+        planning: { ...planning, intent },
+        title,
+      }),
+      changed: vi.fn(),
+      adopt: () => {
+        title = "Synthetic restored";
+      },
+      discard: vi.fn(),
+      visible: () => true,
+    });
+    const render = async () => {
+      controller.observe();
+      await vi.advanceTimersByTimeAsync(300);
+    };
+    await render();
+    await render();
+    return {
+      controller,
+      render,
+      count: (name: string) => sent.filter((value) => value === name).length,
+      attach: (revision: number) => {
+        held = owner(revision);
+      },
+      reload: () => {
+        held = null;
+      },
+      type: (value: string) => {
+        intent = value;
+      },
+    };
+  }
+  it("treats an attached workspace and a locale seed as no edit", async () => {
+    const view = await loaded();
+    view.attach(1);
+    await view.render();
+    view.type(sidebarCatalog["zh-TW"].intentSeed);
+    await view.render();
+    view.reload();
+    await view.render();
+    view.controller.leave();
+    expect(await view.controller.beforeReplace(false)).toBe(true);
+    expect(view.count("watch")).toBe(0);
+    view.controller.dispose();
+  });
+  it("records a later revision of the attached workspace", async () => {
+    const view = await loaded();
+    view.attach(1);
+    await view.render();
+    // The workspace is briefly unreadable while the change is applied.
+    view.reload();
+    await view.render();
+    view.attach(2);
+    await view.render();
+    expect(view.count("watch")).toBeGreaterThan(0);
+    view.controller.dispose();
+  });
+  it("lets a refused view with an edit discard it", async () => {
+    const view = await loaded(true);
+    view.attach(1);
+    view.type("Synthetic typed after reload");
+    await view.render();
+    expect(view.controller.binding().state.error).toBe("revision_conflict");
+    expect(await view.controller.beforeReplace(false)).toBe(false);
+    expect(await view.controller.beforeReplace(true)).toBe(true);
+    expect(view.controller.binding().state.dirty).toBe(false);
+    view.controller.dispose();
+  });
+  it("lets an unedited reloaded view restore without writing", async () => {
+    const view = await loaded(true);
+    view.attach(1);
+    await view.render();
+    // Open asks the same permission before it replaces the view.
+    expect(await view.controller.beforeReplace(false)).toBe(true);
+    await view.controller.binding().restore(project);
+    await view.render();
+    expect(view.count("watch")).toBe(0);
+    expect(view.controller.binding().state.error).toBeNull();
+    expect(view.controller.binding().state.dirty).toBe(false);
+    view.controller.dispose();
+  });
 });

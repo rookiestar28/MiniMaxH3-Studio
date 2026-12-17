@@ -235,6 +235,8 @@ describe("the pairs the new plates introduce (gate A2)", () => {
         ["--h3-text-body", 1],
         ["--h3-accent-ink", 1],
         ["--h3-accent-ink", 2],
+        ["--h3-hint-ink", 1],
+        ["--h3-hint-ink", 2],
         ["--h3-danger-ink", 1],
         ["--h3-text-primary", 3],
       ] as const)
@@ -276,6 +278,7 @@ describe("the pairs the new plates introduce (gate A2)", () => {
         "--h3-text-body",
         "--h3-text-dim",
         "--h3-accent-ink",
+        "--h3-hint-ink",
       ]) {
         const ink = channels(token(source, foreground));
         expect(

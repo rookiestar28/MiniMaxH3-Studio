@@ -80,6 +80,10 @@ export function createProjectFileSession(ports: {
   discard(value: ProjectOpened): void | Promise<void>;
   beforeReplace?(): Promise<boolean>;
   download?(blob: Blob): void;
+  /** A file holding this content was written, or its download was started. */
+  saved?(planning: ProjectPlanning, title: string): void;
+  /** An opened file's content, title included, is now the page's content. */
+  opened?(): void;
 }) {
   let status: ProjectFileState["status"] = "idle",
     title: string | undefined,
@@ -178,6 +182,7 @@ export function createProjectFileSession(ports: {
         (ports.download ?? downloadProjectBlob)(blob);
         status = "download";
       }
+      ports.saved?.(snapshot.planning, snapshot.title);
     } catch (reason) {
       try {
         await writer?.abort?.();
@@ -233,6 +238,7 @@ export function createProjectFileSession(ports: {
       missingMedia = response.missingMedia;
       acknowledged = capture().key;
       status = "opened";
+      ports.opened?.();
     } catch (reason) {
       if (active === abort) fail(reason);
     } finally {

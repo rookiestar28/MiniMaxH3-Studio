@@ -19,7 +19,7 @@ import {
  * memo here, so there is nowhere for a secret to linger after the call.
  */
 
-const route = "/h3-context/v1/provider/settings";
+export const PROVIDER_SETTINGS_ROUTE = "/h3-context/v1/provider/settings";
 export const PROVIDER_SESSION_HEADER = "X-H3-Provider-Session";
 const providerSessionHandle = /^ps_[0-9a-f]{32}$/;
 
@@ -95,7 +95,7 @@ export function createProviderSettingsClient({
       payload: ProviderIntentPayload = {},
       signal?: AbortSignal,
     ): Promise<ProviderIntentResult> {
-      const response = await fetchApi(route, {
+      const response = await fetchApi(PROVIDER_SETTINGS_ROUTE, {
         method: "POST",
         credentials: "same-origin",
         headers: {
@@ -119,7 +119,7 @@ export function createProviderSettingsClient({
       const releasedAuthority = sessionHandleOverride ?? authority();
       if (!isProviderSessionHandle(releasedAuthority))
         throw new ProviderSettingsClientError("session_rejected", 0);
-      const response = await fetchApi(route, {
+      const response = await fetchApi(PROVIDER_SETTINGS_ROUTE, {
         method: "DELETE",
         credentials: "same-origin",
         headers: { [PROVIDER_SESSION_HEADER]: releasedAuthority },

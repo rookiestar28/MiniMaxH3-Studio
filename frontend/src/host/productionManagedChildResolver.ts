@@ -18,17 +18,21 @@ import { serializeGraph } from "./hostSeams";
 import {
   MAX_SEQUENCE_MEDIA_BINDINGS,
   MAX_SEQUENCE_MEDIA_BINDING_BYTES,
-  decodeSequenceMediaBindingSet,
-  decodeVisualSequenceMediaBindingSet,
-  type VisualSequenceMediaBindingSet,
 } from "./sequenceMediaBindings";
 import { isVisualRecipe } from "./visualReferenceRecipe";
+import {
+  identifier,
+  reject,
+  requiredText,
+  sequenceMembers,
+} from "./preparedSequenceMembers";
 import { parseManagedGenerationAcceleration } from "./templateAcceleration";
 import {
   privateVisualMediaFromPrepared,
   resolvePreparedSequenceSpliceMedia,
   type PreparedSequenceMedia,
 } from "./preparedSequenceMedia";
+import { decodeCanvasParameters } from "./canvasParametersWire";
 import { isBoundedPrivateCanonicalPrompt } from "./privateCanonicalPrompt";
 import { continuationShapeAdmitted } from "./sequenceContinuationMaterialization";
 import {
@@ -66,7 +70,6 @@ import {
   type PreparedTaskMode,
   type ProductionManagedPreparedContext,
   type ProductionPreparedReference,
-  type SequenceMembers,
 } from "./managedPreparedContextContract";
 import { type SegmentSeedRoute, segmentSeedOption } from "./segmentSeed";
 export {
@@ -88,7 +91,6 @@ export const MAX_PREPARED_CONTEXT_RESPONSE_BYTES =
   4_096 * 4 +
   4_096;
 
-const identifier = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/;
 const fingerprint = /^sha256:[0-9a-f]{64}$/;
 const contextHandle = /^ws_[A-Za-z0-9_-]{32,96}$/;
 // An opaque continuation handle: `sch_` and 22 URL-safe characters (128 random bits).
@@ -127,10 +129,6 @@ type ResolverDependencies = Readonly<{
   referenceRoute: SegmentSeedRoute;
 }>;
 
-function reject(code = "invalid_response", status = 500): never {
-  throw new ManagedSequenceClientError(code, status);
-}
-
 function object(value: unknown): Record<string, unknown> {
   if (
     value === null ||
@@ -148,11 +146,6 @@ function closed(value: Record<string, unknown>, keys: readonly string[]): void {
     keys.some((key) => !Object.hasOwn(value, key))
   )
     reject();
-}
-
-function requiredText(value: unknown, pattern: RegExp = identifier): string {
-  if (typeof value !== "string" || !pattern.test(value)) return reject();
-  return value;
 }
 
 function integer(value: unknown, minimum: number, maximum: number): number {
@@ -388,50 +381,6 @@ function canonicalLowering(
   });
 }
 
-function visualSequenceMembers(
-  base: PreparedContextFields,
-  wire: Record<string, unknown>,
-  profile: ProductionManagedPreparedContext["profile"],
-  references: readonly ProductionPreparedReference[],
-): Extract<SequenceMembers, { sequence_task_mode: "ref2va" }> {
-  const lowering = base.canonical_lowering;
-  // IMPORTANT: a visual child reads its whole ordered set from three agreeing views: the public
-  // references, the retained V2 binding set and the canonical recipe. Any disagreement means the
-  // child would bind sources other than its authorized set, so every view must name the same rows.
-  if (
-    base.task_mode !== "ref2va" ||
-    profile.name !== "h3_full_reference" ||
-    wire.geometry_donor_asset_id !== null ||
-    lowering === null ||
-    !("taskMode" in lowering) ||
-    lowering.taskMode !== "ref2va"
-  )
-    return reject();
-  let bindings: VisualSequenceMediaBindingSet;
-  try {
-    bindings = decodeVisualSequenceMediaBindingSet(wire.media_bindings);
-  } catch {
-    return reject();
-  }
-  const expected = JSON.stringify(
-    references.map((row) => [row.asset_id, row.role, row.kind]),
-  );
-  if (
-    JSON.stringify(
-      bindings.entries.map((row) => [row.asset_id, row.role, row.kind]),
-    ) !== expected ||
-    JSON.stringify(
-      lowering.bindingAssets.map((row) => [row.assetId, row.role, row.kind]),
-    ) !== expected
-  )
-    return reject();
-  return Object.freeze({
-    sequence_task_mode: "ref2va" as const,
-    media_bindings: bindings,
-    geometry_donor_asset_id: null,
-  });
-}
-
 export function decodeProductionManagedPreparedContext(
   value: unknown,
 ): ProductionManagedPreparedContext {
@@ -480,6 +429,7 @@ export function decodeProductionManagedPreparedContext(
     ...(Object.hasOwn(wire, "asset_choice_fingerprint")
       ? ["asset_choice_fingerprint"]
       : []),
+    ...(Object.hasOwn(wire, "canvas_parameters") ? ["canvas_parameters"] : []),
     ...(isV2
       ? ["sequence_task_mode", "media_bindings", "geometry_donor_asset_id"]
       : []),
@@ -508,6 +458,10 @@ export function decodeProductionManagedPreparedContext(
   // Optional, but never empty or textual when present: a null is not another way to leave it out.
   const assetChoice = Object.hasOwn(wire, "asset_choice_fingerprint")
     ? requiredText(wire.asset_choice_fingerprint, fingerprint)
+    : undefined;
+  // Closed like the echo above: these decide every segment's sampling and size.
+  const canvas = Object.hasOwn(wire, "canvas_parameters")
+    ? (decodeCanvasParameters(wire.canvas_parameters) ?? reject())
     : undefined;
   const prompt = wire.canonical_prompt;
   if (
@@ -598,6 +552,7 @@ export function decodeProductionManagedPreparedContext(
     ...(assetChoice === undefined
       ? {}
       : { asset_choice_fingerprint: assetChoice }),
+    ...(canvas === undefined ? {} : { canvas_parameters: canvas }),
   };
   if (!isV2)
     return Object.freeze({ ...base, schema: MANAGED_PREPARED_CONTEXT_SCHEMA });
@@ -617,96 +572,6 @@ export function decodeProductionManagedPreparedContext(
     ...members,
     ...continuationFields(wire, base.frame_count),
   });
-}
-
-/**
- * The V2-shaped members of a prepared context, shared by V2 and V3. A text-only sequence (no
- * media at all) exists only in V3: the earlier versions never carried one.
- */
-function sequenceMembers(
-  base: PreparedContextFields,
-  wire: Record<string, unknown>,
-  mode: string,
-  profile: ProductionManagedPreparedContext["profile"],
-  references: readonly ProductionPreparedReference[],
-  admitTextOnly: boolean,
-): SequenceMembers {
-  if (wire.sequence_task_mode === "ref2va")
-    return visualSequenceMembers(base, wire, profile, references);
-  const sequenceMode = wire.sequence_task_mode;
-  if (
-    sequenceMode !== "i2va" &&
-    sequenceMode !== "l2va" &&
-    sequenceMode !== "fl2va" &&
-    !(admitTextOnly && sequenceMode === "t2va")
-  )
-    reject();
-  const donor =
-    wire.geometry_donor_asset_id === null
-      ? null
-      : requiredText(wire.geometry_donor_asset_id);
-  if (
-    (sequenceMode === "i2va") !== (donor !== null) ||
-    profile.name !== "h3_base"
-  )
-    reject();
-  const expectedRoles =
-    mode === "i2va"
-      ? ["first_frame"]
-      : mode === "l2va"
-        ? ["last_frame"]
-        : mode === "fl2va"
-          ? ["first_frame", "last_frame"]
-          : mode === "t2va"
-            ? []
-            : reject();
-  if (
-    references.length !== expectedRoles.length ||
-    references.some(
-      (ref) => ref.kind !== "image" || !expectedRoles.includes(ref.role),
-    )
-  )
-    reject();
-  let bindings:
-    import("./sequenceMediaBindings").SequenceMediaBindingSet | null = null;
-  try {
-    bindings =
-      wire.media_bindings === null
-        ? null
-        : decodeSequenceMediaBindingSet(wire.media_bindings);
-  } catch {
-    return reject();
-  }
-  const required = new Set(references.map((row) => row.asset_id));
-  if (donor !== null) required.add(donor);
-  if (
-    (bindings?.entries.length ?? 0) !== required.size ||
-    (bindings?.entries ?? []).some((row) => !required.has(row.asset_id)) ||
-    references.some(
-      (ref) =>
-        !bindings?.entries.some(
-          (row) => row.asset_id === ref.asset_id && row.role === ref.role,
-        ),
-    ) ||
-    (donor !== null &&
-      !bindings?.entries.some(
-        (row) => row.asset_id === donor && row.role === "first_frame",
-      ))
-  )
-    reject();
-  // The two branches are identical on purpose: TypeScript only proves that a mode belongs to its
-  // variant when it sees each literal on its own, and merging them would need an unsound cast.
-  return sequenceMode === "t2va"
-    ? Object.freeze({
-        sequence_task_mode: sequenceMode,
-        media_bindings: bindings,
-        geometry_donor_asset_id: donor,
-      })
-    : Object.freeze({
-        sequence_task_mode: sequenceMode,
-        media_bindings: bindings,
-        geometry_donor_asset_id: donor,
-      });
 }
 
 /**
@@ -912,6 +777,9 @@ function privateMediaFromPrepared(
     sequenceTaskMode: prepared.sequence_task_mode,
     bindings: prepared.media_bindings,
     geometryDonorAssetId: prepared.geometry_donor_asset_id,
+    ...(prepared.canvas_parameters === undefined
+      ? {}
+      : { canvasParameters: prepared.canvas_parameters }),
   });
 }
 
@@ -1180,6 +1048,9 @@ export function createProductionManagedChildResolver({
       options: Object.freeze({
         replaceExisting: true,
         artifactScope: `managed.${execution.fingerprint.slice(-32)}`,
+        // Present for every segment, empty when the user set nothing: it is also what asks for the
+        // default size, which a segment of a longer video always gets.
+        canvasParameters: prepared.canvas_parameters ?? {},
         // The join reaches App Mode with the start options the runner forwards unchanged; this
         // resolver is the one producer of both. Its handles never leave the run (plan F15).
         ...seed,

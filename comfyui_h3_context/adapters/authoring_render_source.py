@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import hashlib
+import logging
 import math
 import secrets
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 from enum import Enum
+from pathlib import Path
 from typing import TYPE_CHECKING, NoReturn, SupportsIndex, cast
 
 from ..core.canonical import canonical_fingerprint
@@ -51,6 +53,7 @@ from .authoring_image_source import IMAGE_SOURCE_PROFILE, OwnedImageSource
 from .authoring_source_binding import (
     AuthoringSourceBindingError,
     AuthoringSourceBindingReceipt,
+    _ConvertedReferenceMedia,
     _PathBackedAuthoringVideoSource,
     claim_transferred_authoring_source,
 )
@@ -58,7 +61,17 @@ from .authoring_source_binding import (
 if TYPE_CHECKING:
     from .authoring_generated_source import GeneratedAuthoringVideoSource
     from .authoring_video_facts import AuthoringVideoFacts
+    from .av_reconstruction_media import QualifiedAVMediaAdapter
     from .retained_asset_use import RetainedVideoSource
+
+_LOGGER = logging.getLogger(__name__)
+
+_CLAIM_PROBE_SECONDS = 30.0
+# IMPORTANT: the authoring action runs under the host's 60 s fetch limit and claims up to three
+# reference videos one after another, so one preparation shares this budget.
+_PREPARATION_BUDGET_SECONDS = 45.0
+# The only probe refusals a converted copy can cure.
+_CONVERTIBLE_FACTS_CODES = frozenset({"video_facts_unsupported", "video_facts_unavailable"})
 
 
 class SourceOrigin(str, Enum):
@@ -101,16 +114,27 @@ def _read_path_source_fingerprint(
     source: _PathBackedAuthoringVideoSource,
     deadline: float,
 ) -> str:
+    _require_verification_deadline(deadline)
+    path, original_path = source.media_path, source._path
+    if not source.current() or path is None or original_path is None:
+        raise AuthoringSourceBindingError("source_stale")
+    original = source.original_fingerprint
+    if original is not None:
+        # CRITICAL: the claim speaks for the converted copy. Hash the admitted original as well, or
+        # a replaced original with restored size and time would still verify.
+        if _read_path_hash(original_path, source._maximum_bytes, deadline) != original:
+            raise AuthoringSourceBindingError("source_replaced")
+    return _read_path_hash(path, source._maximum_bytes, deadline)
+
+
+def _read_path_hash(path: Path, maximum_bytes: int, deadline: float) -> str:
     from .av_reconstruction_media import AVMediaAdapterError, _read_regular_media_body
 
-    _require_verification_deadline(deadline)
-    if not source.current() or source._path is None:
-        raise AuthoringSourceBindingError("source_stale")
     body: bytearray | None = None
     try:
         body, fingerprint = _read_regular_media_body(
-            source._path,
-            source._maximum_bytes,
+            path,
+            maximum_bytes,
             deadline=deadline,
         )
         _require_verification_deadline(deadline)
@@ -254,9 +278,120 @@ class AuthoringRenderSourceClaim(_OpaqueClaim):
         return "<AuthoringRenderSourceClaim opaque>"
 
 
+def _reference_video_facts(
+    source: _PathBackedAuthoringVideoSource,
+    adapter: QualifiedAVMediaAdapter,
+    deadline: float,
+) -> AuthoringVideoFacts:
+    """Probe the source's media; convert a refused MP4 into a private copy, once per source."""
+
+    from .authoring_video_facts import AuthoringVideoFactsError, probe_authoring_video_facts
+
+    if not source.conversion_lock.acquire(timeout=max(0.0, deadline - time.monotonic())):
+        raise AuthoringSourceBindingError("source_timeout")
+    try:
+        path = source.media_path
+        if path is None:
+            raise AuthoringSourceBindingError("source_stale")
+        try:
+            return probe_authoring_video_facts(path, adapter, deadline)
+        except AuthoringVideoFactsError as refusal:
+            if time.monotonic() >= deadline:
+                raise AuthoringSourceBindingError("source_timeout") from None
+            if (
+                source.original_fingerprint is not None
+                or refusal.code not in _CONVERTIBLE_FACTS_CODES
+                or path.suffix.lower() != ".mp4"
+            ):
+                raise
+            facts = _convert_reference_video(source, adapter, deadline)
+            if facts is None:
+                raise
+            return facts
+    finally:
+        source.conversion_lock.release()
+
+
+def _convert_reference_video(
+    source: _PathBackedAuthoringVideoSource,
+    adapter: QualifiedAVMediaAdapter,
+    deadline: float,
+) -> AuthoringVideoFacts | None:
+    """Attach a converted private copy and return its facts; `None` keeps the first refusal.
+
+    The original is only read. The conversion's input is a private copy hashed while it was taken,
+    so the attached output derives from exactly the hashed bytes.
+    """
+
+    from .authoring_video_facts import probe_authoring_video_facts
+    from .av_reconstruction_media import (
+        _PREVIEW_MAX_SOURCE_BYTES,
+        _read_regular_media_body,
+        unspecified_colour_fields,
+    )
+    from .media_subprocess import OwnedOutputLease, create_output_lease
+    from .segment_artifact_store import _write_new_file
+
+    leases: list[OwnedOutputLease] = []
+    attached: OwnedOutputLease | None = None
+    try:
+        original_path = source._path
+        if original_path is None:
+            raise AuthoringSourceBindingError("source_stale")
+        staged = create_output_lease(adapter._scratch_root, suffix=".mp4")
+        leases.append(staged)
+        output = create_output_lease(adapter._scratch_root, suffix=".mp4")
+        leases.append(output)
+        # The probe and the converter refuse a larger source, so it is not read to the end either.
+        body, original = _read_regular_media_body(
+            original_path,
+            min(source._maximum_bytes, _PREVIEW_MAX_SOURCE_BYTES),
+            deadline=deadline,
+        )
+        try:
+            _write_new_file(staged.path, bytes(body))
+        finally:
+            body.clear()
+        payload = adapter.probe_authoring_video_source(
+            source_path=staged.path, deadline=deadline
+        ).probe_payload
+        adapter.normalize_generated_authoring_source(
+            source_path=staged.path,
+            output=output,
+            deadline=deadline,
+            unspecified_colour=unspecified_colour_fields(payload),
+        )
+        facts = probe_authoring_video_facts(output.path, adapter, deadline)
+        if not source.current() or not source.attach_converted(
+            _ConvertedReferenceMedia(output, original_fingerprint=original)
+        ):
+            raise AuthoringSourceBindingError("source_stale")
+        attached = output
+        return facts
+    except AuthoringSourceBindingError:
+        raise
+    except (KeyError, OSError, RuntimeError, StopIteration, TypeError, ValueError) as exc:
+        if time.monotonic() >= deadline:
+            raise AuthoringSourceBindingError("source_timeout") from None
+        code = getattr(exc, "code", "conversion_unavailable")
+        if code == "preview_busy":
+            raise AuthoringSourceBindingError("adapter_unavailable") from None
+        _LOGGER.warning("reference video conversion failed: code=%s", code)
+        return None
+    finally:
+        for lease in leases:
+            if lease is not attached:
+                try:
+                    lease.release()
+                except (OSError, ValueError):
+                    pass
+
+
 def claim_render_source(
     receipt: AuthoringSourceBindingReceipt,
     source_id: str,
+    *,
+    deadline: float | None = None,
 ) -> AuthoringRenderSourceClaim:
     source = claim_transferred_authoring_source(receipt, source_id)
     token = "source-" + secrets.token_hex(16)
@@ -296,7 +431,7 @@ def claim_render_source(
             receipt,
         )
     elif type(source) is _PathBackedAuthoringVideoSource:
-        from .authoring_video_facts import AuthoringVideoFactsError, probe_authoring_video_facts
+        from .authoring_video_facts import AuthoringVideoFactsError
         from .av_reconstruction_media import QualifiedAVMediaAdapter
         from .comfyui_authoring_media_preview import current_authoring_media_preview_adapter
         from .comfyui_media_runtime import media_runtime_lease
@@ -309,8 +444,10 @@ def claim_render_source(
                     raise AuthoringSourceBindingError("adapter_unavailable")
                 if not source.current() or source._path is None:
                     raise AuthoringSourceBindingError("source_stale")
-                facts_value = probe_authoring_video_facts(
-                    source._path, adapter, time.monotonic() + 30
+                facts_value = _reference_video_facts(
+                    source,
+                    adapter,
+                    time.monotonic() + _CLAIM_PROBE_SECONDS if deadline is None else deadline,
                 )
         except AuthoringVideoFactsError as exc:
             raise AuthoringSourceBindingError(exc.code) from None
@@ -672,6 +809,7 @@ def prepare_authoring_history(
     ):
         raise AuthoringSourceBindingError("audio_editing_deferred")
     sources: list[AuthoringRenderSourceClaim] = []
+    budget = time.monotonic() + _PREPARATION_BUDGET_SECONDS
     for row in rows:
         if not isinstance(row, Mapping):
             raise AuthoringSourceBindingError("initialization_projection_invalid")
@@ -679,7 +817,13 @@ def prepare_authoring_history(
             continue
         if receipt is None:
             raise AuthoringSourceBindingError("source_not_bound")
-        sources.append(claim_render_source(receipt, str(row["source_id"])))
+        sources.append(
+            claim_render_source(
+                receipt,
+                str(row["source_id"]),
+                deadline=min(time.monotonic() + _CLAIM_PROBE_SECONDS, budget),
+            )
+        )
     try:
         fonts = load_packaged_font_manifest()
     except AuthoringFontError as exc:

@@ -1960,6 +1960,74 @@ def test_aggregate_preview_is_offered_up_to_sixty_seconds(
                 build()
 
 
+@pytest.mark.parametrize(("milliseconds", "offered"), ((60_000, True), (60_001, False)))
+def test_published_aggregate_row_offers_a_preview_up_to_sixty_seconds(
+    monkeypatch: pytest.MonkeyPatch,
+    milliseconds: int,
+    offered: bool,
+) -> None:
+    # The refusal above is only visible to a user through this row flag: an over-cap film stays
+    # ready and published, and its row must say that no preview is offered.
+    plan, _approval, sequence, artifacts = _all_current_production_plan(
+        b"published-duration-bound-source",
+        derive_segment=True,
+    )
+    end = plan.segments[0].output_start.fraction + Fraction(milliseconds, 1000)
+    object.__setattr__(plan.segments[-1], "output_end", AVRational(end.numerator, end.denominator))
+    source = sequence.state.plan.source_workspace_authority
+    assert source is not None
+    segment = source.segments[0]
+    seed = SidebarProductionSeed(
+        task_mode=segment.task_mode,
+        source_id=segment.source_id,
+        reference_ids=segment.reference_ids,
+        duration=segment.duration,
+        accepted_intent_fingerprint=segment.accepted_intent_fingerprint,
+        profile_fingerprint=segment.profile_fingerprint,
+        reference_registry_fingerprint=segment.reference_registry_fingerprint,
+        native_binding_fingerprint=segment.native_binding_fingerprint,
+        producer_settings_fingerprint=segment.producer_settings_fingerprint,
+        seed_fingerprint=_fp(b"seed.published.duration.bound"),
+    )
+    registry = ProductionWorkspaceRegistry(seed_claim=lambda _handle: seed)
+    monkeypatch.setattr(route_module, "ensure_media_preview_route_registered", lambda: True)
+    seed_handle = "ws_" + "s" * 40
+    assert registry.publish_generation_sequence_authority(sequence, seed_handle) is None
+    created = registry.dispatch(
+        {
+            "schema": PRODUCTION_ACTION_SCHEMA,
+            "request_id": "request.published.duration.create",
+            "action": "create_workspace_from_context",
+            "payload": {"context_workspace_handle": seed_handle},
+        }
+    ).projection
+    assert isinstance(created, ProductionWorkbenchProjection)
+
+    with tempfile.TemporaryDirectory() as temporary:
+        store = PrivateAVReconstructionStore(
+            Path(temporary) / "store", policy=_pipeline_policy(), clock_ms=lambda: 400
+        )
+        receipt = _segment_preview_receipt(plan)
+        _stub_verified_member(monkeypatch, store, receipt)
+        publication = registry.publish_reconstruction_authority(
+            plan=plan,
+            generation_sequence=sequence,
+            artifact_receipts=artifacts,
+            continuity_receipts=(),
+            reconstruction_receipt=receipt,
+            store=store,
+            adapter=object.__new__(QualifiedAVMediaAdapter),
+            deadline=1.0,
+            clock=lambda: 0.0,
+        )
+
+    projection = publication.projection
+    assert projection is not None, publication.disposition
+    aggregate = next(row for row in projection.outputs if row.segment_id is None)
+    assert aggregate.state == "ready"
+    assert aggregate.preview is offered
+
+
 @pytest.mark.parametrize(
     ("member", "bound"),
     (("aggregate", 128 * 1024 * 1024), ("segment", 64 * 1024 * 1024)),

@@ -41,6 +41,7 @@ async function startSequence(page: Page, variant: string) {
     page.locator('[data-h3-nle-status="fast-generation"]'),
   ).toHaveCount(0);
   await activate("sequence.start");
+  await activate("sequence.replace_confirm");
   await expect(page.locator('[data-h3-nle-status="sequence"]')).toHaveAttribute(
     "data-state",
     "detach_ready",

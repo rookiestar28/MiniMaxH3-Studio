@@ -335,7 +335,7 @@ class AuthoringDerivativeClaim:
 
         source = self._source
         path = (
-            source._path
+            source.media_path
             if type(source) is _PathBackedAuthoringVideoSource
             else source.lease.path
             if type(source) is GeneratedAuthoringVideoSource

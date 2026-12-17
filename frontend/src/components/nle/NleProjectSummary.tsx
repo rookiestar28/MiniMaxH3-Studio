@@ -100,7 +100,7 @@ export function NleProjectSummary({
   const statusAbove = launcher !== undefined && !hasRevision;
   const counts =
     snapshot !== undefined || authoringV2 !== undefined ? (
-      <p className="h3-hint" data-h3-nle-summary-counts="">
+      <p className="h3-hint" lang={locale} data-h3-nle-summary-counts="">
         {fill(text.counts, {
           tracks: authoringV2?.tracks.length ?? snapshot?.tracks.length ?? 0,
           clips: authoringV2?.clips.length ?? snapshot?.clips.length ?? 0,
@@ -140,7 +140,9 @@ export function NleProjectSummary({
         </div>
       )}
       {authoring.status === "pending" ? (
-        <p className="h3-hint">{text.pending}</p>
+        <p className="h3-hint" lang={locale}>
+          {text.pending}
+        </p>
       ) : null}
       {/* The sidebar action-row rule: icon tiles on the shared column
           grid, the full label as the accessible name and the description, or the reason an action
@@ -230,7 +232,9 @@ export function NleProjectSummary({
         </NleIconGroup>
       ) : null}
       {!noWorkspace || contextAvailable ? null : (
-        <p className="h3-hint">{text.startUnavailable}</p>
+        <p className="h3-hint" lang={locale}>
+          {text.startUnavailable}
+        </p>
       )}
     </section>
   );

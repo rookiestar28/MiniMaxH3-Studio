@@ -3540,6 +3540,49 @@ describe("managed model file choice at the runner", () => {
     expect(actionsOf(run.sent)).not.toContain("bind_prepared_child");
   });
 
+  it("sends the canvas values with authorize, exactly as Start read them", async () => {
+    const run = harness({ segments: 1, echo: undefined });
+    const canvas = {
+      schema: "h3.context.canvas_parameters.v1" as const,
+      sampler_name: "euler",
+    };
+    const intent = intentWith(["segment.1"], undefined, undefined);
+
+    await run.runner.start({
+      ...intent,
+      authorization: { ...intent.authorization, canvas_parameters: canvas },
+    });
+
+    expect(run.sent[0]).toMatchObject([
+      "authorize_sequence",
+      { canvas_parameters: canvas },
+    ]);
+  });
+
+  it.each([
+    ["is null", null],
+    ["is empty", { schema: "h3.context.canvas_parameters.v1" }],
+    ["has a foreign key", { schema: "h3.context.canvas_parameters.v1", x: 1 }],
+  ])(
+    "refuses a Start intent whose canvas member %s, before anything is sent",
+    async (_title, canvas) => {
+      const run = harness({ segments: 1, echo: undefined });
+      const intent = intentWith(["segment.1"], undefined, undefined);
+
+      await expect(
+        run.runner.start({
+          ...intent,
+          authorization: {
+            ...intent.authorization,
+            canvas_parameters: canvas as never,
+          },
+        }),
+      ).rejects.toThrow("invalid_start_intent");
+
+      expect(run.sent).toEqual([]);
+    },
+  );
+
   it.each([
     ["names another choice", chosen, assetChoiceFingerprint(other)],
     ["is missing beside chosen files", chosen, undefined],

@@ -65,6 +65,56 @@ describe.runIf(
     existsSync(join(TEMPLATES, `${row.name}.json`)),
   ),
 )("uncropped materialization against the pinned official templates", () => {
+  // A placed last-frame or two-frame graph binds its size frame. Where the canvas carries the size
+  // it does not, and these are the bytes 1.4.8 placed: the binding is the only difference.
+  it.each([
+    [
+      "fl2va",
+      "chosen",
+      "1363374d1340b5a48104d2d7fcce7cd92396a7fc8bacc4802495dc28fe86c85b",
+    ],
+    [
+      "fl2va",
+      "template_defaults",
+      "5d33a2363b343b02d46bc4f941b6575f79c5c8b8998424913aa70468385f5196",
+    ],
+    [
+      "l2va",
+      "chosen",
+      "5371ffa07e5f77e6d93b50d41cfc2db2a446491b2a5e1eb9918b4d7bdd05c8f7",
+    ],
+    [
+      "l2va",
+      "template_defaults",
+      "f5910b16ae9c12ee17ff90daa40cde733dab903434ac706f4ca665038918fdcb",
+    ],
+  ] as const)(
+    "keeps the earlier %s bytes (%s) where the canvas carries the size",
+    (taskMode, sourcePolicy, expected) => {
+      const bytes = readFileSync(
+        join(TEMPLATES, `${MODE_TEMPLATE[taskMode]!}.json`),
+      );
+      const result = spliceContextPipeline(
+        JSON.parse(bytes.toString()) as Json,
+        {
+          taskMode,
+          userIntent:
+            "A red kite crosses the sky while the camera follows its arc.",
+          durationSeconds: 5.167,
+          canvasParameters: { aspect_ratio: "1:1 (Square)" },
+          ...(sourcePolicy === "chosen"
+            ? { media: selectedMedia(taskMode) }
+            : {}),
+        },
+      );
+      expect(
+        createHash("sha256")
+          .update(canonical(JSON.parse(JSON.stringify(result.workflow))))
+          .digest("hex"),
+      ).toBe(expected);
+    },
+  );
+
   it("preserves workflow bytes and ownership for every mode and source policy", () => {
     const rows = MODES.flatMap((taskMode) =>
       ["chosen", "template_defaults"].map((sourcePolicy) => {
@@ -197,7 +247,7 @@ describe.runIf(
           ],
           "sourcePolicy": "chosen",
           "taskMode": "i2va",
-          "workflowSha256": "cedb0dbb6d25a8ca1e4ca4d5f52e33828802d9ea58af0c8641f83c2fce2b8eac",
+          "workflowSha256": "966fbb35326a6472dbe03d177260121471c10e540984199b6056d0fa4c57cbf2",
         },
         {
           "mediaNodeIds": {
@@ -233,7 +283,7 @@ describe.runIf(
           ],
           "sourcePolicy": "template_defaults",
           "taskMode": "i2va",
-          "workflowSha256": "44a5beed9b8a631f2dc92b653742380b7384f480018ff8c5e1658994b1e99441",
+          "workflowSha256": "615a57dd45574a50cd45de869f62da37adbb47224d5a6435c80d1a6db5324327",
         },
         {
           "mediaNodeIds": {
@@ -271,7 +321,7 @@ describe.runIf(
           ],
           "sourcePolicy": "chosen",
           "taskMode": "fl2va",
-          "workflowSha256": "1363374d1340b5a48104d2d7fcce7cd92396a7fc8bacc4802495dc28fe86c85b",
+          "workflowSha256": "9ae2f605236363cf6d0b7cdd9f3a2b50daa459ee6f037fdfa5926ea9430e8b1e",
         },
         {
           "mediaNodeIds": {
@@ -309,7 +359,7 @@ describe.runIf(
           ],
           "sourcePolicy": "template_defaults",
           "taskMode": "fl2va",
-          "workflowSha256": "5d33a2363b343b02d46bc4f941b6575f79c5c8b8998424913aa70468385f5196",
+          "workflowSha256": "1244892419e3db7c725232ab8a7c89c68af93e76b35387106bfed16f1d3668b8",
         },
         {
           "mediaNodeIds": {
@@ -345,7 +395,7 @@ describe.runIf(
           ],
           "sourcePolicy": "chosen",
           "taskMode": "l2va",
-          "workflowSha256": "5371ffa07e5f77e6d93b50d41cfc2db2a446491b2a5e1eb9918b4d7bdd05c8f7",
+          "workflowSha256": "248f9b4280290e92e4413dd77f4097134acc15a234db84807f8fc0184dd78e39",
         },
         {
           "mediaNodeIds": {
@@ -381,7 +431,7 @@ describe.runIf(
           ],
           "sourcePolicy": "template_defaults",
           "taskMode": "l2va",
-          "workflowSha256": "f5910b16ae9c12ee17ff90daa40cde733dab903434ac706f4ca665038918fdcb",
+          "workflowSha256": "ddb9f783b491adb18666d38414c3ef8e78879910acd410e5b80fcabdacf9d017",
         },
         {
           "mediaNodeIds": {

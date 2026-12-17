@@ -374,7 +374,7 @@ describe("M25-48 lease scheduler", () => {
     ["resource_limit", 413],
     ["busy", 429],
   ] as const)(
-    "backs decoration %s refusals off at 1, 2 and 4 seconds then idles",
+    "backs decoration %s refusals off at 1, 2 and 4 seconds, then waits for a slow re-arm",
     async (disposition, status) => {
       const delays: number[] = [];
       const callbacks: (() => void)[] = [];
@@ -404,7 +404,7 @@ describe("M25-48 lease scheduler", () => {
         callbacks.shift()?.();
       }
       await scheduler.whenIdle();
-      expect(delays).toEqual([1_000, 2_000, 4_000]);
+      expect(delays).toEqual([1_000, 2_000, 4_000, 15_000]);
       expect(attempts).toBe(4);
       expect(scheduler.snapshot().idleAfterBackoff).toBe(true);
       scheduler.updateDecorationDemand([], vi.fn());
@@ -488,5 +488,244 @@ describe("M25-48 lease scheduler", () => {
     await scheduler.whenIdle();
     expect(publish).not.toHaveBeenCalled();
     expect(scheduler.snapshot().closed).toBe(true);
+  });
+});
+
+describe("lease scheduler slow re-arm", () => {
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+  // A manual clock: every scheduled callback waits until the test fires it, oldest first.
+  const manualTimers = () => {
+    const pending = new Map<number, () => void>();
+    const delays: number[] = [];
+    const cancelled: unknown[] = [];
+    let next = 0;
+    return {
+      pending,
+      delays,
+      cancelled,
+      dependencies: {
+        schedule(callback: () => void, delayMs: number) {
+          next += 1;
+          pending.set(next, callback);
+          delays.push(delayMs);
+          return next;
+        },
+        cancelScheduled(handle: unknown) {
+          cancelled.push(handle);
+          pending.delete(handle as number);
+        },
+      },
+      async fire() {
+        const first = pending.entries().next();
+        if (first.done) throw new Error("no timer is pending");
+        pending.delete(first.value[0]);
+        first.value[1]();
+        await settle();
+      },
+      async fireAll(limit = 40) {
+        // Let the first refusal reach its scheduling step before the first look at the queue.
+        await settle();
+        for (let count = 0; pending.size > 0; count += 1) {
+          if (count >= limit) throw new Error("timers never ran out");
+          await this.fire();
+        }
+      },
+    };
+  };
+  const busy = () => new AuthoringMediaSourceLeaseError("busy", 429);
+  const ready = (value: string) => ({ value, release: async () => undefined });
+
+  it("publishes a decoration that succeeds after the slow re-arm", async () => {
+    const timers = manualTimers();
+    const published: string[] = [];
+    let attempts = 0;
+    const scheduler = createNleLeaseScheduler<string>(timers.dependencies);
+    scheduler.updateDecorationDemand(
+      [
+        {
+          key: "visible",
+          acquire: async () => {
+            attempts += 1;
+            if (attempts <= 4) throw busy();
+            return ready("late");
+          },
+        },
+      ],
+      (value) => published.push(value),
+    );
+    for (let index = 0; index < 3; index += 1) {
+      await settle();
+      await timers.fire();
+    }
+    await settle();
+    expect(attempts).toBe(4);
+    expect(scheduler.snapshot().idleAfterBackoff).toBe(true);
+    expect(timers.delays).toEqual([1_000, 2_000, 4_000, 15_000]);
+    await scheduler.whenIdle();
+    await timers.fire();
+    await scheduler.whenIdle();
+    expect(attempts).toBe(5);
+    expect(published).toEqual(["late"]);
+    expect(scheduler.snapshot().idleAfterBackoff).toBe(false);
+    expect(timers.pending.size).toBe(0);
+  });
+
+  it("re-arms three times, slower than the back-off, and then stops scheduling", async () => {
+    const timers = manualTimers();
+    let attempts = 0;
+    const scheduler = createNleLeaseScheduler<string>(timers.dependencies);
+    scheduler.updateDecorationDemand(
+      [
+        {
+          key: "visible",
+          acquire: async () => {
+            attempts += 1;
+            throw busy();
+          },
+        },
+      ],
+      vi.fn(),
+    );
+    await timers.fireAll();
+    expect(attempts).toBe(16);
+    expect(timers.delays).toEqual([
+      ...[1_000, 2_000, 4_000, 15_000],
+      ...[1_000, 2_000, 4_000, 15_000],
+      ...[1_000, 2_000, 4_000, 15_000],
+      ...[1_000, 2_000, 4_000],
+    ]);
+    expect(timers.pending.size).toBe(0);
+    expect(scheduler.snapshot().idleAfterBackoff).toBe(true);
+    await scheduler.whenIdle();
+  });
+
+  it("cancels a pending re-arm when the head changes and when the scheduler closes", async () => {
+    const refuse = async () => {
+      throw busy();
+    };
+    const timers = manualTimers();
+    const scheduler = createNleLeaseScheduler<string>(timers.dependencies);
+    scheduler.updateDecorationDemand(
+      [{ key: "visible", acquire: refuse }],
+      vi.fn(),
+    );
+    for (let index = 0; index < 3; index += 1) {
+      await settle();
+      await timers.fire();
+    }
+    await settle();
+    expect(timers.pending.size).toBe(1);
+    const [rearm] = [...timers.pending.keys()];
+    const replaced = vi.fn(async () => ready("other"));
+    scheduler.updateDecorationDemand(
+      [{ key: "other", acquire: replaced }],
+      vi.fn(),
+    );
+    expect(timers.cancelled).toContain(rearm);
+    await scheduler.whenIdle();
+    expect(replaced).toHaveBeenCalledOnce();
+    expect(timers.pending.size).toBe(0);
+
+    const closing = manualTimers();
+    const second = createNleLeaseScheduler<string>(closing.dependencies);
+    second.updateDecorationDemand(
+      [{ key: "visible", acquire: refuse }],
+      vi.fn(),
+    );
+    for (let index = 0; index < 3; index += 1) {
+      await settle();
+      await closing.fire();
+    }
+    await settle();
+    const [pendingRearm] = [...closing.pending.keys()];
+    expect(pendingRearm).toBeDefined();
+    second.close();
+    expect(closing.cancelled).toContain(pendingRearm);
+    expect(closing.pending.size).toBe(0);
+  });
+
+  it("ignores a repeated head while a timer waits and restarts the full sequence once the re-arms are spent", async () => {
+    const timers = manualTimers();
+    let attempts = 0;
+    const head = {
+      key: "visible",
+      acquire: async () => {
+        attempts += 1;
+        throw busy();
+      },
+    };
+    const scheduler = createNleLeaseScheduler<string>(timers.dependencies);
+    scheduler.updateDecorationDemand([head], vi.fn());
+    for (let index = 0; index < 3; index += 1) {
+      await settle();
+      await timers.fire();
+    }
+    await settle();
+    expect(attempts).toBe(4);
+    expect(timers.pending.size).toBe(1);
+    scheduler.updateDecorationDemand(
+      [head, { key: "tail", acquire: async () => ready("tail") }],
+      vi.fn(),
+    );
+    await settle();
+    expect(attempts).toBe(4);
+    expect(timers.pending.size).toBe(1);
+    expect(timers.cancelled).toEqual([]);
+
+    await timers.fireAll();
+    expect(attempts).toBe(16);
+    expect(timers.pending.size).toBe(0);
+    scheduler.updateDecorationDemand([head], vi.fn());
+    await settle();
+    expect(attempts).toBe(17);
+    expect(timers.delays[timers.delays.length - 1]).toBe(1_000);
+    for (let index = 0; index < 3; index += 1) {
+      await timers.fire();
+    }
+    expect(attempts).toBe(20);
+    await settle();
+    expect(attempts).toBe(20);
+    expect(scheduler.snapshot().idleAfterBackoff).toBe(true);
+    // The restart resets the re-arm count, so the new cycle is followed by three slow re-arms of
+    // four attempts each. One offer therefore buys at most 16 attempts, and nothing runs after that
+    // until another offer arrives; a change to either reading of "restart" must fail here.
+    expect(timers.pending.size).toBe(1);
+    expect(timers.delays[timers.delays.length - 1]).toBe(15_000);
+    await timers.fireAll();
+    expect(attempts).toBe(32);
+    expect(timers.pending.size).toBe(0);
+    expect(scheduler.snapshot().idleAfterBackoff).toBe(true);
+  });
+
+  it("holds a re-arm that fires during playback until the playback acquisition ends", async () => {
+    const timers = manualTimers();
+    let attempts = 0;
+    const scheduler = createNleLeaseScheduler<string>(timers.dependencies);
+    scheduler.updateDecorationDemand(
+      [
+        {
+          key: "visible",
+          acquire: async () => {
+            attempts += 1;
+            throw busy();
+          },
+        },
+      ],
+      vi.fn(),
+    );
+    for (let index = 0; index < 3; index += 1) {
+      await settle();
+      await timers.fire();
+    }
+    await settle();
+    expect(attempts).toBe(4);
+    const playbackGate = deferred<string>();
+    const playback = scheduler.acquirePlayback(() => playbackGate.promise);
+    await timers.fire();
+    expect(attempts).toBe(4);
+    playbackGate.resolve("played");
+    await expect(playback).resolves.toBe("played");
+    await settle();
+    expect(attempts).toBe(5);
   });
 });

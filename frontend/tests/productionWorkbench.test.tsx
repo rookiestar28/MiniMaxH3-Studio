@@ -584,6 +584,41 @@ describe("M17-12 Production workbench UI", () => {
     expect(onIntent).toHaveBeenCalledWith({ action: "release_workspace" });
   });
 
+  it("disables release and says why while a sequence holds the workspace", () => {
+    const view = (allowedActions: typeof projection.allowedActions) => (
+      <ProductionWorkbench
+        locale="en"
+        contextWorkspaceHandle={`ws_${"b".repeat(43)}`}
+        state={{
+          status: "ready",
+          projection: { ...projection, allowedActions },
+        }}
+        onIntent={vi.fn()}
+      />
+    );
+    const release = () =>
+      screen.getByRole<HTMLButtonElement>("button", {
+        name: "Release workspace",
+      });
+    const rendered = render(
+      view(
+        projection.allowedActions.filter(
+          (action) => action !== "release_workspace",
+        ),
+      ),
+    );
+    expect(release().disabled).toBe(true);
+    expect(
+      rendered.container.querySelector("[data-h3-release-hint]")?.textContent,
+    ).toBe("Finish or cancel the sequence before releasing this workspace.");
+
+    rendered.rerender(view(projection.allowedActions));
+    expect(release().disabled).toBe(false);
+    expect(
+      rendered.container.querySelector("[data-h3-release-hint]"),
+    ).toBeNull();
+  });
+
   it("exposes only the exact joined M17-08 command as a direct intent", async () => {
     const wire = generationSequenceWire();
     Object.assign(wire, {

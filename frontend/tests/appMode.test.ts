@@ -963,6 +963,102 @@ describe("H3 App Mode host seam", () => {
       expect(api.queuePrompt).toHaveBeenCalledOnce();
     });
 
+    describe("a canvas pinned by an audit override", () => {
+      const base = {
+        task_mode: "t2va" as const,
+        user_intent: "The canvas request a sequence segment left behind.",
+        duration_milliseconds: 8000,
+        frame_count: 192,
+      };
+
+      // A managed sequence child leaves its AuditOverride in the tab; the node holds the
+      // fingerprint of the report compiled from that segment's own intent and duration.
+      function pinnedCanvas() {
+        const fixture = existingGraphRouteFixture(base);
+        let visible = structuredClone(fixture.workflow);
+        const canvasNodes = visible.nodes as Json[];
+        const id = Math.max(...canvasNodes.map((node) => Number(node.id))) + 1;
+        canvasNodes.push({
+          id,
+          type: H3_NODE_TYPES.auditOverride,
+          inputs: [],
+          outputs: [],
+          widgets_values: [
+            `sha256:${"a".repeat(64)}`,
+            1,
+            "Materialize approved Production segment prompt",
+            "A pinned segment prompt.",
+          ],
+        });
+        visible.last_node_id = id;
+        const before = structuredClone(visible);
+        const loadGraphData = vi.fn((candidate: unknown) => {
+          visible = structuredClone(candidate) as Json;
+        });
+        const createDetachedGraph = vi.fn((candidate: unknown) => ({
+          candidate,
+        }));
+        const graphToPrompt = vi.fn().mockResolvedValue(fixture.compiled);
+        const { app, api } = fixtureBackedAppModeHost(
+          {
+            loadApiJson: vi.fn(),
+            loadGraphData,
+            graphToPrompt,
+            graph: liveAuthoringGraph(() => visible),
+          },
+          {
+            queuePrompt: vi.fn().mockResolvedValue(acceptedQueueResponse(2)),
+          },
+        );
+        return {
+          app,
+          api,
+          loadGraphData,
+          createDetachedGraph,
+          graphToPrompt,
+          before,
+          visible: () => visible,
+        };
+      }
+
+      it.each([
+        ["intent", { user_intent: "A different Sidebar intent." }],
+        ["duration", { duration_milliseconds: 9000, frame_count: 216 }],
+      ])(
+        "refuses a different %s before any write or queue",
+        async (_name, change) => {
+          const canvas = pinnedCanvas();
+
+          await expect(
+            createAppModeController(canvas.app, canvas.api, {
+              loadTemplate,
+              loadProfile,
+              createDetachedGraph: canvas.createDetachedGraph,
+            }).start({ ...base, ...change }, { useExisting: true }),
+          ).rejects.toMatchObject({ code: "incompatible_graph" });
+
+          expect(canvas.createDetachedGraph).not.toHaveBeenCalled();
+          expect(canvas.loadGraphData).not.toHaveBeenCalled();
+          expect(canvas.graphToPrompt).not.toHaveBeenCalled();
+          expect(canvas.api.queuePrompt).not.toHaveBeenCalled();
+          expect(canvas.visible()).toEqual(canvas.before);
+        },
+      );
+
+      it("still queues when the Sidebar values already equal the canvas", async () => {
+        const canvas = pinnedCanvas();
+
+        const result = await createAppModeController(canvas.app, canvas.api, {
+          loadTemplate,
+          loadProfile,
+          createDetachedGraph: canvas.createDetachedGraph,
+        }).start(base, { useExisting: true });
+
+        expect(result.route).toBe("existing");
+        expect(canvas.api.queuePrompt).toHaveBeenCalledOnce();
+      });
+    });
+
     it("B-M1605-EXIST-01 writes an id-carrying existing graph without definitions before its root compile", async () => {
       const inputs = {
         task_mode: "t2va" as const,

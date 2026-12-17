@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import struct
 from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from dataclasses import field as dataclass_field
@@ -362,6 +363,108 @@ class GenerationAccelerationV1:
         return wire
 
 
+CANVAS_PARAMETERS_SCHEMA = "h3.context.canvas_parameters.v1"
+_CANVAS_TEXT_MAXIMUM = 80
+_CANVAS_TEXT_FIELDS = (
+    "sampler_name",
+    "scheduler",
+    "aspect_ratio",
+    "upscale_method",
+    "weight_dtype",
+    "clip_device",
+    "ref_image_size",
+)
+_CANVAS_INTEGER_BOUNDS = {
+    "noise_seed": (0, 2**53 - 1),
+    "multiple": (1, 512),
+    "width": (16, 16_384),
+    "height": (16, 16_384),
+}
+# The canonicalizer takes no floating-point number, so these cross as their exact binary64 bits.
+_CANVAS_FLOAT_BOUNDS = {"denoise": (0.0, 1.0), "megapixels": (0.01, 16.0)}
+_CANVAS_FIELDS = (*_CANVAS_TEXT_FIELDS, *_CANVAS_INTEGER_BOUNDS, *_CANVAS_FLOAT_BOUNDS)
+_BINARY64_TOKEN = re.compile(r"[0-9a-f]{16}\Z")
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CanvasParametersV1:
+    """The generation values a user set on the canvas, read once when Generate was pressed.
+
+    Only what differs from the official template is held; an absent field takes the product default.
+    """
+
+    sampler_name: str | None = None
+    scheduler: str | None = None
+    denoise: float | None = None
+    noise_seed: int | None = None
+    aspect_ratio: str | None = None
+    megapixels: float | None = None
+    multiple: int | None = None
+    upscale_method: str | None = None
+    width: int | None = None
+    height: int | None = None
+    weight_dtype: str | None = None
+    clip_device: str | None = None
+    ref_image_size: str | None = None
+
+    def __post_init__(self) -> None:
+        for name in _CANVAS_TEXT_FIELDS:
+            value = getattr(self, name)
+            if value is not None and (
+                type(value) is not str
+                or not 1 <= len(value) <= _CANVAS_TEXT_MAXIMUM
+                or not value.isprintable()
+            ):
+                raise ManagedSequenceError("canvas_parameters")
+        for name, (lowest, highest) in _CANVAS_INTEGER_BOUNDS.items():
+            value = getattr(self, name)
+            if value is not None and (type(value) is not int or not lowest <= value <= highest):
+                raise ManagedSequenceError("canvas_parameters")
+        for name, (minimum, maximum) in _CANVAS_FLOAT_BOUNDS.items():
+            value = getattr(self, name)
+            if value is not None and (type(value) is not float or not minimum <= value <= maximum):
+                raise ManagedSequenceError("canvas_parameters")
+        # An empty record would be a second spelling of "nothing was set", and one side of an
+        # explicit size is no size.
+        if all(getattr(self, name) is None for name in _CANVAS_FIELDS) or (
+            (self.width is None) != (self.height is None)
+        ):
+            raise ManagedSequenceError("canvas_parameters")
+
+    @classmethod
+    def from_wire(cls, raw: object) -> CanvasParametersV1:
+        if (
+            type(raw) is not dict
+            or raw.get("schema") != CANVAS_PARAMETERS_SCHEMA
+            or not set(raw) <= {"schema", *_CANVAS_FIELDS}
+            # A null is not another way to leave a value out.
+            or any(value is None for value in raw.values())
+        ):
+            raise ManagedSequenceError("canvas_parameters")
+        values = {name: value for name, value in raw.items() if name != "schema"}
+        for name in _CANVAS_FLOAT_BOUNDS:
+            if name not in values:
+                continue
+            token = values[name]
+            if type(token) is not str or _BINARY64_TOKEN.fullmatch(token) is None:
+                raise ManagedSequenceError("canvas_parameters")
+            values[name] = struct.unpack(">d", bytes.fromhex(token))[0]
+        return cls(**values)
+
+    @property
+    def carries_size(self) -> bool:
+        """The user chose the shape or the pixels, so no input image decides the size."""
+        return self.aspect_ratio is not None or self.width is not None
+
+    def to_wire(self) -> dict[str, object]:
+        wire: dict[str, object] = {"schema": CANVAS_PARAMETERS_SCHEMA}
+        for name in _CANVAS_FIELDS:
+            value = getattr(self, name)
+            if value is not None:
+                wire[name] = binary64_token(value) if name in _CANVAS_FLOAT_BOUNDS else value
+        return wire
+
+
 def mode_groups(task_modes: Iterable[TaskMode]) -> frozenset[ModeFamily]:
     """The model groups that segments of ``task_modes`` run on."""
 
@@ -387,6 +490,8 @@ class ManagedSequenceAuthorizationV1:
     # A digest of the model files the user chose in the browser, or None when every file is
     # automatic. It says whether two choices are equal and nothing else; the names never arrive.
     asset_choice_fingerprint: str | None = dataclass_field(default=None, kw_only=True)
+    # The values the user set on the canvas, or None when it was left as the template has it.
+    canvas_parameters: CanvasParametersV1 | None = dataclass_field(default=None, kw_only=True)
 
     def __post_init__(self) -> None:
         if self.schema != MANAGED_SEQUENCE_AUTHORIZATION_SCHEMA:
@@ -407,6 +512,11 @@ class ManagedSequenceAuthorizationV1:
             raise ManagedSequenceError("generation_acceleration")
         if self.asset_choice_fingerprint is not None:
             _fingerprint(self.asset_choice_fingerprint, "asset_choice_fingerprint")
+        if (
+            self.canvas_parameters is not None
+            and type(self.canvas_parameters) is not CanvasParametersV1
+        ):
+            raise ManagedSequenceError("canvas_parameters")
         if self.max_concurrency != 1:
             raise ManagedSequenceError("concurrency")
         if self.explicit_intent != "generate_approved_sequence":
@@ -467,6 +577,8 @@ class ManagedSequenceAuthorizationV1:
         # Absent, not null, when every file is automatic: such an authorization keeps its bytes.
         if self.asset_choice_fingerprint is not None:
             wire["asset_choice_fingerprint"] = self.asset_choice_fingerprint
+        if self.canvas_parameters is not None:
+            wire["canvas_parameters"] = self.canvas_parameters.to_wire()
         return wire
 
 

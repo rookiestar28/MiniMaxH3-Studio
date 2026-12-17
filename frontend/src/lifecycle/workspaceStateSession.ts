@@ -29,6 +29,13 @@ export type WorkspaceStateBinding = Readonly<{
   restore(): Promise<void>;
   reset(): Promise<void>;
 }>;
+// CRITICAL: after a failed request the section re-reads its status on this bounded schedule, and
+// never repeats the request itself. A lost acknowledgement leaves the outcome unknown; only a read
+// can settle it, while repeating a save, restore or reset could apply it twice. One failure used to
+// end the poll for good, leaving the controls disabled until the user found Refresh. The cap keeps a
+// host that stays down from being polled for ever; an explicit Refresh still works after it.
+const WORKSPACE_STATE_RETRY_MS = Object.freeze([2000, 5000, 15000] as const);
+
 const INITIAL: WorkspaceStateUiState = Object.freeze({
   projection: null,
   selected: null,
@@ -68,6 +75,7 @@ export function createWorkspaceStateSession({
 }) {
   let state = INITIAL,
     generation = 0,
+    failures = 0,
     active = false;
   let controller: AbortController | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -93,6 +101,16 @@ export function createWorkspaceStateSession({
       }, 2000);
     }
   };
+  const scheduleRetry = () => {
+    cancelPoll();
+    if (!active || failures >= WORKSPACE_STATE_RETRY_MS.length) return;
+    const delay = WORKSPACE_STATE_RETRY_MS[failures]!;
+    failures += 1;
+    timer = setTimeout(() => {
+      timer = undefined;
+      void refresh();
+    }, delay);
+  };
   async function request(action: WorkspaceStateAction): Promise<void> {
     if (!active || state.busy !== null) return;
     cancelPoll();
@@ -113,8 +131,10 @@ export function createWorkspaceStateSession({
         projection: action.intent === "status" ? null : state.projection,
         error: result.outcomeUnknown ? "outcome_unknown" : result.code,
       });
+      scheduleRetry();
       return;
     }
+    failures = 0;
     const projection = result.response.projection;
     const selected =
       projection.enabled &&
@@ -201,6 +221,7 @@ export function createWorkspaceStateSession({
   function release(): void {
     active = false;
     generation += 1;
+    failures = 0;
     controller?.abort();
     controller = undefined;
     cancelPoll();

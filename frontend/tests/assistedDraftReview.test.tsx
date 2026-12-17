@@ -437,7 +437,7 @@ describe("assisted prompt proposal contract", () => {
             schema: "h3.context.assisted_draft.execution.v1",
             draft: null,
             outcome: {
-              schema: "h3.prompt_model.provider.v1",
+              schema: "h3-context-prompt-model-provider/1",
               outcome_id: id,
               severity: "warning",
               remediation: "none",
@@ -506,7 +506,7 @@ describe("assisted prompt proposal contract", () => {
     "prompt_model.repair_forbidden_content_added",
   ] as const)("decodes a hard-content adoption refusal: %s", (outcomeId) => {
     const outcome = {
-      schema: "h3.prompt_model.provider.v1",
+      schema: "h3-context-prompt-model-provider/1",
       outcome_id: outcomeId,
       severity: "error",
       remediation: "none",
@@ -521,12 +521,12 @@ describe("assisted prompt proposal contract", () => {
         schema: "h3.context.assisted_draft.execution.v1",
         outcome,
         draft: {
-          schema: "h3.context.assisted_draft.v1",
+          schema: "h3-context-assisted-draft/1",
           characters: 20,
           attempts: 2,
           repair_shape: "narrow_text_correction",
           adoption: {
-            schema: "h3.context.assisted_draft.v1",
+            schema: "h3-context-assisted-draft/1",
             adopted: false,
             failed_condition: "hard_content_preserved",
             outcome,
@@ -562,7 +562,7 @@ describe("assisted prompt proposal contract", () => {
       execution: {
         schema: "h3.context.assisted_draft.execution.v1",
         outcome: {
-          schema: "h3.prompt_model.provider.v1",
+          schema: "h3-context-prompt-model-provider/1",
           outcome_id: "prompt_model.ok",
           severity: "info",
           remediation: "none",
@@ -592,7 +592,7 @@ describe("assisted prompt proposal contract", () => {
         execution: {
           schema: "h3.context.assisted_draft.execution.v1",
           outcome: {
-            schema: "h3.prompt_model.provider.v1",
+            schema: "h3-context-prompt-model-provider/1",
             outcome_id: "prompt_model.repair_reaudit_failed",
             severity: "error",
             remediation: "none",
@@ -601,16 +601,16 @@ describe("assisted prompt proposal contract", () => {
             untrusted_provider_detail: null,
           },
           draft: {
-            schema: "h3.context.assisted_draft.v1",
+            schema: "h3-context-assisted-draft/1",
             characters: 20,
             attempts: 2,
             repair_shape: "narrow_text_correction",
             adoption: {
-              schema: "h3.context.assisted_draft.v1",
+              schema: "h3-context-assisted-draft/1",
               adopted: false,
               failed_condition: "reaudit_passed",
               outcome: {
-                schema: "h3.prompt_model.provider.v1",
+                schema: "h3-context-prompt-model-provider/1",
                 outcome_id: "prompt_model.repair_reaudit_failed",
                 severity: "warning",
                 remediation: "none",
@@ -622,7 +622,7 @@ describe("assisted prompt proposal contract", () => {
             },
             audit: proposal.audit,
             outcome: {
-              schema: "h3.prompt_model.provider.v1",
+              schema: "h3-context-prompt-model-provider/1",
               outcome_id: "prompt_model.repair_reaudit_failed",
               severity: "error",
               remediation: "none",

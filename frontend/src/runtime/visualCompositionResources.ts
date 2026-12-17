@@ -13,6 +13,7 @@ import type {
   AuthoringMediaLeaseBody,
 } from "../host/authoringMediaSourceLease";
 import type { NlePlaybackLeaseScheduler } from "../host/nleLeaseScheduler";
+import { secureRandomUuid } from "../host/secureRandomId";
 import {
   publicAssetById,
   validatePublicAssetManifest,
@@ -585,7 +586,7 @@ export function createVisualCompositionResources(options: Options) {
             {
               schema: AUTHORING_MEDIA_LEASE_REQUEST_SCHEMA,
               operation: "create",
-              requestId: crypto.randomUUID(),
+              requestId: secureRandomUuid(),
               workspaceHandle: snapshot.workspaceHandle,
               workspaceRevision: snapshot.workspaceRevision,
               timelineRevision: snapshot.timelineRevision,
@@ -707,7 +708,7 @@ export function createVisualCompositionResources(options: Options) {
                 !["font/ttf", "font/otf"].includes(body.blob.type)
               )
                 return fail();
-              const family = `h3_preview_${crypto.randomUUID().replaceAll("-", "")}`;
+              const family = `h3_preview_${secureRandomUuid().replaceAll("-", "")}`;
               const bytes = await body.blob.arrayBuffer();
               if (!ownerCurrent()) return fail();
               const face = await abortableOwner(

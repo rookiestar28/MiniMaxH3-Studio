@@ -14,7 +14,7 @@ import {
   type ProductionAccumulatedProject,
 } from "../contracts/productionAccumulationCodec";
 
-const route = "/h3-context/v1/production/action";
+export const PRODUCTION_ACTION_ROUTE = "/h3-context/v1/production/action";
 
 type FetchResponse = {
   ok: boolean;
@@ -34,6 +34,9 @@ const statusCodes = {
   429: "workspace_capacity",
   500: "internal_failure",
 } as const;
+
+/** The closed code of a 409 that carries no projection: the server refused, nothing changed. */
+export const PRODUCTION_CONFLICT_REFUSED = "conflict_refused";
 
 export class ProductionClientError extends Error {
   readonly code: string;
@@ -115,7 +118,7 @@ export function createProductionActionClient({
         action,
         input,
       );
-      const response = await fetchApi(route, {
+      const response = await fetchApi(PRODUCTION_ACTION_ROUTE, {
         method: "POST",
         credentials: "same-origin",
         headers: { "content-type": "application/json" },
@@ -176,7 +179,7 @@ export function createProductionActionClient({
       target: Readonly<{ workspaceHandle: string; workspaceId: string }>,
       signal?: AbortSignal,
     ): Promise<ProductionAccumulatedProject> {
-      const response = await fetchApi(route, {
+      const response = await fetchApi(PRODUCTION_ACTION_ROUTE, {
         method: "POST",
         credentials: "same-origin",
         headers: { "content-type": "application/json" },
@@ -212,7 +215,7 @@ export function createProductionActionClient({
       signal?: AbortSignal,
     ): Promise<ProductionClientResult> {
       const request = encodeProductionAction(requestId, action, input);
-      const response = await fetchApi(route, {
+      const response = await fetchApi(PRODUCTION_ACTION_ROUTE, {
         method: "POST",
         credentials: "same-origin",
         headers: { "content-type": "application/json" },
@@ -222,9 +225,26 @@ export function createProductionActionClient({
       if (response.status === 204)
         return Object.freeze({ status: 204 as const });
       if (response.ok || response.status === 409) {
-        const projection = decodeProductionWorkbenchProjection(
-          await response.json(),
-        );
+        let body: unknown;
+        try {
+          body = await response.json();
+        } catch (error) {
+          // IMPORTANT: the server sends a projection only with a conflict the page can reconcile
+          // against; every other refusal (a Cancel that finds no running assembly, the last
+          // segment, a stale request) is a 409 with no body. Only that empty answer is a refusal.
+          // A 200 or 201 whose body cannot be read stays the failure it is, so the error is thrown
+          // on for it.
+          if (response.status !== 409) throw error;
+          throw new ProductionClientError(PRODUCTION_CONFLICT_REFUSED, 409);
+        }
+        let projection: ProductionWorkbenchProjection;
+        try {
+          projection = decodeProductionWorkbenchProjection(body);
+        } catch (error) {
+          // A 409 body that is not a projection is the same refusal, never an internal failure.
+          if (response.status !== 409) throw error;
+          throw new ProductionClientError(PRODUCTION_CONFLICT_REFUSED, 409);
+        }
         if (
           input.projection !== undefined &&
           (projection.workspaceHandle !== input.projection.workspaceHandle ||

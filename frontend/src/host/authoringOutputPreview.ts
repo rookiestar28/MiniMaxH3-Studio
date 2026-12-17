@@ -13,6 +13,7 @@ import {
   withOutputResponse,
   type OutputFetch,
 } from "./authoringOutputActions";
+import { OUTPUT_PREVIEW_BUDGET_MS } from "./hostSeams";
 
 export type OutputPreviewLease = Readonly<{ url: string; close(): void }>;
 export function createOutputPreview(fetchOutput: OutputFetch) {
@@ -76,6 +77,7 @@ export function createOutputPreview(fetchOutput: OutputFetch) {
               throw new OutputClientError("invalid_output_contract");
             return readOutputBytes(response, length, ownedSignal);
           },
+          OUTPUT_PREVIEW_BUDGET_MS,
         );
         if (disposed || active !== dispose)
           throw new OutputClientError("aborted");

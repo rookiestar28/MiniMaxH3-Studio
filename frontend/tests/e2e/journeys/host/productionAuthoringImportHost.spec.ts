@@ -96,7 +96,12 @@ function decodeM2548ArtifactLocator(
     throw new Error("the M25-48 artifact locator is malformed");
   const record = wire as Record<string, unknown>;
   if (
-    Object.keys(record).sort().join() !== "filename,subfolder,type" ||
+    // 2026-12-17: ComfyUI 0.47.0's SaveVideo adds a "metadata" entry to the saved locator.
+    // Ignore that one key only; the returned locator keeps the three product keys.
+    Object.keys(record)
+      .filter((key) => key !== "metadata")
+      .sort()
+      .join() !== "filename,subfolder,type" ||
     typeof record.filename !== "string" ||
     !/^h3-m25-48-[a-z0-9][a-z0-9-]{0,47}\.mp4$/.test(record.filename) ||
     record.subfolder !== "h3-context-m25-48-fixtures" ||

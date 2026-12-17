@@ -65,6 +65,47 @@ function response(
 async function module() {
   return outputActions;
 }
+const pinnedHeaders = (length: number) => ({
+  "content-type": "application/json; charset=utf-8",
+  "content-length": String(length),
+  "cache-control": "private, no-store",
+  "x-content-type-options": "nosniff",
+  "referrer-policy": "no-referrer",
+});
+// A reply whose pinned headers are right but whose body is not the closed JSON shape.
+function plainResponse(text: string, code: number) {
+  const bytes = new TextEncoder().encode(text);
+  let offset = 0;
+  const body = new ReadableStream<Uint8Array>({
+    type: "bytes",
+    pull(controller) {
+      const byteController = controller as ReadableByteStreamController;
+      const view = byteController.byobRequest!.view as Uint8Array;
+      const count = Math.min(view.byteLength, bytes.byteLength - offset);
+      view.set(bytes.subarray(offset, offset + count));
+      offset += count;
+      if (count) byteController.byobRequest!.respond(count);
+      if (offset === bytes.byteLength) {
+        controller.close();
+        if (!count) byteController.byobRequest!.respond(0);
+      }
+    },
+  });
+  return new Response(body, {
+    status: code,
+    headers: pinnedHeaders(bytes.length),
+  });
+}
+// A reply that starts well and then loses its connection while the body is read.
+function brokenBodyResponse(code: number) {
+  const body = new ReadableStream<Uint8Array>({
+    type: "bytes",
+    pull(controller) {
+      controller.error(new TypeError("connection reset"));
+    },
+  });
+  return new Response(body, { status: code, headers: pinnedHeaders(64) });
+}
 
 describe("final-output same-origin client", () => {
   it("uses exact bindings and rejects absent/stale capability before network", async () => {
@@ -208,5 +249,86 @@ describe("final-output same-origin client", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  describe("a reply that never decoded", () => {
+    const capability = { ...OUTPUT_CAPABILITY, supported: true };
+    const readStatus = (value: () => Promise<Response>, signal?: AbortSignal) =>
+      outputActions
+        .createOutputClient(value)
+        .status(
+          status.job_handle,
+          request,
+          capability,
+          signal ?? new AbortController().signal,
+        );
+
+    it("reports a rejected fetch as a transport failure, but a caller abort as aborted", async () => {
+      await expect(
+        readStatus(async () => {
+          throw new TypeError("network down");
+        }),
+      ).rejects.toMatchObject({ code: "transport_failure" });
+      const controller = new AbortController();
+      const pending = readStatus(
+        () => new Promise<Response>(() => undefined),
+        controller.signal,
+      );
+      const rejected = expect(pending).rejects.toMatchObject({
+        code: "aborted",
+      });
+      controller.abort();
+      await rejected;
+    });
+
+    it("reports a refusal that carries no typed error as a transport failure with its status", async () => {
+      await expect(
+        readStatus(async () => new Response("bad gateway", { status: 502 })),
+      ).rejects.toMatchObject({ code: "transport_failure", status: 502 });
+      await expect(
+        readStatus(async () => new Response(null, { status: 503 })),
+      ).rejects.toMatchObject({ code: "transport_failure", status: 503 });
+      await expect(
+        readStatus(async () => plainResponse("<html>busy</html>", 503)),
+      ).rejects.toMatchObject({ code: "transport_failure", status: 503 });
+      await expect(
+        readStatus(async () =>
+          plainResponse(JSON.stringify({ code: "x" }), 503),
+        ),
+      ).rejects.toMatchObject({ code: "transport_failure", status: 503 });
+    });
+
+    it("reports a body that fails while it is read as a transport failure", async () => {
+      await expect(
+        readStatus(async () => brokenBodyResponse(200)),
+      ).rejects.toMatchObject({ code: "transport_failure" });
+    });
+
+    it("keeps the typed code of every refusal the server decoded", async () => {
+      for (const [code, http] of [
+        ["expired", 410],
+        ["unavailable", 404],
+        ["forbidden", 403],
+        ["path_too_deep", 503],
+        ["runtime_unavailable", 503],
+      ] as const) {
+        await expect(
+          readStatus(async () =>
+            response({ schema: "h3.authoring.output_error.v1", code }, http),
+          ),
+        ).rejects.toMatchObject({ code, status: http });
+      }
+    });
+
+    it("keeps the contract code for a reply that arrived whole but breaks the contract", async () => {
+      await expect(
+        readStatus(async () =>
+          response(status, 200, { "cache-control": "public" }),
+        ),
+      ).rejects.toMatchObject({ code: "invalid_output_contract" });
+      await expect(
+        readStatus(async () => plainResponse("{not json", 200)),
+      ).rejects.toMatchObject({ code: "invalid_output_contract" });
+    });
   });
 });

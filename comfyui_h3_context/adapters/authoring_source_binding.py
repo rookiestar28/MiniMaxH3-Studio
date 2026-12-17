@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import atexit
+import logging
 import os
 import re
 import sys
@@ -39,8 +40,11 @@ AUTHORING_SOURCE_BINDING_TTL_SECONDS = 15 * 60
 MAX_CAPTURE_INPUTS = MAX_REFERENCE_IMAGES + MAX_REFERENCE_VIDEOS + 6
 MAX_AUTHORING_SOURCE_DURATION_MILLISECONDS = 30_000
 
+_LOGGER = logging.getLogger(__name__)
+
 if TYPE_CHECKING:
     from .authoring_image_source import ImageSourcePool, OwnedImageSource
+    from .media_subprocess import OwnedOutputLease
 
 
 class RuntimeVideoCapability(str, Enum):
@@ -215,8 +219,80 @@ def _admit_path(
     return root, checked, _identity(checked_metadata)
 
 
+class _ConvertedReferenceMedia:
+    """One converted private copy of a reference video; the last holder's release deletes it."""
+
+    __slots__ = ("_holders", "_lease", "_lock", "original_fingerprint")
+
+    def __init__(self, lease: OwnedOutputLease, *, original_fingerprint: str) -> None:
+        self._lease = lease
+        self._holders = 1
+        self._lock = threading.Lock()
+        self.original_fingerprint = original_fingerprint
+        with _UNDELETED_COPIES_LOCK:
+            _UNDELETED_COPIES.add(self)
+
+    @property
+    def path(self) -> Path:
+        return self._lease.path
+
+    def present(self) -> bool:
+        return self._holders > 0 and not self._lease.released
+
+    def acquire(self) -> None:
+        with self._lock:
+            if self._holders <= 0:
+                raise AuthoringSourceBindingError("source_stale")
+            self._holders += 1
+
+    def release(self) -> None:
+        with self._lock:
+            if self._holders <= 0:
+                return
+            self._holders -= 1
+            if self._holders:
+                return
+        self.delete()
+
+    def delete(self) -> None:
+        try:
+            self._lease.release()
+        except (OSError, ValueError) as exc:
+            # On Windows a reader that still has the file open blocks the delete. The copy stays
+            # listed, so process exit tries again.
+            # SECURITY: only the failure's type is logged; its message can hold the path.
+            _LOGGER.warning("converted reference copy not deleted: error=%s", type(exc).__name__)
+            return
+        with _UNDELETED_COPIES_LOCK:
+            _UNDELETED_COPIES.discard(self)
+
+
+# CRITICAL: nothing sweeps the media scratch, and closing the process bindings releases only
+# unclaimed receipts. Without this list a workspace still open at exit would leave its copy on disk.
+# Exit deletes only the leases recorded here, each through its own release, which refuses a link.
+# Do not turn this into a sweep of the scratch root: another process may share it.
+_UNDELETED_COPIES: set[_ConvertedReferenceMedia] = set()
+_UNDELETED_COPIES_LOCK = threading.Lock()
+
+
+def _delete_converted_copies() -> None:
+    with _UNDELETED_COPIES_LOCK:
+        copies = tuple(_UNDELETED_COPIES)
+    for copy in copies:
+        copy.delete()
+
+
 class _PathBackedAuthoringVideoSource:
-    __slots__ = ("_root", "_path", "_identity", "_maximum_bytes", "_released")
+    __slots__ = (
+        "_root",
+        "_path",
+        "_identity",
+        "_maximum_bytes",
+        "_released",
+        "_converted",
+        "_state_lock",
+        "conversion_lock",
+    )
 
     def __init__(
         self,
@@ -231,9 +307,59 @@ class _PathBackedAuthoringVideoSource:
         self._identity = identity
         self._maximum_bytes = maximum_bytes
         self._released = False
+        self._converted: _ConvertedReferenceMedia | None = None
+        self._state_lock = threading.Lock()
+        # One conversion per source: a concurrent claim waits here and reuses the result.
+        self.conversion_lock = threading.Lock()
+
+    @property
+    def media_path(self) -> Path | None:
+        """The file every content reader opens: the converted copy when one is attached."""
+
+        # CRITICAL: claims, previews, derivatives and renders read bytes through this property and
+        # never through `_path`. `_path` stays the admitted original for identity and its own hash;
+        # reading it after a conversion would mismatch the claim or render other bytes.
+        converted = self._converted
+        if converted is None or self._path is None:
+            return self._path
+        return converted.path
+
+    @property
+    def original_fingerprint(self) -> str | None:
+        """The original's content hash once a converted copy is attached, else `None`."""
+
+        converted = self._converted
+        return None if converted is None else converted.original_fingerprint
+
+    def attach_converted(self, converted: _ConvertedReferenceMedia) -> bool:
+        with self._state_lock:
+            if self._released or self._converted is not None:
+                return False
+            self._converted = converted
+            return True
+
+    def duplicate(self, *, maximum_bytes: int) -> _PathBackedAuthoringVideoSource:
+        """A render job's own verifier; it keeps the converted copy until it is released."""
+
+        with self._state_lock:
+            if self._released or self._root is None or self._path is None:
+                raise AuthoringSourceBindingError("source_stale")
+            owned = _PathBackedAuthoringVideoSource(
+                root=self._root,
+                path=self._path,
+                identity=self._identity,
+                maximum_bytes=maximum_bytes,
+            )
+            if self._converted is not None:
+                self._converted.acquire()
+                owned._converted = self._converted
+            return owned
 
     def current(self) -> bool:
         if self._released or self._root is None or self._path is None:
+            return False
+        converted = self._converted
+        if converted is not None and not converted.present():
             return False
         try:
             _root, _path, identity = _admit_path(
@@ -251,9 +377,13 @@ class _PathBackedAuthoringVideoSource:
         return self
 
     def release(self) -> None:
-        self._released = True
-        self._root = None
-        self._path = None
+        with self._state_lock:
+            self._released = True
+            converted, self._converted = self._converted, None
+            self._root = None
+            self._path = None
+        if converted is not None:
+            converted.release()
 
     def __repr__(self) -> str:
         return "<PathBackedAuthoringVideoSource opaque>"
@@ -930,7 +1060,7 @@ def execute_transferred_authoring_preview(
     if type(adapter) is not QualifiedAVMediaAdapter:
         raise AuthoringSourceBindingError("adapter_unavailable")
     if type(source) is _PathBackedAuthoringVideoSource:
-        source_path = source._path
+        source_path = source.media_path
     else:
         # Imported artifacts have a distinct owner type and never pass through input-root
         # admission.  Keep the private locator inside its owning module.
@@ -981,6 +1111,7 @@ def claim_process_authoring_sources(
 
 
 atexit.register(_PROCESS_BINDINGS.close)
+atexit.register(_delete_converted_copies)
 
 
 __all__ = [

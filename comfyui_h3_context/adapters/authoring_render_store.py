@@ -47,6 +47,7 @@ _INPUT = re.compile(r"[0-9a-f]{32}\.(?:bin|rgba|mp4|wav|txt|ffgraph)\Z")
 _SUFFIXES = frozenset({".bin", ".rgba", ".mp4", ".wav", ".txt", ".ffgraph"})
 _MAX_STAGE_FILES = 4096
 _MAX_SESSIONS = 64
+_MAX_ROOT_ENTRIES = 4096
 _MARKER_SCHEMA = "h3.authoring.render_store_session.v1"
 
 
@@ -214,14 +215,24 @@ def _remove_linux_session(session: Path, identity: tuple[int, int], marker: int)
 
 
 def _recover_orphans(root: Path) -> None:
+    # CRITICAL: this root is the shared media scratch folder. Media leases (h3-media-*) and the
+    # preview store live in it too, and a killed process leaves its entries behind. Only render
+    # sessions count toward _MAX_SESSIONS; _MAX_ROOT_ENTRIES only bounds the scan. Listing the root
+    # with the session bound silently disables rendering once more than 64 entries have built up.
     if sys.platform == "linux":
-        with PosixStorageOps.leased(root) as root_ops:
-            names = root_ops.names(_MAX_SESSIONS)
+        try:
+            with PosixStorageOps.leased(root) as root_ops:
+                names = root_ops.names(_MAX_ROOT_ENTRIES)
+        except OSError as exc:
+            if exc.errno != errno.E2BIG:
+                raise
+            raise RenderStoreError("resource_limit") from exc
     else:
-        names = _file_names(root, _MAX_SESSIONS)
-    for name in names:
-        if _SESSION.fullmatch(name) is None:
-            continue
+        names = _file_names(root, _MAX_ROOT_ENTRIES)
+    sessions = [name for name in names if _SESSION.fullmatch(name) is not None]
+    if len(sessions) > _MAX_SESSIONS:
+        raise RenderStoreError("resource_limit")
+    for name in sessions:
         session = validate_directory(root / name)
         identity = _directory_identity(session)
         marker = session / "owner.json"

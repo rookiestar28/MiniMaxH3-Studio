@@ -96,6 +96,9 @@ function closing(mode: "l2va" | "fl2va", seconds: number): SpliceResult {
     userIntent: "A red kite crosses the sky.",
     durationSeconds: seconds,
     media,
+    // The canvas carries the size, so the splice keeps the template's selector: these bytes pin the
+    // closing guide, not the size rule.
+    canvasParameters: { width: 1216, height: 672 },
   });
   return applySequenceClosingGuide(spliced, seconds);
 }

@@ -4,6 +4,7 @@ import { decodeProductionWorkbenchProjection } from "../src/contracts/production
 import { productionAccumulatedProjectFingerprint } from "../src/contracts/productionAccumulationCodec";
 import {
   createProductionActionClient,
+  ProductionClientError,
   ProductionDestinationError,
 } from "../src/host/productionActions";
 import { unavailableProductionAssemblyWire } from "./support/productionAssemblyWire";
@@ -144,6 +145,49 @@ describe("M17-12 Production action client", () => {
       status: 410,
     });
     expect(json).not.toHaveBeenCalled();
+  });
+
+  it("reports a 409 without a projection as a closed refusal, never a JSON failure", async () => {
+    const projection = decodeProductionWorkbenchProjection(projectionWire);
+    for (const body of [
+      // The server's empty refusal: the body cannot be read as JSON.
+      async () => {
+        throw new SyntaxError("Unexpected end of JSON input");
+      },
+      // A body that is JSON but not a projection.
+      async () => ({ error: "assembly_authority_mismatch" }),
+    ]) {
+      const refused = createProductionActionClient({
+        fetchApi: vi.fn(async (_path: string, _init: RequestInit) => ({
+          ok: false,
+          status: 409,
+          json: body,
+        })),
+      });
+      const error = await refused
+        .send("request.cancel", "read_projection", { projection })
+        .catch((reason: unknown) => reason);
+      expect(error).toBeInstanceOf(ProductionClientError);
+      expect(error).toMatchObject({ code: "conflict_refused", status: 409 });
+    }
+  });
+
+  it("keeps an unreadable success body a failure of its own", async () => {
+    const projection = decodeProductionWorkbenchProjection(projectionWire);
+    const broken = createProductionActionClient({
+      fetchApi: vi.fn(async (_path: string, _init: RequestInit) => ({
+        ok: true,
+        status: 200,
+        json: async () => {
+          throw new SyntaxError("Unexpected end of JSON input");
+        },
+      })),
+    });
+    const error = await broken
+      .send("request.read", "read_projection", { projection })
+      .catch((reason: unknown) => reason);
+    expect(error).toBeInstanceOf(SyntaxError);
+    expect(error).not.toBeInstanceOf(ProductionClientError);
   });
 });
 

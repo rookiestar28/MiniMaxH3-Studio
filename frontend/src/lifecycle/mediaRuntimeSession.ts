@@ -27,6 +27,10 @@ export function createMediaRuntimeSession(ctx: ShellRuntime) {
   let readAbort: AbortController | undefined;
   /** The status each feature's report last read, so a remount does not read it again. */
   const explained = new Map<MediaRuntimeFeature, MediaRuntimeStatus | null>();
+  /** Features refused since their last clear: one refusal is explained once, not per remount. */
+  const refusals = new Set<MediaRuntimeFeature>();
+  // One per page session; a view release must not arm it again.
+  let prepared = false;
 
   const state = (): MediaRuntimeState => session.mediaRuntime;
 
@@ -60,6 +64,19 @@ export function createMediaRuntimeSession(ctx: ShellRuntime) {
 
   function adoptStatus(wire: MediaRuntimeStatus): void {
     patch({ status: "read", wire, refusal: null });
+    for (const feature of refusals)
+      if (wire.features[feature].state === "ready") offerRetry(feature);
+  }
+
+  function offerRetry(feature: MediaRuntimeFeature): void {
+    if (state().tryAgain.includes(feature)) return;
+    patch({ tryAgain: Object.freeze([...state().tryAgain, feature]) });
+    // IMPORTANT: assembly has no action to repeat, only a stale projection. This is a read; it
+    // must never become an assemble request.
+    if (feature === "assembly")
+      void Promise.resolve(
+        actions.runProductionIntent({ action: "read_projection" }),
+      ).catch(() => undefined);
   }
 
   /** First Settings open: one read, then only what later actions return. */
@@ -85,6 +102,43 @@ export function createMediaRuntimeSession(ctx: ShellRuntime) {
     )
       return;
     void explain(feature);
+  }
+
+  /**
+   * IMPORTANT: one status read per page session, so that a host that has just started begins
+   * activating before the first media action reaches it. It must never become an import or a
+   * preview, and a remount or a timeline edit must not repeat it.
+   */
+  function mediaRuntimePrepare(): void {
+    if (prepared) return;
+    prepared = true;
+    mediaRuntimeEnsureStatus();
+  }
+
+  function mediaRuntimeRefused(feature: MediaRuntimeFeature): void {
+    if (refusals.has(feature)) return;
+    const { status, wire } = state();
+    if (wire?.features[feature].state === "ready") {
+      // Already ready, so this refusal was not the runtime starting. Only an assembly
+      // projection can still be stale.
+      if (feature !== "assembly") return;
+      refusals.add(feature);
+      offerRetry(feature);
+      return;
+    }
+    refusals.add(feature);
+    // A failed read waits for Check again, whose answer reaches adoptStatus.
+    if (status !== "unavailable") void explain(feature);
+  }
+
+  function mediaRuntimeClear(feature: MediaRuntimeFeature): void {
+    refusals.delete(feature);
+    if (state().tryAgain.includes(feature))
+      patch({
+        tryAgain: Object.freeze(
+          state().tryAgain.filter((item) => item !== feature),
+        ),
+      });
   }
 
   /** Waits boundedly while a just-bound feature is still starting; `null` if the read failed. */
@@ -202,12 +256,16 @@ export function createMediaRuntimeSession(ctx: ShellRuntime) {
     readAbort?.abort();
     readAbort = undefined;
     explained.clear();
+    refusals.clear();
     session.mediaRuntime = initialMediaRuntimeState;
   }
 
   const bindingFunctions = Object.freeze({
     ensure: mediaRuntimeEnsureStatus,
     report: mediaRuntimeReport,
+    prepare: mediaRuntimePrepare,
+    refused: mediaRuntimeRefused,
+    clear: mediaRuntimeClear,
     dismiss: () => {
       if (state().notice !== null) patch({ notice: null });
     },
@@ -223,8 +281,11 @@ export function createMediaRuntimeSession(ctx: ShellRuntime) {
   }
 
   return {
+    mediaRuntimeClear,
     mediaRuntimeEnsureStatus,
+    mediaRuntimePrepare,
     mediaRuntimeReclaim,
+    mediaRuntimeRefused,
     mediaRuntimeReport,
     mediaRuntimeRescan,
     mediaRuntimeRestoreAuto,

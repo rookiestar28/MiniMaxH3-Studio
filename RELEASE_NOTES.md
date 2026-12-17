@@ -1,3 +1,100 @@
+# Release 1.4.9
+
+A patch release with fixes for access over a local network, long requests, longer videos and
+unsaved work.
+
+## Access over a local network
+
+- When you open ComfyUI over plain HTTP at a LAN address, rendering, title presets, Clip editor
+  previews and longer-video preparation now work. Before, they failed there because a browser does
+  not offer such a page some of the security functions they used.
+- The copy buttons still need HTTPS or a `localhost` address. Over plain HTTP they report that the
+  copy failed.
+
+## Long requests
+
+- On newer ComfyUI frontends, long assisted drafts, previews and media setup no longer stop after
+  60 seconds.
+
+## Connection drops and busy periods
+
+- **Settings → Recovery metadata** no longer stays on "Recovery unavailable on this host"
+  after one failed check; it checks again by itself. The final render's progress keeps updating
+  after one failed status check, and the Clip editor's thumbnails, filmstrips and waveforms are
+  drawn again after the host has been busy. Before, each of them stopped until you refreshed or
+  edited.
+- If the connection to ComfyUI drops while an App Mode generation finishes, the sidebar now
+  catches up after it reconnects. Before, it stayed on "generating" until you reloaded the
+  page.
+
+## Longer videos
+
+- A sequence keeps running when you close the sidebar or open another sidebar tab.
+- When you switch to another workflow, the next segment waits. Return to the sequence's workflow
+  and resume it; the wait does not use up the segment's retry.
+- A sequence started from one workflow tab no longer writes its first segment into another tab you
+  switch to before it starts; it waits until you return.
+- **Release workspace** and the idle clean-up now wait while a sequence is running, paused or
+  failed, until you finish or cancel it.
+- After a page reload, the panel says that the sequence was interrupted and that nothing is
+  resubmitted.
+- Longer videos now use the sampler, scheduler, seed and size you set on the canvas in every
+  segment, and Replace canvas keeps them. Where the canvas still holds the template's size, videos
+  are generated at 0.6 MP, or in the input image's shape in the first- and last-frame modes; this
+  includes workflows saved with earlier versions.
+- Before a longer video replaces the workflow in your tab, you are now asked to confirm.
+- A cancelled longer-video sequence now says it was cancelled instead of finished.
+- **Generate approved sequence** checks readiness again when it starts. Before, a readiness result
+  that had expired, which takes about a minute, ended in a generic refusal, and trying again failed
+  the same way.
+- When a sequence ends, fails or pauses while the sidebar is closed, the segment rows show the real
+  state when you reopen it, not the first state they read.
+- Returning to a workflow tab now reloads the Production project that tab is bound to. Before, the
+  clip editor's **Sequence** tab could say "Production workspace unavailable." and keep saying it.
+- When you cancel a sequence while a segment is still generating, that segment's row now follows it
+  to its end. Before, the row kept saying "generating" after the sequence said it was cancelled.
+- **Apply and queue current H3 graph** on a tab that a longer-video sequence wrote now asks whether
+  to replace the canvas or keep it, when the intent or duration in the form no longer matches the
+  graph. Before, the prompt failed on the ComfyUI host with an execution error.
+- While a sequence is being assembled, the **Sequence** tab now follows the assembly and shows its
+  progress and its result without a manual refresh. Before, it kept saying "assembling" until you
+  refreshed, and a refused **Cancel assembly** left the panel stuck.
+
+## Clip editor
+
+- A clip whose sound ends slightly before its picture now renders. It is inserted only as far as
+  its sound reaches, usually one frame shorter. A clip already on the timeline at full length needs
+  a trim first.
+- Rendering no longer becomes unavailable when old temporary files have built up in the media
+  scratch folder, and the ComfyUI console now says when rendering is unavailable.
+- Right after ComfyUI starts, a first import, assembly or preview no longer says that the media
+  tools are missing while they are still starting; the panel says when to try again.
+- An MP4 reference video with B-frames or without colour tags now loads into the clip editor. The
+  editor works from a converted private copy; your file is not changed.
+- In the clip editor, a playhead moved on the ruler while the preview is busy or reloading now
+  always moves the preview to the same frame, and closing and reopening the editor keeps it.
+
+## Unsaved work
+
+- The browser asks before you leave or reload the page while there are edits that would be lost.
+- Opening a project no longer writes a recovery record until you edit something.
+
+## Sidebar
+
+- The sidebar keeps its open view when ComfyUI redraws the sidebar panel.
+
+## Hint text
+
+- Hint text now uses the full panel width, sits further from its control, and stands out from
+  labels.
+
+## Assisted authoring
+
+- When a request is longer than the model's context, the message now says about how much to shorten
+  it, or that a model with a larger context is needed.
+- Assisted Optimize and Refine now show the proposed prompt. Earlier versions reported that no
+  reviewable proposal was produced, whatever the model.
+
 # Release 1.4.8
 
 ## Studio and Clip editor

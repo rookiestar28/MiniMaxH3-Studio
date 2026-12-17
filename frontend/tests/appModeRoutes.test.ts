@@ -19,6 +19,7 @@ describe("retained sequence materialization route", () => {
     ["l2va", "l2va"],
     ["fl2va", "fl2va"],
     ["t2va", "fl2va"],
+    ["t2va", "l2va"],
   ] as const)(
     "materializes retained child %s of %s without querying the previous canvas",
     async (task, global) => {
@@ -56,13 +57,137 @@ describe("retained sequence materialization route", () => {
       expect(
         nodes.filter((node) => node.type === "MiniMaxH3AddGuide"),
       ).toHaveLength(task === "l2va" || task === "fl2va" ? 1 : 0);
+      // Every frame child is sized from the chain's one image; one that does not load it itself
+      // takes it as a geometry-only donor.
       expect(
-        nodes.some((node) => node.type === "ImageScaleToTotalPixels"),
-      ).toBe(global === "i2va");
-      if (task === "t2va" && global === "i2va")
-        expect(result.materializedMedia.geometryDonor).toBeDefined();
+        nodes.filter((node) => node.type === "ImageScaleToTotalPixels"),
+      ).toHaveLength(1);
+      const loadsSizeImage =
+        global === "l2va"
+          ? task === "l2va"
+          : task === "i2va" || task === "fl2va";
+      expect(result.materializedMedia.geometryDonor === undefined).toBe(
+        loadsSizeImage,
+      );
     },
   );
+});
+
+describe("a placed graph keeps what the user set on the tab it replaces", () => {
+  const materialize = async (task: string, tab: Json) =>
+    resolveMaterializeRoute(
+      tab,
+      {
+        task_mode: task,
+        user_intent: "synthetic",
+        duration_milliseconds: 8_000,
+      } as Parameters<typeof resolveMaterializeRoute>[1],
+      {
+        canvasOnly: true,
+        signal: undefined,
+        artifactScope: undefined,
+        preparedCanonicalPrompt: undefined,
+        loadTemplate: async (name: string) =>
+          nativeCanvasSequenceTemplateFixture(name),
+        readNodeDefinitions: () => undefined,
+        nodeDefinitionReadinessReached: () => false,
+        admitted: { status: "admitted" as const },
+      },
+    );
+  const tabWith = (name: string, selector: readonly unknown[]): Json => {
+    const graph = nativeCanvasSequenceTemplateFixture(name);
+    // The one that drives the anchor. The reader takes a node's named copy before the positional one.
+    const node = (graph.nodes as Json[]).find((row) => row.id === 28)!;
+    node.widgets_values = [...selector];
+    node.widgets_values_named = {
+      aspect_ratio: selector[0],
+      megapixels: selector[1],
+      multiple: selector[2],
+    };
+    return graph;
+  };
+  const placed = async (task: string, tab: Json) => {
+    const result = await materialize(task, tab);
+    const workflow = result.candidateWorkflow as Json;
+    const nodes = workflow.nodes as Json[];
+    const links = workflow.links as unknown[][];
+    const one = (type: string) =>
+      nodes.find((node) =>
+        type === "ResolutionSelector" ? node.id === 28 : node.type === type,
+      );
+    const originOf = (node: Json, input: string) => {
+      const id = (node.inputs as Json[]).find(
+        (row) => row.name === input,
+      )?.link;
+      const edge = links.find((row) => row[0] === id);
+      return edge === undefined
+        ? undefined
+        : nodes.find((row) => row.id === edge[1]);
+    };
+    return { result, one, originOf };
+  };
+
+  it("takes 0.6 MP on an empty tab", async () => {
+    const { one } = await placed("t2va", { nodes: [], links: [] });
+    expect(one("ResolutionSelector")!.widgets_values).toEqual([
+      "16:9 (Widescreen)",
+      0.6,
+      32,
+    ]);
+  });
+
+  it("keeps the replaced tab's size", async () => {
+    const { one } = await placed(
+      "t2va",
+      tabWith("video_minimax_h3_t2v", ["21:9 (Ultrawide)", 0.98, 64]),
+    );
+    expect(one("ResolutionSelector")!.widgets_values).toEqual([
+      "21:9 (Ultrawide)",
+      0.98,
+      64,
+    ]);
+  });
+
+  it.each([
+    ["i2va", "first_frame"],
+    ["l2va", "last_frame"],
+    ["fl2va", "first_frame"],
+  ] as const)(
+    "sizes %s from its %s at the tab's megapixels",
+    async (task, role) => {
+      const { result, one, originOf } = await placed(
+        task,
+        tabWith("video_minimax_h3_i2v", ["1:1 (Square)", 0.98, 32]),
+      );
+      const scale = one("ImageScaleToTotalPixels")!;
+      expect(scale.widgets_values).toEqual(["nearest-exact", 0.98, 32]);
+      expect(originOf(scale, "image")!.id).toBe(
+        role === "first_frame"
+          ? result.materializedMedia.firstFrame
+          : result.materializedMedia.lastFrame,
+      );
+      expect(originOf(one("MiniMaxH3ImageToVideo")!, "width")!.type).toBe(
+        "GetImageSize",
+      );
+      expect(result.materializedMedia.canvasSized).toBeUndefined();
+    },
+  );
+
+  it("keeps the selector and binds no frame where the user chose an aspect", async () => {
+    const { result, one, originOf } = await placed(
+      "i2va",
+      tabWith("video_minimax_h3_i2v", ["16:9 (Widescreen)", 0.4, 32]),
+    );
+    expect(one("ResolutionSelector")!.widgets_values).toEqual([
+      "16:9 (Widescreen)",
+      0.8,
+      32,
+    ]);
+    expect(originOf(one("MiniMaxH3ImageToVideo")!, "width")!.type).toBe(
+      "ResolutionSelector",
+    );
+    expect(result.materializedMedia.canvasSized).toBe(true);
+  });
 });
 
 describe("App Mode candidate compilation routes", () => {

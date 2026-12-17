@@ -254,10 +254,15 @@ for (const [scenario, expectedPresses, passes] of [
   });
 }
 
+// `observations` counts the fresh source receipts over both children. A child observes every row of its
+// bindings once, and the chain's one size image is bound to every child, as a donor where the child does
+// not load it: i2va reads the first frame in each child (2); l2va reads the last frame in each (2);
+// fl2va reads the first frame in the first child, then the last frame and the first as donor in the
+// second (3). A count below this means a child sized from an image it never read.
 for (const [mode, cropped, expectedModes, observations] of [
   ["i2va", false, ["i2va", "t2va"], 2],
-  ["l2va", false, ["t2va", "l2va"], 1],
-  ["fl2va", false, ["i2va", "l2va"], 2],
+  ["l2va", false, ["t2va", "l2va"], 2],
+  ["fl2va", false, ["i2va", "l2va"], 3],
   ["i2va", true, ["i2va", "t2va"], 2],
 ] as const) {
   test(`real private resolver runner controller serial chain ${mode} crop=${cropped}`, async ({

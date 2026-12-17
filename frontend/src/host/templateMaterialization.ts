@@ -19,7 +19,11 @@
  */
 
 import { applyImageCrops } from "./imageCropInsertion";
-import { sequenceUsesSourceGeometry } from "./sequenceGeometry";
+import { applyArtifactPrefix } from "./artifactPrefixWrite";
+import {
+  frameSourceScale,
+  sequenceUsesSourceGeometry,
+} from "./sequenceGeometry";
 import {
   definitionEdges,
   nodeIdentifier,
@@ -769,10 +773,12 @@ export function spliceContextPipeline(
     // CRITICAL: new/replace owns the pinned scale settings and these four edges as one
     // authority. Retaining a template drift or an old edge makes the visible branch and
     // queued graph disagree.
+    const scaleValues =
+      frameSourceScale(options.canvasParameters) ?? I2VA_SCALE_WIDGET_VALUES;
     writeWidgetValues(
       scale,
       TEMPLATE_WIDGET_NAMES.ImageScaleToTotalPixels,
-      I2VA_SCALE_WIDGET_VALUES,
+      scaleValues,
     );
     disconnect(scale, "image");
     connect(source, 0, scale, "image", "IMAGE");
@@ -796,7 +802,7 @@ export function spliceContextPipeline(
       orphanedGeometry.add(selector);
     }
 
-    scopeI2vaGeometryNotes(nodes);
+    scopeI2vaGeometryNotes(nodes, scaleValues);
   };
 
   const videos = requested.videos ?? 0;
@@ -991,8 +997,11 @@ export function spliceContextPipeline(
       connect(node, 0, registry, role, "IMAGE");
       if (role === "first_frame") {
         mediaNodeIds.firstFrame = Number(node.id);
-        if (options.taskMode === "i2va") i2vaSourceNode = node;
-      } else mediaNodeIds.lastFrame = Number(node.id);
+        i2vaSourceNode = node;
+      } else {
+        mediaNodeIds.lastFrame = Number(node.id);
+        if (options.taskMode === "l2va") i2vaSourceNode = node;
+      }
     }
   } else {
     const registry = byKey.get(REGISTRY_KEY)!;
@@ -1153,32 +1162,4 @@ function clearPromptWidgetValue(anchor: Json): void {
   if (!Array.isArray(widgets) || typeof widgets[0] !== "string") return;
   // The named copy is blanked with the positional one; a 1.61 frontend restores the named value.
   writeWidgetValue(anchor, 0, "prompt", "");
-}
-
-/**
- * Point the template's artifact sink at this run's own output location.
- *
- * The prefix is the sink's first widget on every pinned template
- * (`video/MiniMax_H3` by default), and there is exactly one sink -- which App
- * Mode independently requires of the compiled prompt. The slot is positional
- * because the template's serialized node is the only place the value lives on
- * a frontend older than 1.61.2; the single-sink requirement is what keeps that
- * write from landing on some other node's first widget. A node that also
- * carries a named map (`filename_prefix`) is written there too, because the
- * frontends that restore by name would otherwise bring the template's default
- * location back.
- */
-function applyArtifactPrefix(workflow: Json, prefix: string): boolean {
-  const sinks = nodeList(workflow).filter((node) => node.type === "SaveVideo");
-  if (sinks.length !== 1) return false;
-  const sink = sinks[0]!;
-  const widgets = sink.widgets_values;
-  if (
-    !Array.isArray(widgets) ||
-    widgets.length === 0 ||
-    typeof widgets[0] !== "string"
-  )
-    return false;
-  writeWidgetValue(sink, 0, "filename_prefix", prefix);
-  return true;
 }

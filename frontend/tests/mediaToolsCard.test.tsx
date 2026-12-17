@@ -32,6 +32,9 @@ function binding(): {
     rescan: vi.fn(),
     reclaim: vi.fn(),
     useLocalDirectory: vi.fn(),
+    prepare: vi.fn(),
+    refused: vi.fn(),
+    clear: vi.fn(),
     restoreAuto: vi.fn(),
   };
 }

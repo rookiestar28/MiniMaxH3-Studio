@@ -63,6 +63,7 @@ export function parseSequenceDiagnosticAttributes(
     "resume_ready",
     "recovery_unavailable_or_expired",
     "finished",
+    "cancelled",
     "failed",
   ];
   const ordinals = [

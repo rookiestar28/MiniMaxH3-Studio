@@ -469,15 +469,29 @@ export function NleWorkspace({
     bridge: NonNullable<typeof timelineTransport.current>;
     task: Promise<void>;
   }> | null>(null);
-  const queuedScrubSeek = useRef<Readonly<{
-    bridge: NonNullable<typeof timelineTransport.current>;
-    frame: number;
-  }> | null>(null);
+  /** The newest ruler frame that no monitor bridge has been sent yet. */
+  const unsentSeek = useRef<number | null>(null);
   const bindPause = useCallback((pause: (() => Promise<void>) | null) => {
     pauseMonitor.current = pause;
   }, []);
   const beginTrim = useCallback(() => {
     void pauseMonitor.current?.().catch(() => undefined);
+  }, []);
+  // IMPORTANT: the frame the ruler shows always becomes the monitor's frame; nothing it shows is
+  // dropped. A seek that cannot be sent stays as the one newest target and is sent once, as soon as
+  // a bridge is current and available with no pause pending. Dropping it lost the user's position
+  // three ways (no available bridge, a bridge registering again, a rejected pause), and the editor
+  // then reopened at an older frame.
+  const sendUnsentSeek = useCallback(() => {
+    const frame = unsentSeek.current;
+    const bridge = timelineTransport.current;
+    if (frame === null || bridge === null || !bridge.available) return;
+    // IMPORTANT: section 4.8 requires the first seek to wait for one pause. The pause's settlement
+    // sends the target; firing pause and seek concurrently can revoke the media acquisition and
+    // leave the accepted monitor blocked as source_unavailable.
+    if (scrubPause.current?.bridge === bridge) return;
+    unsentSeek.current = null;
+    bridge.seek(frame);
   }, []);
   const bindTimelineTransport = useCallback(
     (
@@ -491,39 +505,28 @@ export function NleWorkspace({
     ) => {
       timelineTransport.current = next;
       if (scrubPause.current?.bridge !== next) scrubPause.current = null;
-      if (queuedScrubSeek.current?.bridge !== next)
-        queuedScrubSeek.current = null;
       playhead.publishAvailability(next?.available ?? false);
+      sendUnsentSeek();
       // IMPORTANT: an obsolete monitor cleanup may run after its replacement has registered.
       // Clear only the bridge this registration owns or ruler input can disable the new session.
       return () => {
         if (timelineTransport.current === next) {
           timelineTransport.current = null;
           if (scrubPause.current?.bridge === next) scrubPause.current = null;
-          if (queuedScrubSeek.current?.bridge === next)
-            queuedScrubSeek.current = null;
         }
       };
     },
-    [playhead],
+    [playhead, sendUnsentSeek],
   );
   const seekFromTimeline = useCallback(
     (frame: number) => {
       // The workspace position is authoring state, not a decoder acknowledgement. Publish it before
       // consulting the monitor so an unavailable preview still supports navigation and exact edits.
       playhead.publish(frame);
-      const bridge = timelineTransport.current;
-      if (bridge === null || !bridge.available) return;
-      // IMPORTANT: section 4.8 requires the first seek to wait for one pause. Keep only the newest
-      // target while that pause settles; firing pause and seek concurrently can revoke the media
-      // acquisition and leave the accepted monitor blocked as source_unavailable.
-      if (scrubPause.current?.bridge === bridge) {
-        queuedScrubSeek.current = { bridge, frame };
-        return;
-      }
-      bridge.seek(frame);
+      unsentSeek.current = frame;
+      sendUnsentSeek();
     },
-    [playhead],
+    [playhead, sendUnsentSeek],
   );
   const publishPresentedFrame = useCallback(
     (frame: number | null) => {
@@ -545,22 +548,13 @@ export function NleWorkspace({
     const task = bridge.pause();
     const pending = { bridge, task } as const;
     scrubPause.current = pending;
-    void task.then(
-      () => {
-        if (scrubPause.current !== pending) return;
-        scrubPause.current = null;
-        const queued = queuedScrubSeek.current;
-        if (queued?.bridge !== bridge) return;
-        queuedScrubSeek.current = null;
-        if (timelineTransport.current === bridge) bridge.seek(queued.frame);
-      },
-      () => {
-        if (scrubPause.current === pending) scrubPause.current = null;
-        if (queuedScrubSeek.current?.bridge === bridge)
-          queuedScrubSeek.current = null;
-      },
-    );
-  }, []);
+    // A rejected pause settles too: the target it held back is still the user's position.
+    const settled = () => {
+      if (scrubPause.current === pending) scrubPause.current = null;
+      sendUnsentSeek();
+    };
+    void task.then(settled, settled);
+  }, [sendUnsentSeek]);
   // Keep per-frame transport updates out of manifest construction; only accepted
   // source or capability changes may rebuild the monitor's media binding.
   const monitor = useMemo(
@@ -573,6 +567,11 @@ export function NleWorkspace({
     authoringV2?.workspaceHandle ?? monitorSnapshot?.workspaceHandle ?? null;
   const transportScopeRef = useRef(transportScope);
   transportScopeRef.current = transportScope;
+  // An unsent ruler frame belongs to this scope and is never sent to other content. A layout effect
+  // runs before the monitor's effect registers its bridge for the new scope.
+  useLayoutEffect(() => {
+    unsentSeek.current = null;
+  }, [transportScope]);
   const retainedTransport = useRetainedSlot(
     binding.retention,
     "nle.transport",
@@ -753,7 +752,9 @@ export function NleWorkspace({
               onIntent={timelineIntent}
             />
           ) : (
-            <p className="h3-nle-note h3-hint">{text.assets.empty}</p>
+            <p className="h3-nle-note h3-hint" lang={locale}>
+              {text.assets.empty}
+            </p>
           )
         ) : (
           <div className="h3-nle-media-home">
@@ -801,7 +802,9 @@ export function NleWorkspace({
                     <div className="h3-nle-media-toolbar">{importControl}</div>
                   </div>
                 )}
-                <p className="h3-nle-note h3-hint">{text.assets.empty}</p>
+                <p className="h3-nle-note h3-hint" lang={locale}>
+                  {text.assets.empty}
+                </p>
               </>
             )}
             {/* the bin-foot notice slot. The editor's Import renders its status and the
@@ -876,13 +879,15 @@ export function NleWorkspace({
                   onIntent={timelineIntent}
                 />
               )}
-              <p className="h3-nle-note h3-hint">{text.timeline.empty}</p>
+              <p className="h3-nle-note h3-hint" lang={locale}>
+                {text.timeline.empty}
+              </p>
               <div
                 className="h3-nle-empty-origin"
                 data-h3-nle-empty-origin="0"
                 aria-label={formatTimelineTimecode(0, 24)}
               />
-              <p className="h3-nle-note h3-hint">
+              <p className="h3-nle-note h3-hint" lang={locale}>
                 {fill(text.summary.editCapacity, {
                   timecode: formatTimelineTimecode(
                     authoringV2.editCapacityFrames,
@@ -984,7 +989,9 @@ export function NleWorkspace({
               retention={binding.retention}
             />
           ) : (
-            <p className="h3-nle-note h3-hint">{text.inspector.noSelection}</p>
+            <p className="h3-nle-note h3-hint" lang={locale}>
+              {text.inspector.noSelection}
+            </p>
           )}
         </div>
       }

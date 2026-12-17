@@ -30,6 +30,7 @@ import {
 } from "./nle/NleIconActions";
 import type {
   AssistedActionRequest,
+  AssistedContextShortfall,
   AssistedFailureId,
   AssistedPromptProposalProjection,
 } from "../contracts/assistedPromptProposalCodec";
@@ -157,6 +158,7 @@ export function SidebarStages({
   assistedProposal,
   assistedBusy = false,
   assistedFailure,
+  assistedShortfall,
 }: {
   projection: SidebarWorkspaceProjection;
   locale: Locale;
@@ -169,6 +171,7 @@ export function SidebarStages({
   assistedProposal?: AssistedPromptProposalProjection;
   assistedBusy?: boolean;
   assistedFailure?: AssistedFailureId;
+  assistedShortfall?: AssistedContextShortfall;
 }) {
   const authority = sidebarStagesAuthority(projection);
   const initialDraft = initialSidebarStagesDraft(projection);
@@ -276,11 +279,26 @@ export function SidebarStages({
   const outcomeCopy = providerCopy(locale).outcome;
   const outcomeKey = assistedFailure?.replace(/^prompt_model\./, "");
   const assistedOutcomeText =
-    outcomeKey !== undefined &&
-    /^(draft_|repair_|proposal_)/.test(outcomeKey) &&
-    outcomeKey in outcomeCopy
-      ? outcomeCopy[outcomeKey as keyof typeof outcomeCopy]
-      : text.assistedFailure;
+    outcomeKey === "context_exceeded" && assistedShortfall !== undefined
+      ? (assistedShortfall.reservedOutputTokens >=
+        assistedShortfall.ceilingTokens
+          ? text.assistedContextNeedsLargerModel
+          : text.assistedContextShortfall
+        ).replace(
+          "{count}",
+          String(
+            Math.ceil(
+              (assistedShortfall.requiredTokens -
+                assistedShortfall.ceilingTokens) /
+                100,
+            ) * 100,
+          ),
+        )
+      : outcomeKey !== undefined &&
+          /^(draft_|repair_|proposal_|context_exceeded$)/.test(outcomeKey) &&
+          outcomeKey in outcomeCopy
+        ? outcomeCopy[outcomeKey as keyof typeof outcomeCopy]
+        : text.assistedFailure;
   const guideReadinessText = {
     ready: text.guideReady,
     incomplete: text.guideIncomplete,

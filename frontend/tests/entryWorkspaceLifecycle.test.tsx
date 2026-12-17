@@ -2467,6 +2467,80 @@ describe("entry App Mode terminal recovery", () => {
     expect(calls[1]?.options.connectExisting).toBeUndefined();
   });
 
+  it("offers the Replace decision, and queues nothing, when the existing route refuses a canvas a sequence pinned", async () => {
+    let fixture: EntryHostFixture | undefined;
+    const calls: Array<{
+      inputs: AppModeInputs;
+      options: AppModeStartOptions;
+    }> = [];
+    appModeStartHarness.start = async (inputs, options = {}) => {
+      calls.push({ inputs, options });
+      // The route refuses before any canvas write or queue: the graph holds an audit override
+      // pinned to another request (the shape a managed sequence child leaves in the tab). The
+      // first start of the run is the one that queued; only the Apply after it is refused.
+      if (options.useExisting === true && calls.length > 1)
+        throw new AppModeError(
+          "incompatible_graph",
+          "the Sidebar request could not be bound to one shared Context authoring seam",
+        );
+      return {
+        queueResult: acceptedQueueReceipt(`prompt-${calls.length}`),
+        ...OWNED_RESULT_IDENTITY,
+        graphFingerprint: appModeFingerprint(fixture!.app.graph.serialize()),
+        compiledPromptFingerprint: `sha256:${"e".repeat(64)}`,
+        queuePromptId: `prompt-${calls.length}`,
+        route: "replace",
+      };
+    };
+    const loaded = await loadEntry();
+    fixture = loaded.fixture;
+    const { container } = loaded;
+    await clickReadyAppModeStart();
+    fixture.setGraph(compatibleExistingGraph());
+    act(() => fixture.dispatchExecutionTerminal("error", "prompt-1"));
+    await screen.findByText("The H3 execution failed on the host.");
+    await act(async () => {
+      await Promise.resolve();
+    });
+    fireEvent.click(screen.getByRole("button", { name: /native nodes/i }));
+    await waitFor(() =>
+      expect(
+        container.querySelector('[data-shell-reason="native_preference"]'),
+      ).not.toBeNull(),
+    );
+    fireEvent.change(
+      await screen.findByRole("textbox", { name: "Any good ideas?" }),
+      { target: { value: "A request that differs from the pinned canvas." } },
+    );
+    const queueCurrent = await screen.findByRole("button", {
+      name: "Apply and queue current H3 graph",
+    });
+    const graphBefore = fixture.app.graph.serialize();
+    const effectsBefore = fixture.sideEffectCounts();
+    expect(calls).toHaveLength(1);
+
+    fireEvent.click(queueCurrent);
+
+    await waitFor(() => expect(calls).toHaveLength(2));
+    expect(calls[1]?.options).toMatchObject({ useExisting: true });
+    await waitFor(() =>
+      expect(
+        container.querySelector('[data-shell-reason="incompatible_graph"]'),
+      ).not.toBeNull(),
+    );
+    expect(
+      screen.getByRole("button", {
+        name: "Replace canvas and start H3 App Mode",
+      }),
+    ).not.toBeNull();
+    expect(
+      container.querySelector('[data-h3-focus-key="app-keep-canvas"]'),
+    ).not.toBeNull();
+    expect(calls).toHaveLength(2);
+    expect(fixture.app.graph.serialize()).toEqual(graphBefore);
+    expect(fixture.sideEffectCounts()).toEqual(effectsBefore);
+  });
+
   it("keeps a dirty canvas through the recovery refresh without side effects", async () => {
     const { fixture, container } = await loadEntry();
     const extension = fixture.registeredExtension() as ReturnType<

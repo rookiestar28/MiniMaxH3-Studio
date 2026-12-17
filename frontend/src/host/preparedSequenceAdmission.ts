@@ -6,6 +6,7 @@ import {
   type AppModeCompiledPrompt,
   type AppModeInputs,
 } from "./appModeContract";
+import type { CanvasParameters } from "./canvasParameters";
 import { H3_NODE_TYPES } from "./graphAdapter";
 import { IMAGE_CROP_NODE_TYPE } from "./imageCropCapability";
 import {
@@ -15,6 +16,11 @@ import {
 } from "./preparedSequenceMedia";
 import { preparedSequenceExecutionSources } from "./preparedSequenceObservation";
 import { CONTINUATION_TAIL_NODE_TYPE } from "./sequenceContinuationMaterialization";
+import {
+  frameLoaderId,
+  frameSizeRole,
+  frameSourceScale,
+} from "./sequenceGeometry";
 import {
   FRAME_BINDINGS,
   I2VA_SCALE_NODE_TYPE,
@@ -49,6 +55,26 @@ const exactConsumers = (
 ) =>
   found.length === expected.length &&
   expected.every(([id, name]) => found.includes(`${id}\u0000${name}`));
+
+/** A size the user chose on the canvas is what the compiled frame child must carry. */
+function matchesCanvasSize(
+  rows: readonly CompiledRow[],
+  native: Record<string, unknown>,
+  values: CanvasParameters | undefined,
+): boolean {
+  if (values?.width !== undefined)
+    return native.width === values.width && native.height === values.height;
+  const selector = rows.find((row) => linked(native.width, row.id));
+  const settings = record(selector?.node.inputs);
+  return (
+    selector?.node.class_type === "ResolutionSelector" &&
+    linked(native.height, selector.id, 1) &&
+    settings?.aspect_ratio === values?.aspect_ratio &&
+    settings?.megapixels ===
+      (values?.megapixels ?? I2VA_SCALE_WIDGET_VALUES[1]) &&
+    (values?.multiple === undefined || settings?.multiple === values.multiple)
+  );
+}
 
 /**
  * Compiled proof for one visual Ref2VA child: exactly the authorized ordered images and videos
@@ -263,10 +289,7 @@ export function matchesPreparedSequenceMedia(
     )
       return false;
     for (const entry of entries) {
-      const loaderId =
-        entry.role === "first_frame"
-          ? (ids.firstFrame ?? ids.geometryDonor)
-          : ids.lastFrame;
+      const loaderId = frameLoaderId(ids, entry.role);
       const loader =
         loaderId === undefined ? undefined : byId.get(String(loaderId));
       const loaderInputs = record(loader?.inputs);
@@ -365,7 +388,8 @@ export function matchesPreparedSequenceMedia(
       sizes = nodes.filter(
         (row) => row.node.class_type === I2VA_SIZE_NODE_TYPE,
       );
-    if (prepared.sequenceTaskMode === "i2va") {
+    const bound = frameSourceScale(prepared.canvasParameters);
+    if (bound !== null) {
       if (scales.length !== 1 || sizes.length !== 1) return false;
       const scale = record(scales[0]!.node.inputs),
         size = record(sizes[0]!.node.inputs);
@@ -379,18 +403,25 @@ export function matchesPreparedSequenceMedia(
         ]) ||
         size === undefined ||
         !exactKeys(size, ["image"]) ||
-        !linked(scale.image, endpoint(ids.firstFrame ?? ids.geometryDonor)) ||
+        !linked(
+          scale.image,
+          endpoint(
+            frameLoaderId(ids, frameSizeRole(prepared.sequenceTaskMode)),
+          ),
+        ) ||
         !linked(size.image, scales[0]!.id) ||
         !linked(native.width, sizes[0]!.id, 0) ||
         !linked(native.height, sizes[0]!.id, 1) ||
-        scale.upscale_method !== I2VA_SCALE_WIDGET_VALUES[0] ||
-        scale.megapixels !== I2VA_SCALE_WIDGET_VALUES[1] ||
-        scale.resolution_steps !== I2VA_SCALE_WIDGET_VALUES[2]
+        scale.upscale_method !== bound[0] ||
+        scale.megapixels !== bound[1] ||
+        scale.resolution_steps !== bound[2]
       )
         return false;
+    } else if (!matchesCanvasSize(nodes, native, prepared.canvasParameters)) {
+      return false;
     } else if (scales.length || sizes.length) {
       // CRITICAL: video_minimax_h3_i2v ships a dormant Scale -> Size pair for every
-      // image-to-video mode. Non-I2VA children require inertness, not absence.
+      // image-to-video mode. A child the canvas sizes requires inertness, not absence.
       // Do not restore the absence guard or delete the pair in materialization:
       // deleting template nodes changes parent-canvas/single-clip parity.
       if (scales.length !== 1 || sizes.length !== 1) return false;

@@ -22,6 +22,8 @@ type MountRecord = {
 
 export type MountController = {
   readonly generation: number;
+  /** Whether the current view still is the only thing in this element. */
+  owns(container: HTMLElement): boolean;
   mount(
     container: HTMLElement,
     factory: (context: RenderContext) => ReactNode,
@@ -166,6 +168,14 @@ export function createMountController(dependencies: {
     }
   };
 
+  // Read from the DOM at the call: the ownership observer reports a replaced view only later.
+  const owns = (container: HTMLElement): boolean =>
+    current !== undefined &&
+    current.active &&
+    current.container === container &&
+    container.childNodes.length === 1 &&
+    container.firstChild === current.ownedMount;
+
   const update = (factory: (context: RenderContext) => ReactNode): void => {
     const record = current;
     if (record === undefined || !record.active)
@@ -186,6 +196,7 @@ export function createMountController(dependencies: {
     get generation() {
       return generation;
     },
+    owns,
     mount,
     update,
     unmount,
