@@ -122,6 +122,16 @@ export type ImportFixtureOptions = Readonly<{
     index: number,
   ) => number | null;
   /**
+   * Answers an authoring call with a typed refusal instead of dispatching it: the status and the
+   * closed reason the authoring route would publish in its body. The request never reaches the
+   * service, so the state a refusal must leave untouched is provably untouched. Return `null` to
+   * dispatch normally.
+   */
+  refuseAuthoring?: (
+    index: number,
+    action: string,
+  ) => Readonly<{ status: number; code: string }> | null;
+  /**
    * Runs before a call is dispatched to the service, with a control that applies a real
    * concurrent backend change. Unlike `refuse`, the call is then answered by the real service
    * against the changed state, so a stale request receives the route's genuine refusal and a
@@ -289,8 +299,20 @@ export async function startImportFixture(
       authoringActions.push(String(payload.action));
       if (payload.action === "apply_timeline_transaction")
         transactions.push(payload.payload as Record<string, unknown>);
-      await options.beforeDispatch?.(kind, index, control);
-      reply = await rpc({ op: "authoring", action: payload });
+      const typed =
+        options.refuseAuthoring?.(index, String(payload.action)) ?? null;
+      if (typed !== null) {
+        reply = {
+          status: typed.status,
+          body: {
+            schema: "h3.context.authoring_workbench.refusal.v1",
+            code: typed.code,
+          },
+        };
+      } else {
+        await options.beforeDispatch?.(kind, index, control);
+        reply = await rpc({ op: "authoring", action: payload });
+      }
     } else if (path.endsWith("/production")) {
       kind = "production";
       index = productionActions.length;
@@ -354,7 +376,8 @@ export async function startImportFixture(
       return;
     }
     // The translator in the harness reads `{status, body}` and re-shapes it into the real
-    // route's response, so refusals stay bodiless exactly as the backend answers them.
+    // route's response: a typed authoring refusal carries its closed reason as the backend answers
+    // it, and every other refusal stays bodiless.
     await route.fulfill({ json: reply });
   });
 

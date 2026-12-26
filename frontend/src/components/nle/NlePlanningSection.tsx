@@ -6,6 +6,7 @@ import { Fragment, useState } from "react";
 import {
   CONTINUOUS_TASK_MODES,
   DEFAULT_SEGMENT_JOINS,
+  MAX_REFERENCE_SUBJECT_CODE_POINTS,
   SEGMENT_JOINS,
   continuousJoinSuccessors,
   proposalBoundaries,
@@ -38,6 +39,9 @@ const POLICIES: readonly SegmentationPolicy[] = [
   "fixed_12",
   "fixed_15",
 ];
+
+/** The select's value while the video must be chosen again; no node id has this shape. */
+const CHOOSE_VIDEO_AGAIN = "choose-again";
 
 function tone(state: string): "ok" | "info" | "warn" | "danger" | "idle" {
   if (
@@ -77,6 +81,8 @@ export function NlePlanningSection({
   actions,
   targetLabel,
   contextPromptText,
+  contextTaskMode,
+  videoSources = [],
 }: {
   locale: Locale;
   planning: NleWorkspaceState["planning"];
@@ -87,6 +93,10 @@ export function NlePlanningSection({
   targetLabel?: string;
   /** The current Context prompt, when the browser holds its text; a source for the script. */
   contextPromptText?: string;
+  /** The task mode of the current Context, which is the mode the plan's segments will run in. */
+  contextTaskMode?: string;
+  /** The Load Video nodes on the canvas, one of which a film may continue. */
+  videoSources?: readonly Readonly<{ node_id: string; label: string }>[];
 }) {
   const text = nleCopy(locale);
   const [localScript, setLocalScript] = useState("");
@@ -112,6 +122,48 @@ export function NlePlanningSection({
   const rows = planning.storyboardRows;
   const segmentJoins = planning.segmentJoins ?? DEFAULT_SEGMENT_JOINS;
   const continuationUnavailable = planning.continuationUnavailable ?? null;
+  const referencePicture = planning.referencePicture ?? true;
+  // A film may continue a video only where its segments join continuously. The control stays in
+  // place when it cannot, and says which setting stands in the way.
+  const openingVideo = planning.openingVideo ?? "";
+  const openingVideoBlocked =
+    contextTaskMode === undefined ||
+    !CONTINUOUS_TASK_MODES.includes(contextTaskMode)
+      ? ("mode" as const)
+      : segmentJoins !== "continuous" || continuationUnavailable !== null
+        ? ("joins" as const)
+        : videoSources.length === 0 && openingVideo === ""
+          ? ("source" as const)
+          : null;
+  const usesOpeningVideo = openingVideoBlocked === null && openingVideo !== "";
+  // The chosen node no longer holds the chosen file. While the video would be sent, the select
+  // asks for a new choice and Prepare waits for it.
+  const chooseAgain =
+    openingVideoBlocked === null && (planning.openingVideoChooseAgain ?? false);
+  const openingSource = projection?.opening_source;
+  // The line about the subject changes only what a text film's reference picture is made from, so it
+  // is offered where that route can be asked: a Text to Video plan whose joins run continuously on a
+  // host that can continue. Never for the user's own references, the frame modes or "Cuts only".
+  // CRITICAL: it is also hidden while the picture choice is off. With the choice off no picture is
+  // made and the line is never sent, so a visible field would tell the user something false. The
+  // typed text stays in the session state and comes back, and is sent, when the choice is on again;
+  // never clear it here and never show the field for an off choice.
+  const offersReferenceSubject =
+    actions.setReferenceSubject !== undefined &&
+    referencePicture &&
+    contextTaskMode === "t2va" &&
+    segmentJoins === "continuous" &&
+    continuationUnavailable === null &&
+    !usesOpeningVideo;
+  const referenceSubject = planning.referenceSubject ?? "";
+  // The choice changes only the route a proposal asks for, so it is offered where that route can be
+  // asked: a Text to Video plan whose joins run continuously on a host that can continue.
+  const offersReferencePicture =
+    actions.setReferencePicture !== undefined &&
+    contextTaskMode === "t2va" &&
+    segmentJoins === "continuous" &&
+    continuationUnavailable === null &&
+    !usesOpeningVideo;
   const switchedBoundaries = planning.cutBoundaries ?? [];
   const boundaries =
     proposal === null ? [] : proposalBoundaries(proposal.segments);
@@ -260,6 +312,149 @@ export function NlePlanningSection({
           >
             {text.sequence.joinsHint}
           </p>
+          {actions.setOpeningVideo !== undefined ? (
+            <>
+              <label className="h3-plan-field h3-field-row">
+                <span>{text.sequence.openingVideo}</span>
+                <select
+                  value={
+                    chooseAgain
+                      ? CHOOSE_VIDEO_AGAIN
+                      : openingVideoBlocked === null
+                        ? openingVideo
+                        : ""
+                  }
+                  data-h3-nle-control="planning.opening_video"
+                  disabled={!enabled || busy || openingVideoBlocked !== null}
+                  onChange={(event) =>
+                    actions.setOpeningVideo?.(event.currentTarget.value)
+                  }
+                >
+                  {chooseAgain ? (
+                    <option value={CHOOSE_VIDEO_AGAIN} disabled>
+                      {text.sequence.openingVideoChooseAgain}
+                    </option>
+                  ) : null}
+                  <option value="">{text.sequence.openingVideoNone}</option>
+                  {videoSources.map((source) => (
+                    <option key={source.node_id} value={source.node_id}>
+                      {source.label}
+                    </option>
+                  ))}
+                  {/* A chosen node that left the canvas stays visible as chosen. */}
+                  {openingVideo !== "" &&
+                  !videoSources.some(
+                    (source) => source.node_id === openingVideo,
+                  ) ? (
+                    <option value={openingVideo}>#{openingVideo}</option>
+                  ) : null}
+                </select>
+              </label>
+              <p
+                className="h3-hint"
+                lang={locale}
+                data-h3-nle-status="planning-opening-video"
+                data-code={openingVideoBlocked ?? "offered"}
+              >
+                {openingVideoBlocked === "mode"
+                  ? text.sequence.openingVideoNeedsMode
+                  : openingVideoBlocked === "joins"
+                    ? text.sequence.openingVideoNeedsJoins
+                    : openingVideoBlocked === "source"
+                      ? text.sequence.openingVideoNoSource
+                      : text.sequence.openingVideoHint}
+              </p>
+              {usesOpeningVideo ? (
+                <p
+                  className="h3-hint"
+                  lang={locale}
+                  data-h3-nle-status="planning-opening-video-crop"
+                >
+                  {text.sequence.openingVideoCrop}
+                </p>
+              ) : null}
+              {usesOpeningVideo && openingSource !== undefined ? (
+                <p
+                  className="h3-hint"
+                  lang={locale}
+                  data-h3-nle-status="planning-opening-video-facts"
+                >
+                  {fill(text.sequence.openingVideoFacts, {
+                    width: openingSource.width,
+                    height: openingSource.height,
+                    seconds: (
+                      openingSource.duration_milliseconds / 1000
+                    ).toFixed(1),
+                    sound: openingSource.has_sound
+                      ? text.sequence.openingVideoSound
+                      : text.sequence.openingVideoSilent,
+                  })}
+                </p>
+              ) : null}
+              {usesOpeningVideo && contextTaskMode === "t2va" ? (
+                <p
+                  className="h3-hint"
+                  lang={locale}
+                  data-h3-nle-status="planning-opening-video-look"
+                >
+                  {text.sequence.openingVideoReferencePicture}
+                </p>
+              ) : null}
+            </>
+          ) : null}
+          {offersReferencePicture ? (
+            <>
+              <label className="h3-plan-field h3-field-row">
+                <span>{text.sequence.referencePicture}</span>
+                <input
+                  type="checkbox"
+                  role="switch"
+                  checked={referencePicture}
+                  data-h3-nle-control="planning.reference_picture"
+                  disabled={!enabled || busy}
+                  onChange={(event) =>
+                    actions.setReferencePicture?.(event.currentTarget.checked)
+                  }
+                />
+              </label>
+              <p
+                className="h3-hint"
+                lang={locale}
+                data-h3-nle-status="planning-reference-picture"
+              >
+                {text.sequence.referencePictureHint}
+              </p>
+            </>
+          ) : null}
+          {offersReferenceSubject ? (
+            <>
+              <label className="h3-plan-field h3-field-row">
+                <span>{text.sequence.referenceSubject}</span>
+                <input
+                  type="text"
+                  value={referenceSubject}
+                  data-h3-nle-control="planning.reference_subject"
+                  disabled={!enabled || busy}
+                  onChange={(event) =>
+                    actions.setReferenceSubject?.(event.currentTarget.value)
+                  }
+                />
+              </label>
+              <p
+                className="h3-hint"
+                lang={locale}
+                data-h3-nle-status="planning-reference-subject"
+              >
+                {text.sequence.referenceSubjectHint}{" "}
+                <span data-h3-nle-status="planning-reference-subject-count">
+                  {fill(text.sequence.referenceSubjectCount, {
+                    used: Array.from(referenceSubject).length,
+                    max: MAX_REFERENCE_SUBJECT_CODE_POINTS,
+                  })}
+                </span>
+              </p>
+            </>
+          ) : null}
         </div>
         {continuationUnavailable !== null ? (
           <Notice
@@ -281,7 +476,7 @@ export function NlePlanningSection({
             control="planning.prepare_context"
             label={text.sequence.prepare}
             description={text.sequence.describe.prepare}
-            disabled={!enabled || busy}
+            disabled={!enabled || busy || chooseAgain}
             onActivate={() => void actions.prepareContext()}
           />
           <NleIconButton
@@ -623,6 +818,17 @@ export function NlePlanningSection({
                           seconds: segment.duration_seconds,
                         })}
                       </span>
+                      {index === 0 &&
+                      segment.join_policy === "continuation_v1" ? (
+                        <div data-h3-nle-status="planning-opening-segment">
+                          <small lang={locale}>
+                            {text.sequence.openingVideoSegment}
+                          </small>
+                          <p className="h3-hint" lang={locale}>
+                            {text.sequence.openingVideoSpeech}
+                          </p>
+                        </div>
+                      ) : null}
                       <NleProposalPrompt
                         locale={locale}
                         prompt={segment.local_prompt}
@@ -644,6 +850,13 @@ export function NlePlanningSection({
                 label={text.sequence.blockers}
                 locale={locale}
                 codes={proposal.blocker_codes}
+                // The join to the user's video has no switch, so its remedy is another one.
+                sentenceCode={(code) =>
+                  code === "continuation_head_not_quiet" &&
+                  openingSource !== undefined
+                    ? "continuation_head_not_quiet_opening"
+                    : code
+                }
                 status="proposal-blockers"
               />
             ) : null}
@@ -707,7 +920,8 @@ export function NlePlanningSection({
             >
               {plainReason(locale, "planning", planning.error)}
             </Notice>
-            {planning.error === "planning_requires_empty_project" ? (
+            {/* Without a visible Context the action does nothing, so it is not offered. */}
+            {planning.error === "planning_requires_empty_project" && enabled ? (
               <NleIconGroup label={text.sequence.planningActions}>
                 <NleIconButton
                   icon="project"
@@ -763,9 +977,10 @@ export function NleReadinessSummary({
     continuation !== undefined &&
     continuation.reason !== null &&
     readiness.boundPlanFingerprint === planning.plan?.plan_fingerprint &&
-    continuousJoinSuccessors(planning.plan).size > 0
+    continuousJoinSuccessors(planning.plan, planning.projection).size > 0
       ? continuation.reason
       : null;
+  const generated = actions.planAlreadyGenerated?.() === true;
   return (
     <>
       <NleIconGroup label={text.sequence.readinessActions}>
@@ -776,7 +991,10 @@ export function NleReadinessSummary({
           label={text.sequence.readiness}
           description={text.sequence.describe.readiness}
           disabled={
-            readiness.status === "requesting" || planning.plan === null || stale
+            readiness.status === "requesting" ||
+            planning.plan === null ||
+            stale ||
+            generated
           }
           onActivate={() => void actions.requestReadiness()}
         />
@@ -789,7 +1007,14 @@ export function NleReadinessSummary({
           {text.sequence.readinessState[readiness.status]}
         </span>
       </NleIconGroup>
-      {readiness.readiness !== null && readiness.status === "held" ? (
+      {generated ? (
+        <Notice tone="info" role="status" data-h3-nle-status="plan-generated">
+          {plainReason(locale, "readiness", "generation_authority_closed")}
+        </Notice>
+      ) : null}
+      {!generated &&
+      readiness.readiness !== null &&
+      readiness.status === "held" ? (
         <p
           className="h3-text"
           data-h3-nle-status="readiness-reason"
@@ -821,6 +1046,7 @@ function PlainCodeList({
   locale,
   codes,
   status,
+  sentenceCode = (code) => code,
 }: {
   tone: NoticeTone;
   /** Left out where a section heading above the notice already names the list. */
@@ -828,6 +1054,8 @@ function PlainCodeList({
   locale: Locale;
   codes: readonly string[];
   status: string;
+  /** Which sentence says a code here, where a plan needs another one than usual. */
+  sentenceCode?: (code: string) => string;
 }) {
   return (
     <Notice
@@ -839,7 +1067,9 @@ function PlainCodeList({
       <ul>
         {[
           ...new Set(
-            codes.map((code) => plainReason(locale, "proposal", code)),
+            codes.map((code) =>
+              plainReason(locale, "proposal", sentenceCode(code)),
+            ),
           ),
         ].map((sentence) => (
           <li key={sentence}>{sentence}</li>

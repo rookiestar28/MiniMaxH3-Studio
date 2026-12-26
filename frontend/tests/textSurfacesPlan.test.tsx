@@ -325,7 +325,12 @@ describe("the notice and the hint (A1, A5)", () => {
     const hint = group.querySelector('[data-h3-nle-status="planning-joins"]')!;
     expect(hint.className).toBe("h3-hint");
     expect(hint.textContent).toBe(nleCopy("en").sequence.joinsHint);
-    expect(group.lastElementChild).toBe(hint);
+    const row = (name: string) =>
+      group
+        .querySelector(`[data-h3-nle-control="planning.${name}"]`)!
+        .closest(".h3-plan-field");
+    expect(hint.previousElementSibling).toBe(row("segment_joins"));
+    expect(hint.nextElementSibling).toBe(row("opening_video"));
   });
 
   it("groups the plan fields as rows that keep their old hooks", () => {
@@ -333,7 +338,18 @@ describe("the notice and the hint (A1, A5)", () => {
     const group = container.querySelector(".h3-plan-fields")!;
     expect(group.classList.contains("h3-field-group")).toBe(true);
     const rows = [...group.querySelectorAll(".h3-plan-field")];
-    expect(rows).toHaveLength(3);
+    expect(
+      rows.map((row) =>
+        row
+          .querySelector("[data-h3-nle-control]")!
+          .getAttribute("data-h3-nle-control"),
+      ),
+    ).toEqual([
+      "planning.target_seconds",
+      "planning.policy",
+      "planning.segment_joins",
+      "planning.opening_video",
+    ]);
     for (const row of rows)
       expect(row.classList.contains("h3-field-row")).toBe(true);
   });

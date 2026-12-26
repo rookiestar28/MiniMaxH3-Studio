@@ -21,13 +21,13 @@ REPOSITORY = "rookiestar28/MiniMaxH3-Studio"  # pragma: allowlist secret - publi
 WORKFLOW_PATH = ".github/workflows/ci.yml"
 EXPECTED_JOBS = Counter(
     {
-        "Import smoke (ubuntu-latest)": 1,
+        "Import smoke (ubuntu-24.04)": 1,
         "Import smoke (windows-latest)": 1,
         "Supply and quality": 1,
         "Backend tests and security": 1,
         "Untraced semantic conformance": 1,
         "Frontend check, unit and build": 1,
-        "Hermetic browser (ubuntu-latest)": 1,
+        "Hermetic browser (ubuntu-24.04)": 1,
         "Hermetic browser (windows-latest)": 1,
     }
 )

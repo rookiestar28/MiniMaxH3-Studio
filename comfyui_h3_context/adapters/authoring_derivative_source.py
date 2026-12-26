@@ -51,6 +51,7 @@ from .authoring_source_binding import (
     claim_transferred_authoring_source,
 )
 from .authoring_video_facts import AuthoringVideoFactsError
+from .retained_asset_use import RetainedVideoSource
 
 if TYPE_CHECKING:
     from .authoring_derivative_generator import AuthoringDerivativeGenerator
@@ -161,10 +162,13 @@ class AuthoringDerivativeClaim:
                 raise
             # CRITICAL: only exact transferred factory types carry source authority. Generated
             # originals retain Production revocation; arbitrary path-shaped wrappers must fail.
+            # A video relinked from Retained media is a RetainedVideoSource: leaving it out
+            # refuses its every thumbnail, filmstrip and playback body after a restart.
             if type(self._source) not in (
                 OwnedImageSource,
                 _PathBackedAuthoringVideoSource,
                 GeneratedAuthoringVideoSource,
+                RetainedVideoSource,
             ):
                 raise MediaLeaseError("unsupported")
             if self._original.generation != binding.generation:
@@ -212,7 +216,8 @@ class AuthoringDerivativeClaim:
             "derivative-source-" + source_fingerprint[-24:],
         )
         self._generator_fingerprint = generator_fingerprint
-        # The full asset can contain 512 timing rows; the generic 256-row hash rejects it.
+        # The full asset can contain up to the asset bound of timing rows; the generic 256-row
+        # hash rejects it.
         self._asset_fingerprint = composition_contract_fingerprint(
             public_runtime_asset_wire(self._asset)
         )
@@ -260,6 +265,8 @@ class AuthoringDerivativeClaim:
         if type(source) is _PathBackedAuthoringVideoSource:
             return source.current
         if type(source) is GeneratedAuthoringVideoSource:
+            return source.current
+        if type(source) is RetainedVideoSource:
             return source.current
         return _packaged_font_is_resident if self._font is not None else None
 
@@ -334,13 +341,11 @@ class AuthoringDerivativeClaim:
         from .authoring_video_facts import AuthoringVideoFacts, probe_authoring_video_facts
 
         source = self._source
-        path = (
-            source.media_path
-            if type(source) is _PathBackedAuthoringVideoSource
-            else source.lease.path
-            if type(source) is GeneratedAuthoringVideoSource
-            else None
-        )
+        path: Path | None = None
+        if type(source) is _PathBackedAuthoringVideoSource:
+            path = source.media_path
+        elif type(source) is GeneratedAuthoringVideoSource or type(source) is RetainedVideoSource:
+            path = source.lease.path
         if path is None or self._media_adapter is None:
             raise MediaLeaseError("unsupported")
         # The facts were probed for exactly the content this claim's `confirm` re-hashes before

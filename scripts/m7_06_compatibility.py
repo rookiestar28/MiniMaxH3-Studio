@@ -16,7 +16,9 @@ import sys
 from importlib import metadata
 from pathlib import Path
 
+from comfyui_h3_context.adapters.native_machine import native_architecture
 from comfyui_h3_context.core import (
+    ArchitectureFamily,
     CompatibilityAssessment,
     CompatibilityDiagnostic,
     CompatibilityObservation,
@@ -168,6 +170,7 @@ def build_observation(
     host_root: Path | None = None,
     host_python: Path | None = None,
     platform_family: PlatformFamily | None = None,
+    architecture: ArchitectureFamily | None = None,
 ) -> CompatibilityObservation:
     """Collect bounded local/host metadata without importing optional runtime modules."""
 
@@ -213,6 +216,8 @@ def build_observation(
     return CompatibilityObservation(
         profile_id=profile_id,
         platform=selected_platform,
+        # The machine's own, also under --host-python: that interpreter may be an emulated one.
+        architecture=architecture or native_architecture(),
         python_version=python_version,
         host_version=host_version,
         host_revision=host_revision,
@@ -233,6 +238,7 @@ def evaluate(
             CompatibilityObservation(
                 profile_id=profile_id,
                 platform=PlatformFamily.LINUX_WSL,
+                architecture=native_architecture(),
                 python_version=CompatibilityVersion(3, 10, 0),
                 host_version=None,
                 host_revision=None,

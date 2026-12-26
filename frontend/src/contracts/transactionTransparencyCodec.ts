@@ -3,6 +3,7 @@ import {
   transactionTransparencyProjectionKeys as rootKeys,
   transactionTransparencySnapshotKeys as transactionKeys,
 } from "./generatedSurface";
+import { POSIX_ABSOLUTE_PATH } from "./posixPathPattern";
 
 export type TransactionState =
   | "noop_clean"
@@ -75,8 +76,14 @@ const actionKeys: TransactionIntent[] = [
 ];
 const identifier = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/;
 const fingerprint = /^sha256:[0-9a-f]{64}$/;
-const sensitive =
-  /https?:\/\/|file:\/\/|(?:[A-Za-z]:[\\/]|\/(?:home|mnt|tmp|var|Users|private|workspace)\/)|\b(?:authorization|api[_-]?key|password|secret|token)\s*[:=]/i;
+const sensitive = new RegExp(
+  [
+    /https?:\/\/|file:\/\/|[A-Za-z]:[\\/]|\b(?:authorization|api[_-]?key|password|secret|token)\s*[:=]/
+      .source,
+    POSIX_ABSOLUTE_PATH,
+  ].join("|"),
+  "i",
+);
 
 function object(value: unknown, field: string): Record<string, unknown> {
   if (value === null || typeof value !== "object" || Array.isArray(value))

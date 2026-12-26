@@ -19,6 +19,7 @@ from .contracts import (
     SchemaVersion,
     TaskMode,
 )
+from .posix_paths import contains_posix_path
 from .semantic_graph_evaluation import (
     ComparatorEvaluationCase,
     FrozenEvaluationDesign,
@@ -253,9 +254,12 @@ def _assert_public_fixture_source(value: object) -> None:
     locator = (
         re.search(r"(?:https?|file)://", folded)
         or re.search(r"[a-z]:\\", folded)
-        or re.search(r"(?:^|[\s\"'])(?:/home/|/users/|/tmp/|\\\\)", folded)
+        or re.search(r"(?:^|[\s\"'])\\\\", folded)
+        or contains_posix_path(folded)
     )
-    if sensitive is not None or locator is not None:
+    # CRITICAL: `locator` is a match, `None` or, from `contains_posix_path`, a bool. Test its truth,
+    # never `is not None`: `False` is not `None`, and every public fixture source was refused.
+    if sensitive is not None or locator:
         raise SemanticGraphError("evaluation contains unsafe public fixture source")
 
 

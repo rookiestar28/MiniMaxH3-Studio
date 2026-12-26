@@ -1,0 +1,156 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "comfyui-h3-context://contracts/authoring_reference_conversion_status_v1.schema.json",
+  "$defs": {
+    "status": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "schema": {
+          "const": "h3.authoring.reference_conversion_status.v1"
+        },
+        "job_handle": {
+          "type": "string",
+          "pattern": "^arc_[A-Za-z0-9_-]{22}(?![\\s\\S])",
+          "maxLength": 26
+        },
+        "workspace_handle": {
+          "type": "string",
+          "pattern": "^authoring-[0-9a-f]{32}(?![\\s\\S])",
+          "maxLength": 42
+        },
+        "state": {
+          "enum": [
+            "queued",
+            "running",
+            "succeeded",
+            "failed",
+            "cancelled"
+          ]
+        },
+        "progress_bp": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000
+        },
+        "sources_done": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 16
+        },
+        "sources_total": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 16
+        },
+        "code": {
+          "enum": [
+            null,
+            "adapter_unavailable",
+            "reference_codec_unsupported",
+            "reference_colour_unsupported",
+            "reference_container_unsupported",
+            "reference_conversion_failed",
+            "reference_copy_too_large",
+            "reference_too_long",
+            "source_stale",
+            "source_timeout"
+          ]
+        }
+      },
+      "required": [
+        "schema",
+        "job_handle",
+        "workspace_handle",
+        "state",
+        "progress_bp",
+        "sources_done",
+        "sources_total",
+        "code"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "const": "succeeded"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "code": {
+                "type": "null"
+              },
+              "progress_bp": {
+                "const": 10000
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "progress_bp": {
+                "maximum": 9999
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "const": "failed"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "code": {
+                "type": "string"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "code": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "error": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "schema": {
+          "const": "h3.authoring.reference_conversion_error.v1"
+        },
+        "code": {
+          "enum": [
+            "invalid_request",
+            "forbidden",
+            "unavailable",
+            "expired",
+            "resource_limit",
+            "runtime_unavailable",
+            "internal_error"
+          ]
+        }
+      },
+      "required": [
+        "schema",
+        "code"
+      ]
+    }
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/status"
+    },
+    {
+      "$ref": "#/$defs/error"
+    }
+  ]
+}

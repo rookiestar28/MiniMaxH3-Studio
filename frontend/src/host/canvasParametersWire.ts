@@ -4,10 +4,22 @@
  *
  * Floats cross as their exact binary64 bits (16 hex digits): the backend's fingerprint takes no
  * floating-point number, and a decimal spelling could differ between the two ends.
+ *
+ * The record is v1 when the user's canvas carries no model patches and v2 when it does, with the
+ * patch list and the scheduler count as two more members. Each record has one spelling.
  */
+import {
+  binary64Of,
+  binary64Token,
+  decodeModelPatches,
+  encodeModelPatches,
+  admissibleModelPatches,
+  type ModelPatchWire,
+} from "./canvasModelPatchesWire";
 import type { CanvasParameters } from "./canvasParameters";
 
 export const CANVAS_PARAMETERS_SCHEMA = "h3.context.canvas_parameters.v1";
+export const CANVAS_PARAMETERS_V2_SCHEMA = "h3.context.canvas_parameters.v2";
 
 const TEXT = [
   "sampler_name",
@@ -33,29 +45,15 @@ const NAMES: readonly string[] = [
   ...Object.keys(INTEGERS),
   ...Object.keys(FLOATS),
 ];
-const TOKEN = /^[0-9a-f]{16}$/;
 // Every character Python calls printable: no control, format, surrogate or separator but space.
 const UNPRINTABLE = /[\p{C}\p{Zl}\p{Zp}]|[^\P{Zs} ]/u;
 
 export type CanvasParametersWire = Readonly<
-  { schema: typeof CANVAS_PARAMETERS_SCHEMA } & Record<string, string | number>
+  {
+    schema:
+      typeof CANVAS_PARAMETERS_SCHEMA | typeof CANVAS_PARAMETERS_V2_SCHEMA;
+  } & Record<string, string | number | readonly ModelPatchWire[]>
 >;
-
-function floatToken(value: number): string {
-  const view = new DataView(new ArrayBuffer(8));
-  view.setFloat64(0, value);
-  return [0, 4]
-    .map((offset) => view.getUint32(offset).toString(16).padStart(8, "0"))
-    .join("");
-}
-
-function floatOf(token: unknown): number | undefined {
-  if (typeof token !== "string" || !TOKEN.test(token)) return undefined;
-  const view = new DataView(new ArrayBuffer(8));
-  view.setUint32(0, Number.parseInt(token.slice(0, 8), 16));
-  view.setUint32(4, Number.parseInt(token.slice(8), 16));
-  return view.getFloat64(0);
-}
 
 const within = (
   value: unknown,
@@ -90,20 +88,39 @@ function admissible(values: Record<string, unknown>): boolean {
 export function encodeCanvasParameters(
   values: CanvasParameters,
 ): CanvasParametersWire | undefined {
-  const set = Object.entries(values).filter(([, value]) => value !== undefined);
-  if (set.length === 0) return undefined;
-  if (!admissible(Object.fromEntries(set)))
+  const {
+    model_patches: patches,
+    scheduler_patches: schedulerPatches,
+    ...scalars
+  } = values;
+  const set = Object.entries(scalars).filter(
+    ([, value]) => value !== undefined,
+  );
+  // The list and its scheduler count are present together or not at all.
+  if ((patches === undefined) !== (schedulerPatches === undefined))
+    throw new Error("invalid_canvas_parameters");
+  if (set.length === 0 && patches === undefined) return undefined;
+  if (set.length > 0 && !admissible(Object.fromEntries(set)))
     throw new Error("invalid_canvas_parameters");
   return Object.freeze({
-    schema: CANVAS_PARAMETERS_SCHEMA,
+    schema:
+      patches === undefined
+        ? CANVAS_PARAMETERS_SCHEMA
+        : CANVAS_PARAMETERS_V2_SCHEMA,
     ...Object.fromEntries(
       set.map(([name, value]) => [
         name,
         name in FLOATS
-          ? floatToken(value as number)
+          ? binary64Token(value as number)
           : (value as string | number),
       ]),
     ),
+    ...(patches !== undefined && schedulerPatches !== undefined
+      ? {
+          model_patches: encodeModelPatches(patches, schedulerPatches),
+          scheduler_patches: schedulerPatches,
+        }
+      : {}),
   }) as CanvasParametersWire;
 }
 
@@ -114,11 +131,35 @@ export function decodeCanvasParameters(
   if (wire === null || typeof wire !== "object" || Array.isArray(wire))
     return undefined;
   const { schema, ...members } = wire as Record<string, unknown>;
-  if (schema !== CANVAS_PARAMETERS_SCHEMA) return undefined;
+  const patched = schema === CANVAS_PARAMETERS_V2_SCHEMA;
+  if (schema !== CANVAS_PARAMETERS_SCHEMA && !patched) return undefined;
+  const { model_patches: patchRows, scheduler_patches: schedulerPatches } =
+    members;
+  // IMPORTANT: v2 is the record with patches and v1 the record without. In v1 the two members are
+  // unknown keys, so the closed-name check below refuses them.
+  if (patched) {
+    if (!("model_patches" in members) || !("scheduler_patches" in members))
+      return undefined;
+    delete members.model_patches;
+    delete members.scheduler_patches;
+  }
   const values: Record<string, unknown> = {};
   for (const [name, value] of Object.entries(members))
-    values[name] = name in FLOATS ? floatOf(value) : value;
-  return admissible(values)
-    ? (Object.freeze(values) as CanvasParameters)
-    : undefined;
+    values[name] = name in FLOATS ? binary64Of(value) : value;
+  if (!patched)
+    return admissible(values)
+      ? (Object.freeze(values) as CanvasParameters)
+      : undefined;
+  const patches = decodeModelPatches(patchRows);
+  if (
+    patches === undefined ||
+    !admissibleModelPatches(patches, schedulerPatches) ||
+    (Object.keys(values).length > 0 && !admissible(values))
+  )
+    return undefined;
+  return Object.freeze({
+    ...values,
+    model_patches: patches,
+    scheduler_patches: schedulerPatches as number,
+  }) as CanvasParameters;
 }

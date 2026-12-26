@@ -941,7 +941,7 @@ def _host_shaped_source(ffmpeg: Path, path: Path, colour: str) -> bytes:
 
 
 def test_exact_native_profile_assembles_host_shaped_segments_with_one_encode() -> None:
-    """The native profile keeps the sources' geometry and rates and encodes only the aggregate."""
+    """The native profile keeps the sources' geometry and rates and encodes no picture twice."""
 
     ffmpeg, ffprobe = _qualified_binary_paths_from_environment()
     workspace_tmp = (Path.cwd() / ".tmp").resolve()
@@ -1012,7 +1012,7 @@ def test_exact_native_profile_assembles_host_shaped_segments_with_one_encode() -
             target_profile=native_av_target_profile(864, 480),
             planned_at_ms=now[0],
         )
-        # Segments pass through; the aggregate concat encode is the only encode.
+        # Segments pass through; the join copies their pictures and encodes the sound.
         assert all(item.operations == (AVOperation.PASSTHROUGH,) for item in plan.segments)
         approval = approve_av_reconstruction_plan(
             plan, approved_at_ms=300, expires_at_ms=min(600, plan.approval_deadline_ms)

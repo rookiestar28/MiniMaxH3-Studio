@@ -344,6 +344,10 @@ export function createPresentationBinding(ctx: ShellRuntime) {
       planning: {
         state: session.nleWorkspace,
         contextAvailable: context !== undefined,
+        // The mode the plan's segments will run in; the picture choice is offered for Text to Video.
+        ...(context === undefined
+          ? {}
+          : { contextTaskMode: context.task_mode }),
         // A redacted prompt is not the Context's text, so it is no source for a script.
         ...(context === undefined || context.prompt_text_redacted
           ? {}
@@ -429,7 +433,17 @@ export function createPresentationBinding(ctx: ShellRuntime) {
         setTargetSeconds: actions.nleSetTargetSeconds,
         setPlanningScript: actions.nleSetPlanningScript,
         setPolicy: actions.nleSetSegmentationPolicy,
+        clipTransition: {
+          check: actions.nleCheckClipTransition,
+          setDraft: actions.nleSetClipTransitionDraft,
+          start: actions.nleStartClipTransition,
+          cancel: actions.nleCancelClipTransition,
+          place: actions.nlePlaceClipTransition,
+        },
         setSegmentJoins: actions.nleSetSegmentJoins,
+        setReferenceSubject: actions.nleSetReferenceSubject,
+        setReferencePicture: actions.nleSetReferencePicture,
+        setOpeningVideo: actions.nleSetOpeningVideo,
         switchJoinBoundary: actions.nleSwitchJoinBoundary,
         prepareContext: actions.nlePrepareContext,
         openStoryboardReview: actions.nleOpenStoryboardReview,
@@ -439,6 +453,7 @@ export function createPresentationBinding(ctx: ShellRuntime) {
         approveAndImportPlan: actions.nleApproveAndImportPlan,
         createPlannedProject: actions.nleCreatePlannedProject,
         requestReadiness: actions.nleRequestReadiness,
+        planAlreadyGenerated: actions.nlePlanAlreadyGenerated,
         sequenceStartable: actions.nleSequenceStartable,
         startSequence: actions.nleStartSequence,
         detachSequence: actions.nleDetachSequence,

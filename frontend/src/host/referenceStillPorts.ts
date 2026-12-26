@@ -1,5 +1,6 @@
 // The host-facing ports of one run of the reference still: the queue, and the pause between two
 // reads of the prompt's history. Neither reads or writes the user's canvas.
+import { contentFreeBootstrapWorkflow } from "./appModeContract";
 import {
   invokeQueue,
   probeQueueCallable,
@@ -25,10 +26,17 @@ export async function queueReferenceStill(
   const probe = probeQueueCallable(api as { queuePrompt?: unknown });
   if (probe.status !== "ready") return { status: "rejected" };
   const callable: QueueCallable = probe.callable;
+  // CRITICAL: the workflow is a fresh, well-formed, content-free graph on every call. Queue
+  // wrappers of other extensions write into it before the request goes out, and their handlers
+  // read its `nodes` on the server: an empty object, or one object shared between calls, brings
+  // back the missing-`nodes` handler error. Leaving it out is no way round it: the host's own
+  // queue call reads the workflow's id and throws before any request. The user's real graph
+  // would put the whole canvas into the picture, which is also the reference card's file.
+  const workflow = contentFreeBootstrapWorkflow();
   const invocation = await invokeQueue(
     api,
     callable,
-    { output: prompt, workflow: {} },
+    { output: prompt, workflow },
     { onInvoked: () => undefined, onSubmitted: () => undefined },
   );
   if (invocation.status === "accepted")

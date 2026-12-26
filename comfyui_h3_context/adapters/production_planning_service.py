@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import secrets
 import threading
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import cast
 
 from ..core.canonical import canonical_bytes, canonical_fingerprint
@@ -40,9 +41,12 @@ from ..core.reference_still import (
     ReferenceStillError,
     ReferenceStillRecipeV1,
     derive_reference_still_text,
+    require_subject_text,
 )
 from ..core.segment_workspace import MultiSegmentWorkspace
+from ..core.sequence_continuation import CONTINUOUS_TASK_MODES
 from ..core.sequence_execution import ExecutionOriginV1, SequenceExecutionDescriptorV1
+from .comfyui_input_geometry import GeometryPreflightError, InputVideoIdentityReceipt
 from .comfyui_production_workspace import ProductionWorkbenchError, ProductionWorkspaceRegistry
 from .comfyui_route_seam import (
     RoutePolicy,
@@ -104,17 +108,19 @@ _KEYS = {
     | {"expected_plan_fingerprint", "qualification_fingerprint"},
 }
 # IMPORTANT: optional members keep every existing payload decoding unchanged (F5). Absent
+# ``opening_source`` means the film starts from nothing; absent
 # ``segment_joins`` means the plan's default join; absent ``cut_boundaries_milliseconds``
 # means no boundary has been switched to a cut; absent ``reference_route`` means the plan runs
 # in the task mode it was planned in.
 _OPTIONAL_KEYS: dict[str, frozenset[str]] = {
-    "prepare_context": frozenset({"segment_joins"}),
+    "prepare_context": frozenset({"segment_joins", "opening_source"}),
     "propose": frozenset({"cut_boundaries_milliseconds", "reference_route"}),
 }
 _STILL_ACTIONS = frozenset(
     {"begin_reference_still", "complete_reference_still", "cancel_reference_still"}
 )
 MAX_SWITCHED_BOUNDARIES = 14
+MAX_OPENING_LOCATOR_LENGTH = 512
 MAX_REFERENCE_STILL_STEPS = 200
 # A text-only film also says what its still is made with: the browser resolves the model files and
 # the sampling steps, so the card's recipe cannot be computed without them.
@@ -124,10 +130,117 @@ _REFERENCE_ROUTE_KEYS = {
     ),
     ExecutionOriginV1.USER_REFERENCES.value: frozenset({"origin"}),
 }
+# IMPORTANT: the subject text is the one optional member of a route request, and only of the
+# text-only origin. The browser's codec applies the same closed set and the same text rule from
+# the shared wire fixture; if one end accepted a request the other refuses, a plan would be
+# proposed and then refused at its first still.
+_REFERENCE_ROUTE_OPTIONAL_KEYS = {
+    ExecutionOriginV1.TEXT_ONLY.value: frozenset({"subject_text"}),
+    ExecutionOriginV1.USER_REFERENCES.value: frozenset(),
+}
 
 
 def _reject(code: str = "invalid_planning_action", status: int = 400) -> ProductionWorkbenchError:
     return ProductionWorkbenchError(code, status)
+
+
+#: Why a selected video cannot be continued, with its status. Closed: the browser holds one
+#: sentence for each.
+OPENING_VIDEO_REFUSALS: dict[str, int] = {
+    "opening_source_too_short": 422,
+    "opening_source_colour_unsupported": 422,
+    "opening_source_mode": 422,
+    "opening_source_unreadable": 422,
+    "reference_codec_unsupported": 422,
+    "reference_container_unsupported": 422,
+    "media_tools_unavailable": 503,
+    "host_input_unavailable": 503,
+    "geometry_identity_unavailable": 503,
+    "geometry_capacity": 429,
+    "geometry_receipt_stale": 409,
+    "geometry_receipt_mismatch": 422,
+    "input_unavailable": 404,
+    "input_changed": 409,
+    "input_unsafe": 422,
+    "input_too_large": 413,
+    "media_type_rejected": 415,
+}
+
+
+@dataclass(frozen=True, slots=True)
+class OpeningVideoFacts:
+    """What the user is told about the selected video. No name, path or locator."""
+
+    width: int
+    height: int
+    duration_milliseconds: int
+    has_sound: bool
+
+    def to_wire(self) -> dict[str, object]:
+        return {
+            "width": self.width,
+            "height": self.height,
+            "duration_milliseconds": self.duration_milliseconds,
+            "has_sound": self.has_sound,
+        }
+
+
+class _OpeningVideoRefusal(ProductionWorkbenchError):
+    """A refused opening video: the one planning refusal whose code the browser is told."""
+
+
+class OpeningVideoError(ValueError):
+    """A selected video was refused; ``code`` is one of ``OPENING_VIDEO_REFUSALS``."""
+
+    def __init__(self, code: str) -> None:
+        if code not in OPENING_VIDEO_REFUSALS:
+            raise ValueError("opening video refusal code")
+        super().__init__(code)
+        self.code = code
+
+
+#: Codes from the identity and excerpt modules that are answered under another name. Every other
+#: code they raise for a file is one of ``OPENING_VIDEO_REFUSALS`` already.
+_OPENING_VIDEO_ALIASES: dict[str, str] = {
+    "source_unavailable": "input_unavailable",
+    "decode_failed": "opening_source_unreadable",
+    "input_locator_unsafe": "input_unsafe",
+}
+
+
+def opening_video_error(code: str) -> OpeningVideoError:
+    """The refusal for ``code`` as the identity or excerpt module raised it."""
+
+    if code == "invalid_request":
+        # IMPORTANT: a programming error, not something wrong with the user's file. A `ValueError`
+        # here would be answered as the browser's malformed request.
+        raise RuntimeError("the opening video was asked for in an impossible way")
+    return OpeningVideoError(_OPENING_VIDEO_ALIASES.get(code, code))
+
+
+#: Claims the identity receipt and reads the video's facts while the file is the claimed one.
+OpeningVideoInspector = Callable[[InputVideoIdentityReceipt, str], OpeningVideoFacts]
+
+
+def _inspector_unavailable(
+    _identity: InputVideoIdentityReceipt, _locator: str
+) -> OpeningVideoFacts:
+    raise OpeningVideoError("media_tools_unavailable")
+
+
+def _opening_source(value: object) -> tuple[str, InputVideoIdentityReceipt]:
+    """The locator and identity of a ``prepare_context`` request's opening video."""
+
+    if type(value) is not dict or set(value) != {"locator", "source_identity"}:
+        raise _reject()
+    locator = value["locator"]
+    if type(locator) is not str or not 1 <= len(locator) <= MAX_OPENING_LOCATOR_LENGTH:
+        raise _reject()
+    try:
+        identity = InputVideoIdentityReceipt.from_wire(value["source_identity"])
+    except GeometryPreflightError:
+        raise _reject() from None
+    return locator, identity
 
 
 def _text(value: object, pattern: re.Pattern[str]) -> str:
@@ -171,12 +284,21 @@ def _check_reference_route(value: object) -> None:
     """The closed shape of a request to run the plan on the reference route."""
     if type(value) is not dict or type(value.get("origin")) is not str:
         raise _reject()
-    if frozenset(value) != _REFERENCE_ROUTE_KEYS.get(value["origin"]):
+    required = _REFERENCE_ROUTE_KEYS.get(value["origin"])
+    if required is None:
+        raise _reject()
+    members = frozenset(value)
+    if not required <= members <= required | _REFERENCE_ROUTE_OPTIONAL_KEYS[value["origin"]]:
         raise _reject()
     if value["origin"] == ExecutionOriginV1.TEXT_ONLY.value:
         _text(value["asset_binding_fingerprint"], _HASH)
         _integer(value["steps"], 1, MAX_REFERENCE_STILL_STEPS)
         if type(value["fast_generation"]) is not bool:
+            raise _reject()
+        # Only the type is a shape here. The text rule is checked where the other 422 refusals of
+        # this route are, because the JSON decoder turns every value error raised at this stage into
+        # a plain 400 and a rule refusal must keep its own code.
+        if "subject_text" in value and type(value["subject_text"]) is not str:
             raise _reject()
 
 
@@ -192,12 +314,18 @@ def _on_reference_route(
     if context.segment_joins is SegmentJoinSettingV1.CUTS or len(plan.segments) < 2:
         raise _reject("planning_reference_route_unsupported", 422)
     try:
+        subject_text = cast("str | None", request.get("subject_text"))
+        if subject_text is not None:
+            try:
+                require_subject_text(subject_text)
+            except ReferenceStillError:
+                raise _reject("planning_reference_subject_text", 422) from None
         if request["origin"] == ExecutionOriginV1.USER_REFERENCES.value:
             return (
                 SegmentationProposalV3.over(plan, SequenceExecutionDescriptorV1.user_references()),
                 None,
             )
-        still = derive_reference_still_text(plan)
+        still = derive_reference_still_text(plan, subject_text)
         recipe = ReferenceStillRecipeV1(
             still.text_digest,
             still.still_text_rule,
@@ -212,7 +340,9 @@ def _on_reference_route(
         ):
             raise _reject("planning_reference_prompt_too_long", 422)
         pending = SequenceExecutionDescriptorV1.pending_text_only(recipe.key)
-        return SegmentationProposalV3.over(plan, pending), ReferenceStillStateV1(recipe)
+        return SegmentationProposalV3.over(plan, pending), ReferenceStillStateV1(
+            recipe, subject_text=subject_text
+        )
     except (ReferenceStillError, ReferenceSegmentExecutionError, ProductionStoryboardError):
         raise _reject("planning_reference_route_unsupported", 422) from None
 
@@ -262,6 +392,8 @@ def decode_production_planning_action(value: object) -> dict[str, object]:
                 SegmentJoinSettingV1(payload["segment_joins"])
             except ValueError:
                 raise _reject() from None
+        if "opening_source" in payload:
+            _opening_source(payload["opening_source"])
     else:
         _text(payload["planning_context_id"], _IDENTIFIER)
     if kind == "admit_storyboard":
@@ -299,7 +431,14 @@ def decode_production_planning_action(value: object) -> dict[str, object]:
         if values != sorted(set(values)):
             raise _reject()
     # Never retain an alias to caller-mutable dictionaries or reviewed rows.
-    return cast(dict[str, object], json.loads(canonical_bytes(action)))
+    result = cast(dict[str, object], json.loads(canonical_bytes(action)))
+    if kind == "prepare_context" and "opening_source" in payload:
+        # CRITICAL: canonical text normalizes Unicode, and the locator's raw spelling is what
+        # reaches the file system. The copy keeps it; the request digest pins it (``dispatch``).
+        cast(dict[str, object], result["payload"])["opening_source"] = dict(
+            cast(dict[str, object], payload["opening_source"])
+        )
+    return result
 
 
 def decode_production_planning_json(payload: bytes) -> dict[str, object]:
@@ -334,6 +473,8 @@ class _PlanningEntry:
     proposal: SegmentationProposalV2 | None = None
     # Only a text-only plan on the reference route has one.
     still: ReferenceStillStateV1 | None = None
+    # Only a plan that continues a video has one.
+    opening: OpeningVideoFacts | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -357,6 +498,7 @@ class ProductionPlanningService:
         clock: Callable[[], float] = time.monotonic,
         max_entries: int = MAX_PLANNING_ENTRIES,
         max_requests: int = MAX_PLANNING_REQUESTS,
+        inspect_opening_video: OpeningVideoInspector = _inspector_unavailable,
     ) -> None:
         if (
             not 1 <= max_entries <= MAX_PLANNING_ENTRIES
@@ -372,6 +514,7 @@ class ProductionPlanningService:
         self._requests: dict[str, _Replay] = {}
         self._lock = threading.RLock()
         self._stills = build_host_reference_still_store()
+        self._inspect_opening_video = inspect_opening_video
 
     def _prune(self) -> None:
         now = self._clock()
@@ -405,8 +548,6 @@ class ProductionPlanningService:
         self, entry: _PlanningEntry, kind: str, payload: dict[str, object]
     ) -> _PlanningEntry:
         """Begin, complete or cancel the still of the entry's proposal, as one new revision."""
-        from dataclasses import replace
-
         proposal = entry.proposal
         if proposal is None or proposal.proposal_id != payload["proposal_id"]:
             raise _reject("planning_proposal_stale", 409)
@@ -441,6 +582,8 @@ class ProductionPlanningService:
             "target_seconds": entry.context.production_target_duration_seconds,
             "policy": entry.context.production_duration_intent.policy.value,
             "segment_joins": entry.context.segment_joins.value,
+            # Only a plan that continues a video says so, so every other projection keeps its keys.
+            **({"opening_source": entry.opening.to_wire()} if entry.opening is not None else {}),
             "admission_id": entry.admission.admission_id if entry.admission else None,
             "proposal": None
             if proposal is None
@@ -517,18 +660,22 @@ class ProductionPlanningService:
 
     def _prepare(self, payload: dict[str, object]) -> _PlanningEntry:
         handle = str(payload["workspace_handle"])
-        previous = self._entries.get(handle)
-        if payload["expected_planning_revision"] != (previous.revision if previous else 0):
-            raise _reject("planning_stale", 409)
-        if previous is None and len(self._entries) >= self._max_entries:
-            raise _reject("planning_capacity", 429)
         workspace = self._workspace(payload)
         source = self._sidebar.snapshot_production_planning_source(
             str(payload["context_workspace_handle"]),
             expected_report_revision=cast(int, payload["expected_report_revision"]),
             expected_report_fingerprint=str(payload["expected_report_fingerprint"]),
         )
+        # IMPORTANT: join the source before comparing the planning revision. A project that holds
+        # an imported plan admits no Prepare at any revision. The import keeps the planning
+        # binding, so a reloaded page, which sends revision 0, would otherwise be refused for the
+        # revision, without a code, and be told to prepare again each time.
         self._production.assert_planning_context_source(workspace, source.workspace_id)
+        previous = self._entries.get(handle)
+        if payload["expected_planning_revision"] != (previous.revision if previous else 0):
+            raise _reject("planning_stale", 409)
+        if previous is None and len(self._entries) >= self._max_entries:
+            raise _reject("planning_capacity", 429)
         try:
             context = build_production_planning_context(
                 source,
@@ -548,6 +695,9 @@ class ProductionPlanningService:
             # planning cannot use (a clip length that is not a whole 4-15 seconds, a timing
             # constraint without an end). Name that, so the client does not blame its rows.
             raise _reject("planning_source_unsupported", 422) from None
+        opening: OpeningVideoFacts | None = None
+        if "opening_source" in payload:
+            context, opening = self._continue_from(context, payload["opening_source"])
         return _PlanningEntry(
             source,
             context,
@@ -556,13 +706,33 @@ class ProductionPlanningService:
             workspace.workspace_id,
             workspace.revision,
             workspace.fingerprint,
+            opening=opening,
         )
+
+    def _continue_from(
+        self, context: ProductionPlanningContextV2, source: object
+    ) -> tuple[ProductionPlanningContextV2, OpeningVideoFacts]:
+        """``context`` continuing the selected video, with what the video looks like."""
+
+        # CRITICAL: decide the mode before the claim. The receipt is one-shot, and a plan that may
+        # not join at all must not spend it.
+        if (
+            context.global_task_mode not in CONTINUOUS_TASK_MODES
+            or context.segment_joins is not SegmentJoinSettingV1.CONTINUOUS
+        ):
+            raise _OpeningVideoRefusal(
+                "opening_source_mode", OPENING_VIDEO_REFUSALS["opening_source_mode"]
+            )
+        locator, identity = _opening_source(source)
+        try:
+            facts = self._inspect_opening_video(identity, locator)
+        except OpeningVideoError as error:
+            raise _OpeningVideoRefusal(error.code, OPENING_VIDEO_REFUSALS[error.code]) from None
+        return replace(context, opening_source_fingerprint=identity.source_fingerprint), facts
 
     def _admit(
         self, entry: _PlanningEntry, payload: dict[str, object], request_id: str
     ) -> _PlanningEntry:
-        from dataclasses import replace
-
         context = entry.context
         source_kind = StoryboardSourceKindV1(payload["source_kind"])
         request = ProductionStoryboardAdmissionRequestV1(
@@ -603,8 +773,6 @@ class ProductionPlanningService:
             raise _reject("planning_source_unavailable", 404) from None
 
     def _dispatch(self, action_value: object) -> PlanningActionResult:
-        from dataclasses import replace
-
         action = decode_production_planning_action(action_value)
         payload = cast(dict[str, object], action["payload"])
         request_id, kind = str(action["request_id"]), str(action["action"])
@@ -614,6 +782,16 @@ class ProductionPlanningService:
             result = get(MANAGED_MODE_QUALIFICATION).readiness(action)
             return PlanningActionResult(200, canonical_bytes(result))
         handle, digest = str(payload["workspace_handle"]), canonical_fingerprint(action)
+        if "opening_source" in payload:
+            locator = _opening_source(payload["opening_source"])[0]
+            digest = canonical_fingerprint(
+                {
+                    "action": digest,
+                    "opening_source_locator": hashlib.sha256(
+                        locator.encode("utf-8", "surrogatepass")
+                    ).hexdigest(),
+                }
+            )
         with self._lock:
             self._prune()
             previous = self._requests.get(request_id)
@@ -750,8 +928,12 @@ def build_production_planning_service(
     sidebar_registry: SidebarWorkspaceRegistry,
     production_registry: ProductionWorkspaceRegistry,
 ) -> ProductionPlanningService:
+    from .opening_video_media import inspect_opening_video
+
     return ProductionPlanningService(
-        sidebar_registry=sidebar_registry, production_registry=production_registry
+        sidebar_registry=sidebar_registry,
+        production_registry=production_registry,
+        inspect_opening_video=inspect_opening_video,
     )
 
 
@@ -766,6 +948,14 @@ def _refusal_body(_status: int, _reason: str) -> None:
 
 
 def _refuse(error: BaseException) -> RouteResult:
+    # IMPORTANT: every other planning refusal stays bodiless. Two carry their closed code, because
+    # one status cannot say what the user has to do: a refused video, and a Prepare in a project
+    # that holds an imported plan, where preparing again is refused again and a new project is the
+    # way on.
+    if isinstance(error, _OpeningVideoRefusal) or (
+        isinstance(error, ProductionWorkbenchError) and error.code == "planning_source_mismatch"
+    ):
+        return RouteResult(error.status, {"error": error.code})
     return RouteResult(error.status if isinstance(error, ProductionWorkbenchError) else 400)
 
 

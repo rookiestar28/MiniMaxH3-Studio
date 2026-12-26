@@ -303,6 +303,17 @@ function generationBlockerMessage(
   return copy.unsupportedHost;
 }
 
+/** The canvas's media source nodes, each named by its node in the reader's language. */
+function namedMediaSources(
+  appMode: AppModeView | undefined,
+  text: ReturnType<typeof sidebarCopy>,
+) {
+  return (appMode?.mediaSources ?? []).map((source) => ({
+    ...source,
+    label: text.sourceNodes[source.kind].replace("{id}", source.node_id),
+  }));
+}
+
 function AppModeEntry({
   locale,
   appMode,
@@ -822,10 +833,7 @@ function AppModeEntry({
     ...source,
     label: text.sourceNodes.image.replace("{id}", source.node_id),
   }));
-  const mediaSources = (appMode?.mediaSources ?? []).map((source) => ({
-    ...source,
-    label: text.sourceNodes[source.kind].replace("{id}", source.node_id),
-  }));
+  const mediaSources = namedMediaSources(appMode, text);
   const renderStagePanel = () => {
     if (activeStage === "intent") {
       return (
@@ -1468,6 +1476,7 @@ export type SidebarNleBinding = Readonly<{
   planning?: Readonly<{
     state: NleWorkspaceBinding["state"];
     contextAvailable: boolean;
+    contextTaskMode?: string;
     contextPromptText?: string;
     actions: NleWorkspaceBinding["actions"];
   }>;
@@ -2027,6 +2036,9 @@ export function H3Sidebar({
                 accumulationNotice={productionAccumulationNotice}
                 onNewProject={appMode?.onNewProject}
                 planning={nle?.planning}
+                videoSources={namedMediaSources(appMode, text).filter(
+                  (source) => source.kind === "video",
+                )}
               />
             ) : (
               <>

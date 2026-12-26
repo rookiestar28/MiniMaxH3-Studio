@@ -17,6 +17,7 @@ from .canonical import canonical_fingerprint, fingerprint_context_report
 from .context_reporting import ContextReport
 from .contracts import CURRENT_SCHEMA_VERSION, SchemaVersion
 from .errors import ContextPreviewError
+from .posix_paths import POSIX_ABSOLUTE_PATH
 
 PREVIEW_SCHEMA = "h3-context-preview/1"
 MAX_PREVIEW_TEXT = 8192
@@ -30,7 +31,7 @@ _REDACTION_PATTERN = re.compile(
     r"|(?i:\b(?:authorization\s*[:=]\s*)?bearer\s+[^\s,;]+)"
     r"|(?i:\b(?:authorization|bearer|api[_-]?key|apikey|password|secret|token|sig|"
     r"x-amz-[a-z0-9-]*)\s*[:=]\s*[^\s,;]+)"
-    r"|(?i:(?:[A-Za-z]:[\\/]|/(?:home|mnt|tmp|var|Users|private|workspace)/)[^\s,;]+)"
+    r"|(?i:[A-Za-z]:[\\/][^\s,;]+|" + POSIX_ABSOLUTE_PATH + r")"
 )
 
 

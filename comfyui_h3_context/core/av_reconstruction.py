@@ -15,6 +15,7 @@ from dataclasses import InitVar, dataclass, replace
 from dataclasses import field as dataclass_field
 from enum import Enum
 from fractions import Fraction
+from functools import lru_cache
 from hashlib import sha256
 from hmac import compare_digest, digest
 from typing import cast
@@ -22,6 +23,8 @@ from typing import cast
 from .canonical import canonical_bytes, canonical_fingerprint
 from .continuity_handoff import ContinuityBoundaryReceipt, ContinuityMode
 from .generation_sequence import GenerationJobState, GenerationSequenceState
+from .media_host_class import HostClass
+from .media_tool_pins import MediaToolPin, media_tool_pin
 from .segment_artifacts import ArtifactLifecycleState, SegmentArtifactReceipt
 from .selective_rerun import (
     SelectiveRerunApproval,
@@ -515,9 +518,10 @@ def execution_budget_ms(plan: AVReconstructionPlan) -> int:
     ``plan.limits``); a step that reaches it fails the run, so nothing commits after it. The
     steps, which a test pins against the runner: per segment, the stage stream and its probe;
     per non-passthrough segment, the rolling re-stream, the transform and its probe; then the
-    aggregate and its probe. The seamed route runs a subset of these. A budget above the
-    store's transaction TTL is refused at ``begin`` (``transaction_ttl_exceeded``), never capped,
-    so no admitted plan can outrun its horizon.
+    aggregate and its probe. A native plan counts two more: the join that copies the
+    pictures and its probe, which the encode may follow. The seamed route runs a subset of the
+    legacy steps. A budget above the store's transaction TTL is refused at ``begin``
+    (``transaction_ttl_exceeded``), never capped, so no admitted plan can outrun its horizon.
     """
 
     if type(plan) is not AVReconstructionPlan:
@@ -527,6 +531,8 @@ def execution_budget_ms(plan: AVReconstructionPlan) -> int:
         1 for segment in plan.segments if segment.operations != (AVOperation.PASSTHROUGH,)
     )
     steps = 2 * segments + 3 * transformed + 2
+    if plan.target_profile != qualified_av_target_profile():
+        steps += 2
     return steps * qualified_av_limits().process_timeout_ms
 
 
@@ -718,25 +724,31 @@ class AVMediaCapability:
         }
 
 
-def qualified_ffmpeg_capability() -> AVMediaCapability:
-    """Return content-free identity for the exact private Gate-0 tool pair.
+def qualified_ffmpeg_capability(host: HostClass | None = None) -> AVMediaCapability:
+    """Return content-free identity for the exact private tool pair of a host class.
 
-    Executable locators are intentionally absent.  The adapter must receive and
-    re-hash caller-authorized exact paths before use.
+    `host=None` means the running host's class, so every existing zero-argument caller keeps
+    working and none of the renderer-bound adapters that call it needs an edit. A host without a
+    pin row gets the Windows pair, as before (the resolver refuses such a host before any tool
+    runs). Executable locators are intentionally absent.  The adapter must receive and re-hash
+    caller-authorized exact paths before use.
+
+    CRITICAL: the zero-argument form must stay. `adapters/av_reconstruction_media.py` and
+    `adapters/authoring_video_facts.py` call it, both are bound by the renderer qualification, and
+    giving it a required argument would edit them and revoke the Windows renderer evidence.
     """
 
+    return _qualified_capability(media_tool_pin(host))
+
+
+@lru_cache(maxsize=8)
+def _qualified_capability(pin: MediaToolPin) -> AVMediaCapability:
     return AVMediaCapability(
-        distribution="gyan.dev-full_build",
-        build_version="2026-02-26-git-6695528af6",
-        license_expression="GPL-3.0-or-later",
-        ffmpeg_sha256=(
-            "ABF5E1652DFDD3F8D7CFBB4900A4B590"  # pragma: allowlist secret
-            "B7E8D192876164B7B7E9EFAEBE26D67F"  # pragma: allowlist secret
-        ),
-        ffprobe_sha256=(
-            "FB81E32EA05D77049291D9CFFB0EC267"  # pragma: allowlist secret
-            "7CFBE5E1CE2021BBCB9EB5ABDC6AC576"  # pragma: allowlist secret
-        ),
+        distribution=pin.distribution,
+        build_version=pin.build_version,
+        license_expression=pin.license_expression,
+        ffmpeg_sha256=pin.ffmpeg_sha256,
+        ffprobe_sha256=pin.ffprobe_sha256,
         protocols=("file",),
         input_containers=("mp4",),
         input_pixel_formats=("yuv420p",),
@@ -1581,7 +1593,8 @@ def _build_m26_derived_av_reconstruction_plan(
     _positive(planned_at_ms, "m26.planned_at_ms")
     native = target_profile != qualified_av_target_profile()
     # IMPORTANT: legacy M26 normalizes every 24/32 contribution to 30/48; a native plan must pass
-    # every exact contribution through untouched, so the aggregate is the only encode.
+    # every exact contribution through untouched: the crop encodes the picture, the join copies
+    # it, and the sound is encoded in both.
     required_operations = (
         (AVOperation.PASSTHROUGH,)
         if native

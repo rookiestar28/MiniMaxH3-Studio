@@ -337,29 +337,29 @@ class ToolingContractTests(unittest.TestCase):
         # split like every literal above, and never learned from the script or the baseline.
         registry_call_pins = {
             "registry_call_resolution": (
-                "ad6fa60292-88f9009dab-9f2d6bd121-38d8b3bdd0-fe616f8198-64a4cf9da1-8899".replace(
+                "b2c94ee7b6-074270ffd1-cf3b06090b-4a04dde0be-3f4e285157-31c51abae3-594b".replace(
                     "-", ""
                 )
             ),
             "registry_call_spawn": (
-                "dba75ea297-3f80cb0951-54e0f1cf40-7ffa938206-2e4fb8fc90-08235ee6a3-c4f9".replace(
+                "019bf9bf8f-52f028a346-a3c39c48ec-56eda405aa-ac68a7c309-717bfe956a-b64d".replace(
                     "-", ""
                 )
             ),
             "registry_call_spawn_tree": (
-                "c7a722d395-3267817018-d913d36991-c5e8abeb8f-7c3b975e38-b5f91ef8e1-3bf7".replace(
+                "43b6396eca-3db2f64e34-660c77ce92-fd0c3468ad-27fdc98230-576647f99b-446b".replace(
                     "-", ""
                 )
             ),
             # IMPORTANT: pair each reviewed call with its baseline row. A count-only
             # update would accept a substituted fingerprint and retain stale approvals.
             "registry_call_optional_descriptor": (
-                "6adb0ac31d-da4cbd6b59-21d74d8358-b0329b2af8-c3715cca7c-4e0459d9ba-4153".replace(
+                "6deffd4a28-222f3b70f7-16cc763d7d-b55cd2f3bb-299ab90d32-6e16b52e0f-4c7c".replace(
                     "-", ""
                 )
             ),
             "registry_call_admitted_descriptor": (
-                "6cc970939f-2b880ebc67-2a85be2dfc-5737b49e35-5cb0a58e37-c37296ac8d-7387".replace(
+                "b7ffa777d5-a083a67771-bfadd60930-632c6f1b93-593b70bce9-b933edc6c7-1676".replace(
                     "-", ""
                 )
             ),
@@ -402,7 +402,7 @@ class ToolingContractTests(unittest.TestCase):
         # The manual media-tool wire fixture repeats the public FFmpeg archive SHA-256 that
         # `media_runtime_pin.py` pins; it binds download integrity, never authentication.
         media_archive_digest = (
-            "ad18ecdedf-ca6d51c28c-f12f2c9628-7ce1150686-578b75bff2-efcd06ff34-bb30".replace(
+            "69f5813089-4c67902d03-a475cc3fae-c8ed621118-f803b32a95-4d43003576-2264".replace(
                 "-", ""
             )
         )

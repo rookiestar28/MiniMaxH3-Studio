@@ -45,13 +45,13 @@ DOWNLOAD_URL = re.compile(r"https?://[^\s\"']*/releases/download/", re.I)
 # have fixed ownership and remain separately guarded by the runtime security audit.
 SUBPROCESS_CALL_PINS = {
     "adapters/media_runtime_resolution.py": {
-        "ad6fa6029288f9009dab9f2d6bd12138d8b3bdd0fe616f819864a4cf9da18899"
-    },  # fixed isolated discovery worker
+        "b2c94ee7b6074270ffd1cf3b06090b4a04dde0be3f4e28515731c51abae3594b"
+    },  # fixed isolated discovery worker, in its own session on POSIX
     "adapters/media_subprocess.py": {  # admitted spawn and bounded process-tree termination
-        "dba75ea2973f80cb095154e0f1cf407ffa9382062e4fb8fc9008235ee6a3c4f9",
-        "c7a722d3953267817018d913d36991c5e8abeb8f7c3b975e38b5f91ef8e13bf7",
-        "6adb0ac31dda4cbd6b5921d74d8358b0329b2af8c3715cca7c4e0459d9ba4153",
-        "6cc970939f2b880ebc672a85be2dfc5737b49e355cb0a58e37c37296ac8d7387",
+        "019bf9bf8f52f028a346a3c39c48ec56eda405aaac68a7c309717bfe956ab64d",
+        "43b6396eca3db2f64e34660c77ce92fd0c3468ad27fdc98230576647f99b446b",
+        "6deffd4a28222f3b70f716cc763d7db55cd2f3bb299ab90d326e16b52e0f4c7c",
+        "b7ffa777d5a083a67771bfadd60930632c6f1b93593b70bce9b933edc6c71676",
     },
     # CRITICAL: admit each descriptor/supervisor/helper call exactly. A module exemption would
     # also admit an installer added beside these owned, bounded execution paths.

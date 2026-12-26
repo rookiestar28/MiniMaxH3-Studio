@@ -14,7 +14,7 @@ from enum import Enum
 from .canonical import canonical_fingerprint
 from .errors import CompatibilityError
 
-COMPATIBILITY_MATRIX_SCHEMA = "h3.compatibility.matrix.v1"
+COMPATIBILITY_MATRIX_SCHEMA = "h3.compatibility.matrix.v2"
 MAX_COMPATIBILITY_PROFILES = 32
 MAX_COMPATIBILITY_DEPENDENCIES = 64
 MAX_COMPATIBILITY_NATIVE_NODES = 64
@@ -60,6 +60,18 @@ class PlatformFamily(str, Enum):
     LINUX = "linux"
     LINUX_WSL = "linux_wsl"
     MACOS = "macos"
+
+
+class ArchitectureFamily(str, Enum):
+    """Closed architecture vocabulary: an architecture is a key of a profile, never an assumption.
+
+    ``ANY`` is a profile value only and ``UNKNOWN`` an observation value only.
+    """
+
+    ANY = "any"
+    X86_64 = "x86_64"
+    ARM64 = "arm64"
+    UNKNOWN = "unknown"
 
 
 @dataclass(frozen=True, slots=True, order=True)
@@ -175,6 +187,7 @@ class CompatibilityProfile:
 
     profile_id: str
     platform: PlatformFamily
+    architecture: ArchitectureFamily
     python_minimum: CompatibilityVersion
     python_maximum: CompatibilityVersion | None
     host_version: CompatibilityVersion | None
@@ -190,6 +203,13 @@ class CompatibilityProfile:
         _bounded_identifier(self.profile_id, "profile_id")
         if not isinstance(self.platform, PlatformFamily):
             raise CompatibilityError("invalid_platform", "platform must be a PlatformFamily")
+        if (
+            not isinstance(self.architecture, ArchitectureFamily)
+            or self.architecture is ArchitectureFamily.UNKNOWN
+        ):
+            raise CompatibilityError(
+                "invalid_architecture", "profile architecture must be any, x86_64 or arm64"
+            )
         if not isinstance(self.python_minimum, CompatibilityVersion):
             raise CompatibilityError("invalid_version", "python minimum is invalid")
         if self.python_maximum is not None and not isinstance(
@@ -234,6 +254,7 @@ class CompatibilityProfile:
         return {
             "profile_id": self.profile_id,
             "platform": self.platform.value,
+            "architecture": self.architecture.value,
             "python": {
                 "minimum": str(self.python_minimum),
                 "maximum": None if self.python_maximum is None else str(self.python_maximum),
@@ -293,6 +314,7 @@ class CompatibilityObservation:
 
     profile_id: str
     platform: PlatformFamily
+    architecture: ArchitectureFamily
     python_version: CompatibilityVersion
     host_version: CompatibilityVersion | None
     host_revision: str | None
@@ -305,6 +327,15 @@ class CompatibilityObservation:
         _bounded_identifier(self.profile_id, "observation profile_id")
         if not isinstance(self.platform, PlatformFamily):
             raise CompatibilityError("invalid_platform", "observation platform is invalid")
+        # An observation states a machine or "unknown". "any" would match every profile, so a probe
+        # that could not read the machine must never be able to write it.
+        if (
+            not isinstance(self.architecture, ArchitectureFamily)
+            or self.architecture is ArchitectureFamily.ANY
+        ):
+            raise CompatibilityError(
+                "invalid_architecture", "observed architecture must be x86_64, arm64 or unknown"
+            )
         if not isinstance(self.python_version, CompatibilityVersion):
             raise CompatibilityError("invalid_version", "observed Python version is invalid")
         if (self.host_version is None) != (self.host_revision is None):
@@ -345,6 +376,7 @@ class CompatibilityObservation:
         return {
             "profile_id": self.profile_id,
             "platform": self.platform.value,
+            "architecture": self.architecture.value,
             "python_version": str(self.python_version),
             "host_version": None if self.host_version is None else str(self.host_version),
             "host_revision": self.host_revision,
@@ -447,6 +479,14 @@ def assess_compatibility(
                 f"profile requires {profile.platform.value}; observed {observation.platform.value}",
             )
         )
+    if profile.architecture not in {ArchitectureFamily.ANY, observation.architecture}:
+        diagnostics.append(
+            _diagnostic(
+                "architecture_mismatch",
+                f"profile requires {profile.architecture.value}; "
+                f"observed {observation.architecture.value}",
+            )
+        )
     if observation.python_version < profile.python_minimum:
         diagnostics.append(
             _diagnostic(
@@ -546,6 +586,7 @@ def default_compatibility_matrix() -> CompatibilityMatrix:
             CompatibilityProfile(
                 profile_id="linux-wsl-core",
                 platform=PlatformFamily.LINUX_WSL,
+                architecture=ArchitectureFamily.X86_64,
                 python_minimum=CompatibilityVersion(3, 10, 0),
                 python_maximum=None,
                 host_version=None,
@@ -571,6 +612,7 @@ def default_compatibility_matrix() -> CompatibilityMatrix:
             CompatibilityProfile(
                 profile_id="windows-core",
                 platform=PlatformFamily.WINDOWS,
+                architecture=ArchitectureFamily.X86_64,
                 python_minimum=CompatibilityVersion(3, 10, 0),
                 python_maximum=None,
                 host_version=None,
@@ -594,8 +636,95 @@ def default_compatibility_matrix() -> CompatibilityMatrix:
                 description="Offline pure-core and package import on a Windows interpreter.",
             ),
             CompatibilityProfile(
+                profile_id="windows-arm64",
+                platform=PlatformFamily.WINDOWS,
+                architecture=ArchitectureFamily.ARM64,
+                python_minimum=CompatibilityVersion(3, 10, 0),
+                python_maximum=None,
+                host_version=None,
+                host_revision=None,
+                dependencies=(),
+                required_native_node_ids=(),
+                forbidden_optional_imports=(
+                    "aiohttp",
+                    "comfy",
+                    "comfy_api",
+                    "diffusers",
+                    "httpx",
+                    "moviepy",
+                    "requests",
+                    "torch",
+                    "torchaudio",
+                    "transformers",
+                ),
+                declared_status=CompatibilityStatus.SUPPORTED,
+                evidence_level="framework_reference",
+                description=(
+                    "Offline pure-core and package import on a native Windows arm64 interpreter."
+                ),
+            ),
+            # IMPORTANT: native Linux is its own row. WSL observes "linux_wsl" and keeps its own, so
+            # neither inherits the other's evidence.
+            CompatibilityProfile(
+                profile_id="linux-x86_64",
+                platform=PlatformFamily.LINUX,
+                architecture=ArchitectureFamily.X86_64,
+                python_minimum=CompatibilityVersion(3, 10, 0),
+                python_maximum=None,
+                host_version=None,
+                host_revision=None,
+                dependencies=(),
+                required_native_node_ids=(),
+                forbidden_optional_imports=(
+                    "aiohttp",
+                    "comfy",
+                    "comfy_api",
+                    "diffusers",
+                    "httpx",
+                    "moviepy",
+                    "requests",
+                    "torch",
+                    "torchaudio",
+                    "transformers",
+                ),
+                declared_status=CompatibilityStatus.SUPPORTED,
+                evidence_level="framework_reference",
+                description=(
+                    "Offline pure-core and package import on a native Linux x86_64 interpreter."
+                ),
+            ),
+            CompatibilityProfile(
+                profile_id="linux-arm64",
+                platform=PlatformFamily.LINUX,
+                architecture=ArchitectureFamily.ARM64,
+                python_minimum=CompatibilityVersion(3, 10, 0),
+                python_maximum=None,
+                host_version=None,
+                host_revision=None,
+                dependencies=(),
+                required_native_node_ids=(),
+                forbidden_optional_imports=(
+                    "aiohttp",
+                    "comfy",
+                    "comfy_api",
+                    "diffusers",
+                    "httpx",
+                    "moviepy",
+                    "requests",
+                    "torch",
+                    "torchaudio",
+                    "transformers",
+                ),
+                declared_status=CompatibilityStatus.SUPPORTED,
+                evidence_level="framework_reference",
+                description=(
+                    "Offline pure-core and package import on a native Linux arm64 interpreter."
+                ),
+            ),
+            CompatibilityProfile(
                 profile_id="comfyui-reference-0.32.0",
                 platform=PlatformFamily.ANY,
+                architecture=ArchitectureFamily.ANY,
                 python_minimum=CompatibilityVersion(3, 10, 0),
                 python_maximum=None,
                 host_version=CompatibilityVersion(0, 32, 0),
@@ -623,6 +752,7 @@ def default_compatibility_matrix() -> CompatibilityMatrix:
             CompatibilityProfile(
                 profile_id="comfyui-reference-0.46.0",
                 platform=PlatformFamily.ANY,
+                architecture=ArchitectureFamily.ANY,
                 python_minimum=CompatibilityVersion(3, 10, 0),
                 python_maximum=None,
                 host_version=CompatibilityVersion(0, 46, 0),
@@ -650,6 +780,7 @@ def default_compatibility_matrix() -> CompatibilityMatrix:
 
 __all__ = [
     "COMPATIBILITY_MATRIX_SCHEMA",
+    "ArchitectureFamily",
     "CompatibilityAssessment",
     "CompatibilityDiagnostic",
     "CompatibilityError",

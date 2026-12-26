@@ -65,6 +65,8 @@ function decodeBootTimelineHistoryState(
 
 import { createAppModeController } from "../src/host/appMode";
 import { createAuthoringActionClient } from "../src/host/authoringActions";
+import { createReferenceConversionClient } from "../src/host/authoringActions";
+import { REFERENCE_CONVERSION_ROUTE } from "../src/contracts/referenceConversionCodec";
 import {
   AUTHORING_MEDIA_PREVIEW_ROUTE,
   createAuthoringMediaPreviewClient,
@@ -524,8 +526,9 @@ async function fixtureRoute(
     endpoint,
     JSON.parse(String(init.body ?? "{}")),
   )) as FixtureReply;
-  // Real route semantics: 2xx carries the body, every refusal is bodiless except a 409 that
-  // rides the conflict projection (`body` is then the projection, otherwise null).
+  // Real route semantics: 2xx carries the body, a 409 rides the conflict projection (`body` is
+  // then the projection, otherwise null), a typed authoring refusal carries its closed reason as
+  // the body, and every other refusal is bodiless.
   return fixtureResponse(
     reply.status >= 200 && reply.status < 300,
     reply.status,
@@ -566,6 +569,11 @@ setFetchApiHandler(async (path, init) => {
     if (path === PRODUCTION_AUTHORING_IMPORT_ROUTE)
       return fixtureRoute("/__nle_fixture/import", init);
   }
+  // The conversion job family is answered by the spec's own route handler, like the output job.
+  if (path.startsWith(REFERENCE_CONVERSION_ROUTE))
+    return window.fetch(path, init) as unknown as ReturnType<
+      typeof fixtureResponse
+    >;
   if (path === AUTHORING_OUTPUT_CAPABILITY_ROUTE) {
     capabilityReads += 1;
     if (capabilityDelayMs > 0)
@@ -752,6 +760,12 @@ const managedSequenceReattachStore =
   createBrowserManagedSequenceReattachStore();
 const sequenceCoordinator = createSequenceCoordinatorClient({ fetchApi });
 const authoringActions = createAuthoringActionClient({ fetchApi });
+const referenceConversionClient = createReferenceConversionClient({
+  fetchApi: fetchApi as unknown as (
+    route: string,
+    init: RequestInit,
+  ) => Promise<{ ok: boolean; status: number; json(): Promise<unknown> }>,
+});
 const authoringMediaPreviewClient = createAuthoringMediaPreviewClient({
   fetchApi: fetchApi as unknown as (
     route: string,
@@ -886,6 +900,7 @@ const deps: ShellDeps = Object.freeze({
   comfyPromptHistoryClient,
   sequenceCoordinator,
   authoringActions,
+  referenceConversionClient,
   authoringMediaPreviewClient,
   providerSettingsActions,
   productionMediaPreviewClient,

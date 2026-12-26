@@ -7,6 +7,7 @@ import { createAuthoringMediaSourceLeaseClient } from "./host/authoringMediaSour
 import { createOutputClient } from "./host/authoringOutputActions";
 import { createAuthoringOutputCapabilityClient } from "./host/authoringOutputCapabilityClient";
 import { createOutputPreview } from "./host/authoringOutputPreview";
+import { createReferenceConversionClient } from "./host/authoringActions";
 import { createBuildProvenanceClient } from "./host/buildProvenanceClient";
 import { createComfyPromptHistoryClient } from "./host/comfyPromptHistory";
 import { createDurationResolutionClient } from "./host/durationResolutionClient";
@@ -141,6 +142,14 @@ const sequenceCoordinator = createSequenceCoordinatorClient({
 
 const authoringActions = createAuthoringActionClient({
   fetchApi,
+});
+
+// The reference-video conversion job: reached only when an initialization asks for it.
+const referenceConversionClient = createReferenceConversionClient({
+  fetchApi: fetchApi as unknown as (
+    route: string,
+    init: RequestInit,
+  ) => Promise<{ ok: boolean; status: number; json(): Promise<unknown> }>,
 });
 
 const authoringMediaPreviewClient = createAuthoringMediaPreviewClient({
@@ -345,6 +354,7 @@ const deps: ShellDeps = Object.freeze({
   productionPlanningClient,
   managedQualificationClient,
   authoringMediaSourceLeaseClient,
+  referenceConversionClient,
   authoringOutputCapabilityClient,
   authoringOutputClient,
   authoringOutputPreview,

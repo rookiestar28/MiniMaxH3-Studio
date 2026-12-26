@@ -23,7 +23,7 @@ from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
-from typing import BinaryIO, Protocol, cast
+from typing import BinaryIO, Final, Protocol, cast
 
 from ..core.av_reconstruction import (
     AV_RECONSTRUCTION_RECEIPT_SCHEMA,
@@ -97,7 +97,13 @@ _TRANSACTION_DIR = re.compile(r"tx\.([0-9a-f]{64})\Z")
 _STATE_TEMP_FILE = re.compile(r"state\.([0-9a-f]{32})\.tmp\Z")
 _RECEIPT_TEMP_FILE = re.compile(r"([A-Za-z0-9][A-Za-z0-9_.:-]{0,127})\.json\.[0-9a-f]{32}\.tmp\Z")
 _LEASE_DIR = re.compile(r"h3-media-[A-Za-z0-9_-]{1,128}\Z")
-_LEASE_FILE = "artifact.bin"
+# CRITICAL: the closed set of file names a lease folder of a transaction may hold, one per folder.
+# `artifact.bin` is an output lease of `allocate_output`. `artifact.mp4` is the film join's copy of
+# the segments' pictures (`av_reconstruction_media.QualifiedAVMediaAdapter._copy_film_join`), made
+# in the transaction folder and left there when it cannot be deleted or the process dies while it
+# is written. A name a writer makes and this set lacks fails the clean-up of `abort` and `commit`,
+# which persists the whole store as disabled, and makes `recover` refuse the store.
+_LEASE_FILES: Final = frozenset({"artifact.bin", "artifact.mp4"})
 _TRANSACTION_MARKER = "transaction.json"
 
 
@@ -1102,7 +1108,7 @@ class PrivateAVReconstructionStore:
                 raise AVStoreError("cleanup_failed")
             lease_entries = self._bounded_entries(entry, maximum=1)
             if lease_entries:
-                if len(lease_entries) != 1 or lease_entries[0].name != _LEASE_FILE:
+                if len(lease_entries) != 1 or lease_entries[0].name not in _LEASE_FILES:
                     raise AVStoreError("cleanup_failed")
                 _safe_unlink(lease_entries[0], missing_ok=False)
             try:
@@ -1525,7 +1531,7 @@ class PrivateAVReconstructionStore:
                         raise AVStoreError("unsafe_recovery_entry")
                     lease_entries = self._bounded_entries(entry, maximum=1)
                     if lease_entries and (
-                        len(lease_entries) != 1 or lease_entries[0].name != _LEASE_FILE
+                        len(lease_entries) != 1 or lease_entries[0].name not in _LEASE_FILES
                     ):
                         raise AVStoreError("unsafe_recovery_entry")
                     if lease_entries:

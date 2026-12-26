@@ -28,6 +28,8 @@ COMPOSED_CLASSES = frozenset(
     {
         "AuthoringOutputRuntime",
         "AuthoringWorkspaceRegistry",
+        "ClipTransitionAuthority",
+        "ClipTransitionService",
         "InputGeometryRegistry",
         "ManagedModeQualificationRegistry",
         "ManagedSequenceService",
@@ -51,7 +53,18 @@ COMPOSED_CLASSES = frozenset(
 #: decides *how* it is built. Two answers to "how" is the drift this table exists to catch.
 COMPONENT_FACTORIES = (
     ("AUTHORING_OUTPUT", "comfyui_authoring_output_runtime", "build_authoring_output_runtime"),
+    (
+        "AUTHORING_REFERENCE_CONVERSION",
+        "authoring_reference_conversion",
+        "build_reference_conversion_registry",
+    ),
     ("AUTHORING_WORKSPACE", "comfyui_authoring_workspace", "build_registry"),
+    ("CLIP_TRANSITION", "clip_transition_service", "build_clip_transition_service"),
+    (
+        "CLIP_TRANSITION_AUTHORITY",
+        "clip_transition_authority",
+        "build_clip_transition_authority",
+    ),
     ("INPUT_GEOMETRY", "comfyui_input_geometry", "build_registry"),
     (
         "MANAGED_MODE_QUALIFICATION",

@@ -7,6 +7,7 @@ import {
   SEQUENCE_VISUAL_BINDING_SET_SCHEMA,
   SequenceMediaBindingError,
 } from "./sequenceMediaBindings";
+import type { ManagedAppModePreflight } from "./appMode";
 import { AppModeError } from "./appModeContract";
 import {
   assetChoiceFingerprint,
@@ -26,6 +27,8 @@ import type {
 } from "./managedSequenceClient";
 import {
   ManagedSerialSequenceRunnerError,
+  type ActiveSerialChild,
+  type ManagedReattachStore,
   type ManagedSerialChildPlan,
   type ManagedSerialSequenceStartIntent,
   type ManagedSerialReuseAuthority,
@@ -345,4 +348,108 @@ export function validateReuseAuthority(
     !fingerprint.test(reuse.terminalFingerprint)
   )
     throw new ManagedSerialSequenceRunnerError("child_authority_mismatch");
+}
+
+/** The identity of one Start: the same one may be asked again, another one is refused. */
+export function serialStartIdentity(
+  intent: ManagedSerialSequenceStartIntent,
+): string {
+  return sha256Text(
+    JSON.stringify({
+      authorization: intent.authorization,
+      qualification: intent.qualificationFingerprint,
+      segments: intent.segmentIds,
+      mode: intent.sequenceTaskMode ?? "t2va",
+      // Left out without a video, so the identity of every other start keeps its bytes.
+      opening: intent.openingSource?.source_identity.source_fingerprint,
+    }),
+  );
+}
+
+/** What `start_sequence` carries besides the authorized parent. */
+export function startSequenceFields(
+  intent: ManagedSerialSequenceStartIntent,
+): Record<string, unknown> {
+  return {
+    qualification_fingerprint: intent.qualificationFingerprint,
+    ...(intent.mediaBindings === undefined
+      ? {}
+      : { media_bindings: intent.mediaBindings }),
+    ...(intent.openingSource === undefined
+      ? {}
+      : { opening_source: intent.openingSource }),
+  };
+}
+
+/** The reload pointer of a started parent, or null for a parent that names no expiry. */
+export function startedReattachPointer(
+  parent: ParentAuthority,
+  openingSourceFingerprint: string | null,
+): Parameters<ManagedReattachStore["replace"]>[0] | null {
+  if (parent.parentExpiresAtEpochMs === null) return null;
+  return {
+    parentSequenceId: parent.parentSequenceId,
+    readAuthorityFingerprint: parent.readAuthorityFingerprint,
+    expiresAtEpochMs: parent.parentExpiresAtEpochMs,
+    // A reload loses the intent, and segment 1 may still have to be prepared.
+    ...(openingSourceFingerprint === null ? {} : { openingSourceFingerprint }),
+  };
+}
+
+/** What `bind_prepared_child` carries besides the authorized parent. */
+export function boundChildFields(
+  segmentId: string,
+  execution: ActiveSerialChild["execution"],
+  plan: ManagedSerialChildPlan,
+  preflight: ManagedAppModePreflight,
+): Record<string, unknown> {
+  return {
+    segment_id: segmentId,
+    eligible_execution_fingerprint: execution.fingerprint,
+    materialization_receipt_fingerprint:
+      execution.materializationReceiptFingerprint,
+    graph_fingerprint: preflight.observation.graph_fingerprint,
+    compiled_prompt_fingerprint:
+      preflight.observation.compiled_prompt_fingerprint,
+    owned_projection_fingerprint:
+      preflight.observation.owned_projection_fingerprint,
+    previous_owned_projection_fingerprint:
+      plan.previousOwnedProjectionFingerprint,
+    active_workflow_fingerprint: plan.activeWorkflowFingerprint,
+    correlation: {
+      schema: "h3.context.managed_child_correlation.v1",
+      pending_correlation_id: `managed.pending.${runnerRequestId(
+        "correlation",
+        execution.fingerprint,
+      ).slice(-40)}`,
+      execution_node_id: preflight.productShellNodeId,
+    },
+    observation: preflight.observation,
+  };
+}
+
+/** A prepared child before anything of it is queued or recorded. */
+export function freshSerialChild(
+  execution: ActiveSerialChild["execution"],
+  child: ActiveSerialChild["child"],
+  plan: ManagedSerialChildPlan,
+  timeoutMs: number,
+): ActiveSerialChild {
+  return {
+    execution,
+    child,
+    plan,
+    coordinator: null,
+    queuePromptId: null,
+    timeoutMs,
+    writtenOwnedProjectionFingerprint: null,
+    runningChildRecorded: false,
+    runningRecorded: false,
+    artifactChildRecorded: false,
+    artifactRecordedByParent: false,
+    terminalChildRecorded: false,
+    terminalKind: null,
+    terminalFingerprint: null,
+    childReleased: false,
+  };
 }

@@ -11,6 +11,10 @@ nothing and grants only what the server bound it to (the continuation registry a
 
 Arithmetic and refusals live in ``core/sequence_continuation.py`` (pure); the bytes live in
 ``adapters/sequence_continuation_store.py`` (in process, no file). This module only moves tensors.
+
+The same two nodes carry the graph of a clip transition. Its handles belong to
+``adapters/clip_transition_authority.py``, which is asked first: Tail then returns one of the two
+windows, and Finish keeps the middle of the decode between them.
 """
 
 from __future__ import annotations
@@ -18,6 +22,7 @@ from __future__ import annotations
 from typing import Any, Final
 
 from .adapters import comfyui_sequence_continuation as host
+from .adapters.clip_transition_frames import TransitionWindow, finish_transition
 from .core.sequence_continuation import (
     CONTINUATION_ROUTE,
     HANDLE_PATTERN,
@@ -55,6 +60,17 @@ def _registry() -> Any:
 
     return composition_root.component(
         composition_root.SEQUENCE_CONTINUATION, SequenceContinuationRegistry
+    )()
+
+
+def _transitions() -> Any:
+    """The process's transition handles, reached late so this module imports no host."""
+
+    from .adapters import composition_root
+    from .adapters.clip_transition_authority import ClipTransitionAuthority
+
+    return composition_root.component(
+        composition_root.CLIP_TRANSITION_AUTHORITY, ClipTransitionAuthority
     )()
 
 
@@ -99,7 +115,10 @@ def finish_segment(
     # change forces a cut). Comparing with the handle's bound instead, or with a template default,
     # is the fixed-canvas check that refused every join on the supplied host's 864x480 template.
     bounded_geometry(width, height, binding.width, binding.height)
-    if binding.trim_frames:
+    # IMPORTANT: a pinned segment decodes at its predecessor's size. Segment 1 of a plan that
+    # continues a user's video has no predecessor segment: the video's size is not the canvas's,
+    # and segment 1 sets the size of the chain, so only that one is not compared.
+    if binding.trim_frames and not binding.opening:
         predecessor = registry.store.geometry(binding.sequence_id, binding.ordinal - 1)
         if predecessor != (width, height):
             raise SequenceContinuationError("continuation_geometry")
@@ -156,14 +175,51 @@ def finish_segment(
     return trimmed_images, trimmed_audio
 
 
-def tail_segment(registry: Any, handle: object) -> tuple[Any, dict[str, Any]]:
-    """Redeem a consume handle and return the stored pin window as IMAGE and AUDIO."""
+def finish_try(authority: Any, handle: str, images: Any, audio: Any) -> tuple[Any, dict[str, Any]]:
+    """Finish of a transition: keep the middle between its two windows and check the move.
+
+    CRITICAL: as for a segment, the redemption comes first and the handle is spent even when a later
+    check fails. No tail is recorded, and the check's numbers stay with the handle, not in a log.
+    """
+
+    grant = authority.redeem_capture(handle)
+    windows = []
+    for payload in (grant.left, grant.right):
+        frames, sound = window_tensors(payload)
+        windows.append(TransitionWindow(frames, None if sound is None else sound["waveform"][0]))
+    finished = finish_transition(
+        images,
+        audio,
+        left=windows[0],
+        right=windows[1],
+        width=grant.width,
+        height=grant.height,
+    )
+    authority.record_check(handle, finished.check)
+    return finished.images, finished.audio
+
+
+def tail_segment(registry: Any, handle: object) -> tuple[Any, dict[str, Any] | None]:
+    """Redeem a consume handle and return the stored pin window as IMAGE and AUDIO.
+
+    AUDIO is None for an opening video without a sound track: the official guide node then pins
+    the pictures alone.
+    """
 
     binding = registry.redeem(handle, HandleRole.CONSUME)
     payload = registry.store.read(binding.sequence_id, binding.tail_ordinal)
     # The successor has not decoded yet, so its size is compared at its Finish; here the stored
     # size must lie within the bound, and the bytes below must match that recorded size.
     bounded_geometry(payload.width, payload.height, binding.width, binding.height)
+    return window_tensors(payload)
+
+
+def window_tensors(payload: Any) -> tuple[Any, dict[str, Any] | None]:
+    """A held window as IMAGE and AUDIO, after its bytes were held to its geometry.
+
+    AUDIO is None for a window without sound.
+    """
+
     # CRITICAL: assert the exact extents here, before the official ``MiniMaxH3AddGuide`` sees them.
     # That node silently crops an image batch down to ``17k + 5`` frames by dropping frames and
     # crops audio only to the video's remaining duration; it never checks that the audio matches
@@ -175,7 +231,8 @@ def tail_segment(registry: Any, handle: object) -> tuple[Any, dict[str, Any]]:
     sample_bytes = payload.channels * PCM_BYTES_PER_SAMPLE
     if len(payload.frames) % frame_bytes != 0 or len(payload.frames) // frame_bytes != PIN_FRAMES:
         raise SequenceContinuationError("continuation_extent_video")
-    if len(payload.pcm) % sample_bytes != 0 or len(payload.pcm) // sample_bytes != PIN_SAMPLES:
+    silent = payload.channels == 0
+    if len(payload.pcm) != PIN_SAMPLES * sample_bytes:
         raise SequenceContinuationError("continuation_extent_audio")
     torch = host.torch_module()
     frames = (
@@ -184,6 +241,8 @@ def tail_segment(registry: Any, handle: object) -> tuple[Any, dict[str, Any]]:
         .float()
         / 255.0
     )
+    if silent:
+        return frames, None
     pcm = torch.frombuffer(bytearray(payload.pcm), dtype=torch.float32).reshape(
         1, payload.channels, PIN_SAMPLES
     )
@@ -213,7 +272,10 @@ class H3SequenceContinuationTailNode:
         problem = _handle_problem(handle)
         return True if problem is None else problem
 
-    def execute(self, handle: str) -> tuple[Any, dict[str, Any]]:
+    def execute(self, handle: str) -> tuple[Any, dict[str, Any] | None]:
+        transitions = _transitions()
+        if transitions.owns(handle):
+            return window_tensors(transitions.redeem_window(handle))
         return tail_segment(_registry(), handle)
 
 
@@ -251,6 +313,9 @@ class H3SequenceContinuationFinishNode:
     def execute(
         self, images: Any, audio: dict[str, Any], handle: str
     ) -> tuple[Any, dict[str, Any]]:
+        transitions = _transitions()
+        if transitions.owns(handle):
+            return finish_try(transitions, handle, images, audio)
         return finish_segment(_registry(), handle, images, audio)
 
 
@@ -273,5 +338,7 @@ __all__ = [
     "H3SequenceContinuationFinishNode",
     "H3SequenceContinuationTailNode",
     "finish_segment",
+    "finish_try",
     "tail_segment",
+    "window_tensors",
 ]

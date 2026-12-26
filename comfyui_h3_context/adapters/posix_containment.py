@@ -6,20 +6,38 @@ import errno
 import json
 import os
 import re
-import select
 import signal
 import subprocess
 import sys
 import time
 import uuid
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, BinaryIO
 
 from .posix_exec_pin import PosixPinnedExecutable, _close_descriptors, pin_system_helper
-from .posix_job_supervisor import CONFIG_LIMIT, SCHEMA, STATUS_LIMIT, validate_config
+from .posix_job_supervisor import (
+    CONFIG_LIMIT,
+    SCHEMA,
+    STATUS_LIMIT,
+    pidfd_fallback_probe,
+    pidfd_open,
+    pidfd_send_signal,
+    validate_config,
+    wait_ready,
+)
+
+# The process a job hands to its owner. This module is the seam that owns `subprocess`.
+ToolProcess = subprocess.Popen[bytes]
+
+
+def tool_environment(temporary: Path) -> dict[str, str]:
+    """The only environment a media tool of the editor receives on Linux."""
+    # CRITICAL: every ffmpeg and ffprobe child takes its map from here. The server's environment
+    # (credentials, proxy settings, library paths) must not reach a tool; never merge os.environ.
+    return {"LC_ALL": "C", "TMPDIR": str(temporary), "AV_LOG_FORCE_NOCOLOR": "1"}
 
 
 @dataclass(frozen=True)
@@ -40,6 +58,9 @@ class JobLimits:
                 argv=["tool"],
                 limits=asdict(self),
                 execution=dict(mode="fd_verified", identity=[0, 1, 1, 0, 0]),
+                descriptors=[],
+                environment={},
+                cwd="/",
             )
         )
 
@@ -63,6 +84,16 @@ class JobStats:
     max_rss_kib: float
     cgroup_memory_peak: int | None = None
     cgroup_cpu_usec: int | None = None
+    limits_verified: bool = False
+
+    @property
+    def peak_committed_bytes(self) -> int:
+        """Linux has no committed-memory figure: the scope's `memory.peak`, else the tool's peak
+        resident size. It is never compared with the Windows figure."""
+
+        if self.cgroup_memory_peak is not None:
+            return self.cgroup_memory_peak
+        return int(self.max_rss_kib * 1024)
 
 
 def cgroup_prefix(unit: str, limits: JobLimits) -> tuple[str, ...]:
@@ -94,8 +125,13 @@ def probe_containment() -> ContainmentCapability:
         return _PROBE
     if (
         sys.platform != "linux"
-        or not all(hasattr(os, name) for name in ("pidfd_open", "fork"))
-        or not hasattr(signal, "pidfd_send_signal")
+        or not hasattr(os, "fork")
+        # Where the interpreter lacks a wrapper, the kernel call stands in if one real use works.
+        or not (
+            hasattr(os, "pidfd_open")
+            and hasattr(signal, "pidfd_send_signal")
+            or pidfd_fallback_probe()
+        )
     ):
         return ContainmentCapability("unavailable", "native_primitives_unavailable")
     bus = Path(f"/run/user/{os.geteuid()}/bus")
@@ -134,7 +170,7 @@ def _write_config(fd: int, payload: bytes) -> None:
     view = memoryview(payload)
     while view:
         remaining = deadline - time.monotonic()
-        if remaining <= 0 or not select.select([], [fd], [], remaining)[1]:
+        if remaining <= 0 or not wait_ready((fd,), remaining, write=True):
             raise RuntimeError("job_startup_deadline")
         try:
             count = os.write(fd, view)
@@ -321,6 +357,9 @@ class PosixJob:
         pin: PosixPinnedExecutable,
         argv: tuple[str, ...],
         *,
+        descriptors: tuple[int, ...],
+        environment: Mapping[str, str],
+        cwd: str | os.PathLike[str],
         stdin: int | BinaryIO = subprocess.DEVNULL,
         stdout: int | BinaryIO = subprocess.DEVNULL,
         stderr: int | BinaryIO = subprocess.DEVNULL,
@@ -332,6 +371,9 @@ class PosixJob:
         pin.validate()
         if not isinstance(argv, tuple) or not argv or argv[0] != str(pin.path):
             raise ValueError("job_executable_mismatch")
+        if not isinstance(descriptors, tuple) or pin.fd in descriptors:
+            raise ValueError("invalid_job_descriptors")
+        directory = os.fspath(cwd)
         observed = os.fstat(pin.fd)
         config = validate_config(
             dict(
@@ -348,8 +390,14 @@ class PosixJob:
                         observed.st_ctime_ns,
                     ],
                 ),
+                descriptors=list(descriptors),
+                environment=dict(environment),
+                cwd=directory,
             )
         )
+        # Checked before any pipe exists, so a closed number cannot be taken over by one of ours.
+        for fd in descriptors:
+            os.fstat(fd)
         payload = json.dumps(config, allow_nan=False, separators=(",", ":")).encode("utf-8")
         if len(payload) > CONFIG_LIMIT:
             raise ValueError("job_config_too_large")
@@ -377,7 +425,7 @@ class PosixJob:
                 str(status_w),
                 str(pin.fd),
             )
-            transferred = (config_r, life_r, status_w, pin.fd)
+            transferred = (config_r, life_r, status_w, pin.fd, *descriptors)
             # CRITICAL: owner-only life_w must never enter pass_fds. Otherwise owner SIGKILL
             # would leave another writer alive and suppress the supervisor's EOF teardown.
             if self.mode == "cgroup_scope":
@@ -414,7 +462,7 @@ class PosixJob:
                 os.close(fd)
             self._lifeline, self._status = life_w, status_r
             pending.difference_update({life_w, status_r})
-            self._pidfd = os.pidfd_open(self.process.pid)
+            self._pidfd = pidfd_open(self.process.pid, os)
             if self.mode == "cgroup_scope":
                 self._admit_scope()
             pin.validate()
@@ -469,7 +517,16 @@ class PosixJob:
                 self._scope_teardown_done = False
                 self.mode = "supervisor"
                 self.reason = "cgroup_scope_unavailable"
-                return self.spawn(pin, argv, stdin=stdin, stdout=stdout, stderr=stderr)
+                return self.spawn(
+                    pin,
+                    argv,
+                    descriptors=descriptors,
+                    environment=environment,
+                    cwd=cwd,
+                    stdin=stdin,
+                    stdout=stdout,
+                    stderr=stderr,
+                )
             raise
 
     def close_lifeline(self) -> None:
@@ -491,9 +548,7 @@ class PosixJob:
         os.set_blocking(self._status, False)
         payload = bytearray()
         while time.monotonic() < deadline:
-            if select.select([self._status], [], [], min(0.1, max(0, deadline - time.monotonic())))[
-                0
-            ]:
+            if wait_ready((self._status,), min(0.1, max(0, deadline - time.monotonic()))):
                 part = os.read(self._status, STATUS_LIMIT + 1 - len(payload))
                 if not part:
                     break
@@ -508,7 +563,15 @@ class PosixJob:
             value = json.loads(payload)
             if (
                 not isinstance(value, dict)
-                or set(value) != {"schema", "reason", "exit_code", "cleanup_succeeded", "usage"}
+                or set(value)
+                != {
+                    "schema",
+                    "reason",
+                    "exit_code",
+                    "cleanup_succeeded",
+                    "limits_verified",
+                    "usage",
+                }
                 or value["schema"] != SCHEMA
             ):
                 raise ValueError
@@ -522,6 +585,7 @@ class PosixJob:
                 raise ValueError
             if (
                 type(value["cleanup_succeeded"]) is not bool
+                or type(value["limits_verified"]) is not bool
                 or value["exit_code"] is not None
                 and type(value["exit_code"]) is not int
             ):
@@ -575,6 +639,14 @@ class PosixJob:
                 cleanup = False
         scope_empty = self._teardown_scope()
         cleanup = cleanup and scope_empty
+        # CRITICAL: true only when every limit was read back where it is enforced. In a scope the
+        # memory, swap and task limits were read at admission; without one the memory limit is
+        # enforced by `RLIMIT_AS`, so a job that set none is not verified.
+        verified = value["limits_verified"] and (
+            self._cgroup is not None
+            if self.mode == "cgroup_scope"
+            else self.limits.address_space_bytes is not None
+        )
         self._stats = JobStats(
             self.mode,
             value["reason"],
@@ -584,10 +656,18 @@ class PosixJob:
             float(usage["max_rss_kib"]),
             peak,
             cpu,
+            verified,
         )
         return self._stats
 
     def close(self) -> None:
+        try:
+            self._release_owner()
+        except subprocess.TimeoutExpired as error:
+            # Callers catch built-in errors; only this module imports `subprocess`.
+            raise TimeoutError("job_cleanup_timed_out") from error
+
+    def _release_owner(self) -> None:
         if sys.platform != "linux":
             raise RuntimeError("native_supervisor_unavailable")
         if self._closed:
@@ -647,7 +727,7 @@ class PosixJob:
                         # before dispatch may prevent the signal and the reap may time out;
                         # lifeline EOF is the primary teardown.
                         try:
-                            signal.pidfd_send_signal(self._pidfd, signal.SIGKILL)
+                            pidfd_send_signal(self._pidfd, signal.SIGKILL, signal)
                         except ProcessLookupError:
                             pass
                         except BaseException as error:

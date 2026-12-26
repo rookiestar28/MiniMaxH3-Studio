@@ -113,7 +113,11 @@ export function saveIndicatorModel(
               : authoring.status === "error" || authoring.status === "gone"
                 ? [
                     "failed",
-                    plainReason(locale, "editFailed", authoring.reason),
+                    plainReason(
+                      locale,
+                      "editFailed",
+                      authoring.refusal ?? authoring.reason,
+                    ),
                   ]
                 : rejection !== null
                   ? [

@@ -141,7 +141,9 @@
         "frontend/src/host/authoringMediaSourceLease.ts",
         "frontend/src/host/authoringOutputCapabilityClient.ts",
         "frontend/src/host/buildProvenanceClient.ts",
+        "frontend/src/host/clipTransitionClient.ts",
         "frontend/src/host/comfyPromptHistory.ts",
+        "frontend/src/host/comfyPromptQueue.ts",
         "frontend/src/host/durationResolutionClient.ts",
         "frontend/src/host/generationProfileClient.ts",
         "frontend/src/host/hostModuleTypes.ts",
@@ -164,6 +166,7 @@
         "frontend/src/host/sequenceCoordinator.ts",
         "frontend/src/host/sidebarActions.ts",
         "frontend/src/host/workspaceStateClient.ts",
+        "frontend/src/lifecycle/nleClipTransition.ts",
         "frontend/src/lifecycle/nleWorkspaceSession.ts"
       ],
       "readiness_states": [
@@ -293,6 +296,7 @@
         "frontend/src/host/productionSession.ts",
         "frontend/src/lifecycle/appModeCorrelation.ts",
         "frontend/src/lifecycle/appModeSession.ts",
+        "frontend/src/lifecycle/extensionRegistration.tsx",
         "frontend/src/lifecycle/managedProjectMember.ts",
         "frontend/src/lifecycle/presentationBinding.tsx"
       ],
@@ -314,7 +318,10 @@
         "frontend/src/host/canvasOwnedWrite.ts",
         "frontend/src/host/hostModuleTypes.ts",
         "frontend/src/host/productionManagedChildResolver.ts",
-        "frontend/src/lifecycle/nleWorkspaceSession.ts"
+        "frontend/src/host/userCanvas.ts",
+        "frontend/src/lifecycle/extensionRegistration.tsx",
+        "frontend/src/lifecycle/nleWorkspaceSession.ts",
+        "frontend/src/lifecycle/tabKeptEdit.ts"
       ],
       "readiness_states": [
         "ready",

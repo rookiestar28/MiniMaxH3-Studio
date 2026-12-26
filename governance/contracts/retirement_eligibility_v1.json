@@ -1,5 +1,5 @@
 {
-  "fingerprint": "sha256:e05fc18eeac0b2d72ec320043a65ecf2faca39305c900483b68dff1b77ded1c5",
+  "fingerprint": "sha256:203f562290e2e1e62ebc08780a7e59853766d7eaa69432c99baf82e3cf37f674",
   "retired": [
     {
       "contract_id": "comfyui-h3-context://contracts/base_assistant_v1.schema.json",
@@ -225,6 +225,40 @@
         "states no inventoried wire's shape, so there is no redundancy to remove"
       ],
       "schema_path": "governance/contracts/authoring_output_v1.schema.json",
+      "verdict": "no_redundancy"
+    },
+    {
+      "contract_id": "comfyui-h3-context://contracts/authoring_reference_conversion_request_v1.schema.json",
+      "described_wires": [],
+      "external_consumers": [],
+      "hidden_consumers": [],
+      "internal_consumers": [
+        "scripts/authoring_reference_conversion_schemas.py",
+        "scripts/change_lane.py",
+        "scripts/derived_artifacts.py",
+        "tests/fixtures/m23_48_derived_artifact_graph_v1.json"
+      ],
+      "reasons": [
+        "states no inventoried wire's shape, so there is no redundancy to remove"
+      ],
+      "schema_path": "governance/contracts/authoring_reference_conversion_request_v1.schema.json",
+      "verdict": "no_redundancy"
+    },
+    {
+      "contract_id": "comfyui-h3-context://contracts/authoring_reference_conversion_status_v1.schema.json",
+      "described_wires": [],
+      "external_consumers": [],
+      "hidden_consumers": [],
+      "internal_consumers": [
+        "scripts/authoring_reference_conversion_schemas.py",
+        "scripts/change_lane.py",
+        "scripts/derived_artifacts.py",
+        "tests/fixtures/m23_48_derived_artifact_graph_v1.json"
+      ],
+      "reasons": [
+        "states no inventoried wire's shape, so there is no redundancy to remove"
+      ],
+      "schema_path": "governance/contracts/authoring_reference_conversion_status_v1.schema.json",
       "verdict": "no_redundancy"
     },
     {

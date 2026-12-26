@@ -53,14 +53,14 @@
     },
     {
       "authority_id": "pure_core",
-      "declared": 990,
+      "declared": 991,
       "level": "pure_core",
-      "names_digest": "sha256:282b076bd0c39f9cd7b6e1ef01a8714ea0d235a9ff51399bbf8fdccc34b7bb37",
+      "names_digest": "sha256:9a1b01494c64ff0da598d7aa88d7cfa6c9725f8d84f097336f02baa71692a6a4",
       "path": "comfyui_h3_context/core/__init__.py"
     }
   ],
-  "fingerprint": "sha256:608f1d5f7fdd275ef3282a856dbdf39b162d958c6f69a4cc40b17cb99aea24bc",
-  "hub_consumed": 981,
+  "fingerprint": "sha256:25af28a60a32f55df15f9a2d9349227779760a0111ee1166c9d6025c096e3df5",
+  "hub_consumed": 982,
   "hub_unverified": 9,
   "notes": [
     "The package authority is the consumer promise. Pure values it exposes stay in the pure-core authority; names that need node metadata remain package facades.",

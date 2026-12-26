@@ -593,6 +593,40 @@ def _bound_graph(
         store.close()
 
 
+# The only allowed difference from the base program: the two frame-selection sums are balanced
+# trees, because FFmpeg refuses an expression nested deeper than 100 (eval.c, MAX_DEPTH), which a
+# flat "+" join reaches at 101 source frames. With that undone the program is the base's, byte for
+# byte.
+_SUM_TERM = re.compile(r"eq\(n,\d+\)|eq\(N,\d+\)\*\d+")
+_BALANCED_PROGRAM = "99f97fa4fca295678592dee28b3852874492d29d0ec91d2d6da347487c22a44e"  # noqa: E501  # pragma: allowlist secret
+
+
+def _sum_at(program: str, start: int) -> tuple[str, int] | None:
+    """The terms of the selection sum at ``start``, joined flat, and where that sum ends."""
+    term = _SUM_TERM.match(program, start)
+    if term is not None:
+        return term.group(), term.end()
+    if not program.startswith("(", start):
+        return None
+    left = _sum_at(program, start + 1)
+    if left is None or not program.startswith("+", left[1]):
+        return None
+    right = _sum_at(program, left[1] + 1)
+    if right is None or not program.startswith(")", right[1]):
+        return None
+    return f"{left[0]}+{right[0]}", right[1] + 1
+
+
+def _with_flat_sums(program: str) -> str:
+    pieces: list[str] = []
+    index = 0
+    while index < len(program):
+        found = _sum_at(program, index)
+        piece, index = (program[index], index + 1) if found is None else found
+        pieces.append(piece)
+    return "".join(pieces)
+
+
 def test_an_unadjusted_program_is_the_base_program_byte_for_byte(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -600,13 +634,15 @@ def test_an_unadjusted_program_is_the_base_program_byte_for_byte(
     (tmp_path / "base").mkdir()
     # The program reads no renderer profile: it is the base's under the current command list too.
     graph, _, _ = _bound_graph(tmp_path / "current", ())
-    assert _sha(graph) == BASE_IDENTITY["bound_video_plan.filter_graph"]
+    assert _sha(_with_flat_sums(graph)) == BASE_IDENTITY["bound_video_plan.filter_graph"]
+    assert _sha(graph) == _BALANCED_PROGRAM
     # Under the base's profile the plan it is made from is the base's as well.
     monkeypatch.setattr(render_planner, "NLE_OPERATION_IDS", _base_operation_list())
     monkeypatch.setattr(render_planner, "RENDER_PRIMITIVE_IDS", BASE_RENDER_PRIMITIVE_IDS)
     graph, _, identity = _bound_graph(tmp_path / "base", ())
     assert identity == {key: BASE_IDENTITY[key] for key in identity}
-    assert _sha(graph) == BASE_IDENTITY["bound_video_plan.filter_graph"]
+    assert _sha(_with_flat_sums(graph)) == BASE_IDENTITY["bound_video_plan.filter_graph"]
+    assert _sha(graph) == _BALANCED_PROGRAM
 
 
 def test_an_adjusted_clip_gets_its_filters_on_its_run_and_nothing_else_changes(

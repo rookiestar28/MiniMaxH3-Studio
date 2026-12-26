@@ -23,7 +23,13 @@ from typing import NamedTuple
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = "h3-context-tooling-retirement/1"
 MAX_TRACKED_FILES = 4_096
-MAX_FILE_BYTES = 4 * 1024 * 1024
+# CRITICAL: the generated sidebar bundle is the largest tracked text file, and it is scanned as
+# a reader like every other tracked text file. It passed 4 MiB with the 1.5.0 merges and the
+# census then refused it, which failed the policy tests on dev itself. 8 MiB restores the census
+# with room for growth. The aggregate budget below still bounds the whole scan (about 50 MB are
+# scanned today). Do not lower this budget below the bundle's size, and do not skip the bundle
+# silently instead: a skipped file cannot supply reader evidence.
+MAX_FILE_BYTES = 8 * 1024 * 1024
 MAX_SCANNED_BYTES = 64 * 1024 * 1024
 MAX_CONSUMERS = 1_024
 MAX_RATIONALE = 240
@@ -125,6 +131,10 @@ MANUAL_RETENTIONS: Mapping[str, str] = {
     ),
     "scripts/m22_10_source_drift_fixture.py": (
         "current byte-identical generator and check for the source-drift v2 fixture"
+    ),
+    "scripts/render_qualification/run_corpus.py": (
+        "entry point a maintainer starts by hand to run the fixed corpus phases of a renderer "
+        "qualification"
     ),
 }
 

@@ -26,6 +26,7 @@ import {
   decodePublicCompositionAsset,
   decodePublicCompositionSnapshot,
   INDEPENDENT_AUDIO_COMMAND_NAMESPACE,
+  MAX_LANDMARKS,
   NLE_OPERATION_IDS,
   type CompositionClip,
   type CompositionTrack,
@@ -63,6 +64,171 @@ export const TIMELINE_RECEIPT_SCHEMA_V2 =
   "h3.context.timeline_receipt.v2" as const;
 export const TIMELINE_HISTORY_PROJECTION_SCHEMA_V2 =
   "h3.context.timeline_history_projection.v2" as const;
+
+// The body of a typed refusal (any non-success answer other than a 409 conflict): one schema id
+// and one code of the closed vocabulary the route publishes. The list mirrors the route's
+// vocabulary; a committed fixture pins both sides, so a code added on one side alone fails a test.
+export const AUTHORING_REFUSAL_SCHEMA =
+  "h3.context.authoring_workbench.refusal.v1" as const;
+export const AUTHORING_REFUSAL_FALLBACK = "refusal_unclassified" as const;
+const MAX_REFUSAL_BYTES = 128;
+export const AUTHORING_REFUSAL_CODES: readonly string[] = [
+  "accepted_authority_mismatch",
+  "adapter_unavailable",
+  "artifact_not_ready",
+  "associated_editor_gone",
+  "associated_editor_mismatch",
+  "audio_already_bound",
+  "audio_editing_deferred",
+  "authoring_gone",
+  "authoring_profile_mismatch",
+  "authoring_seed_unavailable",
+  "authoring_stale",
+  "availability_producer_conflict",
+  "cancelled",
+  "capacity",
+  "capacity_aggregate",
+  "capacity_audio_total",
+  "capacity_image",
+  "capacity_paired_audio",
+  "capacity_standalone_audio",
+  "capacity_video",
+  "context_unavailable",
+  "destination_mismatch",
+  "dirty_recovery_protected",
+  "duplicate_fact",
+  "duplicate_source",
+  "facts_bounds",
+  "font_glyph_unsupported",
+  "font_manifest_changed",
+  "generation_exhausted",
+  "generation_mismatch",
+  "image_capacity",
+  "image_copy_busy",
+  "image_runtime_unavailable",
+  "initialization_currentness_conflict",
+  "initialization_projection_invalid",
+  "initialization_revision_conflict",
+  "initialization_unavailable",
+  "integer_bounds",
+  "internal_invariant",
+  "invalid_availability",
+  "invalid_capacity",
+  "invalid_command",
+  "invalid_facts",
+  "invalid_fingerprint",
+  "invalid_identifier",
+  "invalid_integer",
+  "invalid_intent",
+  "invalid_kind",
+  "invalid_receipt",
+  "invalid_state",
+  "kind_duration",
+  "kind_mismatch",
+  "legacy_prefix_bounds",
+  "lineage_mismatch",
+  "missing_duration",
+  "output_unknown",
+  "output_unsupported",
+  "preview_authority_mismatch",
+  "preview_clip_unknown",
+  "preview_deadline",
+  "preview_request_invalid",
+  "preview_source_too_long",
+  "preview_source_unsupported",
+  "preview_stale",
+  "production_gone",
+  "production_owner_mismatch",
+  "production_request_invalid",
+  "production_stale",
+  "receipt_released",
+  "reference_codec_unsupported",
+  "reference_colour_unsupported",
+  "reference_container_unsupported",
+  "reference_conversion_failed",
+  "reference_conversion_required",
+  "reference_copy_too_large",
+  "reference_too_long",
+  "refusal_unclassified",
+  "registry_mismatch",
+  "relation_incomplete",
+  "render_snapshot_unavailable",
+  "render_sources_unavailable",
+  "reorder_bounds",
+  "request_invalid",
+  "request_replay_mismatch",
+  "resource_limit",
+  "revision_bounds",
+  "soundtrack_already_included",
+  "source_cancelled",
+  "source_capture_busy",
+  "source_count_exceeded",
+  "source_deadline_invalid",
+  "source_facts_mismatch",
+  "source_id_invalid",
+  "source_mismatch",
+  "source_not_bound",
+  "source_not_found",
+  "source_origin_unregistered",
+  "source_release_failed",
+  "source_replaced",
+  "source_stale",
+  "source_timeout",
+  "source_unavailable",
+  "source_unsupported",
+  "stale_availability",
+  "stale_revision",
+  "store_closed",
+  "timed_duration",
+  "timed_out",
+  "timeline_history_already_bound",
+  "timeline_history_profile_mismatch",
+  "timeline_history_unavailable",
+  "timeline_initialization_busy",
+  "timeline_request_mismatch",
+  "timeline_snapshot_invalid",
+  "unknown_audio",
+  "unknown_source",
+  "unknown_video",
+  "unsupported_profile",
+  "video_facts_invalid",
+  "video_facts_unavailable",
+  "video_facts_unsupported",
+  "workspace_busy",
+  "workspace_capacity",
+  "workspace_gone",
+  "workspace_unavailable",
+];
+const refusalCodes: ReadonlySet<string> = new Set(AUTHORING_REFUSAL_CODES);
+
+// CRITICAL: this decode is tolerant by design and must never throw. A refusal means the request was
+// not applied, so a body that is missing, malformed or outside the closed vocabulary leaves the
+// reason undefined and the caller keeps the answer it derived from the status. Do not reuse a
+// decode that throws here: for a mutation a throw reads as "outcome unknown" and starts a
+// reconcile read for a request that was refused.
+export function decodeAuthoringRefusal(value: unknown): string | undefined {
+  if (value === null || typeof value !== "object" || Array.isArray(value))
+    return undefined;
+  const record = value as Record<string, unknown>;
+  const keys = Object.keys(record);
+  if (
+    keys.length !== 2 ||
+    record.schema !== AUTHORING_REFUSAL_SCHEMA ||
+    typeof record.code !== "string" ||
+    !refusalCodes.has(record.code)
+  )
+    return undefined;
+  try {
+    if (
+      new TextEncoder().encode(JSON.stringify(record)).length >
+      MAX_REFUSAL_BYTES
+    )
+      return undefined;
+  } catch {
+    return undefined;
+  }
+  return record.code;
+}
 // The one frozen availability producer identity ( metadata); the backend
 // refuses any other value at its wire, and this constant is the only place the
 // frontend spells it.
@@ -1967,7 +2133,10 @@ export function decodeNleAuthoringStateV2(value: unknown): NleAuthoringStateV2 {
       decodePublicCompositionAsset,
     ),
   );
-  if (assets.reduce((sum, asset) => sum + asset.landmarks.length, 0) > 2_048)
+  if (
+    assets.reduce((sum, asset) => sum + asset.landmarks.length, 0) >
+    MAX_LANDMARKS
+  )
     throw new Error("authoring landmarks exceed the profile");
   const tracks = Object.freeze(
     resourceArray(wire.tracks, 1, 8, "authoring tracks").map(

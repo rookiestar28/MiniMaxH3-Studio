@@ -18,6 +18,8 @@ export default defineConfig({
     // The closed open diagnostic a failed integrated-shell open attaches for the hermetic CI.
     "journeys/integratedShellDiagnostics.spec.ts",
     "journeys/nleWorkspace.spec.ts",
+    // A plan refused by a populated project makes no picture; the new project is planned again.
+    "journeys/nlePlannedProject.spec.ts",
     // empty-capable V2 authoring, content extent, and the V1 render boundary.
     "journeys/m25_57ContentExtent.spec.ts",
     // Persistent authoring position across preview failure, rebind and content shrink.
@@ -60,6 +62,9 @@ export default defineConfig({
     "journeys/nleSemanticImportIntegration.spec.ts",
     "journeys/nleSemanticAudioSurfaceNegatives.spec.ts",
     "journeys/nleProductionImport.spec.ts",
+    // A refused edit names its reason in the save status, through the real session and client.
+    "journeys/authoringRefusalReason.spec.ts",
+    "journeys/authoringReferenceConversion.spec.ts",
     "journeys/m25_56AudioObserver.spec.ts",
     // one clip audio envelope measured in the captured preview and the decoded final.
     "journeys/m25_77ClipAudioParity.spec.ts",
@@ -137,6 +142,10 @@ export default defineConfig({
     "journeys/duration.spec.ts",
     "journeys/managedLifecycle.spec.ts",
     "journeys/managedSequence.spec.ts",
+    // a longer video that starts from the end of one the user has.
+    "journeys/openingVideo.spec.ts",
+    // a generated transition between two clips, with one try and with two.
+    "journeys/nleClipTransition.spec.ts",
     "journeys/frameSequence.spec.ts",
     "journeys/visualReferenceSequence.spec.ts",
     // fast generation in the Sidebar, in the NLE sequence workspace and on managed sequences.

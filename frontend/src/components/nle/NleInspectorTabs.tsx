@@ -3,6 +3,10 @@
 // once, at an explicit release, Enter, Apply, or Reset boundary.
 
 import {
+  ClipTransitionPanel,
+  type ClipTransitionBinding,
+} from "./ClipTransitionPanel";
+import {
   useEffect,
   useId,
   useLayoutEffect,
@@ -96,6 +100,8 @@ export type NleInspectorTabsProps = Readonly<{
   authoring: AuthoringViewState;
   onIntent(intent: AuthoringIntent): Promise<void>;
   retention?: SidebarRetention;
+  /** Absent where no host can generate: the transition's control is then not offered. */
+  transition?: ClipTransitionBinding;
 }>;
 
 const COPY = {
@@ -769,6 +775,7 @@ export function NleInspectorTabs({
   authoring,
   onIntent,
   retention,
+  transition,
 }: NleInspectorTabsProps) {
   const text = nleCopy(locale);
   const selected = selection
@@ -821,6 +828,15 @@ export function NleInspectorTabs({
           selectionStatus={fill(text.inspector.selection, {
             count: selected.length,
           })}
+        />
+      )}
+      {transition === undefined ? null : (
+        <ClipTransitionPanel
+          locale={locale}
+          snapshot={snapshot}
+          clip={primary}
+          busy={busy}
+          transition={transition}
         />
       )}
     </div>

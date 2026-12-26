@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import secrets
 import sys
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Final
 
@@ -46,6 +46,10 @@ class ReferenceStillStateV1:
     recipe: ReferenceStillRecipeV1
     operation_id: str | None = None
     card_file: ReferenceStillCardFileV1 | None = None
+    # IMPORTANT: the user's own line for the still, or None for today's shot-text rule. It stays out
+    # of ``repr``, like the still text that holds it, so a log line can name this state without a
+    # word of it. Every re-derivation of the still's text reads it from here, never from a request.
+    subject_text: str | None = field(default=None, repr=False)
 
 
 def _pending(
@@ -107,10 +111,12 @@ def complete_reference_still(
             operation_id=operation_id,
             filename=filename,
             subfolder=subfolder,
-            still=derive_reference_still_text(proposal),
+            still=derive_reference_still_text(proposal, state.subject_text),
             recipe=state.recipe,
         )
-        adopted = adopt_reference_still(proposal, state.recipe, card_file.receipt)
+        adopted = adopt_reference_still(
+            proposal, state.recipe, card_file.receipt, state.subject_text
+        )
     except ReferenceStillError as error:
         if error.code in _OUTPUT_REFUSALS:
             raise ProductionWorkbenchError("planning_reference_still_refused", 422) from None
@@ -140,7 +146,7 @@ def reference_still_members(
         "still_run": {
             "operation_id": state.operation_id,
             "output_prefix": reference_still_output_prefix(state.operation_id),
-            "text": derive_reference_still_text(proposal).text,
+            "text": derive_reference_still_text(proposal, state.subject_text).text,
             "noise_seed": state.recipe.noise_seed,
             "steps": state.recipe.steps,
             "fast_generation": state.recipe.fast_generation,

@@ -28,6 +28,7 @@ import {
   type TimelineReceiptV2,
 } from "../contracts/authoringWorkbenchCodec";
 import { sha256Text } from "../contracts/canonicalFingerprint";
+import { REFERENCE_CONVERSION_TRIGGER_REFUSALS } from "../contracts/referenceConversionCodec";
 import {
   AuthoringClientError,
   type AuthoringClientResult,
@@ -37,6 +38,7 @@ import { isQualifiedExternalReferenceGraph } from "./graphAdapter";
 import { reduceWorkspaceState } from "../state/sidebarWorkspace";
 import { probeGraphToPrompt } from "./hostSeams";
 import { type ShellRuntime } from "../lifecycle/shellSession";
+import { createReferenceConversionSession } from "../lifecycle/referenceConversionJob";
 
 // CRITICAL: a timeline transaction has a *known* outcome only when the backend's own protocol
 // said so -- a decoded 409 rejection body, or a receipt decoded and bound to this request,
@@ -83,6 +85,14 @@ export function createAuthoringSession(ctx: ShellRuntime) {
   // attribution only, then reconcile with exactly one read-only history read. If that read
   // fails the state stays `outcome_unknown`; only the unknown state this read was issued for may
   // be replaced, because a release, later transaction or terminal reply already owns the surface.
+  // The reason a refused request carried, as an optional state field. The reason is only wording
+  // for the user: the branch each caller takes still reads `reason`, never this field.
+  function refusalField(error: unknown): { refusal?: string } {
+    return error instanceof AuthoringClientError && error.refusal !== undefined
+      ? { refusal: error.refusal }
+      : {};
+  }
+
   async function reconcileUnknownOutcome(
     projection: AuthoringProjection,
     handle: string,
@@ -365,10 +375,18 @@ export function createAuthoringSession(ctx: ShellRuntime) {
     }
   }
 
+  const referenceConversion = createReferenceConversionSession(ctx);
+
   async function runAuthoringIntent(
     intent: AuthoringIntent,
     creationContextWorkspaceHandle?: string,
   ): Promise<void> {
+    // IMPORTANT: Cancel must act while the intent it cancels is pending, so it runs before the
+    // one-in-flight guard below and never starts a request of its own.
+    if (intent.action === "cancel_reference_conversion") {
+      referenceConversion.cancel();
+      return;
+    }
     // One in-flight command at a time: a second dispatch would be computed from the
     // same stale expected revisions and could only ever earn a spurious conflict.
     if (
@@ -397,6 +415,8 @@ export function createAuthoringSession(ctx: ShellRuntime) {
         ? session.authoringState.lastTimelineReceiptV2
         : undefined;
     const handle = previous?.workspaceHandle;
+    // Set when this command reads the projection again; it then replaces `previous` everywhere.
+    let refreshed: AuthoringProjection | undefined;
     try {
       if (intent.action === "create_authoring_workspace") {
         const contextHandle =
@@ -438,29 +458,112 @@ export function createAuthoringSession(ctx: ShellRuntime) {
           );
         let result: AuthoringClientResult;
         if (intent.action === "initialize_timeline_history") {
+          const readProjectionAgain = async () => {
+            try {
+              const answer = await deps.authoringActions.send(
+                nextAuthoringRequestId(),
+                "read_projection",
+                { workspace_handle: handle },
+                handle,
+              );
+              return answer.projection;
+            } catch {
+              // The held projection stays; the next request reports what is wrong with it.
+              return undefined;
+            }
+          };
+          const initializeOnce = async (): Promise<AuthoringClientResult> => {
+            const held = refreshed ?? previous;
+            try {
+              // IMPORTANT: every attempt has its own request id. A retry after the conversion job
+              // must never replay the refused id, or the backend ledger could answer it twice.
+              return await deps.authoringActions.send(
+                nextAuthoringRequestId(),
+                "initialize_timeline_history",
+                {
+                  workspace_handle: handle,
+                  expected_reference_revision: held.reference.revision,
+                  expected_timeline_revision: held.timeline.revision,
+                  authoring_schema: NLE_AUTHORING_SCHEMA,
+                  profile_id: NLE_AUTHORING_PROFILE_ID,
+                  operation_profile_id: NLE_OPERATION_PROFILE_ID_V2,
+                },
+                handle,
+              );
+            } catch (error) {
+              // CRITICAL: an existing or concurrently initialized history wins. Read
+              // its current branch heads after 409; never replace it with a new seed.
+              if (
+                !(error instanceof AuthoringClientError) ||
+                error.code !== "timeline_initialization_conflict"
+              )
+                throw error;
+              return read();
+            }
+          };
           try {
-            result = await deps.authoringActions.send(
-              nextAuthoringRequestId(),
-              "initialize_timeline_history",
-              {
-                workspace_handle: handle,
-                expected_reference_revision: previous.reference.revision,
-                expected_timeline_revision: previous.timeline.revision,
-                authoring_schema: NLE_AUTHORING_SCHEMA,
-                profile_id: NLE_AUTHORING_PROFILE_ID,
-                operation_profile_id: NLE_OPERATION_PROFILE_ID_V2,
-              },
-              handle,
-            );
+            result = await initializeOnce();
           } catch (error) {
-            // CRITICAL: an existing or concurrently initialized history wins. Read
-            // its current branch heads after 409; never replace it with a new seed.
+            // The backend never converts inside a request. A reference that needs a conversion,
+            // or one that can never be used, is answered with its refusal; the job converts the
+            // first kind and lists the second, and one more initialization opens the editor. A
+            // second refusal is shown as it is.
             if (
               !(error instanceof AuthoringClientError) ||
-              error.code !== "timeline_initialization_conflict"
+              !REFERENCE_CONVERSION_TRIGGER_REFUSALS.has(error.refusal ?? "") ||
+              deps.referenceConversionClient === undefined
             )
               throw error;
-            result = await read();
+            const outcome = await referenceConversion.run(
+              handle,
+              previous,
+              retainedTimelineFields(
+                acceptedHistory,
+                acceptedReceipt,
+                acceptedHistoryV2,
+                acceptedReceiptV2,
+              ),
+            );
+            // IMPORTANT: read again after EVERY outcome. A job lists an unusable reference,
+            // which moves the reference revision even when it then fails or is cancelled; a
+            // held revision would turn the next command into a conflict and hide the listing.
+            if (
+              "projection" in session.authoringState &&
+              session.authoringState.projection?.workspaceHandle === handle
+            )
+              refreshed = await readProjectionAgain();
+            if (outcome.kind === "cancelled") {
+              session.authoringState = {
+                status: "ready",
+                projection: refreshed ?? previous,
+                ...retainedTimelineFields(
+                  acceptedHistory,
+                  acceptedReceipt,
+                  acceptedHistoryV2,
+                  acceptedReceiptV2,
+                ),
+              };
+              actions.renderCurrent();
+              return;
+            }
+            if (outcome.kind === "failed")
+              throw new AuthoringClientError(
+                "action_rejected",
+                422,
+                outcome.code,
+              );
+            session.authoringState = {
+              status: "pending",
+              projection: refreshed ?? previous,
+              ...retainedTimelineFields(
+                acceptedHistory,
+                acceptedReceipt,
+                acceptedHistoryV2,
+                acceptedReceiptV2,
+              ),
+            };
+            actions.renderCurrent();
+            result = await initializeOnce();
           }
         } else result = await read();
         if (result.history === undefined && result.historyV2 === undefined)
@@ -472,7 +575,7 @@ export function createAuthoringSession(ctx: ShellRuntime) {
           return;
         session.authoringState = {
           status: "ready",
-          projection: previous,
+          projection: refreshed ?? previous,
           ...(result.historyV2 === undefined
             ? { timelineHistory: result.history }
             : { timelineHistoryV2: result.historyV2 }),
@@ -622,7 +725,11 @@ export function createAuthoringSession(ctx: ShellRuntime) {
           // CRITICAL: a terminal workspace invalidates every receipt and cursor even when this
           // transaction was accepted first. Never leave a terminal surface with actionable state.
           if (gone) {
-            session.authoringState = { status: "gone", reason: code };
+            session.authoringState = {
+              status: "gone",
+              reason: code,
+              ...refusalField(error),
+            };
             actions.renderCurrent();
             return;
           }
@@ -632,6 +739,7 @@ export function createAuthoringSession(ctx: ShellRuntime) {
             status: "error",
             projection: previous,
             reason: code,
+            ...refusalField(error),
             ...(result.receiptV2 === undefined
               ? { lastTimelineReceipt: result.receipt }
               : { lastTimelineReceiptV2: result.receiptV2 }),
@@ -777,7 +885,11 @@ export function createAuthoringSession(ctx: ShellRuntime) {
       // CRITICAL: 404/410 is terminal for this opaque handle. Keeping any projection, receipt or
       // branch cursor would let compact controls operate on state the backend has already released.
       if (gone) {
-        session.authoringState = { status: "gone", reason: code };
+        session.authoringState = {
+          status: "gone",
+          reason: code,
+          ...refusalField(error),
+        };
         actions.renderCurrent();
         return;
       }
@@ -799,8 +911,9 @@ export function createAuthoringSession(ctx: ShellRuntime) {
           : acceptedReceiptV2;
       session.authoringState = {
         status: "error",
-        projection: previous,
+        projection: refreshed ?? previous,
         reason: code,
+        ...refusalField(error),
         ...retainedTimelineFields(
           retainedHistory,
           retainedReceipt,

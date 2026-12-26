@@ -301,7 +301,7 @@ def load_frontend_license_inventory() -> list[JsonObject]:
     inventory = [_object(item, "frontend license inventory entry") for item in value]
     expected = frontend_lock_packages(FRONTEND_ROOT / "pnpm-lock.yaml")
     actual = tuple((item.get("name"), item.get("version")) for item in inventory)
-    if actual != expected or len(inventory) != 156:
+    if actual != expected or len(inventory) != 157:
         raise SupplyChainError("frontend license inventory does not match the frozen lockfile")
     allowed_keys = {"license", "name", "source", "version"}
     if any(set(item) != allowed_keys or item.get("license") == "NOASSERTION" for item in inventory):

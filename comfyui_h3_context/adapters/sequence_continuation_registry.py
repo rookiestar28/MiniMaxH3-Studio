@@ -135,6 +135,7 @@ class SequenceContinuationRegistry:
         pinned: bool,
         record_tail: bool,
         expires_at: float,
+        opening: bool = False,
     ) -> SlotHandles:
         """The handles one prepared slot needs, or the typed refusal that says it cannot run.
 
@@ -165,6 +166,7 @@ class SequenceContinuationRegistry:
                 height=height,
                 route=CONTINUATION_ROUTE,
                 expires_at=expires_at,
+                opening=opening,
             )
 
         consume_binding = binding(HandleRole.CONSUME) if pinned else None

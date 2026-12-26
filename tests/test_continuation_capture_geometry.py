@@ -11,22 +11,34 @@ stored tail windows, never a copy of every frame.
 
 from __future__ import annotations
 
+from dataclasses import replace
+from pathlib import Path
 from typing import Any
 
 import pytest
 
 torch = pytest.importorskip("torch")
 
+import test_selection_during_managed_sequence as selection  # noqa: E402
 from test_continuation_service import (  # noqa: E402
+    LONG_GENERATION,
     _authorized,
+    _Clock,
     _issue,
     _join_authorization,
     _registry,
 )
+from test_m23_15_sequence_coordinator import _observation  # noqa: E402
 
 from comfyui_h3_context import sequence_continuation_nodes as nodes  # noqa: E402
+from comfyui_h3_context.adapters.managed_sequence_service import (  # noqa: E402
+    ReadManagedPreparedContextRequestV1,
+)
 from comfyui_h3_context.adapters.sequence_continuation_registry import (  # noqa: E402
     SequenceContinuationRegistry,
+)
+from comfyui_h3_context.adapters.sequence_continuation_store import (  # noqa: E402
+    PrivateContinuationFrameStore,
 )
 from comfyui_h3_context.core.sequence_continuation import (  # noqa: E402
     PIN_FRAMES,
@@ -62,8 +74,8 @@ def _decode(seconds: int, *, pinned: bool, size: tuple[int, int]) -> tuple[Any, 
     return images, {"waveform": waveform, "sample_rate": SAMPLE_RATE}
 
 
-def _joined() -> tuple[Any, Any, SequenceContinuationRegistry, str]:
-    registry = _registry()
+def _joined(clock: _Clock | None = None) -> tuple[Any, Any, SequenceContinuationRegistry, str]:
+    registry = _registry(clock)
     service, _, entry, sequence_id = _authorized(_join_authorization, registry=registry)
     return service, entry, registry, sequence_id
 
@@ -158,3 +170,142 @@ def test_a_portrait_first_decode_within_the_area_is_accepted_and_recorded() -> N
     first = _issue(service, entry, 1)
     nodes.finish_segment(registry, first.capture, *_decode(6, pinned=False, size=(768, 1344)))
     assert registry.store.geometry(sequence_id, 1) == (768, 1344)
+
+
+# --- A whole film on a slow machine ---------------------------------------------------------------
+
+
+def test_a_whole_film_on_a_slow_machine_finishes_every_joined_segment(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Each segment generates for the whole hour allowed, so its Finish comes that much later."""
+
+    monkeypatch.setattr(
+        "comfyui_h3_context.adapters.comfyui_media_preview.ensure_media_preview_route_registered",
+        lambda: False,
+    )
+    timeout_ms = int(LONG_GENERATION * 1000)
+    monkeypatch.setattr(
+        selection, "_observation", lambda: {**_observation(), "timeout_ms": timeout_ms}
+    )
+    # Start only after the clocks below are in place: starting opens the artifact store, which keeps
+    # the coordinator's clock of that moment for good.
+    run = selection._ManagedRun(tmp_path, start=False)
+    clock = run.clock
+    started = clock.now
+    # One clock for every owner, and the product's life for a stored tail (the harness shortens it).
+    # setattr refuses a name that no longer exists, so a rename cannot leave a clock standing still.
+    monkeypatch.setattr(run.coordinator, "_clock", clock)
+    monkeypatch.setattr(run.coordinator, "_clock_ms", lambda: round(clock.now * 1000))
+    monkeypatch.setattr(
+        run.service, "_epoch_clock_ms", lambda: 1_000_000 + round((clock.now - started) * 1000)
+    )
+    monkeypatch.setattr(run.continuation, "store", PrivateContinuationFrameStore(clock=clock))
+    # Nothing is planted: each segment pins what the Finish before it stored.
+    monkeypatch.setattr(run, "joined", False)
+    run.start()
+
+    contexts: dict[str, Any] = {}
+    trimmed: list[int] = []
+    prepare = run.service.prepare_child
+    submit = run.service.record_submission
+    running = run.service.record_running
+
+    def prepare_and_read(request: Any) -> Any:
+        prepared = prepare(request)
+        execution = prepared.execution
+        assert execution is not None
+        contexts[request.segment_id] = run.service.read_prepared_child_context(
+            ReadManagedPreparedContextRequestV1(
+                request_id=f"slow.read.{request.segment_id}",
+                parent_sequence_id=prepared.parent_sequence_id,
+                expected_revision=prepared.revision,
+                authorization_fingerprint=prepared.authorization_fingerprint,
+                segment_id=request.segment_id,
+                eligible_execution_fingerprint=execution.fingerprint,
+                materialization_receipt_fingerprint=execution.materialization_receipt_fingerprint,
+                context_workspace_handle=str(prepared.context_workspace_handle),
+            )
+        )
+        return prepared
+
+    def generate(request: Any) -> Any:
+        parent = running(request)
+        context = contexts[request.segment_id]
+        pinned = context.consume_handle is not None
+        if pinned:
+            nodes.tail_segment(run.continuation, context.consume_handle)
+        images, audio = _decode(5, pinned=pinned, size=(64, 64))
+        clock.now += LONG_GENERATION
+        out_images, _ = nodes.finish_segment(
+            run.continuation, context.capture_handle, images, audio
+        )
+        trimmed.append(int(images.shape[0]) - int(out_images.shape[0]))
+        return parent
+
+    monkeypatch.setattr(run.service, "prepare_child", prepare_and_read)
+    monkeypatch.setattr(
+        run.service,
+        "record_submission",
+        lambda request: submit(replace(request, timeout_ms=timeout_ms)),
+    )
+    monkeypatch.setattr(run.service, "record_running", generate)
+
+    run.run_from(1)
+
+    # Segments 2 and 3 found their predecessor's tail and stayed joined to it.
+    assert trimmed == [0, PIN_FRAMES, PIN_FRAMES]
+    assert run.parent_state() == "succeeded"
+
+
+def test_after_an_hour_a_successor_at_another_size_is_still_refused() -> None:
+    clock = _Clock()
+    service, entry, registry, sequence_id = _joined(clock)
+    first = _issue(service, entry, 1)
+    nodes.finish_segment(registry, first.capture, *_decode(6, pinned=False, size=SERVED))
+    second = _issue(service, entry, 2, predecessor=True)
+    nodes.tail_segment(registry, second.consume)
+
+    clock.now += LONG_GENERATION
+    assert registry.store.live_status(sequence_id, 1) == "tail_expired"
+    code = _refusal(
+        lambda: nodes.finish_segment(
+            registry, second.capture, *_decode(5, pinned=True, size=(832, 480))
+        )
+    )
+
+    assert code == "continuation_geometry"
+    assert registry.trim_receipt(sequence_id, 2) is None
+
+
+@pytest.mark.parametrize("release", ["release_sequence", "release_other_sequences"])
+def test_a_kept_size_goes_with_its_sequence(release: str) -> None:
+    clock = _Clock()
+    service, entry, registry, sequence_id = _joined(clock)
+    first = _issue(service, entry, 1)
+    nodes.finish_segment(registry, first.capture, *_decode(6, pinned=False, size=SERVED))
+    clock.now += LONG_GENERATION
+    assert registry.store.live_status(sequence_id, 1) == "tail_expired"
+    assert registry.store.geometry(sequence_id, 1) == SERVED
+
+    kept = sequence_id if release == "release_sequence" else "sequence.other"
+    getattr(registry.store, release)(kept)
+
+    code = _refusal(lambda: registry.store.geometry(sequence_id, 1))
+    assert code == "continuation_tail_unavailable"
+
+
+def test_a_later_tail_drops_the_size_of_an_older_one_that_had_expired() -> None:
+    clock = _Clock()
+    service, entry, registry, sequence_id = _joined(clock)
+    first = _issue(service, entry, 1)
+    nodes.finish_segment(registry, first.capture, *_decode(6, pinned=False, size=SERVED))
+    second = _issue(service, entry, 2, predecessor=True)
+    nodes.tail_segment(registry, second.consume)
+
+    clock.now += LONG_GENERATION
+    nodes.finish_segment(registry, second.capture, *_decode(5, pinned=True, size=SERVED))
+
+    assert registry.store.geometry(sequence_id, 2) == SERVED
+    code = _refusal(lambda: registry.store.geometry(sequence_id, 1))
+    assert code == "continuation_tail_unavailable"

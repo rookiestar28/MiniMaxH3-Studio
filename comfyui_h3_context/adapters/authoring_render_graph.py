@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import logging
 import math
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from itertools import pairwise
+from pathlib import Path
 
 from ..core.authoring_render_jobs import render_plan_fingerprint
 from ..core.canonical import canonical_fingerprint
@@ -14,6 +17,12 @@ from ..core.composition_contract import WIPE_KINDS, ResolvedLayer, Transition
 from ..core.render_planner import PlanClipAudio, RenderPlanV1
 from .authoring_render_executor import PreparedRenderAssets, PreparedRenderMedia
 
+_LOGGER = logging.getLogger(__name__)
+# IMPORTANT: the composition contract floors a frame's source time to a whole source tick and
+# then to a sample, so a span is within one tick plus one sample of 2000. 48 samples is the tick
+# of a 1/1000 time base, the coarsest one carried with sound here. Requiring exactly 2000 fails
+# every source whose time base does not divide by 24 (25 and 50 fps).
+AUDIO_SPAN_TOLERANCE_SAMPLES = 49
 _VIDEO_INPUT_OPTIONS = (
     "-protocol_whitelist",
     "file",
@@ -80,6 +89,8 @@ def compile_render_schedule(plan: RenderPlanV1) -> RenderSchedule:
     precedes: dict[str, set[str]] = {}
     audio: list[RenderAudioRun] = []
     expected = 0
+    # One anchor per contiguous run of one clip; it crosses chunk boundaries.
+    anchor: tuple[str, str, int, int] | None = None
     for chunk in plan.resolved_operations:
         if (
             chunk.start_frame != expected
@@ -102,21 +113,28 @@ def compile_render_schedule(plan: RenderPlanV1) -> RenderSchedule:
                 previous = layer.clip_id
             span = frame.audio_span
             if span is None:
+                anchor = None
                 run = RenderAudioRun(frame.frame * 2000, (frame.frame + 1) * 2000, None, None, 0)
             else:
                 if (
                     span.output_start_sample != frame.frame * 2000
                     or span.output_end_sample != (frame.frame + 1) * 2000
                     or span.source_start_sample < 0
-                    or span.source_end_sample != span.source_start_sample + 2000
+                    or abs(span.source_end_sample - span.source_start_sample - 2000)
+                    > AUDIO_SPAN_TOLERANCE_SAMPLES
                 ):
+                    raise RenderGraphError()
+                if anchor is None or anchor[:2] != (span.asset_id, span.clip_id):
+                    anchor = (span.asset_id, span.clip_id, frame.frame, span.source_start_sample)
+                source_start = anchor[3] + (frame.frame - anchor[2]) * 2000
+                if abs(span.source_start_sample - source_start) > AUDIO_SPAN_TOLERANCE_SAMPLES:
                     raise RenderGraphError()
                 run = RenderAudioRun(
                     span.output_start_sample,
                     span.output_end_sample,
                     span.asset_id,
                     span.clip_id,
-                    span.source_start_sample,
+                    source_start,
                 )
             if audio and (
                 audio[-1].end == run.start
@@ -204,6 +222,14 @@ def _decimal(value: float) -> str:
     if not math.isfinite(value):
         raise RenderGraphError()
     return format(value, ".12g")
+
+
+def _balanced_sum(terms: list[str]) -> str:
+    """Return ``terms`` added up as a balanced tree of parenthesized pairs, in their order."""
+    if len(terms) < 2:
+        return "".join(terms)
+    middle = len(terms) // 2
+    return f"({_balanced_sum(terms[:middle])}+{_balanced_sum(terms[middle:])})"
 
 
 def _clip_audio_filters(entry: PlanClipAudio, run: RenderAudioRun) -> str:
@@ -411,13 +437,37 @@ def _transparent_span(width: int, height: int, frames: int, label: str) -> str:
     )
 
 
-def build_render_graph(*, plan: RenderPlanV1, prepared: PreparedRenderAssets) -> RenderGraphProgram:
-    """Trusted generated graph only. The executor separately pins every private input."""
+def _leaf_name(path: Path) -> str:
+    return path.name
+
+
+def build_render_graph(
+    *,
+    plan: RenderPlanV1,
+    prepared: PreparedRenderAssets,
+    locate: Callable[[Path], str] = _leaf_name,
+) -> RenderGraphProgram:
+    """Trusted generated graph only. The executor separately pins every private input.
+
+    ``locate`` gives the name the tool opens a prepared media or font file by: its leaf name in the
+    job directory, unless the platform hands the tool a held descriptor instead.
+    """
     if type(
         prepared
     ) is not PreparedRenderAssets or prepared.plan_fingerprint != render_plan_fingerprint(plan):
         raise RenderGraphError()
-    schedule = compile_render_schedule(plan)
+    try:
+        schedule = compile_render_schedule(plan)
+    except RenderGraphError as exc:
+        trace = exc.__traceback__
+        while trace is not None and trace.tb_next is not None:
+            trace = trace.tb_next
+        _LOGGER.warning(
+            "authoring render graph refused: code=%s site=%d",
+            exc.code,
+            0 if trace is None else trace.tb_lineno,
+        )
+        raise
     width, height = plan.output_profile.width, plan.output_profile.height
     count = schedule.frame_count
     media = {row.asset_id: row for row in prepared.media}
@@ -477,8 +527,6 @@ def build_render_graph(*, plan: RenderPlanV1, prepared: PreparedRenderAssets) ->
         inputs[row.asset_id] = len(inputs)
         if row.origin == "runtime_image":
             args += [
-                "-stream_loop",
-                "-1",
                 "-f",
                 "rawvideo",
                 "-pixel_format",
@@ -496,7 +544,7 @@ def build_render_graph(*, plan: RenderPlanV1, prepared: PreparedRenderAssets) ->
                 and row.asset_id not in stock_video
             ):
                 args.append("-vn")
-        args += ["-threads", "1", "-i", row.path.name]
+        args += ["-threads", "1", "-i", locate(row.path)]
     filters = [
         f"color=c=black:s={width}x{height}:r=24,format=gbrp,trim=end_frame={count},settb=1/24,setpts=N[base0]"
     ]
@@ -531,7 +579,7 @@ def build_render_graph(*, plan: RenderPlanV1, prepared: PreparedRenderAssets) ->
             "-stream_loop",
             str(len(unit) - 1),
             "-i",
-            item.path.name,
+            locate(item.path),
         ]
         prefix = f"replay{input_index}"
         boundary = 2 * frame_count
@@ -583,7 +631,7 @@ def build_render_graph(*, plan: RenderPlanV1, prepared: PreparedRenderAssets) ->
                 if line_path is None:
                     continue
                 base_draw = (
-                    f"drawtext=fontfile={text.font_path.name}:textfile={line_path.name}"
+                    f"drawtext=fontfile={locate(text.font_path)}:textfile={line_path.name}"
                     f":expansion=none:reload=0:fontsize={style.size_px}"
                     ":text_align=L:tabsize=4:fix_bounds=0"
                 )
@@ -672,7 +720,14 @@ def build_render_graph(*, plan: RenderPlanV1, prepared: PreparedRenderAssets) ->
             native_w, native_h = item.width, item.height
             source = f"[{video_inputs[layer.clip_id]}]"
             if item.origin == "runtime_image":
-                source += f"trim=end_frame={duration},settb=1/24,setpts=N,format=rgba"
+                # CRITICAL: the picture input holds one frame and ends. An endless input in front of
+                # the split fills the queue of every placement that is shown later, and an ordinary
+                # edit passes the tool job's memory ceiling: the loop belongs behind the split, one
+                # for each placement, after the conversion to RGBA.
+                source += (
+                    "format=rgba,loop=loop=-1:size=1:start=0,"
+                    f"trim=end_frame={duration},settb=1/24,setpts=N"
+                )
             else:
                 selected: list[tuple[int, int]] = []
                 for offset, source_frame in enumerate(run.source_frames):
@@ -680,9 +735,14 @@ def build_render_graph(*, plan: RenderPlanV1, prepared: PreparedRenderAssets) ->
                         raise RenderGraphError()
                     if not selected or selected[-1][0] != source_frame:
                         selected.append((source_frame, offset))
-                selection = "+".join(f"eq(n,{value})" for value, _ in selected)
-                positions = "+".join(
-                    f"eq(N,{number})*{offset}" for number, (_, offset) in enumerate(selected)
+                # IMPORTANT: keep both sums balanced. FFmpeg's eval.c (MAX_DEPTH 100, since
+                # ed5040e6f5) refuses a deeper expression with ENOMEM: n8.1.3 took 100 flat terms
+                # and refused 101. A flat "+".join is the tempting simplification, and it breaks
+                # every clip run over 100 distinct source frames. between() runs alone do not
+                # bound it.
+                selection = _balanced_sum([f"eq(n,{value})" for value, _ in selected])
+                positions = _balanced_sum(
+                    [f"eq(N,{number})*{offset}" for number, (_, offset) in enumerate(selected)]
                 )
                 # CRITICAL: these holds come from resolved source_frame values. fps alone
                 # on source timestamps would invent a second VFR selection rule.
@@ -910,6 +970,15 @@ def build_render_graph(*, plan: RenderPlanV1, prepared: PreparedRenderAssets) ->
                     f"atrim=start_sample={run_audio.source_start}:"
                     f"end_sample={run_audio.source_start + samples},asetpts=N/SR/TB"
                 )
+                # The counted end can pass the sound's last sample by under one tick: pad
+                # that millisecond, or the run comes out short and the receipt refuses.
+                timing = media[run_audio.asset_id].timing
+                if (
+                    timing is not None
+                    and timing.sample_count is not None
+                    and run_audio.source_start + samples > timing.sample_count
+                ):
+                    audio_filter += f",apad=whole_len={samples}"
                 # A run of a clip without adjustments keeps the chain it had before they
                 # existed, byte for byte.
                 entry = clip_audio.get(run_audio.clip_id)

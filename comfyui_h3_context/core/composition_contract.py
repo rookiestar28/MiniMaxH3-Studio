@@ -40,10 +40,14 @@ INDEPENDENT_AUDIO_COMMAND_NAMESPACE: Final = "h3.authoring.audio.command.v1"
 MAX_ASSETS: Final = 128
 MAX_TRACKS: Final = 8
 MAX_CLIPS: Final = 128
-# CRITICAL: keep this aligned with Production's admitted per-segment frame ceiling. Narrowing it
-# makes an otherwise valid generated output impossible to import into Authoring.
-MAX_LANDMARKS_PER_ASSET: Final = 512
-MAX_LANDMARKS: Final = 2_048
+# CRITICAL: this is the editor's per-asset timing-row bound. It must stay at or above Production's
+# 512-frame segment ceiling (a valid generated output must import) and equal to the qualified
+# duration times the qualified input rate: 30 s x 60 fps = 1,800 rows. Lowering it refuses a valid
+# reference or generated source; raising it past the qualified limits admits rows the converter and
+# the renderer were never qualified for. The pool is three videos at that bound, the most a
+# composition holds; a non-video asset carries no rows. Retained assets keep their own 512.
+MAX_LANDMARKS_PER_ASSET: Final = 1_800
+MAX_LANDMARKS: Final = 3 * MAX_LANDMARKS_PER_ASSET
 MAX_BLOCKERS: Final = 128
 MAX_RESOLVED_LAYERS: Final = 128
 MAX_RESOLVER_WORK_UNITS: Final = 4_096
@@ -1400,9 +1404,9 @@ def _normalize_composition_fingerprint_value(
 
 
 def composition_contract_fingerprint(value: object) -> str:
-    """Fingerprint exact composition material under its already-closed 2,048-row budget."""
+    """Fingerprint exact composition material under its already-closed 5,400-row budget."""
 
-    # CRITICAL: Production can contribute 512 exact timing rows per imported asset. Keep the
+    # CRITICAL: an asset can contribute up to MAX_LANDMARKS_PER_ASSET exact timing rows. Keep the
     # general canonicalizer at 256; only this contract-specific path may reach MAX_LANDMARKS.
     normalized = _normalize_composition_fingerprint_value(value, 0)
     try:

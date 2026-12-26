@@ -940,7 +940,7 @@ def test_a_reader_without_reference_joins_refuses_one_and_reads_its_cuts(
     monkeypatch.setattr(
         storyboard_module,
         "continuous_join_allowed",
-        lambda _mode, _ordinal, _count, local: local is T2VA,
+        lambda _mode, _ordinal, _count, local, *, opening=False: local is T2VA,
     )
     monkeypatch.setattr(storyboard_module, "CONTINUOUS_TASK_MODES", frozenset({T2VA}))
     with pytest.raises(ProductionStoryboardError, match="proposal_semantic_join_alignment"):

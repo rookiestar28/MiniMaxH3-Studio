@@ -12,7 +12,7 @@ export const INPUT_GEOMETRY_ROUTE = "/h3-context/v1/input/geometry" as const;
 const MAX_REQUEST_BYTES = 4_096;
 const MAX_RESPONSE_BYTES = 4_096;
 const fingerprint = /^sha256:[0-9a-f]{64}$/;
-const receiptHandle = /^ig_[A-Za-z0-9_-]{32,96}$/;
+export const receiptHandle = /^ig_[A-Za-z0-9_-]{32,96}$/;
 const windowsReservedName = /^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$/i;
 const safeBackendCategories = [
   "geometry_capacity",
@@ -59,6 +59,15 @@ export type InputVideoIdentityReceipt = Readonly<{
   kind: "video";
   receipt_handle: string;
   source_fingerprint: string;
+}>;
+
+/**
+ * The video a plan continues, as the planning action and Start take it. The identity receipt is
+ * one-shot, so each use asks for a fresh one.
+ */
+export type OpeningSourceSelection = Readonly<{
+  locator: string;
+  source_identity: InputVideoIdentityReceipt;
 }>;
 
 export type InputGeometryClientFailure =

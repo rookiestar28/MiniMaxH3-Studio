@@ -8,12 +8,13 @@ import { record } from "./appModeContract";
 import type { AppModeTemplateLoader } from "./appModeTemplateSources";
 import {
   DEFAULT_SELECTOR_MEGAPIXELS,
-  isManagedSegmentGraph,
+  isFrameChildGraph,
   readCanvasParameters,
   userCanvasParameters,
   type CanvasParameters,
   type CanvasReading,
 } from "./canvasParameters";
+import { readCanvasModelPatches } from "./canvasModelPatches";
 import {
   FAMILY_ANCHOR,
   MODE_TEMPLATE,
@@ -27,7 +28,10 @@ export type GenerationCanvasRefusal =
   | "canvas_seed_unsupported"
   | "canvas_values_ambiguous"
   | "canvas_size_too_large"
-  | "canvas_template_unavailable";
+  | "canvas_template_unavailable"
+  | "canvas_node_unsupported"
+  | "canvas_model_patches_too_many"
+  | "canvas_model_patch_file_unavailable";
 
 export type GenerationCanvas =
   | Readonly<{ status: "ready"; values: CanvasParameters }>
@@ -41,6 +45,8 @@ export type GenerationCanvas =
 export type GenerationCanvasRequest = Readonly<{
   taskMode: string;
   continuousJoins: boolean;
+  /** The host's LoRA file list at Generate, or absent when it cannot be read. */
+  hostLoras?: readonly string[];
 }>;
 
 const REFUSAL_BY_AREA: Readonly<
@@ -131,11 +137,29 @@ export async function readGenerationCanvas(
     return refused("canvas_template_unavailable", null);
   }
   const [own, frameParentTemplate, generated] = templates;
-  const values = userCanvasParameters(reading, {
+  const settings = userCanvasParameters(reading, {
     canvas,
     template: own,
     frameParentTemplate,
   });
+  // The nodes the user added to the generation path: carried into every segment, or named and refused.
+  const added = readCanvasModelPatches(
+    canvas,
+    own,
+    target,
+    request.hostLoras,
+    isFrameChildGraph(reading, canvas),
+  );
+  if (added.status === "refused")
+    return refused(added.failure, added.failureNode);
+  const values: CanvasParameters =
+    added.patches.length === 0
+      ? settings
+      : {
+          ...settings,
+          model_patches: added.patches,
+          scheduler_patches: added.schedulerPatches,
+        };
   if (
     request.continuousJoins &&
     sizeArea(
@@ -184,7 +208,7 @@ export async function userValuesOn(
   return userCanvasParameters(reading, {
     canvas,
     template: await served(TASK_BY_TEMPLATE_FAMILY[reading.family]!),
-    ...(reading.family === "t2v" && isManagedSegmentGraph(canvas)
+    ...(isFrameChildGraph(reading, canvas)
       ? { frameParentTemplate: await served("i2va") }
       : {}),
   });

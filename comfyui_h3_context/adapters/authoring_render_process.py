@@ -20,7 +20,7 @@ from collections.abc import Callable
 from contextlib import ExitStack
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, NoReturn, Protocol, SupportsIndex
+from typing import Any, NoReturn, Protocol, SupportsIndex, cast
 
 from ..core.authoring_render_jobs import RenderJobLimits
 from ..core.safe_paths import _native_io_path, validate_directory, validate_regular_file
@@ -301,6 +301,14 @@ class PinnedRenderExecutable:
 def pin_render_executable(
     path: Path, fingerprint: str, *, control: ProcessControl
 ) -> PinnedRenderExecutable:
+    if sys.platform == "linux":
+        from .posix_render_job import pin_posix_render_executable
+
+        # The two pins offer one interface; callers are typed by the Windows one.
+        return cast(
+            "PinnedRenderExecutable",
+            pin_posix_render_executable(path, fingerprint, control=control),
+        )
     scope = ExitStack()
     try:
         _guard(control)

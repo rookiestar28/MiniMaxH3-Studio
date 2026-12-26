@@ -85,18 +85,18 @@ describe("M25-29 production-to-authoring import codec", () => {
   it("preserves the per-asset and aggregate landmark resource boundaries", () => {
     expect(() =>
       decodePublicCompositionSnapshot(
-        compositionWireWithVideoLandmarks(1, 513),
+        compositionWireWithVideoLandmarks(1, 1_801),
       ),
     ).toThrow(/resource_limit/);
     const exact = decodePublicCompositionSnapshot(
-      compositionWireWithVideoLandmarks(4, 512),
+      compositionWireWithVideoLandmarks(3, 1_800),
     );
     expect(
       exact.assets.reduce((sum, asset) => sum + asset.landmarks.length, 0),
-    ).toBe(2_048);
+    ).toBe(5_400);
     expect(() =>
       decodePublicCompositionSnapshot(
-        compositionWireWithVideoLandmarks(5, 512),
+        compositionWireWithVideoLandmarks(4, 1_800),
       ),
     ).toThrow(/resource_limit/);
   });

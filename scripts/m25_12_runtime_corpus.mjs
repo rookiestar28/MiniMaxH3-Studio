@@ -20,8 +20,8 @@ const exactOutputDir = resolve(repoRoot, "tests", "fixtures", "m25_12_runtime");
 const timingFile = "timing.json";
 
 const expectedTools = Object.freeze({
-  ffmpeg: "abf5e1652dfdd3f8d7cfbb4900a4b590b7e8d192876164b7b7e9efaebe26d67f", // pragma: allowlist secret
-  ffprobe: "fb81e32ea05d77049291d9cffb0ec2677cfbe5e1ce2021bbcb9eb5abdc6ac576", // pragma: allowlist secret
+  ffmpeg: "c093e1393774bb68b78c03fd719e63f5832aa2cbf3908889a45ab7336858095e", // pragma: allowlist secret
+  ffprobe: "a12a8fb843b78c80d9e431c550fcddedde6af5f022944e2b580c408153fa4059", // pragma: allowlist secret
 });
 
 const expectedCorpus = Object.freeze({

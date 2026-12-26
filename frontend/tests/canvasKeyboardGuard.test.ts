@@ -497,3 +497,212 @@ describe.each(["legacy", "native"])("%s owner lifecycle", (shape) => {
     },
   );
 });
+
+// Frontend 1.62 canvas shape: the canvas has no `_ghostKeyHandler` member. A ghost
+// placement owns an anonymous document keydown capture listener, and exists only while
+// `_finishGhostPlacement` holds a function. These doubles carry the members of that
+// build and nothing else, so each refusal row removes exactly one proof.
+type Frontend162Canvas = {
+  canvas: HTMLCanvasElement;
+  _events_binded: boolean;
+  _key_callback: () => void;
+  _ghostPlacementBlocked: unknown;
+  _finishGhostPlacement: unknown;
+  state: { ghostNodeId: string | number | null };
+};
+
+function frontend162Fixture(native = false) {
+  const key = vi.fn();
+  const canvas: Frontend162Canvas = {
+    canvas: document.createElement("canvas"),
+    _events_binded: true,
+    _key_callback: key,
+    _ghostPlacementBlocked: false,
+    _finishGhostPlacement: undefined,
+    state: { ghostNodeId: null },
+  };
+  class NativeApp {
+    canvasInternal = canvas;
+    get canvas() {
+      return this.canvasInternal;
+    }
+    set canvas(value: Frontend162Canvas) {
+      this.canvasInternal = value;
+    }
+  }
+  const host = native ? new NativeApp() : { canvas };
+  document.addEventListener("keyup", key, true);
+  cleanups.push(() => document.removeEventListener("keyup", key, true));
+  return { host, canvas, key };
+}
+
+// The anonymous Escape/Delete/Backspace listener a 1.62 placement registers, with its
+// own abort signal as the host does.
+function startFrontend162Placement(canvas: Frontend162Canvas) {
+  const listener = vi.fn();
+  const controller = new AbortController();
+  document.addEventListener("keydown", listener, {
+    capture: true,
+    signal: controller.signal,
+  });
+  cleanups.push(() => controller.abort());
+  canvas.state.ghostNodeId = "ghost-node";
+  canvas._finishGhostPlacement = () => undefined;
+  return {
+    listener,
+    end() {
+      canvas.state.ghostNodeId = null;
+      canvas._finishGhostPlacement = undefined;
+      controller.abort();
+    },
+  };
+}
+
+describe.each([false, true])(
+  "frontend 1.62 canvas shape (native=%s)",
+  (native) => {
+    it("probes the idle shape without removing callbacks or invoking them", () => {
+      const subject = frontend162Fixture(native);
+      const remove = vi.spyOn(document, "removeEventListener");
+      expect(probeCanvasKeyboardGuard(subject.host).status).toBe("ready");
+      expect(remove).not.toHaveBeenCalled();
+      key("keyup");
+      expect(subject.key).toHaveBeenCalledOnce();
+    });
+
+    it("suspends only the keyup callback and restores its exact identity and capture flag", () => {
+      const subject = frontend162Fixture(native);
+      const foreign = vi.fn();
+      document.addEventListener("keyup", foreign, true);
+      cleanups.push(() => document.removeEventListener("keyup", foreign, true));
+      const add = vi.spyOn(document, "addEventListener");
+      const remove = vi.spyOn(document, "removeEventListener");
+      const lease = acquire(subject.host);
+      expect(key("keyup").defaultPrevented).toBe(false);
+      expect(subject.key).not.toHaveBeenCalled();
+      expect(foreign).toHaveBeenCalledOnce();
+      expect(remove.mock.calls.every(([type]) => type === "keyup")).toBe(true);
+      lease.release();
+      expect(add).toHaveBeenCalledWith("keyup", subject.key, true);
+      key("keyup");
+      expect(subject.key).toHaveBeenCalledOnce();
+    });
+
+    it.each([
+      "marker-missing",
+      "marker-not-boolean",
+      "marker-accessor",
+      "marker-inherited",
+      "ghost-undefined",
+      "ghost-accessor",
+      "finish-missing",
+      "finish-accessor",
+      "finish-function",
+      "finish-function-without-id",
+      "id-without-placement",
+      "id-non-finite",
+    ])("refuses the %s shape and removes nothing", (shape) => {
+      const subject = frontend162Fixture(native);
+      const foreign = vi.fn(() => {
+        throw new Error("foreign getter must not run");
+      });
+      const canvas = subject.canvas as Record<string, unknown>;
+      if (shape === "marker-missing") delete canvas._ghostPlacementBlocked;
+      if (shape === "marker-not-boolean") canvas._ghostPlacementBlocked = 0;
+      if (shape === "marker-accessor")
+        Object.defineProperty(canvas, "_ghostPlacementBlocked", {
+          get: foreign,
+        });
+      if (shape === "marker-inherited") {
+        delete canvas._ghostPlacementBlocked;
+        Object.setPrototypeOf(canvas, { _ghostPlacementBlocked: false });
+      }
+      if (shape === "ghost-undefined") canvas._ghostKeyHandler = undefined;
+      if (shape === "ghost-accessor")
+        Object.defineProperty(canvas, "_ghostKeyHandler", { get: foreign });
+      if (shape === "finish-missing") delete canvas._finishGhostPlacement;
+      if (shape === "finish-accessor")
+        Object.defineProperty(canvas, "_finishGhostPlacement", {
+          get: foreign,
+        });
+      if (
+        shape === "finish-function" ||
+        shape === "finish-function-without-id"
+      ) {
+        canvas._finishGhostPlacement = () => undefined;
+        if (shape === "finish-function") subject.canvas.state.ghostNodeId = "g";
+      }
+      if (shape === "id-without-placement")
+        subject.canvas.state.ghostNodeId = 7;
+      if (shape === "id-non-finite")
+        subject.canvas.state.ghostNodeId = Number.NaN;
+      const remove = vi.spyOn(document, "removeEventListener");
+      expect(probeCanvasKeyboardGuard(subject.host).status).toBe("unavailable");
+      expect(acquireCanvasKeyboardGuard(subject.host, vi.fn()).status).toBe(
+        "unavailable",
+      );
+      expect(foreign).not.toHaveBeenCalled();
+      expect(remove).not.toHaveBeenCalled();
+      key("keyup");
+      expect(subject.key).toHaveBeenCalledOnce();
+    });
+
+    it("refuses while a placement is active and opens once it has ended", () => {
+      const subject = frontend162Fixture(native);
+      const placement = startFrontend162Placement(subject.canvas);
+      expect(probeCanvasKeyboardGuard(subject.host).status).toBe("unavailable");
+      expect(acquireCanvasKeyboardGuard(subject.host, vi.fn()).status).toBe(
+        "unavailable",
+      );
+      key("keydown", "Escape");
+      key("keyup");
+      expect(placement.listener).toHaveBeenCalledOnce();
+      expect(subject.key).toHaveBeenCalledOnce();
+      placement.end();
+      const lease = acquire(subject.host);
+      key("keyup");
+      expect(subject.key).toHaveBeenCalledOnce();
+      lease.release();
+      key("keyup");
+      expect(subject.key).toHaveBeenCalledTimes(2);
+    });
+
+    it("stops the first key of a placement that starts under an open lease before the placement listener runs", () => {
+      const subject = frontend162Fixture(native);
+      const invalidated = vi.fn();
+      const lease = acquire(subject.host, invalidated);
+      const placement = startFrontend162Placement(subject.canvas);
+      const remove = vi.spyOn(document, "removeEventListener");
+      const event = key("keydown", "Escape");
+      expect(invalidated).toHaveBeenCalledOnce();
+      expect(placement.listener).not.toHaveBeenCalled();
+      expect(event.defaultPrevented).toBe(false);
+      expect(remove).not.toHaveBeenCalledWith(
+        "keydown",
+        placement.listener,
+        expect.anything(),
+      );
+      placement.end();
+      const add = vi.spyOn(document, "addEventListener");
+      lease.release();
+      expect(add).toHaveBeenCalledWith("keyup", subject.key, true);
+      key("keyup");
+      expect(subject.key).toHaveBeenCalledOnce();
+      const next = acquire(subject.host);
+      key("keyup");
+      expect(subject.key).toHaveBeenCalledOnce();
+      next.release();
+    });
+
+    it("does not resurrect the keyup callback when the lease is released during the placement", () => {
+      const subject = frontend162Fixture(native);
+      const lease = acquire(subject.host);
+      const placement = startFrontend162Placement(subject.canvas);
+      key("keydown", "Escape");
+      lease.release();
+      placement.end();
+      key("keyup");
+      expect(subject.key).not.toHaveBeenCalled();
+    });
+  },
+);

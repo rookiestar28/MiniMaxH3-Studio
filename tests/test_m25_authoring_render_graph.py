@@ -5,6 +5,8 @@ from __future__ import annotations
 import copy
 import importlib
 import re
+import struct
+import time
 from collections import Counter
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
@@ -169,6 +171,112 @@ def test_video_layer_tail_hold_follows_the_last_selected_position_not_the_source
             assert f"tpad=stop_mode=clone:stop=1,setpts='{hold}',fps=fps=24" in graph, (
                 run.layer.clip_id
             )
+    finally:
+        sources.release()
+        receipt.release()
+        store.close()
+
+
+def _read_sum(expression: str) -> tuple[list[str], int, int, list[int]]:
+    """Read a sum the way FFmpeg does, where ``+`` takes its left side first.
+
+    Returns the terms in order, the depth of the addition tree, the number of operands at the top
+    level and the number of operands inside each parenthesized group.
+    """
+    groups: list[int] = []
+    position = 0
+
+    def operand() -> tuple[list[str], int]:
+        nonlocal position
+        if expression[position] == "(":
+            position += 1
+            terms, depth, count = chain()
+            assert expression[position] == ")"
+            position += 1
+            groups.append(count)
+            return terms, depth
+        start, level = position, 0
+        while position < len(expression) and not (level == 0 and expression[position] in "+)"):
+            level += {"(": 1, ")": -1}.get(expression[position], 0)
+            position += 1
+        return [expression[start:position]], 0
+
+    def chain() -> tuple[list[str], int, int]:
+        nonlocal position
+        terms, depth = operand()
+        count = 1
+        while position < len(expression) and expression[position] == "+":
+            position += 1
+            more, other = operand()
+            terms, depth, count = terms + more, max(depth, other) + 1, count + 1
+        return terms, depth, count
+
+    terms, depth, top = chain()
+    assert position == len(expression)
+    return terms, depth, top, groups
+
+
+@pytest.mark.parametrize("count", [1, 2, 100, 101, 720, 1000])
+def test_frame_terms_are_added_as_a_balanced_tree_of_pairs(count: int) -> None:
+    # The two term shapes of the video layer: the frame selection and the output positions.
+    for terms in (
+        [f"eq(n,{index})" for index in range(count)],
+        [f"eq(N,{index})*{index * 2}" for index in range(count)],
+    ):
+        read, depth, top, groups = _read_sum(graphs()._balanced_sum(terms))
+        assert read == terms
+        assert depth <= 32
+        assert top == 1 and groups == [2] * (count - 1)
+
+
+def test_a_flat_join_of_101_terms_fails_the_depth_bound() -> None:
+    # Control: the measure above can tell the refused shape from the bounded one.
+    terms = [f"eq(n,{index})" for index in range(101)]
+    read, depth, top, groups = _read_sum("+".join(terms))
+    assert read == terms
+    assert depth == 100 and depth > 32
+    assert top == 101 and groups == []
+
+
+def test_the_video_layer_selects_and_places_its_frames_with_bounded_sums(tmp_path: Path) -> None:
+    from test_m25_render_job_leases import acquire, video_bound
+
+    from comfyui_h3_context.adapters.authoring_render_executor import prepare_render_assets
+
+    (tmp_path / "source").mkdir()
+    _, receipt, bound = video_bound(tmp_path / "source")
+    sources = acquire(bound)
+    (tmp_path / "store").mkdir()
+    store = stores().RenderOutputStore(tmp_path / "store")
+    try:
+        stage = store.begin("render-" + "c" * 32, "sha256:" + "c" * 64)
+        prepared = prepare_render_assets(
+            plan=bound.plan, sources=sources, stage=stage, control=process_control()
+        )
+        schedule = graphs().compile_render_schedule(bound.plan)
+        graph = graphs().build_render_graph(plan=bound.plan, prepared=prepared).filter_graph
+        video_runs = [
+            run
+            for run in schedule.layers
+            if run.layer.asset_id is not None and any(f is not None for f in run.source_frames)
+        ]
+        emitted = re.findall(r"select='([^']+)',settb=1/24,setpts='([^']+)',tpad=", graph)
+        assert video_runs and len(emitted) == len(video_runs)
+        for run, (selection, positions) in zip(video_runs, emitted, strict=True):
+            selected: list[tuple[int, int]] = []
+            for offset, source_frame in enumerate(run.source_frames):
+                if not selected or selected[-1][0] != source_frame:
+                    selected.append((int(source_frame), offset))
+            # A single term has no sum to shape, so it would not tell the two forms apart.
+            assert len(selected) > 2
+            for expression, terms in (
+                (selection, [f"eq(n,{value})" for value, _ in selected]),
+                (positions, [f"eq(N,{number})*{at}" for number, (_, at) in enumerate(selected)]),
+            ):
+                read, depth, top, groups = _read_sum(expression)
+                assert read == terms
+                assert depth <= 32
+                assert top == 1 and groups == [2] * (len(terms) - 1)
     finally:
         sources.release()
         receipt.release()
@@ -737,3 +845,106 @@ def test_every_input_keeps_the_stock_hardening_and_no_guard_argument_moves(
     )
     assert arguments[arguments.index("-map") :] == stock_arguments[stock_arguments.index("-map") :]
     assert arguments[arguments.index("-max_alloc") + 1] == "67108864"
+
+
+@contextmanager
+def picture_shown_twice(
+    width: int,
+    height: int,
+    pixels: bytes,
+    *,
+    frames_each: int,
+    canvas: tuple[int, int] = (320, 180),
+) -> Iterator[Any]:
+    """The bound plan of one owned picture in two image-track clips, one after the other."""
+    from test_m25_render_job_leases import ImageFactory
+    from test_m25_render_planner import _snapshot_wire
+
+    from comfyui_h3_context.adapters.authoring_fonts import load_packaged_font_manifest
+    from comfyui_h3_context.adapters.authoring_image_source import (
+        ImageSourcePool,
+        OwnedImageSource,
+    )
+    from comfyui_h3_context.adapters.authoring_render_source import (
+        PreparedAuthoringHistory,
+        claim_render_source,
+        prepare_bound_render_plan,
+    )
+    from comfyui_h3_context.adapters.authoring_source_binding import (
+        ProcessLocalAuthoringSourceBindingStore,
+    )
+    from comfyui_h3_context.core.composition_contract import (
+        decode_public_snapshot,
+        public_snapshot_fingerprint,
+    )
+    from comfyui_h3_context.core.contracts import AssetRole, MediaKind
+    from comfyui_h3_context.core.registry import ReferenceAsset, build_reference_registry
+
+    pool = ImageSourcePool()
+    source = OwnedImageSource(pool, pixels, width, height, time.monotonic() + 900.0)
+    pool._sources[id(source)] = source
+    pool._live_bytes += len(pixels)
+    store = ProcessLocalAuthoringSourceBindingStore(factory=ImageFactory())
+    registry = build_reference_registry(
+        (ReferenceAsset("img-overlay", MediaKind.IMAGE, AssetRole.REFERENCE, 1),)
+    )
+    receipt = store.capture(
+        exact_registry=registry, sources=(("img-overlay", MediaKind.IMAGE, source),)
+    )
+    try:
+        assert store.claim(registry) is receipt
+        claim = claim_render_source(receipt, "img-overlay")
+        wire = _snapshot_wire()
+        wire["assets"] = [claim.asset.to_wire()]
+        wire["tracks"] = [
+            row for row in wire["tracks"] if row["kind"] in {"primary_video", "image_overlay"}
+        ]
+        picture = next(row for row in wire["clips"] if row["asset_id"] == "img-overlay")
+        wire["clips"] = [
+            {
+                **picture,
+                "clip_id": f"picture-{index}",
+                "start_frame": index * frames_each,
+                "duration_frames": frames_each,
+                "opacity_bp": 10_000,
+                "blend": "normal",
+            }
+            for index in range(2)
+        ]
+        wire["output"].update(width=canvas[0], height=canvas[1], duration_frames=2 * frames_each)
+        wire["public_fingerprint"] = public_snapshot_fingerprint(wire)
+        snapshot = decode_public_snapshot(wire)
+        history = PreparedAuthoringHistory(
+            snapshot, receipt.generation, (claim,), load_packaged_font_manifest()
+        )
+        yield prepare_bound_render_plan(history, snapshot, lambda: True)
+    finally:
+        receipt.release()
+
+
+def test_a_picture_shown_twice_is_read_once_and_held_as_one_frame(tmp_path: Path) -> None:
+    from test_m25_render_job_leases import acquire
+
+    from comfyui_h3_context.adapters.authoring_render_executor import prepare_render_assets
+
+    pixels = struct.pack("<12f", *([0.25] * 12))
+    with picture_shown_twice(2, 2, pixels, frames_each=24) as bound:
+        sources = acquire(bound)
+        store = stores().RenderOutputStore(tmp_path)
+        try:
+            stage = store.begin("render-" + "a" * 32, "sha256:" + "a" * 64)
+            prepared = prepare_render_assets(
+                plan=bound.plan, sources=sources, stage=stage, control=process_control()
+            )
+            program = graphs().build_render_graph(plan=bound.plan, prepared=prepared)
+        finally:
+            sources.release()
+            store.close()
+    # An endless input fills the queue of the placement that is shown later; the loop belongs
+    # behind the split, one for each placement, on one RGBA frame.
+    assert "-stream_loop" not in program.arguments
+    assert "[0:v:0]split=2[" in program.filter_graph
+    held = re.findall(
+        r"\]format=rgba,loop=loop=-1:size=1:start=0,trim=end_frame=24,", program.filter_graph
+    )
+    assert len(held) == 2

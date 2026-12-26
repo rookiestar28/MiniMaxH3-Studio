@@ -214,6 +214,7 @@ if TYPE_CHECKING:
     )
     from .compatibility import (
         COMPATIBILITY_MATRIX_SCHEMA,
+        ArchitectureFamily,
         CompatibilityAssessment,
         CompatibilityDiagnostic,
         CompatibilityMatrix,
@@ -1264,6 +1265,7 @@ _EXPORTS = _MappingProxyType(
         "AcceptanceCandidateReceipt": (".visual_acceptance", "AcceptanceCandidateReceipt"),
         "AcceptanceStatus": (".visual_acceptance", "AcceptanceStatus"),
         "AcceptedIntentAuthority": (".segment_workspace", "AcceptedIntentAuthority"),
+        "ArchitectureFamily": (".compatibility", "ArchitectureFamily"),
         "ArtifactCachePolicy": (".execution_coordinator", "ArtifactCachePolicy"),
         "ArtifactCacheScope": (".execution_coordinator", "ArtifactCacheScope"),
         "ArtifactLifecycleState": (".segment_artifacts", "ArtifactLifecycleState"),
@@ -2762,6 +2764,7 @@ __all__ = [
     "OwnershipKind",
     "ResourceOwnershipPolicy",
     "PlatformFamily",
+    "ArchitectureFamily",
     "assess_compatibility",
     "default_compatibility_matrix",
     "AssetDescriptor",

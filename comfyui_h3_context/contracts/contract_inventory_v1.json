@@ -121,6 +121,7 @@
         "frontend/tests/authoringMediaRebind.test.ts",
         "frontend/tests/authoringMediaSourceLease.test.ts",
         "frontend/tests/authoringVideoSourceOwner.test.ts",
+        "frontend/tests/e2e/journeys/host/linuxMediaToolsHost.spec.ts",
         "frontend/tests/e2e/journeys/host/mediaSourceLeases.spec.ts",
         "frontend/tests/e2e/journeys/host/productionAuthoringImportHost.spec.ts",
         "frontend/tests/e2e/journeys/mediaSourceLeases.spec.ts",
@@ -175,6 +176,8 @@
         "frontend/tests/e2e/journeys/authoringOutput.spec.ts",
         "frontend/tests/e2e/journeys/authoringOutputNative.spec.ts",
         "frontend/tests/e2e/journeys/host/authoringOutput.spec.ts",
+        "frontend/tests/e2e/journeys/host/linuxMediaToolsHost.spec.ts",
+        "frontend/tests/e2e/journeys/host/linuxSuppliedHostMatrix.spec.ts",
         "frontend/tests/e2e/journeys/host/m25_53ReferenceFidelity.spec.ts",
         "frontend/tests/e2e/journeys/host/nleCausalJourney.spec.ts",
         "frontend/tests/e2e/journeys/host/productionAuthoringImportHost.spec.ts",
@@ -247,6 +250,7 @@
         "frontend/src/components/nle/NleTrackHeader.tsx",
         "frontend/src/components/nle/NleWorkspace.tsx",
         "frontend/src/components/nle/nleCommandBuilders.ts",
+        "frontend/src/components/nle/nleMediaBinModel.ts",
         "frontend/src/components/nle/nleTimelineTools.ts",
         "frontend/src/components/nle/nleTitleInsertion.ts",
         "frontend/src/components/nle/useNleAssetPreparation.ts",
@@ -257,6 +261,7 @@
         "frontend/src/host/authoringAdjacentPreview.ts",
         "frontend/src/host/authoringAvailability.ts",
         "frontend/src/host/authoringSession.ts",
+        "frontend/src/lifecycle/referenceConversionJob.ts",
         "frontend/src/runtime/authoringDecorationLeaseRequest.ts",
         "frontend/src/runtime/nleAuthoringAssetManifest.ts",
         "frontend/src/state/authoringViewState.ts",
@@ -264,6 +269,8 @@
         "frontend/tests/authoringAvailability.test.ts",
         "frontend/tests/authoringMediaLeaseCodec.test.ts",
         "frontend/tests/authoringMediaSourceLease.test.ts",
+        "frontend/tests/authoringReferenceConversionSession.test.ts",
+        "frontend/tests/authoringRefusalReason.test.ts",
         "frontend/tests/authoringSession.test.ts",
         "frontend/tests/authoringWorkbenchCodec.test.ts",
         "frontend/tests/clipAudioCommand.test.ts",
@@ -271,6 +278,8 @@
         "frontend/tests/e2e/helpers/nleCanonical.ts",
         "frontend/tests/e2e/journeys/host/browserNleHost.spec.ts",
         "frontend/tests/e2e/journeys/host/contentExtentHost.spec.ts",
+        "frontend/tests/e2e/journeys/host/linuxMediaToolsHost.spec.ts",
+        "frontend/tests/e2e/journeys/host/linuxSuppliedHostMatrix.spec.ts",
         "frontend/tests/e2e/journeys/host/m25_46DirectManipulation.spec.ts",
         "frontend/tests/e2e/journeys/host/m25_47TimelineTools.spec.ts",
         "frontend/tests/e2e/journeys/host/m25_52EmbeddedAudioWaveform.spec.ts",
@@ -284,6 +293,7 @@
         "frontend/tests/e2e/journeys/nleHardeningStress.spec.ts",
         "frontend/tests/nleAssetPreparation.test.tsx",
         "frontend/tests/nleAuthoringAssetBin.test.tsx",
+        "frontend/tests/nleAuthoringAssetBinUnusableSources.test.tsx",
         "frontend/tests/nleAuthoringAssetManifest.test.ts",
         "frontend/tests/nleEmptyTimelineDrop.test.tsx",
         "frontend/tests/nleSaveIndicator.test.ts",
@@ -298,7 +308,8 @@
         "frontend/tests/support/nleAssetPreparationFixture.ts",
         "frontend/tests/support/nleWorkspaceFixture.ts",
         "governance/contracts/supply_chain_v1.json",
-        "scripts/nle_semantic_browser_wires.py"
+        "scripts/nle_semantic_browser_wires.py",
+        "tests/test_authoring_reference_capture_path.py"
       ],
       "contract_id": "frontend/authoringWorkbenchCodec",
       "dialect": "not_applicable",
@@ -330,10 +341,10 @@
         "frontend/src/host/appModeManagedPreparation.ts",
         "frontend/src/host/authoringMediaLeaseTransport.ts",
         "frontend/src/host/authoringSession.ts",
+        "frontend/src/host/clipTransitionAssets.ts",
         "frontend/src/host/comfyPromptHistory.ts",
         "frontend/src/host/managedSequenceAuthority.ts",
         "frontend/src/host/managedSequenceClient.ts",
-        "frontend/src/host/managedSequenceRunner.ts",
         "frontend/src/host/modelFileSettings.ts",
         "frontend/src/host/ownedGraphIdentity.ts",
         "frontend/src/host/preparedSequenceGraph.ts",
@@ -378,12 +389,77 @@
     },
     {
       "authority_paths": [
+        "frontend/src/contracts/clipTransitionCodec.ts"
+      ],
+      "blockers": [],
+      "boundary": "cross_language",
+      "compatibility": "migration_required",
+      "consumers": [
+        "frontend/src/host/clipTransitionClient.ts",
+        "frontend/src/host/clipTransitionGraph.ts",
+        "frontend/src/host/clipTransitionPorts.ts",
+        "frontend/src/host/clipTransitionRunner.ts",
+        "frontend/src/lifecycle/nleClipTransition.ts",
+        "frontend/src/state/clipTransitionState.ts",
+        "frontend/tests/ClipTransitionPanel.test.tsx",
+        "frontend/tests/clipTransitionCodec.test.ts",
+        "frontend/tests/clipTransitionGraph.test.ts",
+        "frontend/tests/clipTransitionKeptRun.test.ts",
+        "frontend/tests/clipTransitionPorts.test.ts",
+        "frontend/tests/clipTransitionRestart.test.tsx",
+        "frontend/tests/nleClipTransition.test.ts",
+        "governance/contracts/supply_chain_v1.json"
+      ],
+      "contract_id": "frontend/clipTransitionCodec",
+      "dialect": "not_applicable",
+      "disposition": "KEEP",
+      "evidence": "cross_language boundary keeps a reader this repository cannot re-migrate",
+      "fingerprint_domain": "none",
+      "kind": "frontend_codec",
+      "persistence": "transient",
+      "producers": [
+        "frontend/src/contracts/clipTransitionCodec.ts"
+      ],
+      "publication": "repository_only",
+      "reachability": "reachable",
+      "reachability_source": "host_input"
+    },
+    {
+      "authority_paths": [
+        "frontend/src/contracts/clipTransitionText.ts"
+      ],
+      "blockers": [],
+      "boundary": "cross_language",
+      "compatibility": "migration_required",
+      "consumers": [
+        "frontend/src/components/nle/ClipTransitionPanel.tsx",
+        "frontend/src/lifecycle/nleClipTransition.ts",
+        "frontend/tests/clipTransitionText.test.ts",
+        "governance/contracts/supply_chain_v1.json"
+      ],
+      "contract_id": "frontend/clipTransitionText",
+      "dialect": "not_applicable",
+      "disposition": "KEEP",
+      "evidence": "cross_language boundary keeps a reader this repository cannot re-migrate",
+      "fingerprint_domain": "none",
+      "kind": "frontend_codec",
+      "persistence": "transient",
+      "producers": [
+        "frontend/src/contracts/clipTransitionText.ts"
+      ],
+      "publication": "repository_only",
+      "reachability": "unsupported",
+      "reachability_source": "none"
+    },
+    {
+      "authority_paths": [
         "frontend/src/contracts/compositionCodec.ts"
       ],
       "blockers": [],
       "boundary": "cross_language",
       "compatibility": "migration_required",
       "consumers": [
+        "frontend/src/components/nle/ClipTransitionPanel.tsx",
         "frontend/src/components/nle/NleAuthoringAssetBin.tsx",
         "frontend/src/components/nle/NleInspectorTabs.tsx",
         "frontend/src/components/nle/NleMediaBin.tsx",
@@ -408,6 +484,7 @@
         "frontend/src/components/nle/useNleTimelineTrim.ts",
         "frontend/src/components/nle/useNleTimelineViewport.ts",
         "frontend/src/components/nle/useNleWaveforms.ts",
+        "frontend/src/contracts/authoringMediaLeaseCodec.ts",
         "frontend/src/contracts/authoringOutputCodec.ts",
         "frontend/src/contracts/authoringWorkbenchCodec.ts",
         "frontend/src/lifecycle/presentationBinding.tsx",
@@ -428,8 +505,10 @@
         "frontend/src/runtime/visualCompositionSession.ts",
         "frontend/src/runtime/visualCompositor.ts",
         "frontend/src/state/sidebarRetention.ts",
+        "frontend/tests/ClipTransitionPanel.test.tsx",
         "frontend/tests/CompositionPreview.test.tsx",
         "frontend/tests/authoringActions.test.ts",
+        "frontend/tests/authoringAssetLimits.test.ts",
         "frontend/tests/authoringLeasedEditorRuntime.test.ts",
         "frontend/tests/authoringMediaRebind.test.ts",
         "frontend/tests/authoringMediaSourceLease.test.ts",
@@ -438,6 +517,7 @@
         "frontend/tests/clipAudioCommand.test.ts",
         "frontend/tests/clipAudioContract.test.ts",
         "frontend/tests/clipAudioEnvelope.test.ts",
+        "frontend/tests/clipTransitionRestart.test.tsx",
         "frontend/tests/compositionContract.test.ts",
         "frontend/tests/e2e/helpers/nleCanonical.ts",
         "frontend/tests/e2e/helpers/nleCommandRecipes.ts",
@@ -457,6 +537,7 @@
         "frontend/tests/m25_18RuntimeSourceFacts.test.ts",
         "frontend/tests/m25_56PtsSceneClockPrototype.test.ts",
         "frontend/tests/nleAuthoringAssetBin.test.tsx",
+        "frontend/tests/nleAuthoringAssetBinUnusableSources.test.tsx",
         "frontend/tests/nleAuthoringAssetManifest.test.ts",
         "frontend/tests/nleEmptyTimelineDrop.test.tsx",
         "frontend/tests/nleInspectorAudio.test.tsx",
@@ -718,6 +799,7 @@
         "frontend/src/host/sidebarHost.ts",
         "frontend/src/lifecycle/managedProjectMember.ts",
         "frontend/src/lifecycle/shellSession.ts",
+        "frontend/src/lifecycle/tabKeptEdit.ts",
         "frontend/tests/entryWorkspaceLifecycle.test.tsx",
         "frontend/tests/generationSequence.test.ts",
         "frontend/tests/generationSequenceCodec.test.ts",
@@ -762,6 +844,7 @@
         "frontend/tests/nativeSourceCopy.test.ts",
         "frontend/tests/nleSequencePanelControls.test.tsx",
         "frontend/tests/plainProductCopy.test.tsx",
+        "frontend/tests/referencePictureChoice.test.tsx",
         "frontend/tests/siblingReadinessCopy.test.ts",
         "frontend/tests/siblingReadinessPanel.test.tsx",
         "governance/contracts/supply_chain_v1.json"
@@ -905,6 +988,36 @@
     },
     {
       "authority_paths": [
+        "frontend/src/contracts/posixPathPattern.ts"
+      ],
+      "blockers": [],
+      "boundary": "cross_language",
+      "compatibility": "migration_required",
+      "consumers": [
+        "comfyui_h3_context/core/posix_paths.py",
+        "frontend/src/contracts/projectionCodecs.ts",
+        "frontend/src/contracts/semanticProposalReviewCodec.ts",
+        "frontend/src/contracts/sidebarWorkspaceCodec.ts",
+        "frontend/src/contracts/transactionTransparencyCodec.ts",
+        "frontend/tests/posixPathCases.test.ts",
+        "governance/contracts/supply_chain_v1.json"
+      ],
+      "contract_id": "frontend/posixPathPattern",
+      "dialect": "not_applicable",
+      "disposition": "KEEP",
+      "evidence": "cross_language boundary keeps a reader this repository cannot re-migrate",
+      "fingerprint_domain": "none",
+      "kind": "frontend_codec",
+      "persistence": "transient",
+      "producers": [
+        "frontend/src/contracts/posixPathPattern.ts"
+      ],
+      "publication": "repository_only",
+      "reachability": "unsupported",
+      "reachability_source": "none"
+    },
+    {
+      "authority_paths": [
         "frontend/src/contracts/productionAccumulationCodec.ts"
       ],
       "blockers": [],
@@ -955,6 +1068,7 @@
         "frontend/tests/e2e/journeys/host/nleCausalJourney.spec.ts",
         "frontend/tests/e2e/journeys/host/productionAuthoringImportHost.spec.ts",
         "frontend/tests/e2e/journeys/host/productionRuntimeIntegration.spec.ts",
+        "frontend/tests/nleAuthoringAssetBinUnusableSources.test.tsx",
         "frontend/tests/nleWorkspaceDecorationWiring.test.tsx",
         "frontend/tests/nleWorkspaceImport.test.ts",
         "frontend/tests/nleWorkspaceV2.test.tsx",
@@ -989,6 +1103,7 @@
         "frontend/src/entry.tsx",
         "frontend/src/host/appModeReferenceRoute.ts",
         "frontend/src/host/managedQualificationActions.ts",
+        "frontend/src/host/openingVideoSource.ts",
         "frontend/src/host/productionPlanningActions.ts",
         "frontend/src/host/referenceStillGraph.ts",
         "frontend/src/host/referenceStillRunner.ts",
@@ -1007,20 +1122,25 @@
         "frontend/tests/managedQualification.test.ts",
         "frontend/tests/nleReferenceRoute.test.ts",
         "frontend/tests/nleSequencePanelControls.test.tsx",
+        "frontend/tests/openingVideo.test.tsx",
+        "frontend/tests/plannedProjectKeepsProposal.test.ts",
         "frontend/tests/productionManagedChildResolver.test.ts",
         "frontend/tests/productionPlanningActions.test.ts",
         "frontend/tests/productionPlanningReferenceRoute.test.ts",
         "frontend/tests/proposalPromptDisplay.test.tsx",
         "frontend/tests/referenceFilmChecks.test.ts",
+        "frontend/tests/referencePictureChoice.test.tsx",
         "frontend/tests/referenceStillGraph.test.ts",
         "frontend/tests/referenceStillRunner.test.ts",
         "frontend/tests/referenceStillRunnerAdmission.test.ts",
+        "frontend/tests/referenceSubjectRouteWire.test.ts",
         "frontend/tests/sequenceContinuation.test.ts",
         "frontend/tests/support/nleSequenceFixture.ts",
         "frontend/tests/textSurfacesPlan.test.tsx",
         "frontend/tests/visualReferenceCapacity.test.ts",
         "governance/contracts/supply_chain_v1.json",
-        "tests/test_continuous_join_planning.py"
+        "tests/test_continuous_join_planning.py",
+        "tests/test_opening_video_planning.py"
       ],
       "contract_id": "frontend/productionPlanningCodec",
       "dialect": "not_applicable",
@@ -1060,6 +1180,7 @@
         "frontend/src/host/productionSession.ts",
         "frontend/src/host/sequenceCoordinator.ts",
         "frontend/src/lifecycle/managedProjectMember.ts",
+        "frontend/src/lifecycle/nleLeftTabRenewal.ts",
         "frontend/src/lifecycle/nleWorkspaceSession.ts",
         "frontend/src/lifecycle/shellSession.ts",
         "frontend/src/state/nleWorkspaceState.ts",
@@ -1069,6 +1190,7 @@
         "frontend/tests/e2e/host/productionRuntimeRow.ts",
         "frontend/tests/e2e/journeys/host/continuousSequence.spec.ts",
         "frontend/tests/e2e/journeys/host/frameModeSequences.spec.ts",
+        "frontend/tests/e2e/journeys/host/linuxMediaToolsHost.spec.ts",
         "frontend/tests/e2e/journeys/host/managedArtifactPrivateRoot.spec.ts",
         "frontend/tests/e2e/journeys/host/managedTerminalWaiting.spec.ts",
         "frontend/tests/e2e/journeys/host/nleCausalJourney.spec.ts",
@@ -1080,6 +1202,7 @@
         "frontend/tests/e2e/journeys/host/visualReferenceSequences.spec.ts",
         "frontend/tests/entryWorkspaceLifecycle.test.tsx",
         "frontend/tests/hostFetchPolicy.test.ts",
+        "frontend/tests/leftTabRenewal.test.ts",
         "frontend/tests/localeCoverageSweep.test.tsx",
         "frontend/tests/m17_14ProductionCloseout.test.tsx",
         "frontend/tests/m21_03ProductionLayout.test.tsx",
@@ -1164,6 +1287,7 @@
       "consumers": [
         "frontend/src/host/projectRecoveryClient.ts",
         "frontend/src/lifecycle/projectRecoverySession.ts",
+        "frontend/tests/e2e/journeys/host/linuxSuppliedHostMatrix.spec.ts",
         "frontend/tests/projectRecovery.test.tsx",
         "frontend/tests/projectUnsavedWork.test.ts",
         "governance/contracts/supply_chain_v1.json"
@@ -1271,6 +1395,36 @@
     },
     {
       "authority_paths": [
+        "frontend/src/contracts/referenceConversionCodec.ts"
+      ],
+      "blockers": [],
+      "boundary": "cross_language",
+      "compatibility": "migration_required",
+      "consumers": [
+        "frontend/src/host/authoringActions.ts",
+        "frontend/src/host/authoringSession.ts",
+        "frontend/src/lifecycle/referenceConversionJob.ts",
+        "frontend/tests/authoringReferenceConversionSession.test.ts",
+        "frontend/tests/referenceConversionJob.test.ts",
+        "governance/contracts/supply_chain_v1.json",
+        "tests/test_authoring_reference_conversion_job.py"
+      ],
+      "contract_id": "frontend/referenceConversionCodec",
+      "dialect": "not_applicable",
+      "disposition": "KEEP",
+      "evidence": "cross_language boundary keeps a reader this repository cannot re-migrate",
+      "fingerprint_domain": "none",
+      "kind": "frontend_codec",
+      "persistence": "transient",
+      "producers": [
+        "frontend/src/contracts/referenceConversionCodec.ts"
+      ],
+      "publication": "repository_only",
+      "reachability": "reachable",
+      "reachability_source": "host_input"
+    },
+    {
+      "authority_paths": [
         "frontend/src/contracts/retainedAssetsCodec.ts"
       ],
       "blockers": [],
@@ -1280,6 +1434,7 @@
         "frontend/src/components/RetainedAssetsSection.tsx",
         "frontend/src/host/retainedAssetsClient.ts",
         "frontend/src/lifecycle/retainedAssetsSession.ts",
+        "frontend/tests/e2e/journeys/host/linuxSuppliedHostMatrix.spec.ts",
         "frontend/tests/retainedAssetCodecClient.test.ts",
         "frontend/tests/retainedAssetSession.test.ts",
         "frontend/tests/retainedAssetsUi.test.tsx",
@@ -1380,6 +1535,7 @@
         "frontend/src/host/sidebarHost.ts",
         "frontend/src/i18n/catalog.ts",
         "frontend/src/i18n/diagnostics.ts",
+        "frontend/src/lifecycle/nleStartMedia.ts",
         "frontend/src/lifecycle/shellSession.ts",
         "frontend/src/state/sidebarWorkspace.ts",
         "frontend/tests/e2e/host/assets.ts",
@@ -1407,13 +1563,15 @@
         "frontend/tests/m21_03DiagnosticLocalisation.test.tsx",
         "frontend/tests/m21_03NoticesAndRemediation.test.tsx",
         "frontend/tests/m21_03PromptHighlight.test.tsx",
+        "frontend/tests/productionRereadOnTabReturn.test.ts",
         "frontend/tests/sidebarPresentation.test.tsx",
         "frontend/tests/sidebarWorkspaceCodec.test.ts",
         "frontend/tests/sidebarWorkspaceFixture.ts",
         "governance/contracts/supply_chain_v1.json",
         "scripts/contract_inventory.py",
         "scripts/cross_language_surface.py",
-        "scripts/fingerprint_domain.py"
+        "scripts/fingerprint_domain.py",
+        "tests/test_localized_identity_registry.py"
       ],
       "contract_id": "frontend/sidebarWorkspaceCodec",
       "dialect": "not_applicable",
@@ -1472,6 +1630,7 @@
         "frontend/src/contracts/retainedAssetsCodec.ts",
         "frontend/src/host/workspaceStateClient.ts",
         "frontend/src/lifecycle/workspaceStateSession.ts",
+        "frontend/tests/e2e/journeys/host/linuxSuppliedHostMatrix.spec.ts",
         "frontend/tests/workspaceStateCodecClient.test.ts",
         "governance/contracts/supply_chain_v1.json"
       ],
@@ -1514,6 +1673,7 @@
         "frontend/src/contracts/projectionCodecs.ts",
         "frontend/src/contracts/sidebarWorkspaceCodec.ts",
         "frontend/src/host/appModeContract.ts",
+        "frontend/src/host/clipTransitionGraph.ts",
         "frontend/src/host/graphAdapter.ts",
         "frontend/src/host/graphSerialization.ts",
         "frontend/src/host/graphSubgraphLinks.ts",
@@ -1527,12 +1687,14 @@
         "frontend/tests/H3Sidebar.test.tsx",
         "frontend/tests/appMode.test.ts",
         "frontend/tests/appModeRoutes.test.ts",
+        "frontend/tests/canvasOwnSegmentNodes.test.ts",
         "frontend/tests/canvasSizeWrite.test.ts",
         "frontend/tests/connectRoute.test.ts",
         "frontend/tests/continuousSequenceChecks.test.ts",
         "frontend/tests/cropWeightSampleGeometry.test.ts",
         "frontend/tests/e2e/host/continuousSequenceChecks.ts",
         "frontend/tests/e2e/host/frameModeSequence.ts",
+        "frontend/tests/e2e/host/mediaHostJourney.ts",
         "frontend/tests/e2e/host/visualReferenceSequence.ts",
         "frontend/tests/e2e/journeys/host/connectedMedia.spec.ts",
         "frontend/tests/e2e/journeys/host/existingRoutePreview.spec.ts",
@@ -1568,6 +1730,7 @@
         "frontend/tests/preparedSequenceTemplateGeometry.test.ts",
         "frontend/tests/productionManagedChildResolver.test.ts",
         "frontend/tests/refusalReasons.test.ts",
+        "frontend/tests/segmentContextPlanning.test.ts",
         "frontend/tests/sequenceCanvasParity.test.ts",
         "frontend/tests/sequenceContinuation.test.ts",
         "frontend/tests/sequenceFrameMaterialization.test.ts",
@@ -1690,6 +1853,7 @@
         "frontend/tests/connectRoute.test.ts",
         "frontend/tests/cropWeightSampleGeometry.test.ts",
         "frontend/tests/e2e/host/m25_08Bootstrap.ts",
+        "frontend/tests/e2e/host/mediaHostJourney.ts",
         "frontend/tests/e2e/host/referenceFilmChecks.ts",
         "frontend/tests/e2e/host/referenceMaximumOrder.ts",
         "frontend/tests/e2e/host/visualReferenceSequence.ts",
@@ -1730,6 +1894,7 @@
         "frontend/tests/support/hostBehaviourCatalogue.ts",
         "frontend/tests/support/hostSeamLiveProbe.ts",
         "frontend/tests/support/officialContinuationJoinShape.ts",
+        "frontend/tests/support/patchCanvasFixture.ts",
         "frontend/tests/support/templateFixture.ts",
         "frontend/tests/support/visualParentGraphFixture.ts",
         "frontend/tests/templateMaterialization.test.ts",
@@ -2135,11 +2300,11 @@
       "compatibility": "migration_required",
       "consumers": [
         "comfyui_h3_context/adapters/authoring_renderer_qualification.py",
-        "comfyui_h3_context/contracts/authoring_renderer_qualification_v2.json",
+        "comfyui_h3_context/contracts/authoring_renderer_qualification_v3.json",
         "scripts/governance/relocate_packaged_artifacts.py",
         "scripts/nle_semantic_conformance.py",
+        "scripts/render_qualification/assemble_qualification.py",
         "tests/test_m23_55_relocation.py",
-        "tests/test_m25_native_renderer.py",
         "tests/test_renderer_qualification_subjects.py"
       ],
       "contract_id": "h3.authoring.native_renderer_qualification.v1",
@@ -2158,16 +2323,20 @@
     },
     {
       "authority_paths": [
-        "comfyui_h3_context/contracts/authoring_renderer_qualification_v2.json"
+        "comfyui_h3_context/contracts/authoring_renderer_qualification_v3.json"
       ],
       "blockers": [],
       "boundary": "persisted",
       "compatibility": "migration_required",
       "consumers": [
         "comfyui_h3_context/adapters/authoring_renderer_qualification.py",
+        "scripts/render_qualification/install.py",
+        "scripts/render_qualification/issue.py",
+        "tests/test_m25_native_renderer.py",
+        "tests/test_renderer_qualification_profiles.py",
         "tests/test_renderer_qualification_subjects.py"
       ],
-      "contract_id": "h3.authoring.native_renderer_qualification.v2",
+      "contract_id": "h3.authoring.native_renderer_qualification.v3",
       "dialect": "not_applicable",
       "disposition": "KEEP",
       "evidence": "persisted boundary keeps a reader this repository cannot re-migrate",
@@ -2175,7 +2344,7 @@
       "kind": "json_data",
       "persistence": "persisted",
       "producers": [
-        "comfyui_h3_context/contracts/authoring_renderer_qualification_v2.json"
+        "comfyui_h3_context/contracts/authoring_renderer_qualification_v3.json"
       ],
       "publication": "packaged",
       "reachability": "unsupported",
@@ -2191,14 +2360,13 @@
       "consumers": [
         "comfyui_h3_context/core/compatibility.py",
         "governance/contracts/compatibility_matrix_v1.schema.json",
-        "scripts/fingerprint_domain.py",
         "scripts/m16_02_reconstruction_regression.py",
         "tests/fixtures/m16_02_reconstruction_regression.json",
         "tests/test_compatibility.py",
         "tests/test_host_reference_records.py",
         "tests/test_public_release_controller.py"
       ],
-      "contract_id": "h3.compatibility.matrix.v1",
+      "contract_id": "h3.compatibility.matrix.v2",
       "dialect": "not_applicable",
       "disposition": "KEEP",
       "evidence": "untrusted_input boundary keeps a reader this repository cannot re-migrate",
@@ -2325,6 +2493,30 @@
       "persistence": "persisted",
       "producers": [
         "governance/contracts/host_seam_census_transition_v1.json"
+      ],
+      "publication": "repository_only"
+    },
+    {
+      "authority_paths": [
+        "governance/contracts/host_seam_census_transition_clip_transition_v1.json"
+      ],
+      "blockers": [],
+      "boundary": "untrusted_input",
+      "compatibility": "old_readers_unaffected",
+      "consumers": [
+        "frontend/tests/hostSeamDrift.test.ts",
+        "frontend/tests/support/hostSeamCompatibility.ts",
+        "frontend/tests/support/hostSeamDrift.ts"
+      ],
+      "contract_id": "h3.context.host_seam_census_transition_clip_transition.v1",
+      "dialect": "not_applicable",
+      "disposition": "KEEP",
+      "evidence": "untrusted_input boundary keeps a reader this repository cannot re-migrate",
+      "fingerprint_domain": "none",
+      "kind": "json_data",
+      "persistence": "persisted",
+      "producers": [
+        "governance/contracts/host_seam_census_transition_clip_transition_v1.json"
       ],
       "publication": "repository_only"
     },
@@ -2877,6 +3069,30 @@
       "persistence": "persisted",
       "producers": [
         "governance/contracts/host_seam_census_transition_retained_media_v1.json"
+      ],
+      "publication": "repository_only"
+    },
+    {
+      "authority_paths": [
+        "governance/contracts/host_seam_census_transition_tab_switch_v1.json"
+      ],
+      "blockers": [],
+      "boundary": "untrusted_input",
+      "compatibility": "old_readers_unaffected",
+      "consumers": [
+        "frontend/tests/hostSeamDrift.test.ts",
+        "frontend/tests/support/hostSeamCompatibility.ts",
+        "frontend/tests/support/hostSeamDrift.ts"
+      ],
+      "contract_id": "h3.context.host_seam_census_transition_tab_switch.v1",
+      "dialect": "not_applicable",
+      "disposition": "KEEP",
+      "evidence": "untrusted_input boundary keeps a reader this repository cannot re-migrate",
+      "fingerprint_domain": "none",
+      "kind": "json_data",
+      "persistence": "persisted",
+      "producers": [
+        "governance/contracts/host_seam_census_transition_tab_switch_v1.json"
       ],
       "publication": "repository_only"
     },
@@ -3647,6 +3863,56 @@
       "persistence": "transient",
       "producers": [
         "governance/contracts/authoring_output_v1.schema.json"
+      ],
+      "publication": "repository_only"
+    },
+    {
+      "authority_paths": [
+        "governance/contracts/authoring_reference_conversion_request_v1.schema.json"
+      ],
+      "blockers": [],
+      "boundary": "public",
+      "compatibility": "old_readers_unaffected",
+      "consumers": [
+        "scripts/authoring_reference_conversion_schemas.py",
+        "scripts/change_lane.py",
+        "scripts/derived_artifacts.py",
+        "tests/fixtures/m23_48_derived_artifact_graph_v1.json"
+      ],
+      "contract_id": "comfyui-h3-context://contracts/authoring_reference_conversion_request_v1.schema.json",
+      "dialect": "https://json-schema.org/draft/2020-12/schema",
+      "disposition": "KEEP",
+      "evidence": "public boundary keeps a reader this repository cannot re-migrate",
+      "fingerprint_domain": "none",
+      "kind": "json_schema",
+      "persistence": "transient",
+      "producers": [
+        "governance/contracts/authoring_reference_conversion_request_v1.schema.json"
+      ],
+      "publication": "repository_only"
+    },
+    {
+      "authority_paths": [
+        "governance/contracts/authoring_reference_conversion_status_v1.schema.json"
+      ],
+      "blockers": [],
+      "boundary": "public",
+      "compatibility": "old_readers_unaffected",
+      "consumers": [
+        "scripts/authoring_reference_conversion_schemas.py",
+        "scripts/change_lane.py",
+        "scripts/derived_artifacts.py",
+        "tests/fixtures/m23_48_derived_artifact_graph_v1.json"
+      ],
+      "contract_id": "comfyui-h3-context://contracts/authoring_reference_conversion_status_v1.schema.json",
+      "dialect": "https://json-schema.org/draft/2020-12/schema",
+      "disposition": "KEEP",
+      "evidence": "public boundary keeps a reader this repository cannot re-migrate",
+      "fingerprint_domain": "none",
+      "kind": "json_schema",
+      "persistence": "transient",
+      "producers": [
+        "governance/contracts/authoring_reference_conversion_status_v1.schema.json"
       ],
       "publication": "repository_only"
     },
@@ -7566,14 +7832,13 @@
         "comfyui_h3_context/core/__init__.py",
         "governance/contracts/compatibility_matrix_v1.json",
         "governance/contracts/compatibility_matrix_v1.schema.json",
-        "scripts/fingerprint_domain.py",
         "tests/test_compatibility.py"
       ],
-      "contract_id": "h3.compatibility.matrix.v1",
+      "contract_id": "h3.compatibility.matrix.v2",
       "dialect": "not_applicable",
       "disposition": "KEEP",
       "evidence": "untrusted_input boundary keeps a reader this repository cannot re-migrate",
-      "fingerprint_domain": "h3.compatibility.matrix.v1",
+      "fingerprint_domain": "h3.compatibility.matrix.v2",
       "kind": "python_wire",
       "persistence": "transient",
       "producers": [
@@ -7798,7 +8063,8 @@
         "tests/test_m25_48_asset_scoped_leases.py",
         "tests/test_m25_75_asset_preparation.py",
         "tests/test_m25_75_first_use_counts.py",
-        "tests/test_m25_nle_authoring_asset_manifest.py"
+        "tests/test_m25_nle_authoring_asset_manifest.py",
+        "tests/test_project_document_relink.py"
       ],
       "contract_id": "h3.context.authoring_asset_lease.request.v1",
       "dialect": "not_applicable",
@@ -7876,11 +8142,15 @@
       "boundary": "untrusted_input",
       "compatibility": "old_readers_unaffected",
       "consumers": [
+        "comfyui_h3_context/adapters/clip_transition_service.py",
         "comfyui_h3_context/adapters/comfyui_authoring_media_leases.py",
         "comfyui_h3_context/adapters/comfyui_media_runtime_setup.py",
         "comfyui_h3_context/adapters/media_runtime_discovery_worker.py",
+        "comfyui_h3_context/core/clip_transition_protocol.py",
         "frontend/src/contracts/authoringMediaLeaseCodec.ts",
+        "frontend/src/contracts/clipTransitionCodec.ts",
         "frontend/tests/e2e/journeys/host/mediaSourceLeases.spec.ts",
+        "tests/test_clip_transition_route.py",
         "tests/test_m25_74_derivative_rework_counts.py",
         "tests/test_m25_74_lease_stream_threads.py",
         "tests/test_m25_75_asset_preparation.py",
@@ -8178,6 +8448,35 @@
       "compatibility": "migration_required",
       "consumers": [
         "frontend/src/contracts/authoringWorkbenchCodec.ts",
+        "frontend/tests/e2e/helpers/nleImportFixture.ts",
+        "frontend/tests/productionAuthoringImportClient.test.ts",
+        "scripts/m25_16_import_fixture.py",
+        "tests/fixtures/authoring_refusal_vocabulary_v1.json",
+        "tests/test_authoring_refusal_reason.py"
+      ],
+      "contract_id": "h3.context.authoring_workbench.refusal.v1",
+      "dialect": "not_applicable",
+      "disposition": "KEEP",
+      "evidence": "cross_language boundary keeps a reader this repository cannot re-migrate",
+      "fingerprint_domain": "h3.context.authoring_workbench.refusal.v1",
+      "kind": "python_wire",
+      "persistence": "transient",
+      "producers": [
+        "comfyui_h3_context/adapters/comfyui_authoring_workspace.py"
+      ],
+      "publication": "packaged",
+      "reachability": "unsupported",
+      "reachability_source": "none"
+    },
+    {
+      "authority_paths": [
+        "comfyui_h3_context/adapters/comfyui_authoring_workspace.py"
+      ],
+      "blockers": [],
+      "boundary": "cross_language",
+      "compatibility": "migration_required",
+      "consumers": [
+        "frontend/src/contracts/authoringWorkbenchCodec.ts",
         "frontend/tests/support/authoringFixture.ts",
         "tests/test_authoring_workspace.py"
       ],
@@ -8452,12 +8751,15 @@
       "compatibility": "migration_required",
       "consumers": [
         "frontend/src/host/canvasParametersWire.ts",
+        "frontend/tests/canvasModelPatchesWire.test.ts",
         "frontend/tests/canvasParametersWire.test.ts",
         "frontend/tests/managedQualification.test.ts",
         "frontend/tests/managedSequence.test.ts",
         "frontend/tests/nleWorkspaceSequence.test.ts",
         "frontend/tests/productionManagedChildResolver.test.ts",
         "tests/fixtures/canvas_parameters_v1.json",
+        "tests/fixtures/canvas_parameters_v2.json",
+        "tests/test_canvas_model_patches.py",
         "tests/test_canvas_parameters.py"
       ],
       "contract_id": "h3.context.canvas_parameters.v1",
@@ -8465,6 +8767,34 @@
       "disposition": "KEEP",
       "evidence": "cross_language boundary keeps a reader this repository cannot re-migrate",
       "fingerprint_domain": "h3.context.canvas_parameters.v1",
+      "kind": "python_wire",
+      "persistence": "transient",
+      "producers": [
+        "comfyui_h3_context/core/managed_sequence.py"
+      ],
+      "publication": "packaged",
+      "reachability": "reachable",
+      "reachability_source": "host_input"
+    },
+    {
+      "authority_paths": [
+        "comfyui_h3_context/core/managed_sequence.py"
+      ],
+      "blockers": [],
+      "boundary": "cross_language",
+      "compatibility": "migration_required",
+      "consumers": [
+        "frontend/src/host/canvasParametersWire.ts",
+        "frontend/tests/canvasModelPatchesWire.test.ts",
+        "tests/fixtures/canvas_parameters_v2.json",
+        "tests/test_canvas_model_patches.py",
+        "tests/test_canvas_parameters.py"
+      ],
+      "contract_id": "h3.context.canvas_parameters.v2",
+      "dialect": "not_applicable",
+      "disposition": "KEEP",
+      "evidence": "cross_language boundary keeps a reader this repository cannot re-migrate",
+      "fingerprint_domain": "h3.context.canvas_parameters.v2",
       "kind": "python_wire",
       "persistence": "transient",
       "producers": [
@@ -8926,6 +9256,7 @@
         "frontend/tests/managedSequenceViewLifecycle.test.tsx",
         "frontend/tests/managedSerialFirstSegmentWorkflow.test.ts",
         "frontend/tests/managedSerialWithheldSuccess.test.ts",
+        "frontend/tests/segmentContextPlanning.test.ts",
         "frontend/tests/sequenceCoordinator.test.ts",
         "frontend/tests/support/managedLifecycleWire.ts",
         "tests/test_m25_35_production_membership.py",
@@ -9226,6 +9557,7 @@
         "frontend/src/host/inputGeometry.ts",
         "frontend/src/host/sequenceMediaBindings.ts",
         "frontend/tests/appMode.test.ts",
+        "frontend/tests/canvasOwnSegmentNodes.test.ts",
         "frontend/tests/e2e/host/assets.ts",
         "frontend/tests/e2e/host/candidate.ts",
         "frontend/tests/e2e/host/execution.ts",
@@ -9247,6 +9579,7 @@
         "frontend/tests/e2e/journeys/host/weightSample.spec.ts",
         "frontend/tests/inputGeometry.test.ts",
         "frontend/tests/managedAppMode.test.ts",
+        "frontend/tests/managedSerialRestart.test.ts",
         "frontend/tests/nleWorkspaceSequence.test.ts",
         "frontend/tests/productionManagedChildResolver.test.ts",
         "frontend/tests/referenceCardBinding.test.ts",
@@ -9290,9 +9623,14 @@
       "compatibility": "migration_required",
       "consumers": [
         "comfyui_h3_context/adapters/sequence_media_observation.py",
+        "frontend/src/contracts/productionPlanningCodec.ts",
         "frontend/src/host/inputGeometry.ts",
         "frontend/src/host/sequenceMediaBindings.ts",
         "frontend/tests/e2e/journeys/host/visualReferenceSequences.spec.ts",
+        "frontend/tests/managedSequence.test.ts",
+        "frontend/tests/managedSerialRestart.test.ts",
+        "frontend/tests/openingVideo.test.tsx",
+        "frontend/tests/productionPlanningActions.test.ts",
         "frontend/tests/support/visualParentGraphFixture.ts",
         "frontend/tests/support/visualReferenceChildFixture.ts",
         "frontend/tests/support/visualReferenceFixtures.ts",
@@ -9367,8 +9705,10 @@
       "compatibility": "migration_required",
       "consumers": [
         "frontend/src/host/inputGeometry.ts",
+        "frontend/src/host/openingVideoSource.ts",
         "frontend/src/host/visualSequenceMediaCapture.ts",
         "frontend/tests/e2e/journeys/host/visualReferenceSequences.spec.ts",
+        "frontend/tests/openingVideo.test.tsx",
         "frontend/tests/videoInputIdentity.test.ts",
         "frontend/tests/visualReferenceObservation.test.ts",
         "frontend/tests/visualSequenceMediaCapture.test.ts",
@@ -9995,7 +10335,7 @@
       "boundary": "cross_language",
       "compatibility": "migration_required",
       "consumers": [
-        "frontend/src/host/managedSequenceRunner.ts"
+        "frontend/src/host/managedSequenceAuthority.ts"
       ],
       "contract_id": "h3.context.managed_child_correlation.v1",
       "dialect": "not_applicable",
@@ -10259,6 +10599,7 @@
         "tests/test_m25_35_production_membership.py",
         "tests/test_managed_generation_publication_bridge.py",
         "tests/test_managed_sequence_canvas.py",
+        "tests/test_managed_sequence_verified_artifact_settlement.py",
         "tests/test_selection_during_managed_sequence.py"
       ],
       "contract_id": "h3.context.managed_run_release_request.v2",
@@ -10455,6 +10796,7 @@
         "frontend/tests/managedSequenceViewLifecycle.test.tsx",
         "frontend/tests/managedSerialFirstSegmentWorkflow.test.ts",
         "frontend/tests/managedSerialWithheldSuccess.test.ts",
+        "frontend/tests/segmentContextPlanning.test.ts",
         "tests/test_m26_04_managed_sequence_service.py"
       ],
       "contract_id": "h3.context.managed_sequence_child_authority.v1",
@@ -10567,6 +10909,7 @@
         "frontend/tests/managedSerialFirstSegmentWorkflow.test.ts",
         "frontend/tests/managedSerialRestart.test.ts",
         "frontend/tests/managedSerialWithheldSuccess.test.ts",
+        "frontend/tests/segmentContextPlanning.test.ts",
         "frontend/tests/sequenceMediaResults.test.ts",
         "frontend/tests/support/continuationFixtures.ts",
         "frontend/tests/visualReferenceSequence.test.ts"
@@ -10596,6 +10939,7 @@
         "frontend/src/host/managedSequenceClient.ts",
         "frontend/src/host/managedSequenceRunner.ts",
         "frontend/tests/managedSequence.test.ts",
+        "frontend/tests/managedSerialRestart.test.ts",
         "frontend/tests/sequenceMediaResults.test.ts",
         "frontend/tests/support/visualReferenceFixtures.ts",
         "frontend/tests/visualReferenceSequence.test.ts",
@@ -10789,9 +11133,13 @@
       "boundary": "untrusted_input",
       "compatibility": "old_readers_unaffected",
       "consumers": [
+        "comfyui_h3_context/adapters/clip_transition_service.py",
         "comfyui_h3_context/adapters/comfyui_authoring_media_leases.py",
         "comfyui_h3_context/adapters/comfyui_media_runtime_setup.py",
         "comfyui_h3_context/core/authoring_media.py",
+        "comfyui_h3_context/core/clip_transition_protocol.py",
+        "frontend/src/contracts/clipTransitionCodec.ts",
+        "tests/test_clip_transition_route.py",
         "tests/test_m25_74_derivative_rework_counts.py",
         "tests/test_m25_74_lease_stream_threads.py",
         "tests/test_m25_75_asset_preparation.py",
@@ -10874,12 +11222,16 @@
       "boundary": "untrusted_input",
       "compatibility": "old_readers_unaffected",
       "consumers": [
+        "comfyui_h3_context/adapters/clip_transition_service.py",
         "comfyui_h3_context/adapters/comfyui_authoring_media_leases.py",
         "comfyui_h3_context/adapters/media_runtime_discovery_worker.py",
         "comfyui_h3_context/core/authoring_media.py",
+        "comfyui_h3_context/core/clip_transition_protocol.py",
+        "frontend/src/contracts/clipTransitionCodec.ts",
         "frontend/src/contracts/mediaRuntimeCodec.ts",
         "frontend/tests/e2e/helpers/mediaRuntimeDouble.ts",
         "frontend/tests/mediaRuntimeClient.test.ts",
+        "tests/test_clip_transition_route.py",
         "tests/test_m25_74_derivative_rework_counts.py",
         "tests/test_m25_74_lease_stream_threads.py",
         "tests/test_m25_75_asset_preparation.py",
@@ -10916,6 +11268,7 @@
         "comfyui_h3_context/adapters/retained_asset_service.py",
         "comfyui_h3_context/adapters/workspace_state_service.py",
         "frontend/src/contracts/mediaRuntimeCodec.ts",
+        "frontend/tests/e2e/journeys/host/linuxMediaToolsHost.spec.ts",
         "frontend/tests/e2e/journeys/host/productionAuthoringImportHost.spec.ts",
         "frontend/tests/fixtures/media_runtime_wire_v4.json",
         "frontend/tests/mediaRuntimeCodec.test.ts",
@@ -11032,6 +11385,7 @@
         "frontend/tests/e2e/journeys/host/m25_53ReferenceFidelity.spec.ts",
         "frontend/tests/e2e/journeys/host/productionAuthoringImportHost.spec.ts",
         "frontend/tests/nleAuthoringAssetBin.test.tsx",
+        "frontend/tests/nleAuthoringAssetBinUnusableSources.test.tsx",
         "frontend/tests/nleAuthoringAssetManifest.test.ts",
         "frontend/tests/nleTitleInsertion.test.ts",
         "frontend/tests/nleWorkspaceImport.test.ts",
@@ -11041,6 +11395,7 @@
         "frontend/tests/support/productionAuthoringImportFixture.ts",
         "scripts/nle_semantic_import_scenario.py",
         "tests/test_authoring_workspace.py",
+        "tests/test_clip_transition_service.py",
         "tests/test_m25_29_production_authoring_import.py",
         "tests/test_m25_40_import_preparation.py",
         "tests/test_m25_74_workspace_retention.py",
@@ -11185,6 +11540,7 @@
         "frontend/tests/managedSequenceViewLifecycle.test.tsx",
         "frontend/tests/managedSerialFirstSegmentWorkflow.test.ts",
         "frontend/tests/managedSerialWithheldSuccess.test.ts",
+        "frontend/tests/segmentContextPlanning.test.ts",
         "tests/test_m23_15_sequence_coordinator.py",
         "tests/test_m23_15_sequence_coordinator_route.py",
         "tests/test_m23_29_observed_admission.py",
@@ -11594,6 +11950,7 @@
         "frontend/src/host/preparedCanonicalStart.ts",
         "frontend/src/host/productionManagedChildResolver.ts",
         "frontend/tests/appModeFastGeneration.test.ts",
+        "frontend/tests/canvasOwnSegmentNodes.test.ts",
         "frontend/tests/existingRouteAdmission.test.ts",
         "frontend/tests/preparedSequenceController.test.ts",
         "frontend/tests/preparedSequenceStart.test.ts",
@@ -11631,6 +11988,7 @@
         "frontend/src/host/appModeContract.ts",
         "frontend/src/host/preparedCanonicalStart.ts",
         "frontend/src/host/productionManagedChildResolver.ts",
+        "frontend/tests/canvasOwnSegmentNodes.test.ts",
         "frontend/tests/continuationCallerFlag.test.ts",
         "frontend/tests/preparedSequenceController.test.ts",
         "frontend/tests/preparedSequenceStart.test.ts",
@@ -11763,7 +12121,8 @@
         "frontend/src/contracts/productionPlanningCodec.ts",
         "tests/test_m26_03_planning_service.py",
         "tests/test_m26_07_storyboard_source_bridge.py",
-        "tests/test_m26_08_reference_bearing_planning.py"
+        "tests/test_m26_08_reference_bearing_planning.py",
+        "tests/test_reference_subject_route_wire.py"
       ],
       "contract_id": "h3.context.production_planning.action.v1",
       "dialect": "not_applicable",
@@ -12099,15 +12458,18 @@
         "tests/test_managed_artifact_runtime.py",
         "tests/test_managed_generation_publication_bridge.py",
         "tests/test_managed_sequence_canvas.py",
+        "tests/test_managed_sequence_same_plan_regenerate.py",
         "tests/test_media_preview.py",
         "tests/test_planning_reference_route.py",
         "tests/test_product_shell_node.py",
         "tests/test_production_import.py",
+        "tests/test_production_plan_import_member_rule.py",
         "tests/test_production_workbench.py",
         "tests/test_production_workbench_static.py",
         "tests/test_project_document_service.py",
         "tests/test_retained_asset_restore.py",
         "tests/test_retained_asset_source.py",
+        "tests/test_second_run_on_the_same_plan.py",
         "tests/test_selection_during_managed_sequence.py"
       ],
       "contract_id": "h3.context.production_workbench.action.v1",
@@ -13262,6 +13624,7 @@
         "frontend/src/host/referenceCardBinding.ts",
         "frontend/src/host/sequenceMediaBindings.ts",
         "frontend/src/host/visualSequenceMediaCapture.ts",
+        "frontend/tests/managedSerialRestart.test.ts",
         "frontend/tests/nleWorkspaceSequence.test.ts",
         "frontend/tests/support/visualReferenceChildFixture.ts",
         "frontend/tests/support/visualReferenceFixtures.ts",
@@ -13302,6 +13665,7 @@
         "tests/test_assisted_hard_content.py",
         "tests/test_assisted_prompt_proposal.py",
         "tests/test_assisted_sidebar_wire.py",
+        "tests/test_authoring_still_lifetime.py",
         "tests/test_canonical_global_label_binding.py",
         "tests/test_comfyui_assisted_draft.py",
         "tests/test_full_reference_frame_ownership.py",
@@ -13538,6 +13902,7 @@
       "consumers": [
         "frontend/src/contracts/authoringWorkbenchCodec.ts",
         "frontend/tests/authoringActions.test.ts",
+        "frontend/tests/authoringReferenceConversionSession.test.ts",
         "frontend/tests/authoringSession.test.ts",
         "frontend/tests/authoringWorkbenchCodec.test.ts",
         "frontend/tests/nleWorkspaceMonitor.test.tsx",
@@ -13602,6 +13967,7 @@
         "frontend/tests/authoringActions.test.ts",
         "frontend/tests/authoringWorkbenchCodec.test.ts",
         "scripts/nle_semantic_import_scenario.py",
+        "scripts/render_qualification/command_qualification.py",
         "tests/test_authoring_workspace.py",
         "tests/test_m25_20_conformance_cases.py",
         "tests/test_m25_29_production_authoring_import.py",
@@ -16570,6 +16936,6 @@
       "reachability_source": "none"
     }
   ],
-  "fingerprint": "sha256:84093aee1fdaf43e50aba0a2045ab24640c16913886674a15a641387051492dc",
+  "fingerprint": "sha256:163bd2055a41f45a206e0f10ed02385b3fc99e216f631deb54c07395a4c62557",
   "schema": "h3-context-contract-inventory/1"
 }

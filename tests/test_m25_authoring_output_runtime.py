@@ -15,6 +15,7 @@ from typing import Any
 import pytest
 
 from comfyui_h3_context.adapters import composition_root
+from comfyui_h3_context.adapters.authoring_render_service import RenderServiceError
 from comfyui_h3_context.adapters.authoring_render_store import RenderStoreError
 from comfyui_h3_context.adapters.av_reconstruction_media import QualifiedAVMediaAdapter
 from comfyui_h3_context.adapters.media_runtime_manager import MediaRuntimeManager
@@ -187,10 +188,12 @@ def test_output_component_has_one_owning_factory(monkeypatch: pytest.MonkeyPatch
             composition_root.install(component, previous)
 
 
-def _construction_stand_ins(module: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+def _construction_stand_ins(
+    module: Any, monkeypatch: pytest.MonkeyPatch, platform: str = "win32"
+) -> None:
     # The pair is admitted by stand-ins, so the construction itself is what each case decides.
     identity = SimpleNamespace(renderer_fingerprint="renderer", probe_fingerprint="probe")
-    monkeypatch.setattr(module, "sys", SimpleNamespace(platform="win32"))
+    monkeypatch.setattr(module, "sys", SimpleNamespace(platform=platform))
     monkeypatch.setattr(module, "load_renderer_qualification", lambda: identity)
     monkeypatch.setattr(module, "pin_render_executable", lambda *_a, **_kw: nullcontext())
 
@@ -241,3 +244,33 @@ def test_render_capability_construction_success_logs_nothing(
     assert module._build_registry(_unqualified(tmp_path), object()) is registry
 
     assert not [record for record in caplog.records if record.name == module.__name__]
+
+
+@pytest.mark.parametrize(
+    ("platform", "qualified", "built"),
+    [("linux", True, True), ("linux", False, False), ("darwin", True, False)],
+)
+def test_the_registry_needs_a_supported_platform_and_a_qualified_profile(
+    platform: str,
+    qualified: bool,
+    built: bool,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    module = runtime_module()
+    _construction_stand_ins(module, monkeypatch, platform)
+    registry = object()
+    for name in ("RenderOutputStore", "NativeOutputPreview", "NativeAuthoringRenderer"):
+        monkeypatch.setattr(module, name, lambda *_a, **_kw: object())
+    monkeypatch.setattr(module, "AuthoringRenderService", lambda *_a, **_kw: object())
+    monkeypatch.setattr(module, "AuthoringOutputRegistry", lambda **_kw: registry)
+    if not qualified:
+
+        def refuse() -> Any:
+            raise RenderServiceError("runtime_unavailable")
+
+        monkeypatch.setattr(module, "load_renderer_qualification", refuse)
+
+    result = module._build_registry(_unqualified(tmp_path), object())
+
+    assert result is (registry if built else None)

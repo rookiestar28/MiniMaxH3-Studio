@@ -25,6 +25,7 @@ from .authoring_render_process import (
     PinnedRenderExecutable,
     ProcessControl,
     RenderProcessError,
+    RenderProcessResult,
     WindowsRenderProcessSession,
     _guard,
     _kernel,
@@ -346,6 +347,63 @@ def parse_render_probe(
     )
 
 
+def _probe_arguments(query: tuple[str, ...], operand: str) -> tuple[str, ...]:
+    """The closed FFprobe invocation for one query over the output named by ``operand``."""
+    return (
+        "-v",
+        "error",
+        "-threads",
+        "2",
+        "-err_detect",
+        "explode",
+        "-max_alloc",
+        "67108864",
+        "-protocol_whitelist",
+        "file",
+        "-format_whitelist",
+        "mov",
+        "-enable_drefs",
+        "0",
+        "-use_absolute_path",
+        "0",
+        *query,
+        operand,
+    )
+
+
+def _probe_answer(measured: RenderProcessResult) -> bytes:
+    # FFprobe can exit0 after logging decode errors. Never admit that partial result.
+    if (
+        measured.exit_code
+        or measured.diagnostic_bytes
+        or measured.active_processes
+        or not measured.limits_verified
+    ):
+        raise RenderProbeError()
+    return measured.stdout
+
+
+def _observe_output(
+    extract: Callable[[tuple[str, ...]], bytes],
+    *,
+    fingerprint: Callable[[], str],
+    byte_length: int,
+    limits: RenderJobLimits,
+) -> MeasuredRenderOutput:
+    """Run every query over the held output, whose bytes must be the same before and after."""
+    before = fingerprint()
+    values = {"metadata": extract(_METADATA_QUERY)}
+    if len(values["metadata"]) > limits.max_probe_bytes:
+        raise RenderProbeError()
+    _, audio = _metadata(values["metadata"], byte_length)
+    for name, query in _queries(audio is not None).items():
+        values[name] = extract(query)
+    observed = parse_render_probe(values, output_fingerprint=before, byte_length=byte_length)
+    if fingerprint() != before:
+        raise RenderProbeError()
+    return observed
+
+
 def measure_render_output(
     *,
     path: Path,
@@ -360,6 +418,17 @@ def measure_render_output(
     No process session is created here: rendering and all verification passes share its budgets.
     The trusted caller supplies a private stage/artifact locator, never an external user path.
     """
+    if sys.platform == "linux":
+        from .posix_render_job import measure_held_output
+
+        return measure_held_output(
+            path=path,
+            probe=probe,
+            session=session,
+            control=control,
+            limits=limits,
+            check_staging=check_staging,
+        )
     if sys.platform != "win32" or type(limits) is not RenderJobLimits:
         raise RenderProbeError()
     try:
@@ -415,55 +484,20 @@ def measure_render_output(
                 return "sha256:" + digest.hexdigest()
 
             def extract(query: tuple[str, ...]) -> bytes:
-                measured = session.run(
-                    probe,
-                    (
-                        "-v",
-                        "error",
-                        "-threads",
-                        "2",
-                        "-err_detect",
-                        "explode",
-                        "-max_alloc",
-                        "67108864",
-                        "-protocol_whitelist",
-                        "file",
-                        "-format_whitelist",
-                        "mov",
-                        "-enable_drefs",
-                        "0",
-                        "-use_absolute_path",
-                        "0",
-                        *query,
-                        str(admitted),
-                    ),
-                    cwd=admitted.parent,
-                    control=control,
-                    maximum_stdout=limits.max_probe_bytes,
-                    check_staging=check_staging,
+                return _probe_answer(
+                    session.run(
+                        probe,
+                        _probe_arguments(query, str(admitted)),
+                        cwd=admitted.parent,
+                        control=control,
+                        maximum_stdout=limits.max_probe_bytes,
+                        check_staging=check_staging,
+                    )
                 )
-                # FFprobe can exit0 after logging decode errors. Never admit that partial result.
-                if (
-                    measured.exit_code
-                    or measured.diagnostic_bytes
-                    or measured.active_processes
-                    or not measured.limits_verified
-                ):
-                    raise RenderProbeError()
-                return measured.stdout
 
-            before = fingerprint()
-            values = {"metadata": extract(_METADATA_QUERY)}
-            if len(values["metadata"]) > limits.max_probe_bytes:
-                raise RenderProbeError()
-            _, audio = _metadata(values["metadata"], metadata.st_size)
-            for name, query in _queries(audio is not None).items():
-                values[name] = extract(query)
-            observed = parse_render_probe(
-                values, output_fingerprint=before, byte_length=metadata.st_size
+            observed = _observe_output(
+                extract, fingerprint=fingerprint, byte_length=metadata.st_size, limits=limits
             )
-            if fingerprint() != before:
-                raise RenderProbeError()
             current = _native_io_path(
                 validate_regular_file(admitted, maximum_bytes=limits.max_output_bytes)
             ).lstat()

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import io
 import json
 import os
@@ -12,6 +13,8 @@ import tempfile
 import threading
 import time
 import unittest
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager, suppress
 from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
@@ -19,9 +22,21 @@ from queue import Empty, Queue
 from typing import cast
 from unittest.mock import patch
 
+import pytest
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import ValidationError
+from test_av_reconstruction_media import _fp, _stub_media_pins
+from test_m25_media_derivative_generator import _fingerprint, _video_facts
 
+from comfyui_h3_context import host_canary
+from comfyui_h3_context.adapters import (
+    authoring_derivative_generator,
+    boundary_excerpt_media,
+    keyframe_match_media,
+    media_runtime_manager,
+    seam_observation_media,
+)
+from comfyui_h3_context.adapters.av_reconstruction_media import QualifiedAVMediaAdapter
 from comfyui_h3_context.adapters.media_subprocess import (
     MediaProcessInvocation,
     OwnedOutputLease,
@@ -29,11 +44,13 @@ from comfyui_h3_context.adapters.media_subprocess import (
     ProcessStatus,
     SubprocessMediaRunner,
     _terminate_process,
+    _tool_environment,
     build_ffmpeg_invocation,
     create_output_lease,
 )
 from comfyui_h3_context.core.errors import MediaProcessError
 from comfyui_h3_context.core.media_admission import MediaAllowlist, MediaLimits
+from comfyui_h3_context.core.media_host_class import HostClass, running_host_class
 
 
 def limits() -> MediaLimits:
@@ -214,6 +231,100 @@ class MediaSubprocessHardeningTests(unittest.TestCase):
         self.assertFalse(capture.cleanup_succeeded)
         self.assertGreaterEqual(capture.cleanup_errors, 1)
 
+    def test_a_real_child_sees_only_the_closed_environment(self) -> None:
+        # The base interpreter, not the venv launcher: the launcher adds __PYVENV_LAUNCHER__.
+        interpreter = getattr(sys, "_base_executable", sys.executable)
+        expected = (
+            {"SYSTEMROOT", "WINDIR", "TEMP", "TMP", "AV_LOG_FORCE_NOCOLOR"}
+            if os.name == "nt"
+            else {"LC_ALL", "TMPDIR", "AV_LOG_FORCE_NOCOLOR"}
+        )
+        # IMPORTANT: Windows on ARM64 itself gives a new process PROCESSOR_ARCHITECTURE, with the
+        # child's own architecture. Admit that one name, on that class only, and check that its
+        # value is not the parent's.
+        added = (
+            {"PROCESSOR_ARCHITECTURE"} if running_host_class() is HostClass.WINDOWS_ARM64 else set()
+        )
+        # Names only for everything else: a server variable's value must never reach a test log.
+        shown = expected | added
+        child = (
+            "import json, os, sysconfig; names = sorted(os.environ); "
+            f"values = {{n: os.environ[n] for n in names if n in {shown!r}}}; "
+            "print(json.dumps([names, values, sysconfig.get_platform()]))"
+        )
+        sentinel = "H3_TEST_SERVER_SECRET"
+        parent = {sentinel: "must-not-reach-a-tool", "PROCESSOR_ARCHITECTURE": "H3_PARENT_VALUE"}
+        with patch.dict(os.environ, parent):
+            capture = SubprocessMediaRunner().run(self._python_invocation(interpreter, child))
+
+        self.assertEqual(capture.status, ProcessStatus.SUCCEEDED)
+        names, values, build = json.loads(capture.stdout)
+        self.assertFalse(sentinel in names, "the child saw a server variable")
+        self.assertEqual(sorted(set(names) - added), sorted(expected))
+        if "PROCESSOR_ARCHITECTURE" in added.intersection(names):
+            own = {"win-arm64": "ARM64", "win-amd64": "AMD64"}[build]
+            self.assertEqual(values["PROCESSOR_ARCHITECTURE"], own)
+        temporary = tempfile.gettempdir()
+        self.assertEqual(values["AV_LOG_FORCE_NOCOLOR"], "1")
+        if os.name == "nt":
+            self.assertEqual((values["TEMP"], values["TMP"]), (temporary, temporary))
+            self.assertEqual(values["SYSTEMROOT"], os.environ["SystemRoot"])
+            self.assertEqual(values["WINDIR"], os.environ["SystemRoot"])
+        else:
+            self.assertEqual((values["TMPDIR"], values["LC_ALL"]), (temporary, "C"))
+
+    @unittest.skipUnless(os.name == "nt", "the render backend's block is the Windows one")
+    def test_windows_names_equal_the_render_backends(self) -> None:
+        # Found by content, never by line: the backend is edited by other items.
+        backend = (
+            Path(__file__)
+            .resolve()
+            .parents[1]
+            .joinpath("comfyui_h3_context", "adapters", "authoring_render_process.py")
+        )
+        blocks = [
+            {key.value for key in node.value.keys if isinstance(key, ast.Constant)}
+            for node in ast.walk(ast.parse(backend.read_text(encoding="utf-8")))
+            if isinstance(node, ast.Assign)
+            and isinstance(node.value, ast.Dict)
+            and any(isinstance(t, ast.Name) and t.id == "environment" for t in node.targets)
+        ]
+        self.assertEqual(blocks, [set(_tool_environment())])
+
+    def _python_invocation(self, interpreter: str, code: str) -> MediaProcessInvocation:
+        return MediaProcessInvocation(
+            tool="ffmpeg",
+            argv=(interpreter, "-I", "-c", code),
+            executable=interpreter,
+            protocol_whitelist=("file",),
+            format_whitelist=("mp4",),
+            codec_whitelist=("h264",),
+            timeout_seconds=Decimal("30"),
+            max_stdout_bytes=65_536,
+            max_stderr_bytes=4096,
+            start_new_session=os.name == "posix",
+        )
+
+    def _refused_without_starting(self) -> None:
+        invocation = self._python_invocation(sys.executable, "pass")
+        with patch("comfyui_h3_context.adapters.media_subprocess.subprocess.Popen") as popen:
+            capture = SubprocessMediaRunner().run(invocation)
+
+        self.assertEqual(capture.status, ProcessStatus.SPAWN_FAILED)
+        popen.assert_not_called()
+
+    @unittest.skipUnless(os.name == "nt", "SystemRoot is a Windows variable")
+    def test_a_server_without_system_root_starts_no_tool(self) -> None:
+        with patch.dict(os.environ, {"SystemRoot": ""}):
+            self._refused_without_starting()
+
+    def test_no_usable_temporary_directory_starts_no_tool(self) -> None:
+        with patch(
+            "comfyui_h3_context.adapters.media_subprocess.tempfile.gettempdir",
+            side_effect=FileNotFoundError("no usable temporary directory"),
+        ):
+            self._refused_without_starting()
+
     @unittest.skipUnless(os.name == "nt", "Windows system executable boundary")
     def test_windows_termination_ignores_path_poisoned_taskkill(self) -> None:
         process = _NeverReapedProcess()
@@ -236,6 +347,10 @@ class MediaSubprocessHardeningTests(unittest.TestCase):
             self.assertEqual(selected.name.casefold(), "taskkill.exe")
             self.assertNotEqual(selected, poison)
             self.assertIn("system32", tuple(part.casefold() for part in selected.parts))
+            system_root = os.environ["SystemRoot"]
+            self.assertEqual(
+                run.call_args.kwargs.get("env"), {"SystemRoot": system_root, "WINDIR": system_root}
+            )
 
     def test_stuck_reader_cannot_report_cleanup_success(self) -> None:
         process = _ExitedProcess()
@@ -328,9 +443,11 @@ class MediaSubprocessHardeningTests(unittest.TestCase):
             return False
         return True
 
-    def _require_ffmpeg(self) -> None:
-        if shutil.which("ffmpeg") is None:
+    def _require_ffmpeg(self) -> str:
+        found = shutil.which("ffmpeg")
+        if found is None:
             self.fail("HC-03 real-process lane requires allowlisted ffmpeg")
+        return os.path.abspath(found)
 
     def _sleep_argv(self) -> tuple[str, ...]:
         return (
@@ -363,6 +480,14 @@ class MediaSubprocessHardeningTests(unittest.TestCase):
             output_leases=() if lease is None else (lease,),
             max_owned_output_bytes=1024,
         )
+
+    def _located(
+        self, executable: str, invocation: MediaProcessInvocation
+    ) -> MediaProcessInvocation:
+        # CRITICAL: a media child gets a closed environment without PATH, so it cannot find a bare
+        # `ffmpeg` that this process finds. Hand the runner the located full path, as the product
+        # does; a bare name passes only where ffmpeg happens to be in the system's default path.
+        return replace(invocation, executable=executable, argv=(executable, *invocation.argv[1:]))
 
     def test_output_lease_is_root_owned_unique_and_no_clobber(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
@@ -454,7 +579,7 @@ class MediaSubprocessHardeningTests(unittest.TestCase):
     def test_real_process_success_handoff_is_usable_until_explicit_release(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            self._require_ffmpeg()
+            ffmpeg = self._require_ffmpeg()
             lease = create_output_lease(root / "owned", suffix=".mkv")
             argv = (
                 "ffmpeg",
@@ -472,7 +597,9 @@ class MediaSubprocessHardeningTests(unittest.TestCase):
                 "-n",
                 str(lease.path),
             )
-            invocation = self._invocation(argv, lease=lease)
+            # IMPORTANT: a start of the system ffmpeg has taken over the helper's 2 s on Linux. The
+            # bound only stops a hung child; this case asserts the handoff, not the start's speed.
+            invocation = self._located(ffmpeg, self._invocation(argv, lease=lease, timeout="30"))
             capture = SubprocessMediaRunner().run(invocation)
             self.assertEqual(capture.status, ProcessStatus.SUCCEEDED)
             self.assertTrue(capture.reaped)
@@ -487,19 +614,26 @@ class MediaSubprocessHardeningTests(unittest.TestCase):
     def test_real_polling_cancellation_timeout_and_probe_exception_reap(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             del temporary
-            self._require_ffmpeg()
+            ffmpeg = self._require_ffmpeg()
             sleep_argv = self._sleep_argv()
+            sleeping = self._located(ffmpeg, self._invocation(sleep_argv))
             cancel = _CountingCancellation(3)
-            cancelled = SubprocessMediaRunner().run(
-                self._invocation(sleep_argv), cancellation=cancel
+            cancelled = SubprocessMediaRunner().run(sleeping, cancellation=cancel)
+            timed_out = SubprocessMediaRunner().run(
+                self._located(ffmpeg, self._invocation(sleep_argv, timeout="0.05"))
             )
-            timed_out = SubprocessMediaRunner().run(self._invocation(sleep_argv, timeout="0.05"))
             probe_failed = SubprocessMediaRunner().run(
-                self._invocation(sleep_argv), cancellation=_RaisingCancellation()
+                sleeping, cancellation=_RaisingCancellation()
             )
             output_limited = SubprocessMediaRunner().run(
                 replace(
-                    self._invocation(("ffmpeg", "-hide_banner", "-h")),
+                    # IMPORTANT: unlike the three cases above, this one needs ffmpeg to have
+                    # printed, and a cold start on Linux has taken over the helper's 2 s. Keep the
+                    # wide bound.
+                    self._located(
+                        ffmpeg,
+                        self._invocation(("ffmpeg", "-hide_banner", "-h"), timeout="30"),
+                    ),
                     max_stdout_bytes=1,
                     max_stderr_bytes=1,
                 )
@@ -591,6 +725,124 @@ class MediaSubprocessHardeningTests(unittest.TestCase):
             self.assertFalse(capture.cleanup_succeeded)
             self.assertEqual(capture.cleanup_errors, 1)
             self.assertNotEqual(capture.status, ProcessStatus.SUCCEEDED)
+
+
+@contextmanager
+def _unpinned(*_args: object, **_kwargs: object) -> Iterator[None]:
+    yield
+
+
+class MediaCallerEnvironmentTests(unittest.TestCase):
+    """Each module that starts a media tool goes through the runner, so its child gets one map."""
+
+    def setUp(self) -> None:
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name).resolve()
+
+    def _file(self, name: str) -> Path:
+        path = self.root / name
+        path.write_bytes(b"synthetic file double")
+        return path
+
+    def _assert_spawns_closed(self, entry: Callable[[], object]) -> None:
+        seen: list[object] = []
+
+        def spy(*_args: object, **kwargs: object) -> None:
+            seen.append(kwargs.get("env"))
+            raise OSError("this test starts no tool")
+
+        with patch("comfyui_h3_context.adapters.media_subprocess.subprocess.Popen", spy):
+            # Each module refuses a failed spawn in its own error type.
+            with suppress(Exception):
+                entry()
+        self.assertTrue(seen, "the entry never reached the spawn")
+        self.assertEqual(seen, [_tool_environment()] * len(seen))
+
+    def test_derivative_generator(self) -> None:
+        source = self._file("source.mp4")
+        body = source.read_bytes()
+        with patch.object(authoring_derivative_generator, "_pin_exact_executable", _unpinned):
+            generator = authoring_derivative_generator.AuthoringDerivativeGenerator(
+                ffmpeg_path=self._file("ffmpeg.exe"),
+                ffprobe_path=self._file("ffprobe.exe"),
+                scratch_root=self.root / "scratch",
+            )
+            self._assert_spawns_closed(
+                lambda: generator.generate_video_thumbnail(
+                    source,
+                    _video_facts(body),
+                    expected_source_fingerprint=_fingerprint(body),
+                    source_frame=0,
+                    deadline=time.monotonic() + 30.0,
+                )
+            )
+
+    def test_reconstruction_media_adapter(self) -> None:
+        payload = b"synthetic-private-segment"
+        with pytest.MonkeyPatch.context() as patcher:
+            _stub_media_pins(patcher)
+            adapter = QualifiedAVMediaAdapter(
+                ffmpeg_path=self._file("ffmpeg.exe"),
+                ffprobe_path=self._file("ffprobe.exe"),
+                scratch_root=self.root / "scratch",
+                clock_ms=lambda: 100,
+            )
+            self._assert_spawns_closed(
+                lambda: adapter.inspect_payload(
+                    segment_id="segment.1",
+                    artifact_receipt_fingerprint=_fp(b"receipt"),
+                    artifact_output_fingerprint=_fp(payload),
+                    payload=payload,
+                )
+            )
+
+    def test_keyframe_match_decoder(self) -> None:
+        source = self._file("source.png")
+        with patch.object(keyframe_match_media, "pin_exact_executable", _unpinned):
+            decoder = keyframe_match_media.KeyframeMatchDecoder(self._file("ffmpeg.exe"))
+            self._assert_spawns_closed(
+                lambda: decoder.image_frame(source, source_width=64, source_height=64)
+            )
+
+    def test_seam_observation_decoder(self) -> None:
+        source = self._file("source.mp4")
+        with patch.object(seam_observation_media, "pin_exact_executable", _unpinned):
+            decoder = seam_observation_media.SeamObservationDecoder(self._file("ffmpeg.exe"))
+            self._assert_spawns_closed(lambda: decoder.mono_audio(source, samples=10))
+
+    def test_boundary_excerpt_reader(self) -> None:
+        source = self._file("source.mp4")
+        with patch.object(boundary_excerpt_media, "pin_exact_executable", _unpinned):
+            reader = boundary_excerpt_media.BoundaryExcerptReader(
+                self._file("ffmpeg.exe"), self._file("ffprobe.exe")
+            )
+            self._assert_spawns_closed(lambda: reader.inspect(source))
+
+    def test_host_canary(self) -> None:
+        root = self.root / "h2-canary"
+        root.mkdir()
+        (root / ".h3-context-owned-h2-canary").write_text(
+            "h3-context-h2-canary/1\n", encoding="utf-8"
+        )
+        environment = {
+            "H3_CONTEXT_HOST_H2_CANARY": "1",
+            "H3_CONTEXT_H2_CANARY_ROOT": str(root),
+            "H3_CONTEXT_H2_CANARY_FFMPEG": str(self._file("ffmpeg.exe")),
+        }
+        with patch.dict(os.environ, environment):
+            node = host_canary.H3MediaLifecycleCanaryNode()
+            self._assert_spawns_closed(lambda: node.execute("success"))
+
+    @unittest.skipUnless(os.name == "posix", "the activation execution check runs on Linux only")
+    def test_linux_execution_check(self) -> None:
+        with (
+            patch.object(media_runtime_manager, "pin_exact_executable", _unpinned),
+            patch.object(media_runtime_manager, "executable_pin_scope", _unpinned),
+        ):
+            self._assert_spawns_closed(
+                lambda: media_runtime_manager.linux_execution_check(self._file("ffprobe"))
+            )
 
 
 if __name__ == "__main__":

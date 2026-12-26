@@ -1,3 +1,7 @@
+import type {
+  AuthoringMediaKind,
+  AuthoringSourceRow,
+} from "../../contracts/authoringWorkbenchCodec";
 import type { PublicCompositionAsset } from "../../contracts/compositionCodec";
 import { formatTimelineTimecode } from "../../runtime/timelineNavigation";
 
@@ -37,6 +41,57 @@ export function selectMediaBinProjection(
     return displayedLabel.toLocaleLowerCase().includes(query);
   });
   return input.sort === "ordinal_desc" ? filtered.reverse() : filtered;
+}
+
+/**
+ * A source the editor lists under "cannot be used" (, D17a). It carries the closed reason
+ * code and the kind and position that name it, never a label, file name, path or hash: the wire
+ * has none for a source that is not admitted, and the bin names cards by ordinal.
+ */
+export type NleUnusableSourceEntry = Readonly<{
+  /** Only a React key; it is never rendered. */
+  sourceId: string;
+  kind: AuthoringMediaKind;
+  /** 1-based position among every source of this kind in the projection, admitted ones included. */
+  ordinal: number;
+  reason: string | null;
+}>;
+
+/**
+ * The seed marks every original source of a reopened project `source_not_bound`. Those files are
+ * already on the timeline as assets, so listing them as "cannot be selected" would be false.
+ * IMPORTANT: this is the one reason left out of the list; any other not-admissible reason is shown.
+ */
+const SOURCE_NOT_BOUND = "source_not_bound";
+
+/**
+ * The projection's source rows that are not admissible, as entries. The ordinal counts every row
+ * of the kind (admitted or not) in projection order, so "Video 03" is the third video the
+ * reference registry lists. A row that is admissible but not yet admitted is a candidate, not a
+ * refusal, and is not listed.
+ */
+export function unusableSourceEntries(
+  sources: readonly AuthoringSourceRow[],
+): readonly NleUnusableSourceEntry[] {
+  const seen: Record<AuthoringMediaKind, number> = {
+    image: 0,
+    video: 0,
+    audio: 0,
+  };
+  const entries: NleUnusableSourceEntry[] = [];
+  for (const row of sources) {
+    seen[row.kind] += 1;
+    if (row.admissible || row.reason === SOURCE_NOT_BOUND) continue;
+    entries.push(
+      Object.freeze({
+        sourceId: row.sourceId,
+        kind: row.kind,
+        ordinal: seen[row.kind],
+        reason: row.reason,
+      }),
+    );
+  }
+  return Object.freeze(entries);
 }
 
 type FrameRate = Readonly<{ num: number; den: number }>;

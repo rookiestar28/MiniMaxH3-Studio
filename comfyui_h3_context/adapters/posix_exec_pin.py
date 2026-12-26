@@ -14,11 +14,19 @@ import re
 import stat
 import sys
 import threading
+import time
 from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
+
+from .posix_job_supervisor import (
+    create_sealable_memfd,
+    required_seals,
+    seal_value,
+    sealed_memfd_usable,
+)
 
 MAX_EXECUTABLE_BYTES = 512 * 1024 * 1024
 _CHUNK = 1024 * 1024
@@ -26,6 +34,10 @@ _LOCAL_FILESYSTEMS = frozenset({"ext4", "xfs", "btrfs", "f2fs", "tmpfs", "overla
 _STATE = threading.local()
 _SEALED_EXEC_DISABLED = False
 _ADMITTED = object()
+# Linux uapi id of CLOCK_REALTIME_COARSE on every architecture; the time module may not name it.
+_CLOCK_REALTIME_COARSE = 5
+_STAMP_SETTLE_SLACK_NS = 50_000_000
+_STAMP_POLL_SECONDS = 0.001
 
 
 class PosixPinError(RuntimeError):
@@ -113,6 +125,74 @@ def _filesystem(fd: int) -> str:
                 raise PosixPinError("filesystem_noexec")
             return kind
     raise PosixPinError("filesystem_unqualified")
+
+
+def _stamp_granularity_ns(stamp_ns: int) -> int:
+    """Largest step a file-system stamp may have been truncated to, from its trailing zeros.
+
+    A stamp of granularity G is a multiple of G, so 10**k for its k trailing decimal zeros (at
+    most 9) never underestimates; a chance zero only lengthens the wait. A whole even second is
+    read as the two-second step of the coarsest file systems.
+    """
+    zeros = 0
+    while zeros < 9 and stamp_ns % 10 ** (zeros + 1) == 0:
+        zeros += 1
+    step: int = 10**zeros  # int ** int is Any to the type checker: name the type
+    if zeros == 9 and stamp_ns // step % 2 == 0:
+        return 2 * step
+    return step
+
+
+def _coarse_now_ns() -> int:
+    """The clock inode stamps are taken from; the fine clock runs ahead of them."""
+    if sys.platform != "linux":
+        raise RuntimeError("native_supervisor_unavailable")
+    return time.clock_gettime_ns(getattr(time, "CLOCK_REALTIME_COARSE", _CLOCK_REALTIME_COARSE))
+
+
+def _monotonic_ns() -> int:
+    return time.monotonic_ns()
+
+
+def _pause(seconds: float) -> None:
+    time.sleep(seconds)
+
+
+def _wait_out_stamp_bucket(stamp_ns: int) -> None:
+    """Return once the coarse clock has left the stamp's bucket; fail closed past the bound."""
+    step = _stamp_granularity_ns(stamp_ns)
+    target = stamp_ns + step
+    deadline = _monotonic_ns() + step + _STAMP_SETTLE_SLACK_NS
+    while _coarse_now_ns() < target:
+        # A stamp in the future (clock stepped back) or a clock that does not advance: neither
+        # an identity change nor a digest mismatch, so it has its own closed refusal.
+        if _monotonic_ns() >= deadline:
+            raise PosixPinError("identity_unsettled")
+        _pause(_STAMP_POLL_SECONDS)
+
+
+def _recheck_after_stamp_bucket(source: int, opened: os.stat_result, first_digest: str) -> None:
+    """Prove that nothing changed inside the stamp bucket that the first hash may have shared.
+
+    Runs only for a leaf whose bucket had not ended before that hash (see `_admit`). The second
+    read uses pread: no shared offset moves, and it is bounded like the first but not charged,
+    because the budget counts the admitted file once.
+    """
+    if sys.platform != "linux":
+        raise RuntimeError("native_supervisor_unavailable")
+    _wait_out_stamp_bucket(opened.st_ctime_ns)
+    settled = os.fstat(source)
+    again, offset = hashlib.sha256(), 0
+    while chunk := os.pread(source, _CHUNK, offset):
+        offset += len(chunk)
+        if offset > MAX_EXECUTABLE_BYTES:
+            raise PosixPinError("size_limit")
+        again.update(chunk)
+    final = os.fstat(source)
+    if again.hexdigest() != first_digest or offset != opened.st_size:
+        raise PosixPinError("digest_mismatch")
+    if len({_fingerprint(opened), _fingerprint(settled), _fingerprint(final)}) != 1:
+        raise PosixPinError("identity_changed")
 
 
 @dataclass
@@ -227,7 +307,7 @@ class PosixPinnedExecutable:
             required = _required_seals()
             if (
                 os.fstat(self.fd).st_size != self.fingerprint[2]
-                or fcntl.fcntl(self.fd, fcntl.F_GET_SEALS) & required != required
+                or fcntl.fcntl(self.fd, seal_value(fcntl, "F_GET_SEALS")) & required != required
             ):
                 raise PosixPinError("sealed_pin_changed")
 
@@ -256,12 +336,20 @@ class PosixPinnedExecutable:
         )
 
 
+def _has_sealed_memfd() -> bool:
+    if sys.platform != "linux":
+        return False
+    import fcntl
+
+    return sealed_memfd_usable(os, fcntl)
+
+
 def _required_seals() -> int:
     if sys.platform != "linux":
         raise RuntimeError("native_supervisor_unavailable")
     import fcntl
 
-    return fcntl.F_SEAL_WRITE | fcntl.F_SEAL_GROW | fcntl.F_SEAL_SHRINK | fcntl.F_SEAL_SEAL
+    return required_seals(fcntl)
 
 
 def _admit(
@@ -300,16 +388,40 @@ def _admit(
         opened = os.fstat(source)
         _leaf_metadata(opened, trusted_system=trusted_system)
         _filesystem(source)
+        # CRITICAL: the stamp bucket of the leaf's last change must have ended before the
+        # fingerprint can prove that a later write is visible; a write inside that bucket carries
+        # the same mtime and ctime, and the identity compare cannot see it. Read the coarse clock
+        # here, BEFORE the first hash, and take the slow path (wait out the bucket, read again,
+        # stat again) for every admission, whatever its preference or resulting mode.
+        # Do not: (1) move this reading after the hash: a write inside the bucket that lands
+        # while a large file is hashed would be called not racy because the hash itself took
+        # long; (2) read CLOCK_REALTIME: the fine clock runs ahead of the stamps and has left the
+        # bucket while the stamps still read the same; (3) drop the granularity and test for
+        # strictly older: a file system that truncates stamps (one second on 128-byte-inode
+        # ext4) already reads older inside its bucket, so a later write shares the stamp; (4) skip
+        # the rule for a sealed preference: fallback_after_denied_exec and
+        # sealed_creation_unavailable both run the source descriptor under this fingerprint;
+        # (5) drop the second read: the wait alone cannot see a change made inside the bucket
+        # before it ended; the third stat only refuses at admission what the spawn-time check
+        # would refuse later.
+        racy = _coarse_now_ns() < opened.st_ctime_ns + _stamp_granularity_ns(opened.st_ctime_ns)
         reason = None
         if prefer == "sealed_memfd" and not _SEALED_EXEC_DISABLED:
-            try:
-                sealed = os.memfd_create(
-                    "qualified-executable", os.MFD_CLOEXEC | os.MFD_ALLOW_SEALING
-                )
-            except OSError as exc:
-                if exc.errno not in {errno.ENOSYS, errno.EACCES, errno.EPERM}:
-                    raise
+            # CRITICAL: ask before calling. Where an interpreter lacks `memfd_create` or a seal
+            # name, only one real use (create, seal, read the seals back) shows that libc and the
+            # kernel supply them. A refusal first met at the sealing below has no fallback: the
+            # admission would fail instead of running the verified descriptor.
+            if not _has_sealed_memfd():
                 reason = "sealed_creation_unavailable"
+            else:
+                import fcntl
+
+                try:
+                    sealed = create_sealable_memfd("qualified-executable", os, fcntl)
+                except OSError as exc:
+                    if exc.errno not in {errno.ENOSYS, errno.EACCES, errno.EPERM}:
+                        raise
+                    reason = "sealed_creation_unavailable"
         elif prefer == "sealed_memfd":
             reason = "sealed_exec_denied"
         actual, total = hashlib.sha256(), 0
@@ -344,10 +456,14 @@ def _admit(
             _authority=_ADMITTED,
         )
         pin.validate_source()
+        if racy:
+            # After validate_source on purpose: a change made while the first hash ran keeps the
+            # refusal reason that check gives; this recheck only covers the bucket and the wait.
+            _recheck_after_stamp_bucket(source, opened, pin.digest)
         if sealed is not None:
             import fcntl
 
-            fcntl.fcntl(sealed, fcntl.F_ADD_SEALS, _required_seals())
+            fcntl.fcntl(sealed, seal_value(fcntl, "F_ADD_SEALS"), _required_seals())
             os.lseek(sealed, 0, os.SEEK_SET)
             pin.validate()
         return pin

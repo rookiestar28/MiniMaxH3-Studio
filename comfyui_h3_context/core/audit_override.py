@@ -25,6 +25,7 @@ from .errors import (
 )
 from .linting import lint_prompt
 from .parsing import PromptParseResult, parse_prompt
+from .posix_paths import POSIX_ABSOLUTE_PATH
 
 AUDIT_OVERRIDE_SCHEMA = "h3-context-audit-override/1"
 MAX_OVERRIDE_TEXT_LENGTH = 65_536
@@ -34,8 +35,10 @@ _IDENTIFIER_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}\Z")
 _FINGERPRINT_PATTERN = re.compile(r"sha256:[0-9a-f]{64}\Z")
 _UNSAFE_PATTERN = re.compile(
     r"https?://|file://|authorization|bearer\s+|api[_-]?key|apikey|password|secret|"
-    r"token=|sig=|x-amz-|(?:[A-Za-z]:[\\/]|/(?:home|mnt|tmp|var|Users|private|workspace)/)|"
-    r"\\\\|(?:^|[\\s])\.\.[\\/](?:[^\\s]*)",
+    r"token=|sig=|x-amz-|[A-Za-z]:[\\/]|" + POSIX_ABSOLUTE_PATH + r"|"
+    # GUARD: in a raw string white space is "\s". "[\\s]" is a backslash or the letter "s", which
+    # let "../" through after a space. The backslash stays in the class: "dir\..\x" is refused.
+    r"\\\\|(?:^|[\s\\])\.\.[\\/]",
     re.IGNORECASE,
 )
 

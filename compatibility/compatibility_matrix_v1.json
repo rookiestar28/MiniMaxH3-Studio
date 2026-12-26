@@ -1,9 +1,10 @@
 {
-  "schema": "h3.compatibility.matrix.v1",
+  "schema": "h3.compatibility.matrix.v2",
   "profiles": [
     {
       "profile_id": "linux-wsl-core",
       "platform": "linux_wsl",
+      "architecture": "x86_64",
       "python": {"minimum": "3.10.0", "maximum": null},
       "host": {"version": null, "revision_parts": null},
       "dependencies": [],
@@ -27,6 +28,7 @@
     {
       "profile_id": "windows-core",
       "platform": "windows",
+      "architecture": "x86_64",
       "python": {"minimum": "3.10.0", "maximum": null},
       "host": {"version": null, "revision_parts": null},
       "dependencies": [],
@@ -48,8 +50,81 @@
       "description": "Offline pure-core and package import on a Windows interpreter."
     },
     {
+      "profile_id": "windows-arm64",
+      "platform": "windows",
+      "architecture": "arm64",
+      "python": {"minimum": "3.10.0", "maximum": null},
+      "host": {"version": null, "revision_parts": null},
+      "dependencies": [],
+      "required_native_node_ids": [],
+      "forbidden_optional_imports": [
+        "aiohttp",
+        "comfy",
+        "comfy_api",
+        "diffusers",
+        "httpx",
+        "moviepy",
+        "requests",
+        "torch",
+        "torchaudio",
+        "transformers"
+      ],
+      "status": "supported",
+      "evidence_level": "framework_reference",
+      "description": "Offline pure-core and package import on a native Windows arm64 interpreter."
+    },
+    {
+      "profile_id": "linux-x86_64",
+      "platform": "linux",
+      "architecture": "x86_64",
+      "python": {"minimum": "3.10.0", "maximum": null},
+      "host": {"version": null, "revision_parts": null},
+      "dependencies": [],
+      "required_native_node_ids": [],
+      "forbidden_optional_imports": [
+        "aiohttp",
+        "comfy",
+        "comfy_api",
+        "diffusers",
+        "httpx",
+        "moviepy",
+        "requests",
+        "torch",
+        "torchaudio",
+        "transformers"
+      ],
+      "status": "supported",
+      "evidence_level": "framework_reference",
+      "description": "Offline pure-core and package import on a native Linux x86_64 interpreter."
+    },
+    {
+      "profile_id": "linux-arm64",
+      "platform": "linux",
+      "architecture": "arm64",
+      "python": {"minimum": "3.10.0", "maximum": null},
+      "host": {"version": null, "revision_parts": null},
+      "dependencies": [],
+      "required_native_node_ids": [],
+      "forbidden_optional_imports": [
+        "aiohttp",
+        "comfy",
+        "comfy_api",
+        "diffusers",
+        "httpx",
+        "moviepy",
+        "requests",
+        "torch",
+        "torchaudio",
+        "transformers"
+      ],
+      "status": "supported",
+      "evidence_level": "framework_reference",
+      "description": "Offline pure-core and package import on a native Linux arm64 interpreter."
+    },
+    {
       "profile_id": "comfyui-reference-0.32.0",
       "platform": "any",
+      "architecture": "any",
       "python": {"minimum": "3.10.0", "maximum": null},
       "host": {
         "version": "0.32.0",
@@ -73,6 +148,7 @@
     {
       "profile_id": "comfyui-reference-0.46.0",
       "platform": "any",
+      "architecture": "any",
       "python": {"minimum": "3.10.0", "maximum": null},
       "host": {
         "version": "0.46.0",

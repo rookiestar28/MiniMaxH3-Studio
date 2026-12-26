@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import errno
 import hashlib
+import importlib
 import json
 import os
 import select
@@ -20,6 +21,18 @@ import pytest
 
 from comfyui_h3_context.adapters.posix_containment import JobLimits, open_job, probe_containment
 from comfyui_h3_context.adapters.posix_exec_pin import PosixPinnedExecutable, pin_posix_executable
+
+# The tools here need only a search path. Never hand them the whole process environment: a job
+# config admits 64 variables, and a developer shell can hold more.
+_TOOL_ENVIRONMENT = {"PATH": "/usr/bin:/bin"}
+
+
+def _context() -> dict[str, Any]:
+    """The required job context. These rows are about ownership and teardown, so they pass what
+    the tool used to receive by inheritance."""
+
+    return dict(descriptors=(), environment=dict(_TOOL_ENVIRONMENT), cwd=os.getcwd())
+
 
 pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="native Linux supervisor")
 PosixTool = Callable[[Literal["echo", "true"], str | None], tuple[Path, str]]
@@ -154,7 +167,7 @@ def test_spawn_close_error_reaps_owner_without_closing_reused_pipe_descriptor(
     try:
         with pin_posix_executable(path, digest) as pin:
             with pytest.raises(OSError) as caught:
-                job.spawn(pin, (str(path),))
+                job.spawn(pin, (str(path),), **_context())
         assert caught.value is release.error
         assert job.process is not None
         job.process.wait(timeout=3)
@@ -207,7 +220,10 @@ def test_supervisor_dispatch_reports_each_outcome_and_releases_real_protocol_des
     owned_fds: list[int] = []
     observed = os.fstat(executable)
     config = dict(
-        schema="posix-tool-job/1",
+        schema="posix-tool-job/2",
+        descriptors=[],
+        environment=dict(_TOOL_ENVIRONMENT),
+        cwd="/",
         argv=["/usr/bin/true"],
         limits=JobLimits(wall_seconds=7, max_processes=1).to_config(),
         execution=dict(
@@ -333,10 +349,11 @@ def test_supervisor_dispatch_reports_each_outcome_and_releases_real_protocol_des
             "owner_closed": "owner_closed",
         }.get(case, "tool_exited")
         assert payloads[0] == dict(
-            schema="posix-tool-job/1",
+            schema="posix-tool-job/2",
             reason=expected_reason,
             exit_code=None if case in {"before_fork_error", "after_fork_error"} else 9,
             cleanup_succeeded=successful,
+            limits_verified=False,
             usage=dict(cpu_seconds=0.0, max_rss_kib=0.0),
         )
         assert cleanups == (0 if case == "before_fork_error" else 1)
@@ -680,7 +697,10 @@ def test_tool_child_checks_actual_descriptor_metadata_before_entering_exec_seam(
     marker = tmp_path / "exec-boundary.json"
     observed = os.fstat(fd)
     config = dict(
-        schema="posix-tool-job/1",
+        schema="posix-tool-job/2",
+        descriptors=[],
+        environment=dict(_TOOL_ENVIRONMENT),
+        cwd="/",
         argv=[str(source)],
         limits=JobLimits().to_config(),
         execution=dict(
@@ -715,7 +735,8 @@ def test_tool_child_checks_actual_descriptor_metadata_before_entering_exec_seam(
         "extra=os.open('/dev/null',os.O_RDONLY)\n"
         "os.dup2(extra,3)\n"
         "if extra!=3: os.close(extra)\n"
-        "entry(executable,os.getppid(),json.loads(sys.argv[4]))\n"
+        "report=os.open('/dev/null',os.O_WRONLY)\n"
+        "entry(executable,os.getppid(),json.loads(sys.argv[4]),report)\n"
     )
     process = None
     try:
@@ -835,7 +856,7 @@ def test_job_spawn_refuses_invalid_argv_and_reuse_before_creating_a_process(
             ValueError if state == "new" else RuntimeError,
             match="^job_executable_mismatch$" if state == "new" else "^job_already_used$",
         ):
-            job.spawn(pin, argv)  # type: ignore[arg-type]
+            job.spawn(pin, argv, **_context())  # type: ignore[arg-type]
 
 
 @pytest.mark.parametrize("missing", ["both", "process", "status"])
@@ -863,7 +884,10 @@ def test_spawn_enforces_exact_encoded_config_limit_before_process_creation(
             observed = os.fstat(pin.fd)
             argv = [str(source), *(["z" * 8000] * 8), ""]
             config = dict(
-                schema="posix-tool-job/1",
+                schema="posix-tool-job/2",
+                descriptors=[],
+                environment=dict(_TOOL_ENVIRONMENT),
+                cwd=os.getcwd(),
                 argv=argv,
                 limits=job.limits.to_config(),
                 execution=dict(
@@ -884,10 +908,10 @@ def test_spawn_enforces_exact_encoded_config_limit_before_process_creation(
             argv[-1] = "z" * (size - overhead)
             if size == 65537:
                 with pytest.raises(ValueError, match="^job_config_too_large$"):
-                    job.spawn(pin, tuple(argv))
+                    job.spawn(pin, tuple(argv), **_context())
                 assert job.process is None
             else:
-                job.spawn(pin, tuple(argv))
+                job.spawn(pin, tuple(argv), **_context())
                 stats = job.wait(timeout=4)
                 assert stats.cleanup_succeeded is True and stats.exit_code == 0
 
@@ -936,10 +960,11 @@ def test_spawn_transport_orders_admission_and_transfers_only_owned_capabilities(
         launches.append((command, kwargs))
         child_readers.append(os.dup(pairs[0][0]))
         status = dict(
-            schema="posix-tool-job/1",
+            schema="posix-tool-job/2",
             reason="tool_exited",
             exit_code=0,
             cleanup_succeeded=True,
+            limits_verified=False,
             usage=dict(cpu_seconds=0, max_rss_kib=0),
         )
         os.write(pairs[2][1], json.dumps(status).encode())
@@ -989,6 +1014,7 @@ def test_spawn_transport_orders_admission_and_transfers_only_owned_capabilities(
             job.spawn(
                 cast(PosixPinnedExecutable, ObservedPin()),
                 (str(source), "argument"),
+                **_context(),
                 stdin=0,
                 stdout=1,
                 stderr=2,
@@ -1090,10 +1116,11 @@ def test_scope_fallback_never_replays_a_config_attempt_or_an_unreaped_owner(
         reader = os.dup(pairs[-3][0])
         readers.append(reader)
         payload = dict(
-            schema="posix-tool-job/1",
+            schema="posix-tool-job/2",
             reason="startup_failed",
             exit_code=None,
             cleanup_succeeded=True,
+            limits_verified=False,
             usage=dict(cpu_seconds=0, max_rss_kib=0),
         )
         os.write(pairs[-1][1], json.dumps(payload).encode())
@@ -1153,7 +1180,7 @@ def test_scope_fallback_never_replays_a_config_attempt_or_an_unreaped_owner(
                         raise failure
 
             with pytest.raises(OSError) as error:
-                job.spawn(cast(PosixPinnedExecutable, ObservedPin()), (str(path),))
+                job.spawn(cast(PosixPinnedExecutable, ObservedPin()), (str(path),), **_context())
             assert error.value is failure
         assert len(launches) == 1
         if failure_phase == "partial_config":
@@ -1249,7 +1276,7 @@ def test_aborted_spawn_reaps_its_real_supervisor_and_closes_all_acquired_descrip
 
         try:
             with pytest.raises(CallerAbort) as caught:
-                job.spawn(cast(PosixPinnedExecutable, ObservedPin()), (str(source),))
+                job.spawn(cast(PosixPinnedExecutable, ObservedPin()), (str(source),), **_context())
             assert caught.value is failure
             assert closes == [True]
             assert job.process is None or job.process.poll() is not None
@@ -1258,7 +1285,7 @@ def test_aborted_spawn_reaps_its_real_supervisor_and_closes_all_acquired_descrip
                     os.fstat(fd)
                 assert closed.value.errno == errno.EBADF
             with pytest.raises(RuntimeError, match="^job_already_used$"):
-                job.spawn(pin, (str(source),))
+                job.spawn(pin, (str(source),), **_context())
         finally:
             close_job()
             for fd in descriptors:
@@ -1310,10 +1337,11 @@ def test_wait_combines_status_and_synthetic_scope_counters_without_claiming_kern
     job = containment.PosixJob(JobLimits(), prefer="supervisor")
     reader, writer = os.pipe()
     payload = dict(
-        schema="posix-tool-job/1",
+        schema="posix-tool-job/2",
         reason="tool_exited",
         exit_code=17,
         cleanup_succeeded=case not in {"report_failed", "gone_failed"},
+        limits_verified=False,
         usage=dict(cpu_seconds=1.25, max_rss_kib=29),
     )
     os.write(writer, json.dumps(payload).encode())
@@ -1430,6 +1458,7 @@ def test_source_drift_during_supervisor_startup_refuses_before_valid_elf_exec(
             process = job.spawn(
                 pin,
                 (str(path), "-I", "-S", "-B", "-c", "print('unverified')"),
+                **_context(),
                 stdout=subprocess.PIPE,
             )
             stats = job.wait(timeout=4)
@@ -1504,7 +1533,10 @@ def test_supervisor_kernel_hardening_and_config_release_precede_actual_fork(
         with pin_posix_executable(source, digest) as pin:
             observed = os.fstat(pin.fd)
             payload = dict(
-                schema="posix-tool-job/1",
+                schema="posix-tool-job/2",
+                descriptors=[],
+                environment=dict(_TOOL_ENVIRONMENT),
+                cwd="/",
                 argv=[str(source)],
                 limits=JobLimits().to_config(),
                 execution=dict(
@@ -1570,7 +1602,10 @@ def test_sealed_supervisor_executes_original_bytes_and_all_arguments_after_path_
         os.replace(replacement, path)
         with open_job(JobLimits(), prefer="supervisor") as job:
             process = job.spawn(
-                pin, (str(path), "first-argument", "second argument"), stdout=subprocess.PIPE
+                pin,
+                (str(path), "first-argument", "second argument"),
+                **_context(),
+                stdout=subprocess.PIPE,
             )
             try:
                 stats = job.wait(timeout=4)
@@ -1609,7 +1644,10 @@ finally:
         open_job(JobLimits(file_size_bytes=4096), prefer="supervisor") as job,
     ):
         process = job.spawn(
-            pin, (str(path), "-I", "-S", "-B", "-c", code, str(output)), stdout=subprocess.PIPE
+            pin,
+            (str(path), "-I", "-S", "-B", "-c", code, str(output)),
+            **_context(),
+            stdout=subprocess.PIPE,
         )
         try:
             assert process.stdout is not None
@@ -1635,7 +1673,7 @@ from pathlib import Path
 Path(sys.argv[1]).write_text(json.dumps([os.readlink('/proc/self/fd/'+str(fd)) for fd in range(3)]))
 """
     owner_code = """
-import json,sys
+import json,os,sys
 from pathlib import Path
 from comfyui_h3_context.adapters.posix_exec_pin import pin_posix_executable
 from comfyui_h3_context.adapters.posix_containment import open_job,JobLimits
@@ -1643,7 +1681,8 @@ with (
     pin_posix_executable(Path(sys.argv[1]),sys.argv[2]) as pin,
     open_job(JobLimits(wall_seconds=3),prefer='supervisor') as job,
 ):
-    job.spawn(pin,(sys.argv[1],'-I','-S','-B','-c',sys.argv[3],sys.argv[4]))
+    job.spawn(pin,(sys.argv[1],'-I','-S','-B','-c',sys.argv[3],sys.argv[4]),
+              descriptors=(),environment={'PATH':'/usr/bin:/bin'},cwd=os.getcwd())
     stats=job.wait()
     assert stats.exit_code==0 and stats.cleanup_succeeded
 print('owner-completed',flush=True)
@@ -1691,7 +1730,7 @@ def test_tool_child_refuses_a_different_parent_before_any_executable_runs(tmp_pa
         )
         code = (
             "import runpy,sys,json; runpy.run_path(sys.argv[1])['_tool_child']"
-            "(int(sys.argv[2]),0,json.loads(sys.argv[3]))"
+            "(int(sys.argv[2]),0,json.loads(sys.argv[3]),-1)"
         )
         child = subprocess.run(
             [
@@ -1759,7 +1798,7 @@ def test_supervisor_reaps_setsid_escape_and_preserves_unrelated_sentinel(
             ) as job,
         ):
             process = job.spawn(
-                pin, (str(path), "-I", "-S", "-B", "-c", TREE), stdout=subprocess.PIPE
+                pin, (str(path), "-I", "-S", "-B", "-c", TREE), **_context(), stdout=subprocess.PIPE
             )
             assert process.stdout is not None
             pids = json.loads(_line(process.stdout))
@@ -1805,7 +1844,9 @@ print(json.dumps(dict(nnp='NoNewPrivs:\\t1' in status,pdeath=death.value,
 """
     limits = JobLimits(cpu_seconds=2, address_space_bytes=128 * 1024**2, open_files=32)
     with pin_posix_executable(path, digest) as pin, open_job(limits, prefer="supervisor") as job:
-        process = job.spawn(pin, (str(path), "-I", "-S", "-B", "-c", code), stdout=subprocess.PIPE)
+        process = job.spawn(
+            pin, (str(path), "-I", "-S", "-B", "-c", code), **_context(), stdout=subprocess.PIPE
+        )
         assert process.stdout is not None
         observed = json.loads(_line(process.stdout))
         stats = job.wait(timeout=4)
@@ -1835,9 +1876,12 @@ def test_actual_cpu_and_address_space_limits_are_enforced(tmp_path: Path, budget
             prefer="supervisor",
         ) as job,
     ):
-        job.spawn(pin, (str(path), "-I", "-S", "-B", "-c", code))
+        job.spawn(pin, (str(path), "-I", "-S", "-B", "-c", code), **_context())
         stats = job.wait(timeout=7)
         assert stats.cleanup_succeeded
+        # The tool must end by itself: the supervisor's deadline kills with the same signal as the
+        # CPU limit, so the exit code alone passes without that limit.
+        assert stats.reason == "tool_exited"
         assert stats.exit_code == (-signal.SIGKILL if budget == "cpu" else 7)
 
 
@@ -1846,7 +1890,7 @@ def test_owner_sigkill_closes_only_writer_and_kills_escaped_descendants(tmp_path
         pytest.skip("native Linux boundary")
     path, digest = _python(tmp_path)
     owner_code = """
-import json,sys,time,subprocess
+import json,os,sys,time,subprocess
 from pathlib import Path
 from comfyui_h3_context.adapters.posix_exec_pin import pin_posix_executable
 from comfyui_h3_context.adapters.posix_containment import open_job,JobLimits
@@ -1854,7 +1898,8 @@ with (
     pin_posix_executable(Path(sys.argv[1]),sys.argv[2]) as pin,
     open_job(JobLimits(wall_seconds=20,max_processes=3),prefer='supervisor') as job,
 ):
-    p=job.spawn(pin,(sys.argv[1],'-I','-S','-B','-c',sys.argv[3]),stdout=subprocess.PIPE)
+    p=job.spawn(pin,(sys.argv[1],'-I','-S','-B','-c',sys.argv[3]),stdout=subprocess.PIPE,
+                descriptors=(),environment={'PATH':'/usr/bin:/bin'},cwd=os.getcwd())
     print(json.dumps([p.pid]+json.loads(p.stdout.readline())),flush=True)
     while True: time.sleep(.1)
 """
@@ -1896,7 +1941,9 @@ def test_native_cgroup_limits_and_teardown_when_user_manager_exists(tmp_path: Pa
     path, digest = _python(tmp_path)
     limits = JobLimits(memory_bytes=256 * 1024**2, tasks=16)
     with pin_posix_executable(path, digest) as pin, open_job(limits, prefer="cgroup_scope") as job:
-        job.spawn(pin, (str(path), "-I", "-S", "-B", "-c", "import time; time.sleep(.1)"))
+        job.spawn(
+            pin, (str(path), "-I", "-S", "-B", "-c", "import time; time.sleep(.1)"), **_context()
+        )
         assert job._cgroup is not None
         assert (job._cgroup / "memory.max").read_text().strip() == str(limits.memory_bytes)
         assert (job._cgroup / "pids.max").read_text().strip() == str(limits.tasks)
@@ -1924,6 +1971,7 @@ def test_failed_scope_admission_falls_back_before_tool_config_is_sent(
         process = job.spawn(
             pin,
             (str(path), "-I", "-S", "-B", "-c", "print('once')"),
+            **_context(),
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
         )
@@ -1935,7 +1983,9 @@ def test_failed_scope_admission_falls_back_before_tool_config_is_sent(
     with pin_posix_executable(path, digest) as pin:
         job = containment.PosixJob(JobLimits(), prefer="cgroup_scope")
         with pytest.raises(RuntimeError, match="cgroup_scope_admission_failed"):
-            job.spawn(pin, (str(path), "-I", "-S", "-B", "-c", "raise SystemExit(99)"))
+            job.spawn(
+                pin, (str(path), "-I", "-S", "-B", "-c", "raise SystemExit(99)"), **_context()
+            )
         assert job.process is not None and job.process.poll() is not None
 
 
@@ -2006,6 +2056,7 @@ def test_scope_transport_fallback_discards_the_failed_supervisor_status(
             process = job.spawn(
                 pin,
                 (str(path), "-I", "-S", "-B", "-c", "print('once')"),
+                **_context(),
                 stdout=subprocess.PIPE,
             )
             stats = job.wait(timeout=4)
@@ -2046,7 +2097,7 @@ def test_partial_pipe_creation_failure_closes_only_created_fds(
         monkeypatch.setattr(os, "pipe2", failing_second_pipe)
         job = containment.PosixJob(JobLimits(), prefer="supervisor")
         with pytest.raises(OSError, match="second pipe failure"):
-            job.spawn(pin, (str(path),))
+            job.spawn(pin, (str(path),), **_context())
         assert job.process is None
         for fd in created:
             with pytest.raises(OSError):
@@ -2068,7 +2119,7 @@ def test_process_budget_and_tool_exit_both_reap_remaining_descendants(
             prefer="supervisor",
         ) as job,
     ):
-        job.spawn(pin, (str(path), "-I", "-S", "-B", "-c", code))
+        job.spawn(pin, (str(path), "-I", "-S", "-B", "-c", code), **_context())
         stats = job.wait(timeout=7)
         assert stats.reason == cause and stats.cleanup_succeeded
         if cause == "tool_exited":
@@ -2111,7 +2162,7 @@ def test_job_lifecycle_tears_down_scope_control_files(tmp_path: Path, finish: st
         pin_posix_executable(path, digest) as pin,
         open_job(JobLimits(), prefer="supervisor") as job,
     ):
-        job.spawn(pin, (str(path), "-I", "-S", "-B", "-c", "pass"))
+        job.spawn(pin, (str(path), "-I", "-S", "-B", "-c", "pass"), **_context())
         group = tmp_path / job._unit
         group.mkdir(mode=0o700)
         (group / "cgroup.kill").write_text("00")
@@ -2404,7 +2455,7 @@ def _assert_lifeline_error_cleanup(directory: str, error_number: int, prefer: st
     try:
         with pin_posix_executable(path, digest) as pin:
             process = job.spawn(
-                pin, (str(path), "-I", "-S", "-B", "-c", TREE), stdout=subprocess.PIPE
+                pin, (str(path), "-I", "-S", "-B", "-c", TREE), **_context(), stdout=subprocess.PIPE
             )
             assert process.stdout is not None
             root, escape = json.loads(_line(process.stdout))
@@ -2657,7 +2708,10 @@ raise SystemExit(entry(*(int(value) for value in sys.argv[4:])))
         with pins.pin_posix_executable(source, digest) as pin:
             observed = os.fstat(pin.fd)
             config = dict(
-                schema="posix-tool-job/1",
+                schema="posix-tool-job/2",
+                descriptors=[],
+                environment=dict(_TOOL_ENVIRONMENT),
+                cwd="/",
                 argv=[str(source)],
                 limits=containment.JobLimits(wall_seconds=1).to_config(),
                 execution=dict(
@@ -2714,8 +2768,15 @@ raise SystemExit(entry(*(int(value) for value in sys.argv[4:])))
             reported.extend(chunk)
             assert len(reported) <= 8192, "unbounded supervisor status"
         value = json.loads(reported)
-        assert set(value) == {"schema", "reason", "exit_code", "cleanup_succeeded", "usage"}
-        assert value["schema"] == "posix-tool-job/1"
+        assert set(value) == {
+            "schema",
+            "reason",
+            "exit_code",
+            "cleanup_succeeded",
+            "limits_verified",
+            "usage",
+        }
+        assert value["schema"] == "posix-tool-job/2"
         assert value["reason"] == "tool_exited"
         assert value["exit_code"] == 126
         assert value["cleanup_succeeded"] is True
@@ -2968,7 +3029,7 @@ try:
                 "-B",
                 "-c",
                 "import os,time; print(os.getpid(),flush=True); time.sleep(20)",
-            ),
+            ), descriptors=(), environment={'PATH':'/usr/bin:/bin'}, cwd=os.getcwd(),
             stdout=subprocess.PIPE,
         )
         tool_pid = int(ns["_line"](process.stdout))
@@ -3192,7 +3253,7 @@ try:
                 "-B",
                 "-c",
                 "import os,time; print(os.getpid(),flush=True); time.sleep(20)",
-            ),
+            ), descriptors=(), environment={'PATH':'/usr/bin:/bin'}, cwd=os.getcwd(),
             stdout=subprocess.PIPE,
         )
         tool_pid = int(ns["_line"](process.stdout))
@@ -3405,7 +3466,9 @@ sentinel_fd = admit(sentinel.pid, os.getpid())
 try:
     with native.pin_posix_executable(source, digest) as pin:
         process = job.spawn(
-            pin, (str(source), "-I", "-S", "-B", "-c", ns["TREE"]), stdout=subprocess.PIPE
+            pin, (str(source), "-I", "-S", "-B", "-c", ns["TREE"]),
+            descriptors=(), environment={'PATH':'/usr/bin:/bin'}, cwd=os.getcwd(),
+            stdout=subprocess.PIPE
         )
         root, escaped = json.loads(ns["_line"](process.stdout))
         children.append(admit(root, process.pid))
@@ -3991,7 +4054,7 @@ def test_preconfig_scope_fallback_requires_auto_reaped_owner_and_sets_exact_reas
                     patch.setattr(job, "close", lambda: None)
                 if case in {"forced", "unreaped"}:
                     with pytest.raises(RuntimeError) as caught:
-                        job.spawn(ObservedPin(), (str(source),))
+                        job.spawn(ObservedPin(), (str(source),), **_context())
                     assert caught.value is failure and len(launches) == 1
                     assert job.mode == "cgroup_scope"
                     if case == "unreaped":
@@ -3999,7 +4062,7 @@ def test_preconfig_scope_fallback_requires_auto_reaped_owner_and_sets_exact_reas
                     else:
                         assert processes[0].returncode is not None
                 else:
-                    process = job.spawn(ObservedPin(), (str(source),))
+                    process = job.spawn(ObservedPin(), (str(source),), **_context())
                     assert len(launches) == 2 and process is processes[1]
                     assert processes[0].returncode is not None
                     assert job.mode == "supervisor" and job.reason == "cgroup_scope_unavailable"
@@ -4141,7 +4204,7 @@ def test_spawn_cleanup_interrupt_drains_transferred_job_after_real_popen(
                 patch.setattr(containment, "_write_config", fail_after_transfer)
                 patch.setattr(job, "close", close_job)
                 with pytest.raises(type(expected)) as caught:
-                    job.spawn(pin, (str(path),))
+                    job.spawn(pin, (str(path),), **_context())
                 assert caught.value is expected
                 assert close_calls == [True]
                 # No wait/poll in the assertion: cleanup itself must already have reaped it.
@@ -4185,15 +4248,19 @@ def test_status_producer_honors_the_exact_encoded_byte_budget(
     if sys.platform != "linux":
         pytest.skip("native protocol pipes")
     expected = dict(
-        schema="posix-tool-job/1",
+        schema="posix-tool-job/2",
         reason="startup_failed",
         exit_code=None,
         cleanup_succeeded=False,
+        limits_verified=False,
         usage=dict(cpu_seconds=0.0, max_rss_kib=0.0),
     )
     encoded = json.dumps(expected, allow_nan=False, separators=(",", ":")).encode("ascii")
     config = dict(
-        schema="posix-tool-job/1",
+        schema="posix-tool-job/2",
+        descriptors=[],
+        environment=dict(_TOOL_ENVIRONMENT),
+        cwd="/",
         argv=["unused-refused-tool"],
         limits=containment.JobLimits().to_config(),
         execution=dict(mode="fd_verified", identity=[0, 1, 1, 0, 0]),
@@ -4507,3 +4574,367 @@ def test_emergency_cleanup_preserves_the_first_ordinary_error_and_attempts_one_r
                 real_os.close(fd)
         real_os.close(reader)
         real_os.close(status_writer)
+
+
+# The job context (13j): what the tool receives is exactly what the job names.
+_CONTEXT_REPORT = (
+    "import json,os,sys\n"
+    "def is_open(number):\n"
+    "    try: os.fstat(number)\n"
+    "    except OSError: return False\n"
+    "    return True\n"
+    "listed,unlisted=int(sys.argv[1]),int(sys.argv[2])\n"
+    "seen=[is_open(listed),is_open(unlisted)]\n"
+    "data=open(f'/proc/self/fd/{listed}','rb').read().decode()\n"
+    "print(json.dumps(dict(seen=seen,data=data,env=dict(os.environ),cwd=os.getcwd())))\n"
+)
+
+
+@pytest.mark.parametrize("mode", ["supervisor", "cgroup_scope"])
+def test_the_tool_receives_only_the_listed_context(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mode: str
+) -> None:
+    if sys.platform != "linux":
+        pytest.skip("native Linux boundary")
+    import fcntl
+
+    capability = probe_containment()
+    if mode == "cgroup_scope" and capability.mode != "cgroup_scope":
+        pytest.skip(capability.reason)
+    monkeypatch.setenv("H3_JOB_SENTINEL", "server-secret")
+    path, digest = _python(tmp_path)
+    work = tmp_path / "job"
+    work.mkdir(mode=0o700)
+    held = tmp_path / "input.bin"
+    held.write_bytes(b"held-input")
+    # High numbers, so the tool's own opens cannot take them over and answer for them.
+    opened = os.open(held, os.O_RDONLY)
+    listed = fcntl.fcntl(opened, fcntl.F_DUPFD_CLOEXEC, 100)
+    unlisted = fcntl.fcntl(opened, fcntl.F_DUPFD, 110)
+    os.close(opened)
+    environment = {"LC_ALL": "C", "H3_JOB_ROW": "listed"}
+    limits = JobLimits(address_space_bytes=2**34, memory_bytes=2**30, tasks=16)
+    try:
+        with pin_posix_executable(path, digest) as pin, open_job(limits, prefer=mode) as job:
+            process = job.spawn(
+                pin,
+                (str(path), "-I", "-S", "-B", "-c", _CONTEXT_REPORT, str(listed), str(unlisted)),
+                descriptors=(listed,),
+                environment=environment,
+                cwd=work,
+                stdout=subprocess.PIPE,
+            )
+            stats = job.wait(timeout=10)
+            assert process.stdout is not None
+            with process.stdout:
+                seen = json.loads(process.stdout.read())
+    finally:
+        os.close(listed)
+        os.close(unlisted)
+    assert stats.exit_code == 0 and stats.cleanup_succeeded
+    assert seen == dict(seen=[True, False], data="held-input", env=environment, cwd=str(work))
+    assert stats.limits_verified is True
+    assert stats.peak_committed_bytes > 0
+
+
+def test_a_job_without_a_memory_limit_is_not_reported_as_verified(tmp_path: Path) -> None:
+    if sys.platform != "linux":
+        pytest.skip("native Linux boundary")
+    path, digest = _python(tmp_path)
+    limits = JobLimits(memory_bytes=2**30)
+    with pin_posix_executable(path, digest) as pin, open_job(limits, prefer="supervisor") as job:
+        job.spawn(pin, (str(path), "-I", "-S", "-B", "-c", "pass"), **_context())
+        stats = job.wait(timeout=10)
+    assert stats.exit_code == 0 and stats.limits_verified is False
+
+
+def test_a_closed_descriptor_is_refused_before_anything_starts(tmp_path: Path) -> None:
+    if sys.platform != "linux":
+        pytest.skip("native Linux boundary")
+    path, digest = _python(tmp_path)
+    import fcntl
+
+    # A high number: a low one would be taken again by whatever the spawn opens first.
+    opened = os.open(os.devnull, os.O_RDONLY)
+    closed = fcntl.fcntl(opened, fcntl.F_DUPFD_CLOEXEC, 200)
+    os.close(opened)
+    os.close(closed)
+    with pin_posix_executable(path, digest) as pin:
+        for descriptors, expected in (((closed,), OSError), ((pin.fd,), ValueError)):
+            with open_job(JobLimits(), prefer="supervisor") as job:
+                with pytest.raises(expected):
+                    job.spawn(
+                        pin, (str(path),), descriptors=descriptors, environment={}, cwd=tmp_path
+                    )
+                assert job.process is None
+
+
+@pytest.mark.parametrize("read_back", ["true", "different"])
+def test_the_tool_child_reports_only_limits_it_read_back(tmp_path: Path, read_back: str) -> None:
+    if sys.platform != "linux":
+        pytest.skip("native Linux boundary")
+    import comfyui_h3_context.adapters.posix_job_supervisor as supervisor
+
+    path, digest = _python(tmp_path)
+    code = (
+        "import json,os,resource,runpy,sys,types\n"
+        "entry=runpy.run_path(sys.argv[1])['_tool_child']\n"
+        "if sys.argv[5]=='different':\n"
+        "    names={n:getattr(resource,n) for n in dir(resource) if not n.startswith('__')}\n"
+        "    names['getrlimit']=lambda kind:(0,0)\n"
+        "    sys.modules['resource']=types.SimpleNamespace(**names)\n"
+        "entry(int(sys.argv[2]),os.getppid(),json.loads(sys.argv[3]),int(sys.argv[4]))\n"
+    )
+    report_r, report_w = os.pipe()
+    try:
+        with pin_posix_executable(path, digest) as pin:
+            observed = os.fstat(pin.fd)
+            config = dict(
+                argv=[str(path)],
+                limits=JobLimits().to_config(),
+                execution=dict(
+                    mode=pin.mode,
+                    identity=[
+                        observed.st_dev,
+                        observed.st_ino,
+                        observed.st_size,
+                        observed.st_mtime_ns,
+                        observed.st_ctime_ns,
+                    ],
+                ),
+                descriptors=[],
+                environment={"LC_ALL": "C"},
+                cwd=str(tmp_path),
+            )
+            child = subprocess.run(
+                [
+                    sys.executable,
+                    "-I",
+                    "-S",
+                    "-B",
+                    "-c",
+                    code,
+                    str(Path(supervisor.__file__).absolute()),
+                    str(pin.fd),
+                    json.dumps(config),
+                    str(report_w),
+                    read_back,
+                ],
+                pass_fds=(pin.fd, report_w),
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                timeout=10,
+                check=False,
+            )
+        os.close(report_w)
+        report_w = -1
+        assert child.returncode == 0, child.stderr
+        assert os.read(report_r, 1) == (b"1" if read_back == "true" else b"")
+    finally:
+        os.close(report_r)
+        if report_w >= 0:
+            os.close(report_w)
+
+
+@pytest.mark.parametrize("inheritable", [False, True])
+def test_a_pipe_end_on_a_reserved_number_moves_above_it_and_keeps_its_inheritance(
+    inheritable: bool,
+) -> None:
+    if sys.platform != "linux":
+        pytest.skip("native descriptor flags")
+    import comfyui_h3_context.adapters.posix_job_supervisor as supervisor
+
+    reader, writer = os.pipe2(os.O_CLOEXEC | os.O_NONBLOCK)
+    os.set_inheritable(writer, inheritable)
+    moved = writer
+    try:
+        moved = supervisor._off_number(writer, writer)
+        assert moved > writer
+        with pytest.raises(OSError):
+            os.fstat(writer)  # The reserved number is free again.
+        assert os.get_inheritable(moved) is inheritable and not os.get_blocking(moved)
+        assert supervisor._off_number(moved, writer) == moved
+    finally:
+        os.close(reader)
+        os.close(moved)
+
+
+@pytest.fixture
+def descriptors_past_the_select_limit() -> Iterator[None]:
+    """Hold every descriptor below 1024, as a busy server process with a raised limit would."""
+    if sys.platform != "linux":
+        pytest.skip("native Linux descriptors")
+    import resource
+
+    soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+    if hard != resource.RLIM_INFINITY and hard < 1200:
+        pytest.skip("the hard descriptor limit is below this row")
+    raised = soft if soft == resource.RLIM_INFINITY or soft >= 1200 else 1200
+    resource.setrlimit(resource.RLIMIT_NOFILE, (raised, hard))
+    held: list[int] = []
+    try:
+        while not held or held[-1] < 1023:
+            held.append(os.open(os.devnull, os.O_RDONLY))
+        yield
+    finally:
+        for fd in held:
+            os.close(fd)
+        resource.setrlimit(resource.RLIMIT_NOFILE, (soft, hard))
+
+
+def test_a_job_runs_from_a_process_whose_descriptors_pass_the_select_limit(
+    posix_tool: PosixTool, descriptors_past_the_select_limit: None
+) -> None:
+    path, digest = posix_tool("true", "tool")
+    with pin_posix_executable(path, digest) as pin:
+        with open_job(JobLimits(wall_seconds=10), prefer="supervisor") as job:
+            job.spawn(pin, (str(path),), **_context())
+            stats = job.wait(timeout=10)
+    assert stats.reason == "tool_exited" and stats.exit_code == 0 and stats.cleanup_succeeded
+
+
+@pytest.mark.parametrize("write", [False, True])
+def test_waiting_serves_a_descriptor_that_select_refuses(
+    descriptors_past_the_select_limit: None, write: bool
+) -> None:
+    supervisor = importlib.import_module("comfyui_h3_context.adapters.posix_job_supervisor")
+    reader, writer = os.pipe()
+    subject = writer if write else reader
+    try:
+        assert subject >= 1024
+        # Control: the limit this row is about is real here.
+        with pytest.raises(ValueError):
+            select.select([subject], [], [], 0)
+        if not write:
+            assert supervisor.wait_ready((subject,), 0) == []
+            os.write(writer, b"x")
+        assert supervisor.wait_ready((subject,), 1.0, write=write) == [subject]
+    finally:
+        os.close(reader)
+        os.close(writer)
+    # A closed number is an error, as it was with `select`, never a silent "not ready".
+    with pytest.raises(OSError) as caught:
+        supervisor.wait_ready((subject,), 0)
+    assert caught.value.errno == errno.EBADF
+
+
+# The names a CPython built against headers older than these calls lacks (uv's standalone builds).
+_ABSENT_ON_OLD_HEADER_BUILDS = {
+    "os": ("pidfd_open", "memfd_create", "MFD_CLOEXEC", "MFD_ALLOW_SEALING"),
+    "signal": ("pidfd_send_signal",),
+    "fcntl": (
+        "F_ADD_SEALS",
+        "F_GET_SEALS",
+        "F_SEAL_SEAL",
+        "F_SEAL_SHRINK",
+        "F_SEAL_GROW",
+        "F_SEAL_WRITE",
+    ),
+}
+
+
+@pytest.fixture
+def without_wrappers(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The owner and the job's process both run without any of the absent names."""
+    import shlex
+
+    containment = importlib.import_module("comfyui_h3_context.adapters.posix_containment")
+    for module_name, names in _ABSENT_ON_OLD_HEADER_BUILDS.items():
+        for name in names:
+            monkeypatch.delattr(importlib.import_module(module_name), name, raising=False)
+    strip = tmp_path / "without_wrappers.py"
+    strip.write_text(
+        "import importlib, runpy, sys\n"
+        f"for module, names in {_ABSENT_ON_OLD_HEADER_BUILDS!r}.items():\n"
+        "    for name in names:\n"
+        "        if hasattr(importlib.import_module(module), name):\n"
+        "            delattr(importlib.import_module(module), name)\n"
+        "sys.argv = sys.argv[1:]\n"
+        'runpy.run_path(sys.argv[0], run_name="__main__")\n',
+        encoding="utf-8",
+    )
+    # The job starts `<python> -I -S -B <supervisor> ...`: the stand-in puts the strip in front.
+    interpreter = tmp_path / "python-without-wrappers"
+    interpreter.write_text(
+        "#!/bin/sh\nshift 3\n"
+        f'exec {shlex.quote(sys.executable)} -I -S -B {shlex.quote(str(strip))} "$@"\n',
+        encoding="utf-8",
+    )
+    interpreter.chmod(0o500)
+    monkeypatch.setattr(sys, "executable", str(interpreter))
+    monkeypatch.setattr(containment, "_PROBE", None)
+
+
+def _count_fallback_calls(monkeypatch: pytest.MonkeyPatch) -> list[object]:
+    """Every direct call the process makes, by number or by libc name."""
+    supervisor = importlib.import_module("comfyui_h3_context.adapters.posix_job_supervisor")
+    calls: list[object] = []
+    real_call, real_create = supervisor._pidfd_call, supervisor.libc_memfd_create
+
+    def counted_call(number: int, argtypes: tuple[Any, ...], *arguments: object) -> int:
+        calls.append(number)
+        return int(real_call(number, argtypes, *arguments))
+
+    def counted_create() -> Any:
+        calls.append("memfd_create")
+        return real_create()
+
+    monkeypatch.setattr(supervisor, "_pidfd_call", counted_call)
+    monkeypatch.setattr(supervisor, "libc_memfd_create", counted_create)
+    return calls
+
+
+def _run_a_sealed_job(tmp_path: Path, ending: str) -> None:
+    containment = importlib.import_module("comfyui_h3_context.adapters.posix_containment")
+    # A job to be cancelled runs a tool that says it runs. Closing the lifeline sooner can find the
+    # supervisor still reading its configuration, which rightly ends as a failed start.
+    name, arguments = (
+        ("true", ()) if ending == "completed" else ("dash", ("-c", "echo ready; exec sleep 60"))
+    )
+    path = tmp_path / name
+    shutil.copyfile(Path("/usr/bin") / name, path)
+    path.chmod(0o500)
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    with pin_posix_executable(path, digest, prefer="sealed_memfd") as pin:
+        assert pin.mode == "sealed_memfd"
+        job = containment.PosixJob(JobLimits(wall_seconds=30), prefer="supervisor")
+        try:
+            process = job.spawn(pin, (str(path), *arguments), **_context(), stdout=subprocess.PIPE)
+            assert process.stdout is not None
+            try:
+                if ending == "cancelled":
+                    assert _line(process.stdout) == b"ready"
+                    job.close_lifeline()
+                stats = job.wait(timeout=10)
+            finally:
+                process.stdout.close()
+        finally:
+            job.close()
+    assert stats.reason == ("tool_exited" if ending == "completed" else "owner_closed")
+    assert stats.cleanup_succeeded
+    if ending == "completed":
+        assert stats.exit_code == 0
+
+
+@pytest.mark.parametrize("ending", ["completed", "cancelled"])
+def test_a_sealed_job_runs_and_is_cancelled_without_the_interpreters_wrappers(
+    without_wrappers: None, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ending: str
+) -> None:
+    calls = _count_fallback_calls(monkeypatch)
+    _run_a_sealed_job(tmp_path, ending)
+    assert {434, 424, "memfd_create"} <= set(calls)
+
+
+@pytest.mark.parametrize("ending", ["completed", "cancelled"])
+def test_a_sealed_job_makes_no_direct_call_where_the_wrappers_exist(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ending: str
+) -> None:
+    containment = importlib.import_module("comfyui_h3_context.adapters.posix_containment")
+    for module_name, names in _ABSENT_ON_OLD_HEADER_BUILDS.items():
+        for name in names:
+            if not hasattr(importlib.import_module(module_name), name):
+                pytest.skip("this interpreter lacks a wrapper")
+    monkeypatch.setattr(containment, "_PROBE", None)
+    calls = _count_fallback_calls(monkeypatch)
+    _run_a_sealed_job(tmp_path, ending)
+    assert calls == []

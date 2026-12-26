@@ -28,7 +28,14 @@ import {
   hasExistingGraphAuthority,
   initialShellState,
   reduceShellState,
+  type ShellState,
 } from "../state/shellState";
+import {
+  forgetClosedEdits,
+  hasUnappliedPrompt,
+  sameStructure,
+  type KeptEdit,
+} from "./tabKeptEdit";
 import {
   initialWorkspaceState,
   reduceWorkspaceState,
@@ -38,6 +45,7 @@ import {
   probeGraphSerializer,
   probeUiSettings,
 } from "../host/hostSeams";
+import { showsFilmCanvas } from "./nleUserCanvas";
 import { type ShellRuntime } from "./shellSession";
 
 export function createExtensionRegistration(ctx: ShellRuntime) {
@@ -99,6 +107,138 @@ export function createExtensionRegistration(ctx: ShellRuntime) {
             }
           : session.productionState;
     actions.invalidateViewFocusClaim();
+  };
+
+  // The workflow the host shows. The callers run inside the host's own load, so an unreadable
+  // host reads as none rather than failing the load or the setup.
+  const readShownWorkflow = (): object | undefined => {
+    try {
+      return deps.appModeController.activeWorkflow();
+    } catch {
+      return undefined;
+    }
+  };
+
+  // The tabs still open: what a closed tab kept goes with it.
+  const readOpenWorkflows = (): unknown =>
+    deps.app.extensionManager?.workflow?.openWorkflows;
+  session.readOpenWorkflows = readOpenWorkflows;
+
+  // What the tab being left would lose with its view: an edit of the reviewed prompt that was
+  // not applied. A working run keeps its view, so nothing is taken from it.
+  const captureEdit = (): KeptEdit | undefined => {
+    const draft = session.workspaceDraft;
+    if (
+      draft === undefined ||
+      !hasUnappliedPrompt(session.workspaceState, draft) ||
+      actions.interruptedShellState().status === "working"
+    )
+      return undefined;
+    // CRITICAL: the switch aborts the workspace action in flight, and an aborted action writes
+    // nothing back, so a kept "loading" would never end: the tab would come back with its field
+    // and actions disabled. The draft still holds the text.
+    const workspaceState =
+      session.workspaceState.status === "loading"
+        ? {
+            status: "ready" as const,
+            projection: session.workspaceState.projection,
+          }
+        : session.workspaceState;
+    return {
+      state: session.state,
+      workspaceState,
+      workspaceDraft: draft,
+      acceptedManagedIdentity: session.acceptedManagedIdentity,
+      acceptedGenerationSequence: session.acceptedGenerationSequence,
+      structure:
+        actions.currentGraphProjectionIdentity()?.structureFingerprint ?? "",
+    };
+  };
+
+  // Puts back what the tab now shown kept. Whether its graph is still the same is judged by the
+  // graph reports that follow (onGraph), not here: the host reports it again after the switch.
+  const restoreKeptEdit = (shown: object): void => {
+    const kept = session.keptEdits.get(shown);
+    if (
+      kept === undefined ||
+      actions.interruptedShellState().status === "working"
+    )
+      return;
+    session.keptEdits.delete(shown);
+    session.state = kept.state;
+    session.workspaceState = kept.workspaceState;
+    session.workspaceDraft = kept.workspaceDraft;
+    // A live serial run keeps the identity it holds now.
+    if (!actions.managedSerialSequenceSnapshot().live) {
+      session.acceptedManagedIdentity = kept.acceptedManagedIdentity;
+      session.acceptedGenerationSequence = kept.acceptedGenerationSequence;
+    }
+    session.restoredView =
+      kept.state.status === "projected"
+        ? { projection: kept.state.projection, structure: kept.structure }
+        : undefined;
+    actions.renderCurrent();
+  };
+
+  // Everything an App Mode run owns. A load keeps it while the run goes on.
+  const dropRunState = (): void => {
+    session.runRootGraph = undefined;
+    deps.appModeLifecycle.invalidate();
+    session.pendingAppMode = undefined;
+    actions.clearDeferredAppModeProjections();
+    actions.clearDeferredAppModeTerminals();
+    actions.clearDeferredManagedArtifacts();
+    actions.clearActiveAppModeExecution();
+    session.acceptedManagedIdentity = undefined;
+  };
+
+  // What the sidebar shows of the tab being left: its Context, its Production project and its
+  // assisted work. `nextState` is the shell state the tab now shown starts from.
+  const resetTabView = (nextState: ShellState): void => {
+    session.pendingSidebarFocusKey = undefined;
+    session.restoredView = undefined;
+    session.actionAbort?.abort();
+    session.actionAbort = undefined;
+    session.productionAbort?.abort();
+    session.productionAbort = undefined;
+    session.productionEnsureActive = undefined;
+    session.productionEnsureAttemptedIdentities.clear();
+    session.productionEnsureClosedIdentities.clear();
+    session.productionState = { status: "absent" };
+    session.state = nextState;
+    session.assistedAbort?.abort();
+    session.assistedAbort = undefined;
+    session.assistedProposal = undefined;
+    session.assistedBusy = false;
+    session.assistedFailure = undefined;
+    session.workspaceState = initialWorkspaceState;
+    session.acceptedGenerationSequence = undefined;
+    session.transactionTransparency = undefined;
+    deps.productionProposalDispatcher.resetAll();
+    actions.closeProductionMediaPreview(false);
+    actions.renderCurrent();
+  };
+
+  // CRITICAL: from frontend 1.61.10 a switch between loaded tabs configures nothing, so without
+  // this the sidebar keeps the tab left and Prepare, Start and the project actions act on it from
+  // the tab now shown. A run belongs to the canvas it started on: a switch never drops one, and a
+  // live serial run or a working App Mode run keeps its identity.
+  // `left` is the tab being left: `session.shownWorkflow` already names the new one here.
+  const resetAfterSwitch = (left: object): void => {
+    const serialRunLive = actions.managedSerialSequenceSnapshot().live;
+    const appRunWorking = actions.interruptedShellState().status === "working";
+    if (!serialRunLive && !appRunWorking) {
+      dropRunState();
+      session.graphChangedDuringRun = false;
+      session.executedGraphRefresh = undefined;
+    }
+    // Before the reset: the project of the tab left is in the state the reset clears.
+    actions.nleKeepLeftTab(left);
+    resetTabView(
+      appRunWorking && !serialRunLive ? session.state : initialShellState,
+    );
+    // After it: what was kept is renewed from here on, not once the shown state holds it again.
+    actions.nleSyncOwnerRenewal();
   };
 
   return {
@@ -185,6 +325,7 @@ export function createExtensionRegistration(ctx: ShellRuntime) {
           });
           actions.ensureProviderProjection();
           actions.ensureBuildProvenance();
+          session.shownWorkflow = readShownWorkflow();
           actions.resumeProductionSession();
           deps.host.register({
             launcherCopy() {
@@ -324,6 +465,8 @@ export function createExtensionRegistration(ctx: ShellRuntime) {
                 session.acceptedGenerationSequence = undefined;
                 deps.productionProposalDispatcher.dispose();
                 actions.stopManagedReconnectFollow?.();
+                // IMPORTANT: ends a transition run first; an open run keeps the renewal below alive.
+                actions.nleDisposeClipTransition?.();
                 actions.nleStopOwnerRenewal();
                 actions.releaseMediaRuntime();
                 actions.workspaceStateLeave?.();
@@ -401,6 +544,10 @@ export function createExtensionRegistration(ctx: ShellRuntime) {
               actions.observeManagedSerialRunning(
                 projection.correlation.prompt_id,
               );
+              // A film leaves its last segment's graph on the user's tab. A Context run from that
+              // canvas unchanged is still that segment's, whether a run is live or not.
+              if (showsFilmCanvas(ctx))
+                session.segmentPromptIds.add(projection.correlation.prompt_id);
               if (
                 actions.consumeManagedProjection({
                   projection,
@@ -669,6 +816,29 @@ export function createExtensionRegistration(ctx: ShellRuntime) {
               // a later projection must not inherit model-free authority from an
               // event whose graph identity is no longer current.
               if (source === "graph") session.executedGraphRefresh = undefined;
+              // CRITICAL: a view put back on its tab is held while its graph has the structure
+              // it was left on. The host reports the graph again 16 ms after a switch, and any
+              // report would otherwise discard the view. The first report that differs ends the
+              // hold for good, and an unreadable structure differs.
+              const restored = session.restoredView;
+              if (
+                restored !== undefined &&
+                session.state.status !== "host_unavailable"
+              ) {
+                if (
+                  session.state.status === "projected" &&
+                  session.state.projection === restored.projection &&
+                  sameStructure(
+                    restored.structure,
+                    actions.currentGraphProjectionIdentity()
+                      ?.structureFingerprint,
+                  )
+                ) {
+                  actions.renderCurrent();
+                  return;
+                }
+                session.restoredView = undefined;
+              }
               const pending = session.pendingAppMode;
               if (session.state.status === "working" && pending !== undefined) {
                 const identity = actions.currentGraphProjectionIdentity();
@@ -818,11 +988,23 @@ export function createExtensionRegistration(ctx: ShellRuntime) {
         }
       });
     },
+    // A load's own configure is the only thing that may claim the load: a configure of a
+    // background graph has no load to end, and its flag would hide the next switch.
+    beforeLoadGraph() {
+      session.productionAwaitsLoad = false;
+      // The tab being left is still the one shown here, with its graph.
+      session.leavingEdit = captureEdit();
+    },
     beforeConfigureGraph(...hookArguments: unknown[]) {
       // CRITICAL: a configure this run is performing is not the user replacing the
       // canvas. Abandoning the run here would cancel every materialization at the
       // moment it succeeded.
       if (session.ownedGraphConfigureDepth > 0) return;
+      // a closed tab's kept canvas goes with it. Both load hooks ask, because the tab being
+      // left is still open here and a closed one is already gone from the list by one of the two.
+      session.userCanvas.forgetClosed(
+        deps.app.extensionManager?.workflow?.openWorkflows,
+      );
       // CRITICAL: read the interrupted state, not the visible one. A dropped socket wraps the state,
       // and a canvas swap while the wrapper is up would otherwise see none of the three and arm
       // neither the cancellation notice nor the projection quarantine below -- so a late projection
@@ -852,17 +1034,7 @@ export function createExtensionRegistration(ctx: ShellRuntime) {
       // workflow authority, and the runner holds the next child until its workflow is open.
       const serialRunLive = actions.managedSerialSequenceSnapshot().live;
       const priorSuppression = actions.currentProjectionSuppression();
-      session.pendingSidebarFocusKey = undefined;
-      if (!serialRunLive) {
-        session.runRootGraph = undefined;
-        deps.appModeLifecycle.invalidate();
-        session.pendingAppMode = undefined;
-        actions.clearDeferredAppModeProjections();
-        actions.clearDeferredAppModeTerminals();
-        actions.clearDeferredManagedArtifacts();
-        actions.clearActiveAppModeExecution();
-        session.acceptedManagedIdentity = undefined;
-      }
+      if (!serialRunLive) dropRunState();
       session.graphChangedDuringRun = false;
       session.executedGraphRefresh = undefined;
       session.ignoreProjectionUntilGraphRefresh =
@@ -873,14 +1045,6 @@ export function createExtensionRegistration(ctx: ShellRuntime) {
       if (wasWorking || wasProjected || wasEditingSetup) {
         session.cancelledProjectionSuppression = priorSuppression;
       }
-      session.actionAbort?.abort();
-      session.actionAbort = undefined;
-      session.productionAbort?.abort();
-      session.productionAbort = undefined;
-      session.productionEnsureActive = undefined;
-      session.productionEnsureAttemptedIdentities.clear();
-      session.productionEnsureClosedIdentities.clear();
-      session.productionState = { status: "absent" };
       // CRITICAL: the host makes the new tab the active workflow only after
       // `afterConfigureGraph` (frontend 1.60.3, the host's graph load: `beforeConfigureGraph`, the
       // configure, `afterConfigureGraph`, `afterLoadNewGraph`, `afterLoadGraph`). Every configure
@@ -889,30 +1053,42 @@ export function createExtensionRegistration(ctx: ShellRuntime) {
       // 409 on the way out, nothing on the way back) and can show it on this tab.
       session.productionAwaitsLoad = true;
       // A live serial run was not cancelled, so the cleared view must not say it was.
-      session.state =
+      resetTabView(
         wasWorking && !serialRunLive
           ? { status: "interactive", reason: "cancelled" }
-          : initialShellState;
-      session.assistedAbort?.abort();
-      session.assistedAbort = undefined;
-      session.assistedProposal = undefined;
-      session.assistedBusy = false;
-      session.assistedFailure = undefined;
-      session.workspaceState = initialWorkspaceState;
-      session.acceptedGenerationSequence = undefined;
-      session.transactionTransparency = undefined;
-      deps.productionProposalDispatcher.resetAll();
-      actions.closeProductionMediaPreview(false);
-      actions.renderCurrent();
+          : initialShellState,
+      );
     },
     afterConfigureGraph() {
       deps.host.refreshGraph();
     },
     // The host's load has finished and the tab is now the active workflow: the first moment the
-    // Production state of the tab can be read. Only a load whose configure reset it needs this, so
-    // a load that did not (a graph the hook skipped, an API-format load) leaves everything alone.
+    // Production state of the tab can be read. A load whose configure reset it needs that read; so
+    // does a switch to another tab that configured nothing, which is reset here first. A load of
+    // our own, or one that leaves the same tab shown, changes nothing.
     afterLoadGraph() {
-      if (!session.productionAwaitsLoad) return;
+      const leaving = session.leavingEdit;
+      session.leavingEdit = undefined;
+      forgetClosedEdits(session.keptEdits, readOpenWorkflows());
+      session.userCanvas.forgetClosed(readOpenWorkflows());
+      const shown = readShownWorkflow();
+      const left = session.shownWorkflow;
+      if (shown !== undefined) session.shownWorkflow = shown;
+      const switchedTabs =
+        !session.productionAwaitsLoad &&
+        session.ownedGraphConfigureDepth === 0 &&
+        left !== undefined &&
+        shown !== undefined &&
+        shown !== left;
+      if (switchedTabs) {
+        resetAfterSwitch(left);
+        if (leaving !== undefined) session.keptEdits.set(left, leaving);
+        restoreKeptEdit(shown);
+        // Nothing was configured, so no hook reports the graph now shown: the host's rescan does it
+        // 16 ms later, and only where a graph swap can be observed. Ask for it here, after the
+        // reset. The report reads the bound project; the call below then finds it loading.
+        deps.host.refreshGraph();
+      } else if (!session.productionAwaitsLoad) return;
       session.productionAwaitsLoad = false;
       actions.resumeProductionSession();
     },

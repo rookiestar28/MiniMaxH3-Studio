@@ -56,6 +56,7 @@ from comfyui_h3_context.adapters.comfyui_production_workspace import (
 )
 from comfyui_h3_context.adapters.comfyui_sidebar_workspace import (
     SidebarAuthoringSeed,
+    SidebarAuthoringSource,
     SidebarAuthoringWorkspaceClaim,
     SidebarProductionSeed,
 )
@@ -275,15 +276,15 @@ def test_imported_production_landmark_profile_admits_normal_and_ceiling_outputs(
 def test_imported_production_landmark_profile_preserves_closed_resource_boundaries() -> None:
     with pytest.raises(ContractValidationError, match="resource_limit"):
         decode_public_snapshot(
-            _composition_wire_with_video_landmarks(asset_count=1, frame_count=513)
+            _composition_wire_with_video_landmarks(asset_count=1, frame_count=1_801)
         )
     exact_aggregate = decode_public_snapshot(
-        _composition_wire_with_video_landmarks(asset_count=4, frame_count=512)
+        _composition_wire_with_video_landmarks(asset_count=3, frame_count=1_800)
     )
-    assert sum(len(asset.landmarks) for asset in exact_aggregate.assets) == 2_048
+    assert sum(len(asset.landmarks) for asset in exact_aggregate.assets) == 5_400
     with pytest.raises(ContractValidationError, match="resource_limit"):
         decode_public_snapshot(
-            _composition_wire_with_video_landmarks(asset_count=5, frame_count=512)
+            _composition_wire_with_video_landmarks(asset_count=4, frame_count=1_800)
         )
 
 
@@ -502,6 +503,7 @@ def _registries_with_ready_output(
     width: int = 320,
     height: int = 240,
     initial_source_binding: bool = True,
+    authoring_sources: tuple[SidebarAuthoringSource, ...] = (),
 ) -> tuple[
     ProductionWorkspaceRegistry,
     ProductionWorkbenchProjection,
@@ -680,7 +682,7 @@ def _registries_with_ready_output(
         source_id=production_seed.source_id,
         task_mode=production_seed.task_mode,
         registry_fingerprint=production_seed.reference_registry_fingerprint,
-        sources=(),
+        sources=authoring_sources,
         lineage_token=lineage,
     )
     authoring = AuthoringWorkspaceRegistry(
@@ -1175,6 +1177,43 @@ def test_service_refuses_missing_runtime_without_touching_either_workspace(
         request.expected_production_workspace_revision,
         request.expected_production_workspace_fingerprint,
     )
+
+
+def test_an_import_keeps_a_listed_reference_out_of_the_set(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # An import builds the editor's entry anew; a listed file must stay unaddable after it.
+    long_video = SidebarAuthoringSource(
+        asset_id="video_long",
+        kind=MediaKind.VIDEO,
+        duration_milliseconds=31_000,
+        paired_video_id=None,
+        connection_order=1,
+        identity_fingerprint=canonical_fingerprint({"asset": "video_long"}),
+    )
+    production, production_projection, authoring, before, history, _store = (
+        _registries_with_ready_output(tmp_path, authoring_sources=(long_video,))
+    )
+    adapter = _qualified_test_adapter(tmp_path, monkeypatch)
+    response = authoring.import_production_outputs(
+        _import_request(production_projection, before, history),
+        production_registry=production,
+        media_adapter=adapter,
+        deadline=time.monotonic() + 5.0,
+    )
+    assert isinstance(response, ProductionAuthoringImportResponseV2)
+
+    with pytest.raises(AuthoringWorkbenchError) as added:
+        authoring.dispatch(
+            _authoring_action(
+                "add.listed",
+                "add_source",
+                workspace_handle=before["workspace_handle"],
+                source_id="video_long",
+                expected_reference_revision=response.receipt.next_reference_revision,
+            )
+        )
+    assert (added.value.status, added.value.code) == (422, "reference_too_long")
 
 
 def test_exact_ready_output_import_is_atomic_replayable_and_releasable(

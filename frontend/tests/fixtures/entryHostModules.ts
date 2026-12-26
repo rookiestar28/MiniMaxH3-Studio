@@ -11,6 +11,8 @@ type RegisteredExtension = {
   setup?: () => void;
   h3DisposeExtension?: () => void;
   beforeConfigureGraph?: () => void;
+  beforeLoadGraph?: () => void;
+  afterLoadGraph?: () => void;
 };
 
 export type RegisteredSidebarTab = {
@@ -751,6 +753,14 @@ export function registeredTab(): RegisteredSidebarTab {
 
 export function sideEffectCounts(): { loads: number; queues: number } {
   return { loads: loadCount, queues: queueCount };
+}
+
+// A switch between loaded tabs, as the host's own store does it: the shown tab changes and no
+// graph is loaded.
+export function setActiveWorkflow(workflow: object): void {
+  workflowStore.activeWorkflow = workflow;
+  if (!workflowStore.openWorkflows.includes(workflow))
+    workflowStore.openWorkflows.push(workflow);
 }
 
 export function workflowState(): {

@@ -269,7 +269,7 @@ const copy = {
       failed: "Download failed: ",
       reasons: {
         not_kept:
-          "The film is no longer kept on the host. Generate the sequence again to make a new one.",
+          "The film is no longer kept on the host. To make a new one, generate the film again from a new project.",
         not_prepared:
           "The host could not prepare the film, so nothing was sent.",
         stale: "The project changed. Try again.",
@@ -437,7 +437,8 @@ const copy = {
       started: "已開始下載，進度由瀏覽器顯示。",
       failed: "下載失敗：",
       reasons: {
-        not_kept: "主機上已不再保留這部成片。請重新產生序列，以取得新的成片。",
+        not_kept:
+          "主機上已不再保留這部成片。如要取得新的成片，請用新專案重新產生整部影片。",
         not_prepared: "主機無法準備這部成片，因此沒有傳送任何內容。",
         stale: "專案內容已變更，請再試一次。",
         busy: "另一項下載或操作正在進行，完成後再試。",
@@ -601,7 +602,8 @@ const copy = {
       started: "已开始下载，进度由浏览器显示。",
       failed: "下载失败：",
       reasons: {
-        not_kept: "主机上已不再保留这部成片。请重新生成序列，以取得新的成片。",
+        not_kept:
+          "主机上已不再保留这部成片。如需新的成片，请用新项目重新生成整部影片。",
         not_prepared: "主机无法准备这部成片，因此没有发送任何内容。",
         stale: "项目内容已变更，请重试。",
         busy: "另一项下载或操作正在进行，完成后再试。",
@@ -1225,6 +1227,7 @@ export function ProductionWorkbench({
   accumulationNotice,
   onNewProject,
   planning,
+  videoSources,
 }: {
   state: ProductionViewState;
   contextWorkspaceHandle?: string;
@@ -1264,9 +1267,12 @@ export function ProductionWorkbench({
     viewUpdated: boolean;
   }>;
   onNewProject?: () => void;
+  /** The Load Video nodes on the canvas, for a film that continues a video. */
+  videoSources?: readonly Readonly<{ node_id: string; label: string }>[];
   planning?: Readonly<{
     state: NleWorkspaceBinding["state"];
     contextAvailable: boolean;
+    contextTaskMode?: string;
     contextPromptText?: string;
     actions: NleWorkspaceBinding["actions"];
   }>;
@@ -1832,6 +1838,8 @@ export function ProductionWorkbench({
           actions={planning.actions}
           targetLabel={text.projectTarget}
           contextPromptText={planning.contextPromptText}
+          contextTaskMode={planning.contextTaskMode}
+          videoSources={videoSources}
         />
       ) : null}
       {/* Order 2: a blocker is a banner, not a red pill wrapped onto three

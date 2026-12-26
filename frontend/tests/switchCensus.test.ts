@@ -34,9 +34,9 @@ function checkboxes(): { file: string; element: string }[] {
 }
 
 describe("M21-17 every on/off checkbox is a switch", () => {
-  it("finds the nine checkbox inputs of the census", () => {
+  it("finds the ten checkbox inputs of the census", () => {
     // A vacuous scan would pass the next test: pin the census size.
-    expect(checkboxes()).toHaveLength(9);
+    expect(checkboxes()).toHaveLength(10);
   });
 
   it("leaves a checkbox without role=switch only for the segment selection", () => {

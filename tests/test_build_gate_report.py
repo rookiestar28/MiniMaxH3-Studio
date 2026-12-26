@@ -34,6 +34,10 @@ GOVERNANCE_RUNTIME_PATHS = {
 
 
 class SdistSourceRootTests(unittest.TestCase):
+    def setUp(self) -> None:
+        # A fresh checkout has no ``.tmp``; every temporary folder of this class is made under it.
+        (ROOT / ".tmp").mkdir(exist_ok=True)
+
     @staticmethod
     def _archive(root: Path, filename: str, member: str, *, symlink: bool = False) -> Path:
         archive_path = root / filename

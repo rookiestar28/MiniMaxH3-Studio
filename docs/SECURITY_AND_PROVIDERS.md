@@ -37,10 +37,18 @@ Optional features have their own setup and permission boundaries:
 
 ## Canvas changes and keeping your work
 
-Save any open ComfyUI workflows before installing or updating this pack and restarting ComfyUI.
-Before trying an official H3 template, save your current workflow, open a new empty workflow tab
-and make it active. **Start H3 App Mode** loads the template into the active tab without queueing
-it. It does not create a separate tab or save a backup of the graph it replaces.
+Save any open ComfyUI workflows before installing or updating this pack and restarting ComfyUI. In a
+tab that Studio wrote a workflow into, use **Save As** with a new name, which opens a second tab,
+and close the first one without saving, so the file you had saved stays as it is. With ComfyUI's
+**Auto Save** on, turn it off first and keep it off until you have closed that tab without saving:
+it can save the written workflow over your file. Before trying an official H3 template, download a
+copy of your current workflow with ComfyUI's **Export**, open a new empty workflow tab and make it
+active. **Start H3 App Mode** loads the template into the active tab without queueing it. It does
+not create a separate tab or save a backup of the graph it replaces.
+
+Apply an edit of the reviewed prompt, and any assisted answer you want to keep, before you open a
+new tab or another workflow file, or go to a tab for the first time since the page was loaded: the
+unapplied edit is dropped then, and an assisted answer is dropped on any tab switch.
 
 If you start before choosing sources, the template's **Load Image** nodes keep the template's
 sample images until you set your own. The sidebar lists those nodes before you queue.
@@ -56,9 +64,10 @@ When the canvas already contains nodes, App Mode asks you to choose:
   LoRA**.
 - **Keep canvas and exit H3 App Mode** leaves the canvas untouched and queues nothing.
 
-Connect changes the prompt connection and submits a run; Keep exits App Mode without those
-actions. See the [App Mode instructions](../README.md#start-h3-app-mode) for node selection and
-compatibility. Save canvas work through ComfyUI's workflow Save action; this does not save the
+Connect changes the prompt connection and submits a run; Keep exits App Mode without those actions.
+See the [App Mode instructions](../README.md#start-h3-app-mode) for node selection and
+compatibility. Save canvas work through ComfyUI's workflow save actions (in a tab Studio wrote into,
+**Save As** under a new name and then close the first tab without saving); this does not save the
 separate Production or editor project. Download finished videos you want to keep.
 
 ## What stays on your host
@@ -94,12 +103,15 @@ Metadata, verified-media retention and editable draft recovery are independent s
 all off by default. They require a qualified single-user host reachable only through loopback,
 with CORS disabled and no configured public-origin override. Use fixed local NTFS storage on
 Windows. On Linux, the private ComfyUI user folder must pass ownership, permissions and
-filesystem checks on a writable local ext4, XFS, Btrfs or F2FS filesystem. The private routes
-enforce these checks independently of the ordinary browser-origin setting.
+filesystem checks on a writable local ext4, XFS, Btrfs or F2FS filesystem. A folder on its path
+that its group can write passes only when that group is the user's own local group, no other
+account is in it and the folder has no access list; the extension keeps its own private folder
+closed to everyone but its owner. The private routes enforce these checks independently of the
+ordinary browser-origin setting.
 
 Linux supports recovery metadata and editable Production drafts. The verified-media setting can
 enable a storage catalog on Linux. Adding a verified generated clip to the catalog requires the
-Windows media tools.
+media tools, on Windows x64 or Linux (x86-64 or ARM64).
 
 Metadata excludes prompts and media. Retaining a video makes an explicit verified copy; it does
 not change the original ComfyUI output. Draft recovery includes private prompt/title text,
@@ -179,8 +191,9 @@ so no request is made on your behalf.
 ## Local perception
 
 The **H3 Visual Perception Producer** and **H3 Audio Perception Producer** use a separately
-configured native Windows host; Linux support is coming in an upcoming update. Visual analysis
-sends selected frames to a local Ollama model;
+configured native Windows x64 host; local perception is not supported on Linux. Windows on ARM is
+not supported either, including an x64 Python that runs there under emulation, which 1.4.9 treated
+as Windows x64. Visual analysis sends selected frames to a local Ollama model;
 short English speech is transcribed on the CPU. The visual node's **local_service_consent** input
 is off by default and must be enabled before that local-service transfer. Selecting an
 assisted-authoring provider does not grant this permission or configure these nodes.
@@ -198,9 +211,12 @@ check. Treat recognized descriptions and transcripts as untrusted information.
 
 ## Media tools (FFmpeg)
 
-The editor, Production import, sequence assembly and final rendering use one exact FFmpeg build on
-Windows x64 with 64-bit Python (gyan.dev full build `2026-02-26-git-6695528af6`).
-Linux support is coming in an upcoming update.
+The editor, Production import, sequence assembly and final rendering use one exact FFmpeg build for
+each supported system: Windows x64 with 64-bit Python (BtbN `win64` GPL build
+`autobuild-2026-11-30-12-45`), Windows ARM64 (BtbN `winarm64` GPL build
+`autobuild-2026-11-30-12-45`) and Linux x86-64 or ARM64 with 64-bit Python (BtbN `linux64` or
+`linuxarm64` GPL build `autobuild-2026-11-30-12-45`). On Windows ARM64, final rendering was tested on a
+hosted ARM64 virtual machine without a graphics card.
 
 - **Only that build is used.** Both programs are checked against fixed SHA-256 digests when found
   and again on every use; any other copy is ignored.
@@ -211,12 +227,18 @@ Linux support is coming in an upcoming update.
   network paths and links.
 - **Manual setup**: download the exact archive linked in **Media tools**, check its displayed
   SHA-256 and extract it yourself. **Use folder** admits only the supported pair in its **bin**
-  folder, without contacting any remote service. Selecting it does not retry an interrupted media
-  action; retry that action explicitly. Existing earlier-version installations remain discoverable.
+  folder, without contacting any remote service. On Linux the programs run only from a descriptor
+  that was verified against the fixed digest, from a local folder that allows running programs;
+  `ffmpeg`, `ffprobe` and every folder above them must not be writable by a group or by others at
+  all, even by a group of your own, and every folder above them must belong to root or to the
+  account that runs ComfyUI. A copy on a `noexec` or network mount is refused. Selecting a folder
+  does not retry an interrupted media action; retry that action explicitly. A copy that
+  an earlier version set up on Windows x64 holds the older build and is no longer used.
 - **Cleanup** runs only when explicitly requested. It removes known earlier temporary names,
   preserves unknown files and links, and retains a parked copy without a verified replacement.
 - **Running**: FFmpeg runs as a separate process with limits on input size, duration and running
-  time. Final rendering also limits memory, CPU time and output size.
+  time. Final rendering also limits memory, CPU time and output size. The programs receive only the
+  environment variables they need, not the ComfyUI server's whole environment.
 
 ## Imported media and rendered videos
 
@@ -247,7 +269,15 @@ selection uploads nothing and does not probe the media. The Ref2VA picker checks
 and combined file/audio limits. Its duration hints are input-preparation guidance rather than
 measured duration checks; the nodes that load and execute media apply their
 own validation. The **H3 Reference Registry** node refuses more than three audio tracks in total,
-including video soundtracks, before generation starts.
+including video soundtracks, before generation starts. App Mode remembers your chosen frames and
+references by node number: after loading another workflow or switching to another workflow tab,
+choose them again before you prepare.
+
+**Start from a video** is different: when you prepare the planning context, the ComfyUI server
+reads the chosen video to report its size, length and sound. Generating reads the file again to
+check that it is still the same one, and each preparation of segment 1 reads its last frames and
+sound. Those frames and sound stay in the server's memory and are not written to disk. The plan
+records a fingerprint of the file's content, never its name or path.
 
 Opening **Crop image** reads the image from your ComfyUI host into the browser. The rectangle
 is kept as numbers in the request and in the visible crop node. App Mode writes no image file;

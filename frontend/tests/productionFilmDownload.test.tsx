@@ -236,7 +236,7 @@ describe("film download control", () => {
       "en",
       "Download film",
       "not_kept",
-      "Download failed: The film is no longer kept on the host. Generate the sequence again to make a new one.",
+      "Download failed: The film is no longer kept on the host. To make a new one, generate the film again from a new project.",
     ],
     [
       "en",
@@ -248,7 +248,7 @@ describe("film download control", () => {
       "zh-TW",
       "下載影片",
       "not_kept",
-      "下載失敗：主機上已不再保留這部成片。請重新產生序列，以取得新的成片。",
+      "下載失敗：主機上已不再保留這部成片。如要取得新的成片，請用新專案重新產生整部影片。",
     ],
     [
       "zh-TW",
@@ -260,7 +260,7 @@ describe("film download control", () => {
       "zh-CN",
       "下载影片",
       "not_kept",
-      "下载失败：主机上已不再保留这部成片。请重新生成序列，以取得新的成片。",
+      "下载失败：主机上已不再保留这部成片。如需新的成片，请用新项目重新生成整部影片。",
     ],
     [
       "zh-CN",

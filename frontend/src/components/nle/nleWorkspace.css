@@ -670,7 +670,8 @@
   border-radius: 6px;
 }
 .h3-nle-media-primary:hover .h3-nle-media-art,
-.h3-nle-media-primary:focus-visible .h3-nle-media-art {
+.h3-nle-media-primary:focus-visible .h3-nle-media-art,
+.h3-nle-media-unusable:focus-visible .h3-nle-media-art {
   box-shadow: 0 0 0 1px var(--h3-nle-accent);
 }
 .h3-nle-media-primary canvas {
@@ -713,6 +714,54 @@
   min-height: 1lh;
   color: var(--h3-text-dim);
   font-size: 0.6875rem;
+}
+/* A source the editor cannot use (, D17a): the card's own look with nothing to press. No hover
+   ring and no add control; focus shows the card's ring through the shared rule above. The list is not
+   virtualized, so its rows may grow: the sentence wraps instead of being cut at one line. The art and
+   the name take the colour the toolbar already uses for an unavailable control (B-M2564-07); the
+   sentence keeps the dim text colour so it stays readable. */
+.h3-nle-media-unusable-heading {
+  margin: 8px 0 4px;
+  color: var(--h3-text-dim);
+  font-size: 0.6875rem;
+  font-weight: 400;
+}
+.h3-nle-media-grid.h3-nle-media-unusable-list {
+  grid-auto-rows: auto;
+  row-gap: 8px;
+}
+.h3-nle-media-unusable {
+  display: grid;
+  grid-template-rows: 84px auto auto;
+  align-content: start;
+  gap: 4px;
+  width: 100%;
+  min-width: 0;
+  text-align: left;
+}
+.h3-nle-media-list .h3-nle-media-unusable {
+  grid-template-columns: 112px minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  align-items: center;
+  column-gap: 8px;
+}
+.h3-nle-media-unusable .h3-nle-media-art {
+  display: grid;
+  place-items: center;
+  color: color-mix(in srgb, var(--h3-text-dim) 50%, var(--h3-panel-1));
+  font-size: 0.75rem;
+}
+.h3-nle-media-unusable strong {
+  overflow: hidden;
+  color: color-mix(in srgb, var(--h3-text-dim) 50%, var(--h3-panel-1));
+  font-size: 0.75rem;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.h3-nle-media-unusable .h3-nle-thumbnail-status {
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 /* "+" over the thumbnail's lower right corner: shown on hover and on focus within the card, and
    always under a coarse pointer, where it is a 44 px target. */
@@ -2915,6 +2964,20 @@
   align-items: center;
   gap: 0.5rem;
   min-width: 0;
+}
+.h3-nle-preparing {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+  padding-block: 0.75rem;
+}
+.h3-nle-preparing progress {
+  inline-size: 100%;
+  block-size: 0.5rem;
+  accent-color: var(--h3-page-outline-production);
+}
+.h3-nle-preparing button {
+  justify-self: start;
 }
 .h3-nle-media-tools progress {
   inline-size: 100%;

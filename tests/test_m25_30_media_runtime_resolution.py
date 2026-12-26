@@ -7,6 +7,7 @@ supplies it explicitly, following the repository's existing real-binary conventi
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import json
 import os
@@ -16,9 +17,10 @@ import sys
 import threading
 import types
 from collections.abc import Callable
-from pathlib import Path, PureWindowsPath
+from pathlib import Path, PurePath, PureWindowsPath
 
 import pytest
+from host_class_fixture import answering_host_class
 
 import comfyui_h3_context.adapters.media_runtime_discovery_worker as worker_module
 import comfyui_h3_context.adapters.media_runtime_resolution as resolution_module
@@ -62,6 +64,8 @@ from comfyui_h3_context.adapters.media_runtime_resolution import (
     private_layout,
 )
 from comfyui_h3_context.core.av_reconstruction import qualified_ffmpeg_capability
+from comfyui_h3_context.core.media_host_class import HostClass
+from comfyui_h3_context.core.media_tool_pins import MEDIA_TOOL_PINS, media_tool_pin
 
 windows_only = pytest.mark.skipif(os.name != "nt", reason="Windows executable admission")
 
@@ -113,7 +117,7 @@ class InProcessWorker:
     def __init__(self) -> None:
         self.requests: list[DiscoveryRequest] = []
         self.cancelled = 0
-        self.drive_type: Callable[[PureWindowsPath], int] = lambda _path: 3
+        self.drive_type: Callable[[PurePath], int] = lambda _path: 3
 
     def run(self, request: DiscoveryRequest, *, timeout_seconds: float) -> DiscoveryResponse:
         assert timeout_seconds > 0
@@ -157,6 +161,41 @@ class Clock:
 
     def __call__(self) -> float:
         return self.now
+
+
+class _OsName:
+    """Stands in for `os` inside one module under test and reports the given host.
+
+    Only that module's own `os.name` reads change. Every other attribute is the real `os`, and
+    `pathlib` keeps its own binding, so paths keep the runner's flavour.
+    """
+
+    def __init__(self, name: str) -> None:
+        self.name = name
+
+    def __getattr__(self, attribute: str) -> object:
+        return getattr(os, attribute)
+
+
+@pytest.fixture
+def windows_locators(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Judge directory locators by the Windows drive-path grammar on any runner.
+
+    The tests that use it assert Windows locator behaviour with Windows-style values. On a Windows
+    host this changes nothing; on a POSIX host the locator grammar would otherwise be POSIX, which
+    `test_media_runtime_posix_discovery.py` covers with POSIX values.
+    """
+
+    monkeypatch.setattr(worker_module, "os", _OsName("nt"))
+
+
+@pytest.fixture
+def windows_tool_names(windows_locators: None, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Add the Windows tool names and path splitting of the legacy normalization."""
+
+    monkeypatch.setattr(resolution_module, "os", _OsName("nt"))
+    monkeypatch.setattr(resolution_module, "FFMPEG_NAME", "ffmpeg.exe")
+    monkeypatch.setattr(resolution_module, "FFPROBE_NAME", "ffprobe.exe")
 
 
 def inputs(
@@ -295,7 +334,9 @@ def test_precedence_managed_then_prefix_library_then_prefix_bin_then_path(tmp_pa
     prefix = tmp_path / "python"
     path_tools = make_pair(tmp_path / "path-tools")
     service, host, _ = resolver(tmp_path, inputs(path=str(path_tools), prefix=prefix))
-    layout = private_layout(host.root)
+    # IMPORTANT: the default component is the x86_64 row's. The resolver passes the running
+    # class's, so a pair placed without it is not in the managed directory on another class.
+    layout = private_layout(host.root, media_tool_pin().profile_component)
     make_pair(layout.managed_bin)
     make_pair(prefix / "Library" / "bin")
     make_pair(prefix / "bin")
@@ -318,7 +359,8 @@ def test_precedence_managed_then_prefix_library_then_prefix_bin_then_path(tmp_pa
 def test_a_broken_managed_install_falls_through_without_repair(tmp_path: Path) -> None:
     path_tools = make_pair(tmp_path / "path-tools")
     service, host, _ = resolver(tmp_path, inputs(path=str(path_tools)))
-    managed = make_pair(private_layout(host.root).managed_bin, ffprobe=b"corrupted")
+    layout = private_layout(host.root, media_tool_pin().profile_component)
+    managed = make_pair(layout.managed_bin, ffprobe=b"corrupted")
     before = (managed / "ffprobe.exe").read_bytes()
 
     result = service.resolve()
@@ -424,9 +466,13 @@ def test_a_corrupt_or_unsupported_config_is_reported_and_preserved(
 @pytest.mark.parametrize(
     ("platform", "machine", "bits"),
     (
-        ("linux", "x86_64", 64),
+        # The four 64-bit Windows and Linux classes are pinned; every other shape stays refused.
+        ("linux", "riscv64", 64),
+        ("linux", "x86_64", 32),
+        ("freebsd", "amd64", 64),
         ("darwin", "arm64", 64),
-        ("win32", "ARM64", 64),
+        ("darwin", "x86_64", 64),
+        ("win32", "IA64", 64),
         ("win32", "AMD64", 32),
     ),
 )
@@ -520,6 +566,7 @@ def _legacy(**values: str) -> dict[str, str]:
         ),
     ),
 )
+@pytest.mark.usefixtures("windows_tool_names")
 def test_legacy_normalization_table(
     values: dict[str, str], kind: LegacyKind, reason: ResolutionReason | None
 ) -> None:
@@ -609,10 +656,11 @@ def test_oversized_executables_are_refused_before_hashing(
     assert response.outcome is DiscoveryOutcome.UNSUPPORTED_PAIR
 
 
+@pytest.mark.usefixtures("windows_locators")
 def test_network_drives_are_refused_without_touching_the_filesystem() -> None:
-    touched: list[PureWindowsPath] = []
+    touched: list[PurePath] = []
 
-    def remote(path: PureWindowsPath) -> int:
+    def remote(path: PurePath) -> int:
         touched.append(path)
         return 4
 
@@ -649,6 +697,7 @@ def test_lexical_locator_refuses_unsafe_forms(value: str) -> None:
     assert lexical_local_directory(value) is None
 
 
+@pytest.mark.usefixtures("windows_locators")
 def test_lexical_locator_normalizes_a_safe_directory() -> None:
     assert lexical_local_directory("c:/Tools/ffmpeg/bin/") == PureWindowsPath(
         "C:\\Tools\\ffmpeg\\bin"
@@ -796,6 +845,7 @@ def test_a_pair_larger_than_the_remaining_byte_budget_is_not_hashed(
     assert response.outcome is DiscoveryOutcome.LIMIT
 
 
+@pytest.mark.usefixtures("windows_locators")
 def test_the_byte_budget_is_enforced_while_reading_beyond_the_declared_size() -> None:
     # A file that grows between stat and read must not overrun the resolution's I/O ceiling.
     request = DiscoveryRequest(
@@ -865,6 +915,7 @@ def test_malformed_worker_output_is_a_worker_failure(tmp_path: Path, source: str
         worker.run(_request(), timeout_seconds=10)
 
 
+@pytest.mark.usefixtures("windows_locators")
 def test_an_unreaped_worker_blocks_discovery_until_it_exits(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -1070,6 +1121,7 @@ def test_config_parsing_is_strict(payload: bytes, code: str) -> None:
     assert raised.value.code == code
 
 
+@pytest.mark.usefixtures("windows_locators")
 def test_config_v1_round_trips_without_carrying_anything_else() -> None:
     config = parse_config(_config_bytes(revision=3, selection="local", directory="D:\\Tools\\bin"))
 
@@ -1114,6 +1166,90 @@ def test_a_local_selection_is_validated_before_commit(tmp_path: Path) -> None:
             expected_revision=0, selection=MediaRuntimeSelection.LOCAL, directory="relative"
         )
     assert not private_layout(host.root).config_file.exists()
+
+
+@windows_only
+@pytest.mark.parametrize("machine", ("AMD64", "ARM64"))
+def test_windows_arm64_admits_its_own_pin_from_a_selected_btbn_bin_folder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, machine: str
+) -> None:
+    # The BtbN archive unpacks to `<root>/bin`, and that folder is what the user selects. The row of
+    # the host class decides the digests: none are given to the resolver here.
+    row = dataclasses.replace(
+        MEDIA_TOOL_PINS[HostClass.WINDOWS_ARM64],
+        ffmpeg_sha256=FFMPEG_SHA,
+        ffprobe_sha256=FFPROBE_SHA,
+    )
+    monkeypatch.setitem(MEDIA_TOOL_PINS, HostClass.WINDOWS_ARM64, row)
+    selected = make_pair(tmp_path / "ffmpeg-winarm64-gpl" / "bin")
+
+    def built(process: str, native: str) -> MediaRuntimeResolver:
+        facts = dataclasses.replace(inputs(machine=process), native_machine=native)
+        return MediaRuntimeResolver(
+            host_roots=FakeRoots(tmp_path / native / "__h3_context"),
+            worker=InProcessWorker(),
+            package_parent=tmp_path / "package",
+            inputs_provider=lambda: facts,
+            clock=Clock(),
+        )
+
+    with answering_host_class(HostClass.WINDOWS_ARM64):
+        service = built(machine, "arm64")
+        service.write_config(
+            expected_revision=0, selection=MediaRuntimeSelection.LOCAL, directory=str(selected)
+        )
+        located = service.resolve()
+
+    assert located.state is ResolutionState.LOCATED
+    assert located.source_kind is SourceKind.LOCAL_SELECTION
+    assert located.ffmpeg_path == selected / "ffmpeg.exe"
+    assert located.ffprobe_path == selected / "ffprobe.exe"
+
+    # The same folder on an x86_64 host is another row's pair, so the admission above was not a
+    # fall-back to it.
+    with answering_host_class(HostClass.WINDOWS_X86_64):
+        # Only an x64 process exists there, whatever the build under test is.
+        other = built("AMD64", "x86_64")
+        with pytest.raises(MediaRuntimeConfigError, match="selection_unsupported_pair"):
+            other.write_config(
+                expected_revision=0, selection=MediaRuntimeSelection.LOCAL, directory=str(selected)
+            )
+
+
+@windows_only
+@pytest.mark.parametrize("machine", ("AMD64", "ARM64"))
+def test_windows_arm64_refuses_the_pair_of_the_x86_64_row(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, machine: str
+) -> None:
+    # The other direction of the admission above: an x86_64 host admits this pair, and an ARM64
+    # device refuses it whatever Python it runs.
+    row = dataclasses.replace(
+        MEDIA_TOOL_PINS[HostClass.WINDOWS_X86_64],
+        ffmpeg_sha256=FFMPEG_SHA,
+        ffprobe_sha256=FFPROBE_SHA,
+    )
+    monkeypatch.setitem(MEDIA_TOOL_PINS, HostClass.WINDOWS_X86_64, row)
+    selected = make_pair(tmp_path / "ffmpeg-full_build" / "bin")
+
+    def built(process: str, native: str) -> MediaRuntimeResolver:
+        facts = dataclasses.replace(inputs(machine=process), native_machine=native)
+        return MediaRuntimeResolver(
+            host_roots=FakeRoots(tmp_path / native / "__h3_context"),
+            worker=InProcessWorker(),
+            package_parent=tmp_path / "package",
+            inputs_provider=lambda: facts,
+            clock=Clock(),
+        )
+
+    with answering_host_class(HostClass.WINDOWS_X86_64):
+        built("AMD64", "x86_64").write_config(
+            expected_revision=0, selection=MediaRuntimeSelection.LOCAL, directory=str(selected)
+        )
+    with answering_host_class(HostClass.WINDOWS_ARM64):
+        with pytest.raises(MediaRuntimeConfigError, match="selection_unsupported_pair"):
+            built(machine, "arm64").write_config(
+                expected_revision=0, selection=MediaRuntimeSelection.LOCAL, directory=str(selected)
+            )
 
 
 @windows_only
@@ -1236,6 +1372,31 @@ def test_served_roots_require_every_host_directory_getter() -> None:
     with pytest.raises(HostRootError) as raised:
         ComfyHostRootPort(module_provider=lambda: partial, os_name="nt").served_roots()
     assert raised.value.reason is ResolutionReason.PRIVATE_ROOT_INVALID
+
+
+@pytest.mark.parametrize(
+    ("running_os_name", "port_os_name", "root", "expected"),
+    (
+        ("posix", "nt", "C:\\ComfyUI\\user\\__h3_context", Path("C:\\ComfyUI\\user\\__h3_context")),
+        ("nt", "posix", "/srv/comfy/user/__h3_context", Path("/srv/comfy/user/__h3_context")),
+    ),
+)
+def test_the_port_judges_a_root_by_its_own_grammar_whatever_the_running_host(
+    monkeypatch: pytest.MonkeyPatch,
+    running_os_name: str,
+    port_os_name: str,
+    root: str,
+    expected: Path,
+) -> None:
+    # The port's `os_name` selects the locator grammar once. The host the server runs on must not
+    # override it, or a test (or a later caller) that names the other grammar is judged by the
+    # wrong one.
+    monkeypatch.setattr(worker_module, "os", _OsName(running_os_name))
+    host = types.SimpleNamespace(get_system_user_directory=lambda _name: root)
+
+    port = ComfyHostRootPort(module_provider=lambda: host, os_name=port_os_name)
+
+    assert port.private_root() == expected
 
 
 @windows_only
@@ -1403,10 +1564,12 @@ def test_package_import_neither_builds_the_resolver_nor_starts_a_worker() -> Non
 
 
 def test_the_managed_profile_component_names_the_qualified_build() -> None:
-    capability = qualified_ffmpeg_capability()
+    capability = qualified_ffmpeg_capability(HostClass.WINDOWS_X86_64)
 
-    assert resolution_module.MANAGED_PROFILE_COMPONENT == f"gyan-full-{capability.build_version}"
-    assert capability.distribution == "gyan.dev-full_build"
+    assert (
+        resolution_module.MANAGED_PROFILE_COMPONENT == f"btbn-gpl-win64-{capability.build_version}"
+    )
+    assert capability.distribution == "btbn-win64-gpl"
 
 
 def test_capture_runtime_inputs_reads_only_path_and_the_legacy_names() -> None:
@@ -1422,6 +1585,7 @@ def test_capture_runtime_inputs_reads_only_path_and_the_legacy_names() -> None:
 # Protocol
 
 
+@pytest.mark.usefixtures("windows_locators")
 def test_protocol_round_trips_and_refuses_extra_or_malformed_fields() -> None:
     request = DiscoveryRequest(
         DiscoveryMode.EXPLICIT, ("C:\\tools",), FFMPEG_SHA, FFPROBE_SHA, 1_000, scratch="D:\\s"

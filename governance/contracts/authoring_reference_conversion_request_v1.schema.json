@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "comfyui-h3-context://contracts/authoring_reference_conversion_request_v1.schema.json",
+  "$defs": {
+    "request": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "schema": {
+          "const": "h3.authoring.reference_conversion_request.v1"
+        },
+        "workspace_handle": {
+          "type": "string",
+          "pattern": "^authoring-[0-9a-f]{32}(?![\\s\\S])",
+          "maxLength": 42
+        }
+      },
+      "required": [
+        "schema",
+        "workspace_handle"
+      ]
+    },
+    "cancel": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "schema": {
+          "const": "h3.authoring.reference_conversion_cancel.v1"
+        },
+        "workspace_handle": {
+          "type": "string",
+          "pattern": "^authoring-[0-9a-f]{32}(?![\\s\\S])",
+          "maxLength": 42
+        }
+      },
+      "required": [
+        "schema",
+        "workspace_handle"
+      ]
+    }
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/request"
+    },
+    {
+      "$ref": "#/$defs/cancel"
+    }
+  ]
+}

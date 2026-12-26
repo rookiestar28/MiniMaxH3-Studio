@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import os
 import time
 from pathlib import Path
 from typing import Any, NoReturn
@@ -514,5 +515,119 @@ def test_substitution_during_explicit_preview_discards_the_result(
                 deadline=time.monotonic() + 10.0,
             )
         assert returned == b""
+    finally:
+        store.close()
+
+
+def _replace_keeping_time(path: Path) -> None:
+    """Other bytes of the same size under the same identity: what stat alone cannot see."""
+
+    stat = path.stat()
+    path.write_bytes(b"x" * stat.st_size)
+    os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+
+
+@pytest.mark.parametrize(
+    ("damage", "asked", "proven", "job"),
+    (
+        ("expired", False, False, False),
+        ("disabled", False, False, False),
+        ("copy_replaced", False, False, False),
+        ("stored_replaced", False, False, False),
+        ("copy_time_restored", True, False, False),
+        ("stored_time_restored", True, False, True),
+        ("copy_hard_linked", False, False, False),
+        ("copy_symlinked", False, False, False),
+    ),
+)
+def test_a_retained_source_answers_by_identity_and_proves_by_content(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    damage: str,
+    asked: bool,
+    proven: bool,
+    job: bool,
+) -> None:
+    store, catalog, asset, adapter, _, _ = retained(tmp_path, monkeypatch)
+    borrower = None
+    moved: Path | None = None
+    try:
+        use = restore(store, asset, adapter, tmp_path)
+        source = use.source
+        borrower = source.borrow_for_render()
+        copy_path = source.lease.path
+        stored_path = owner_directory(tmp_path) / (asset.asset_id + ".mp4")
+        with monkeypatch.context() as later:
+            if damage == "expired":
+                later.setattr(time, "monotonic", lambda: use.expires_at + 1.0)
+            elif damage == "disabled":
+                store.set_enabled(False, expected_revision=catalog.revision)
+            elif damage.endswith("_replaced"):
+                target = copy_path if damage == "copy_replaced" else stored_path
+                stat = target.stat()
+                target.write_bytes(b"x" * stat.st_size)
+                os.utime(target, ns=(stat.st_atime_ns, stat.st_mtime_ns + 1_000_000_000))
+            elif damage.endswith("_time_restored"):
+                _replace_keeping_time(copy_path if damage == "copy_time_restored" else stored_path)
+            else:
+                moved = copy_path.with_name("moved.mp4")
+                os.replace(copy_path, moved)
+                if damage == "copy_hard_linked":
+                    os.link(moved, copy_path)
+                else:
+                    try:
+                        os.symlink(moved, copy_path)
+                    except OSError:
+                        os.replace(moved, copy_path)
+                        moved = None
+                        pytest.skip("this account may not create a symbolic link")
+            assert source.current() is asked
+            assert source.verify_artifact() is proven
+            assert borrower.current() is job
+            assert (borrower.path is not None) is job
+            if job:
+                source.borrow_for_render().release()
+            else:
+                with pytest.raises(AuthoringSourceBindingError, match="source_stale"):
+                    source.borrow_for_render()
+    finally:
+        if moved is not None:
+            source.lease.path.unlink()
+            os.replace(moved, source.lease.path)
+        if borrower is not None:
+            borrower.release()
+        store.close()
+
+
+@pytest.mark.parametrize("grant", ("mint", "claim", "pin"))
+def test_new_authority_is_granted_only_on_proven_bytes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, grant: str
+) -> None:
+    store, _, asset, adapter, _, _ = retained(tmp_path, monkeypatch)
+    stored = owner_directory(tmp_path) / (asset.asset_id + ".mp4")
+    try:
+        if grant == "mint":
+            probe = store_module().probe_authoring_video_facts
+
+            def probe_then_replace(*args: Any, **kwargs: Any) -> AuthoringVideoFacts:
+                facts: AuthoringVideoFacts = probe(*args, **kwargs)
+                _replace_keeping_time(stored)
+                return facts
+
+            monkeypatch.setattr(store_module(), "probe_authoring_video_facts", probe_then_replace)
+            with pytest.raises(RetainedAssetError, match="asset_changed"):
+                restore(store, asset, adapter, tmp_path)
+            assert not store._uses
+        else:
+            use = restore(store, asset, adapter, tmp_path)
+            _replace_keeping_time(stored)
+            if grant == "claim":
+                with pytest.raises(RetainedAssetError, match="source_stale"):
+                    store.claim_use(use.use_handle)
+            else:
+                with pytest.raises(RetainedAssetError, match="lease_invalid"):
+                    store.sync_recovery_references(
+                        "project_" + "a" * 32, (asset.asset_id,), uses=(use,)
+                    )
     finally:
         store.close()

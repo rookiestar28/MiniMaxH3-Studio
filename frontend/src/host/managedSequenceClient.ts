@@ -223,6 +223,8 @@ export type ManagedSequenceReattachPointerV1 = Readonly<{
   parentSequenceId: string;
   readAuthorityFingerprint: string;
   expiresAtEpochMs: number;
+  /** Only a run that continues a video: the content fingerprint segment 1 is prepared against. */
+  openingSourceFingerprint?: string;
 }>;
 
 type FetchResponse = Readonly<{
@@ -630,8 +632,10 @@ export function decodeManagedSequenceProjection(
  * CRITICAL: the only refusal codes that may cross into product state, each only from the actions
  * that can return it. Every other refusal stays `managed_sequence_rejected`. Never reflect arbitrary
  * backend error text or any other response member, and never widen a code to another action.
- * - `sequence_media_changed` and `sequence_media_unavailable`: a Start with media bindings whose
- *   declared source changed or went missing; the copy names the source to restore.
+ * - `sequence_media_changed` and `sequence_media_unavailable`: a Start with media bindings or with
+ *   an opening video, or the prepare of a child, whose declared source changed or went missing;
+ *   the copy names the source to restore. A prepare reads the opening video again, so without the
+ *   code here its pause would say nothing the user can act on.
  * - `qualification_continuation_unavailable`: a Start of a plan with a continuous join on a host
  *   whose readiness found continuation unavailable; the copy names the remedy, a plan with cuts.
  * - `continuation_unavailable`: authorize or prepare of a plan with a continuous join on a server
@@ -644,7 +648,8 @@ function passedRefusalCodes(
   payload: Record<string, unknown>,
 ): readonly string[] {
   if (action === "start_sequence")
-    return Object.hasOwn(payload, "media_bindings")
+    return Object.hasOwn(payload, "media_bindings") ||
+      Object.hasOwn(payload, "opening_source")
       ? [
           "sequence_media_changed",
           "sequence_media_unavailable",
@@ -652,8 +657,13 @@ function passedRefusalCodes(
           "film_storage_full",
         ]
       : ["qualification_continuation_unavailable", "film_storage_full"];
-  if (action === "authorize_sequence" || action === "prepare_sequence_child")
-    return ["continuation_unavailable"];
+  if (action === "authorize_sequence") return ["continuation_unavailable"];
+  if (action === "prepare_sequence_child")
+    return [
+      "continuation_unavailable",
+      "sequence_media_changed",
+      "sequence_media_unavailable",
+    ];
   return [];
 }
 
@@ -860,7 +870,9 @@ export function validatePreparedMediaFailurePayload(
 
 function decodePointer(value: unknown): ManagedSequenceReattachPointerV1 {
   const wire = object(value);
+  const continues = Object.hasOwn(wire, "opening_source_fingerprint");
   closed(wire, [
+    ...(continues ? ["opening_source_fingerprint"] : []),
     "schema",
     "parent_sequence_id",
     "read_authority_fingerprint",
@@ -879,6 +891,13 @@ function decodePointer(value: unknown): ManagedSequenceReattachPointerV1 {
       wire.read_authority_fingerprint,
     ),
     expiresAtEpochMs: wire.expires_at_epoch_ms as number,
+    ...(continues
+      ? {
+          openingSourceFingerprint: requiredFingerprint(
+            wire.opening_source_fingerprint,
+          ),
+        }
+      : {}),
   });
 }
 
@@ -908,6 +927,11 @@ export function createManagedSequenceReattachStore(
           parent_sequence_id: value.parentSequenceId,
           read_authority_fingerprint: value.readAuthorityFingerprint,
           expires_at_epoch_ms: value.expiresAtEpochMs,
+          ...(value.openingSourceFingerprint === undefined
+            ? {}
+            : {
+                opening_source_fingerprint: value.openingSourceFingerprint,
+              }),
         });
         // CRITICAL: an already-expired pointer is no recovery authority. Reporting persistence
         // success here would let the runner reach its first queue with nothing valid to reattach.
@@ -922,6 +946,11 @@ export function createManagedSequenceReattachStore(
             parent_sequence_id: pointer.parentSequenceId,
             read_authority_fingerprint: pointer.readAuthorityFingerprint,
             expires_at_epoch_ms: pointer.expiresAtEpochMs,
+            ...(pointer.openingSourceFingerprint === undefined
+              ? {}
+              : {
+                  opening_source_fingerprint: pointer.openingSourceFingerprint,
+                }),
           }),
         );
         return true;

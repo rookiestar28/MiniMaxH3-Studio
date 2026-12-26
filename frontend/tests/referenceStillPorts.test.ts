@@ -4,6 +4,7 @@ import {
   pauseUnlessAborted,
   queueReferenceStill,
 } from "../src/host/referenceStillPorts";
+import { contentFreeBootstrapWorkflow } from "../src/host/appModeContract";
 import { buildReferenceStillPrompt } from "../src/host/referenceStillGraph";
 import members from "../../tests/fixtures/reference_still_members_v1.json";
 
@@ -36,6 +37,50 @@ describe("queueReferenceStill", () => {
     expect(number).toBe(-1);
     expect(envelope.output).toEqual(prompt);
     expect(Object.keys(envelope).sort()).toEqual(["output", "workflow"]);
+  });
+
+  it("queues a well-formed, content-free workflow that wrappers can write into", async () => {
+    const queuePrompt = vi.fn(async () => ACCEPTED);
+    await queueReferenceStill({ queuePrompt }, prompt);
+    const [, envelope] = queuePrompt.mock.calls[0] as unknown as [
+      number,
+      { output: unknown; workflow: Record<string, unknown> },
+    ];
+    expect(Object.keys(envelope)).toEqual(["output", "workflow"]);
+    expect(Array.isArray(envelope.workflow.nodes)).toBe(true);
+    expect(Array.isArray(envelope.workflow.links)).toBe(true);
+    expect(envelope.workflow).toEqual(contentFreeBootstrapWorkflow());
+    expect(Object.keys(envelope.workflow)).toEqual(
+      Object.keys(contentFreeBootstrapWorkflow()),
+    );
+    // None of the keys of a canvas serialization rides with it.
+    for (const key of ["id", "revision", "definitions", "subgraphs"])
+      expect(Object.hasOwn(envelope.workflow, key)).toBe(false);
+    expect(envelope.workflow.nodes).toEqual([]);
+  });
+
+  it("queues a fresh workflow per call, so a wrapper's write never reaches the next still", async () => {
+    const keysOnArrival: string[][] = [];
+    const queuePrompt = vi.fn(
+      async (_number: number, envelope: { workflow: unknown }) => {
+        const workflow = envelope.workflow as Record<string, unknown>;
+        keysOnArrival.push(Object.keys(workflow));
+        // A co-installed queue wrapper writes into the object it is handed.
+        workflow.widget_idx_map = {};
+        return ACCEPTED;
+      },
+    );
+    await queueReferenceStill({ queuePrompt }, prompt);
+    await queueReferenceStill({ queuePrompt }, prompt);
+    const [first, second] = queuePrompt.mock.calls.map(
+      (call) => call[1].workflow as Record<string, unknown>,
+    );
+    expect(first).not.toBe(second);
+    expect(first!.nodes).not.toBe(second!.nodes);
+    // Both arrived as the content-free graph: the first call's write did not survive into the
+    // object the second call was handed.
+    const expectedKeys = Object.keys(contentFreeBootstrapWorkflow());
+    expect(keysOnArrival).toEqual([expectedKeys, expectedKeys]);
   });
 
   it("is rejected when the host refuses the graph with its own 400", async () => {

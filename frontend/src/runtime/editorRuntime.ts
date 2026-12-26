@@ -67,6 +67,11 @@ export type MediaPresentation = Readonly<{
   sourcePts: number;
   observedSourcePts?: number;
   observation?: "request_video_frame_callback" | "event_fallback";
+  /**
+   * The media element has played to its end. `observedSourcePts` stays the last value that was
+   * really observed, which may be short of the last frame; no later observation will follow.
+   */
+  mediaEnded?: true;
 }>;
 
 export type MediaTransport = Readonly<{
@@ -547,6 +552,15 @@ class EditorRuntimeController implements EditorRuntime {
       const elapsedPts = BigInt(observed.observedSourcePts - start.pts);
       if (elapsedPts < 0n)
         return this.blockedReceipt("transport_failure", clip.clipId);
+      // CRITICAL: a played-out element is no clock. The browser promises no report for its last
+      // frame, and a source below the output rate may never report the clip's `end - 1`. Wall
+      // time alone then decides when the clip is left, never before its end. Waiting for a further
+      // report here held the playhead for ever while the monitor said it was playing.
+      if (observed.mediaEnded === true) {
+        if (outputFrame >= clip.startFrame + clip.durationFrames)
+          return this.blockedReceipt("unsupported", clip.clipId);
+        continue;
+      }
       const numerator =
         elapsedPts * BigInt(asset.sourceTimeBase.num) * BigInt(frameRate.num);
       const denominator =
@@ -639,6 +653,12 @@ class EditorRuntimeController implements EditorRuntime {
           sourceFrame: target.sourceFrame,
           sourcePts: target.sourcePts,
           ...observation,
+          // IMPORTANT: a played-out element shows its last picture, so the frame asked of it is
+          // taken as reached. Keeping the older observation makes the compositor's paint refuse
+          // the frame and turns the end of a clip into a blocked monitor.
+          ...(observed.mediaEnded === true
+            ? { observedSourcePts: target.sourcePts }
+            : {}),
         });
       });
       this.publish({
@@ -1751,9 +1771,29 @@ class HtmlMediaElementTransport implements MediaTransport {
   };
 
   private readonly onMediaEnded = () => {
+    // IMPORTANT: a queued `ended` of an earlier run can arrive after a newer seek or play. The
+    // element is then no longer at its end, and stopping the new run's observation freezes it.
+    if (this.sourceOwner.element.ended === false) return;
+    const wasPlaying = this.playing;
     this.playbackGeneration += 1;
     this.playing = false;
     this.stopFrameObservation();
+    const anchor = this.sourceAnchor;
+    const last = this.lastObservation;
+    if (!wasPlaying || anchor === undefined || last === undefined) return;
+    // CRITICAL: publish the fact, never a PTS taken from `currentTime` or `duration`. That time
+    // is the clip's `end`, one past its last frame, and would leave the clip a frame early.
+    this.emitPresentation(
+      deepFreeze({
+        ownerId: this.ownerId,
+        assetId: this.assetId,
+        epoch: anchor.epoch,
+        sourceFrame: anchor.sourceFrame,
+        sourcePts: anchor.sourcePts,
+        ...last,
+        mediaEnded: true as const,
+      }),
+    );
   };
 
   get pendingFrameObservations(): number {

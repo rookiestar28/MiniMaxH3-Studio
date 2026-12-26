@@ -65,7 +65,7 @@ programmatic host integration below. Installing this extension does not install 
 
 ### Operator-owned file
 
-On a native Windows host, place `perception_host.json` directly in ComfyUI's system-user directory
+On a native Windows x64 host, place `perception_host.json` directly in ComfyUI's system-user directory
 for `h3_context`. Resolve that location in the host's Python environment, rather than using an
 input, output, temporary or custom-node folder:
 
@@ -145,8 +145,9 @@ clear_perception_host(binding)
 
 ### Supported setup
 
-Linux support is coming in an upcoming update. Only this combination is qualified, on native
-Windows with Python 3.13:
+Local perception is not supported on Linux or on Windows on ARM, also not with an x64 Python
+running under emulation there. Only this combination is qualified, on native Windows x64 with
+Python 3.13:
 
 - **Visual**: Ollama **0.35.1** at `127.0.0.1:11434` with
   [`qwen3.8:27b-q4_K_M`](https://ollama.com/library/qwen3.8:27b-q4_K_M) (SHA-256

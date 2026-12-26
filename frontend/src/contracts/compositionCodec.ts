@@ -51,6 +51,12 @@ export const ENGINE_PROFILE_ID = "h3.native_media_canvas_backend.v1" as const;
 export const OPERATION_PROFILE_ID = "h3.authoring.nle_operation.v1" as const;
 export const OUTPUT_PROFILE_ID =
   "h3.authoring.output.h264_aac_24fps.v1" as const;
+// CRITICAL: the two bounds below mirror the backend's per-asset timing-row bound and its
+// three-video pool (30 s x 60 fps = 1,800 rows each). A mirror narrower than the backend refuses a
+// valid reference or generated source; a wider one admits rows the server will refuse. The shared
+// limits fixture ties both ends, and every reader of these bounds imports them from here.
+export const MAX_LANDMARKS_PER_ASSET = 1_800;
+export const MAX_LANDMARKS = 3 * MAX_LANDMARKS_PER_ASSET;
 export const AUDIO_EXTENSION_SCHEMA =
   "h3.authoring.independent_audio_extension.v1" as const;
 export const INDEPENDENT_AUDIO_COMMAND_NAMESPACE =
@@ -367,9 +373,10 @@ function decodeLandmarks(
   value: unknown,
   name: string,
 ): readonly TimingLandmark[] {
-  // CRITICAL: Production admits up to 512 frames per segment. Narrowing this mirror makes a valid
-  // generated output impossible to import even though the independent snapshot total stays 2,048.
-  const rows = resourceArray(value, 512, name);
+  // CRITICAL: an asset admits up to MAX_LANDMARKS_PER_ASSET timing rows, and Production's 512-frame
+  // segments are a subset. Narrowing this mirror makes a valid source impossible to import even
+  // though the independent snapshot total is a separate bound.
+  const rows = resourceArray(value, MAX_LANDMARKS_PER_ASSET, name);
   let previousFrame = -1;
   let previousPts = -1;
   let previousDts = -1;
@@ -1271,7 +1278,9 @@ function normalizeCanonical(
 
 /** Fingerprint bounded composition material using the cross-language canonical form. */
 export function compositionContractFingerprint(value: unknown): string {
-  return sha256Text(JSON.stringify(normalizeCanonical(value, 0, 2_048)));
+  return sha256Text(
+    JSON.stringify(normalizeCanonical(value, 0, MAX_LANDMARKS)),
+  );
 }
 
 /**
@@ -1304,7 +1313,7 @@ export function publicCompositionFingerprint(
   );
   // CRITICAL: widen only this already-bounded public snapshot domain. Resolved scenes and every
   // unrelated canonical consumer retain the general 256-item collection ceiling.
-  const text = JSON.stringify(normalizeCanonical(material, 0, 2_048));
+  const text = JSON.stringify(normalizeCanonical(material, 0, MAX_LANDMARKS));
   if (new TextEncoder().encode(text).length > 1_000_000)
     fail("resource_limit", "canonical snapshot exceeds its byte budget");
   return sha256Text(text);
@@ -1335,7 +1344,10 @@ export function decodePublicCompositionSnapshot(
   const assets = Object.freeze(
     resourceArray(wire.assets, 128, "assets").map(decodeAsset),
   );
-  if (assets.reduce((sum, asset) => sum + asset.landmarks.length, 0) > 2_048)
+  if (
+    assets.reduce((sum, asset) => sum + asset.landmarks.length, 0) >
+    MAX_LANDMARKS
+  )
     fail("resource_limit", "snapshot landmark total exceeds the profile");
   const tracks = Object.freeze(
     resourceArray(wire.tracks, 8, "tracks").map(decodeTrack),

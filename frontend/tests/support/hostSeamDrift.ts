@@ -1060,6 +1060,67 @@ const FILM_DOWNLOAD_SOURCE_PATH_ADDITIONS = Object.freeze([
   },
 ]);
 
+// Two commits of the clip transition changed the census. One record binds both, pinned here like
+// every other so that the census cannot admit its own change.
+const CLIP_TRANSITION_BASE_SOURCE = Object.freeze({
+  commit: ["b6dcc7bf", "c4bc8911", "deeea16c", "794db67d", "835030a3"].join(""),
+  tree: ["999f7fae", "9a5383aa", "4bcb6f05", "018d18f3", "a89a8dfd"].join(""),
+});
+const CLIP_TRANSITION_CENSUS_SHA256 = [
+  "a4d390ed",
+  "2de9cca7",
+  "f80e241b",
+  "dc411b23",
+  "a5a476d1",
+  "c04d451d",
+  "3a922e0f",
+  "1481d82d",
+].join("");
+const CLIP_TRANSITION_SOURCE_PATH_ADDITIONS = Object.freeze([
+  {
+    seam_id: "frontend.api.fetch_api",
+    added_source_paths: [
+      "frontend/src/host/clipTransitionClient.ts",
+      "frontend/src/host/comfyPromptQueue.ts",
+      "frontend/src/lifecycle/nleClipTransition.ts",
+    ],
+  },
+  {
+    seam_id: "frontend.app.extension_manager.workflow.open_workflows",
+    added_source_paths: [
+      "frontend/src/host/userCanvas.ts",
+      "frontend/src/lifecycle/extensionRegistration.tsx",
+    ],
+  },
+]);
+
+// The tab switch reads the shown workflow in the registration hooks and keeps closed tabs' edits
+// in a module of its own.
+const TAB_SWITCH_BASE_SOURCE = Object.freeze({
+  commit: ["606af22e", "7e348ab8", "c967a622", "98b0f1bd", "2ed90851"].join(""),
+  tree: ["44c9d20b", "65fe8fb4", "9d1b0d44", "0e477e6d", "50bc6ad0"].join(""),
+});
+const TAB_SWITCH_CENSUS_SHA256 = [
+  "fe90c1ad",
+  "ff9ad147",
+  "7e5d3269",
+  "1283120b",
+  "2e0fc15a",
+  "a6093123",
+  "6f330a92",
+  "e3d3ecbe",
+].join("");
+const TAB_SWITCH_SOURCE_PATH_ADDITIONS = Object.freeze([
+  {
+    seam_id: "frontend.app.extension_manager.workflow.active_workflow",
+    added_source_paths: ["frontend/src/lifecycle/extensionRegistration.tsx"],
+  },
+  {
+    seam_id: "frontend.app.extension_manager.workflow.open_workflows",
+    added_source_paths: ["frontend/src/lifecycle/tabKeptEdit.ts"],
+  },
+]);
+
 type HostSeamCensusTransitionWire = Readonly<{
   schema:
     | "h3.context.host_seam_census_transition.v1"
@@ -1086,7 +1147,9 @@ type HostSeamCensusTransitionWire = Readonly<{
     | "h3.context.host_seam_census_transition_perception_host.v1"
     | "h3.context.host_seam_census_transition_reference_crop.v1"
     | "h3.context.host_seam_census_transition_frame_sources.v1"
-    | "h3.context.host_seam_census_transition_film_download.v1";
+    | "h3.context.host_seam_census_transition_film_download.v1"
+    | "h3.context.host_seam_census_transition_clip_transition.v1"
+    | "h3.context.host_seam_census_transition_tab_switch.v1";
   item:
     | "M23-15"
     | "M23-18"
@@ -1111,7 +1174,9 @@ type HostSeamCensusTransitionWire = Readonly<{
     | "PERCEPTION-HOST"
     | "REFERENCE-CROP"
     | "FRAME-SOURCES"
-    | "FILM-DOWNLOAD";
+    | "FILM-DOWNLOAD"
+    | "CLIP-TRANSITION"
+    | "TAB-SWITCH";
   source: Readonly<{ commit: string; tree: string }>;
   artifacts: Readonly<{
     from_census_sha256: string;
@@ -1373,7 +1438,12 @@ function parseHostSeamCensusTransition(
       root.item === "FRAME-SOURCES") ||
     (root.schema ===
       "h3.context.host_seam_census_transition_film_download.v1" &&
-      root.item === "FILM-DOWNLOAD")
+      root.item === "FILM-DOWNLOAD") ||
+    (root.schema ===
+      "h3.context.host_seam_census_transition_clip_transition.v1" &&
+      root.item === "CLIP-TRANSITION") ||
+    (root.schema === "h3.context.host_seam_census_transition_tab_switch.v1" &&
+      root.item === "TAB-SWITCH")
   ))
     throw new Error("census transition has an unsupported identity");
   const source = closed(
@@ -1844,6 +1914,24 @@ export function verifyHostSeamBaseline(
       fixture_sha256: ACCEPTED_MODAL_KEYBOARD_FIXTURE_SHA256,
       seam_contract_sha256: ACCEPTED_MODAL_KEYBOARD_SEAM_CONTRACT_SHA256,
       changes: FILM_DOWNLOAD_SOURCE_PATH_ADDITIONS,
+    },
+    {
+      item: "CLIP-TRANSITION",
+      source: CLIP_TRANSITION_BASE_SOURCE,
+      from_census_sha256: FILM_DOWNLOAD_CENSUS_SHA256,
+      to_census_sha256: CLIP_TRANSITION_CENSUS_SHA256,
+      fixture_sha256: ACCEPTED_MODAL_KEYBOARD_FIXTURE_SHA256,
+      seam_contract_sha256: ACCEPTED_MODAL_KEYBOARD_SEAM_CONTRACT_SHA256,
+      changes: CLIP_TRANSITION_SOURCE_PATH_ADDITIONS,
+    },
+    {
+      item: "TAB-SWITCH",
+      source: TAB_SWITCH_BASE_SOURCE,
+      from_census_sha256: CLIP_TRANSITION_CENSUS_SHA256,
+      to_census_sha256: TAB_SWITCH_CENSUS_SHA256,
+      fixture_sha256: ACCEPTED_MODAL_KEYBOARD_FIXTURE_SHA256,
+      seam_contract_sha256: ACCEPTED_MODAL_KEYBOARD_SEAM_CONTRACT_SHA256,
+      changes: TAB_SWITCH_SOURCE_PATH_ADDITIONS,
     },
   ] as const;
   const targetIndex = expectedTransitions.findIndex(

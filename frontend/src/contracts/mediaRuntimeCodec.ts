@@ -24,6 +24,7 @@ export const MEDIA_RUNTIME_RESOLUTION_REASONS = [
   "override_unsupported_pair",
   "local_selection_invalid_path",
   "local_selection_unsupported_pair",
+  "location_writable_by_others",
   "config_corrupt",
   "config_unsupported",
   "discovery_limit",
@@ -87,6 +88,7 @@ export const MEDIA_RUNTIME_REFUSAL_CODES = [
   "request_too_large",
   "selection_invalid_path",
   "selection_unsupported_pair",
+  "selection_writable_by_others",
   "setup_busy",
   "unsupported_host",
   "unsupported_platform",
@@ -137,8 +139,11 @@ export type MediaRuntimeStatus = Readonly<{
 /** Byte counts share the server's canonical integer range and the manifest's archive bound. */
 const MAX_BYTES = 2 ** 53 - 1;
 const MAX_TEXT = 256;
+// One pinned release page per supported host class. The page is shown as a link, never fetched.
 const RELEASE_PAGE =
-  /^https:\/\/github\.com\/GyanD\/codexffmpeg\/releases\/tag\/[A-Za-z0-9._-]{1,100}$/;
+  /^https:\/\/github\.com\/(?:GyanD\/codexffmpeg|BtbN\/FFmpeg-Builds)\/releases\/tag\/[A-Za-z0-9._-]{1,100}$/;
+const ARCHIVE_NAME =
+  /^ffmpeg-[A-Za-z0-9._-]{1,100}(?:-full_build\.zip|-win(?:64|arm64)-[A-Za-z0-9._-]{1,60}\.zip|-linux(?:64|arm64)-[A-Za-z0-9._-]{1,60}\.tar\.xz)$/;
 
 export class MediaRuntimeDecodeError extends Error {
   constructor() {
@@ -230,10 +235,7 @@ export function decodeMediaRuntimeStatus(value: unknown): MediaRuntimeStatus {
   if (!RELEASE_PAGE.test(releasePage)) invalid();
   const archiveName = text(manual.archive_name);
   const archiveSha256 = text(manual.archive_sha256);
-  if (
-    !/^ffmpeg-[A-Za-z0-9._-]{1,100}-full_build\.zip$/.test(archiveName) ||
-    !/^[0-9a-f]{64}$/.test(archiveSha256)
-  )
+  if (!ARCHIVE_NAME.test(archiveName) || !/^[0-9a-f]{64}$/.test(archiveSha256))
     invalid();
   const rawFeatures = record(wire.features, MEDIA_RUNTIME_FEATURES);
   const features = {} as Record<

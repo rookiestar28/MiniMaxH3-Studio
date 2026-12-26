@@ -34,6 +34,7 @@ from .authoring_source_binding import (
     _PathBackedAuthoringVideoSource,
     claim_transferred_authoring_source,
 )
+from .retained_asset_use import RetainedVideoBorrower, RetainedVideoSource
 
 _DEFAULT_LIMITS = RenderJobLimits()
 
@@ -65,7 +66,7 @@ class _JobSource:
     size: int
     pixels: bytes | None
     video: _PathBackedAuthoringVideoSource | None
-    generated: GeneratedAuthoringVideoBorrower | None
+    generated: GeneratedAuthoringVideoBorrower | RetainedVideoBorrower | None
     timing: RenderSourceTiming | None = None
 
 
@@ -295,7 +296,11 @@ def _transfer_source(claim: AuthoringRenderSourceClaim, limits: RenderJobLimits)
         # receipt may release its wrapper after handoff without erasing this job's verifier.
         owned = source.duplicate(maximum_bytes=min(source._maximum_bytes, limits.max_source_bytes))
         return _JobSource(claim.source_fingerprint, claim.byte_count, None, owned, None, timing)
-    if type(source) is GeneratedAuthoringVideoSource and claim.origin is SourceOrigin.GENERATED:
+    # A video relinked from Retained media is generated output too; its own exact type, never a
+    # subclass or a path, is what may stand beside the workspace's generated source.
+    if (
+        type(source) is GeneratedAuthoringVideoSource or type(source) is RetainedVideoSource
+    ) and claim.origin is SourceOrigin.GENERATED:
         # IMPORTANT: transfer a borrower, not the workspace owner.  A running render may outlive
         # Authoring release, while Production revocation still invalidates every subsequent read.
         borrower = source.borrow_for_render()

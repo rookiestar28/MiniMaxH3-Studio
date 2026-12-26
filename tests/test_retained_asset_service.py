@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib
 import importlib.util
 import json
+import os
 import time
 from contextlib import nullcontext
 from pathlib import Path
@@ -405,5 +406,38 @@ def test_nonuniform_frame_timing_is_restorable_but_never_guessed_for_preview(
         with pytest.raises(RetainedAssetError, match="media_unqualified"):
             service.preview(restored["restored"]["use_handle"], deadline=time.monotonic() + 10.0)
         assert dispatch(service, {"intent": "list"})["projection"]["count"] == 1
+    finally:
+        service.close()
+
+
+@pytest.mark.parametrize("loss", ("time_restored", "released"))
+def test_a_preview_keeps_no_body_of_a_changed_or_released_use(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, loss: str
+) -> None:
+    service, command, _, _, _ = service_fixture(tmp_path, monkeypatch)
+    returned = bytearray(b"must-not-escape")
+    handles: list[str] = []
+
+    def preview(_self: QualifiedAVMediaAdapter, **_kwargs: Any) -> tuple[bytearray, str]:
+        if loss == "released":
+            dispatch(service, {"intent": "release", "use_handle": handles[0]})
+        else:
+            assert service._store is not None
+            path = service._store._uses[handles[0]].source.lease.path
+            stat = path.stat()
+            path.write_bytes(b"x" * stat.st_size)
+            os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+        return returned, "absent"
+
+    monkeypatch.setattr(QualifiedAVMediaAdapter, "execute_authoring_preview", preview)
+    try:
+        _, identifier = enable_and_retain(service, command)
+        restored = dispatch(
+            service, {"intent": "restore", "asset_id": identifier, "expected_revision": 2}
+        )
+        handles.append(restored["restored"]["use_handle"])
+        with pytest.raises(RetainedAssetError, match="source_stale"):
+            service.preview(handles[0], deadline=time.monotonic() + 10.0)
+        assert returned == b""
     finally:
         service.close()

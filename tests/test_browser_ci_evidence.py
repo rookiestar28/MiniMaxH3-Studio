@@ -35,7 +35,7 @@ def test_native_output_larger_than_pipe_drains_after_forwarding_failure(
 
         def wait(self, timeout: float | None = None) -> int:
             # Bound only this regression's watchdog; keep the driver's real budget intact.
-            return super().wait(timeout=3 if timeout == 85 * 60 else timeout)
+            return super().wait(timeout=3 if timeout == 115 * 60 else timeout)
 
     def fail_forwarding(*args: Any, **kwargs: Any) -> None:
         raise ValueError("private-forwarding-payload")

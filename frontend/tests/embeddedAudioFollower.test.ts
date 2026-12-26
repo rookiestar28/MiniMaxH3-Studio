@@ -1175,6 +1175,33 @@ describe("embedded audio follows the accepted VIDEO transport", () => {
     expect(successor.stop).not.toHaveBeenCalled();
   });
 
+  it("makes the scheduled cut after the outgoing element has played out", async () => {
+    const h = harness({ adjacentClips: 1 });
+    await h.open();
+    await h.follower.runtime.play();
+    const successor = h.audio.nodes[1]!;
+    const outgoing = h.elements.get("clip-main")!;
+    outgoing.currentTime = 46 / 24;
+    outgoing.dispatchEvent(new Event("timeupdate"));
+    expect((await h.follower.runtime.advance(46)).status).toBe("applied");
+    // The file ends with no report for its last frame.
+    outgoing.currentTime = 2;
+    outgoing.dispatchEvent(new Event("ended"));
+    // The successor is scheduled, so the boundary is not reached: the status stays as it was.
+    expect(h.follower.status()).toMatchObject({ state: "following" });
+    expect((await h.follower.runtime.advance(48)).blocker).toEqual({
+      code: "unsupported",
+      subjectId: "clip-main",
+    });
+    await h.follower.runtime.pause();
+    expect((await h.follower.runtime.seek(48)).status).toBe("applied");
+    await h.follower.runtime.pause();
+    expect((await h.follower.runtime.play()).status).toBe("applied");
+    expect(h.audio.nodes).toHaveLength(2);
+    expect(successor.stop).not.toHaveBeenCalled();
+    expect(h.follower.status()).toMatchObject({ state: "following" });
+  });
+
   it("uses the new scheduled cut after a promoted owner reaches a second delayed handoff", async () => {
     const h = harness({ adjacentClips: 2 });
     await h.open();

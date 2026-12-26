@@ -2,12 +2,13 @@
 // the route, and the still that is made before the plan is imported. It decides nothing the
 // backend decides: the backend refuses a plan that cannot take the route, and this only reports
 // what the browser observed and runs the one still the backend opened.
-import type {
-  PlanningAction,
-  PlanningProjection,
-  PlanningResponse,
-  ReferenceRouteRequest,
-  SegmentJoins,
+import {
+  referenceSubjectToSend,
+  type PlanningAction,
+  type PlanningProjection,
+  type PlanningResponse,
+  type ReferenceRouteRequest,
+  type SegmentJoins,
 } from "../contracts/productionPlanningCodec";
 import type { ContinuationUnavailableReason } from "../contracts/managedQualificationCodec";
 import type {
@@ -73,6 +74,10 @@ export function createNleReferenceRoute(deps: NleReferenceRouteDeps) {
     continuationUnavailable: ContinuationUnavailableReason | null;
     // The task mode of the Context the plan is made from, which is the mode of its segments.
     taskMode: string;
+    // What the user wrote in "Subject for the reference picture"; sent only with a text-only route.
+    subjectText?: string;
+    // The user's choice to make a reference picture; only `false` declines it.
+    referencePicture?: boolean;
   }): Promise<NleReferenceRouteAsk> {
     asked = undefined;
     // "Cuts only" keeps today's children, and has nothing to tell.
@@ -87,6 +92,12 @@ export function createNleReferenceRoute(deps: NleReferenceRouteDeps) {
       return { request: { origin: "user_references" }, notice: null };
     if (planning.taskMode !== "t2va")
       return { request: undefined, notice: null };
+    // IMPORTANT: the user's "no picture" is read after the mode checks and before the probe. A
+    // declined picture reads nothing of the host and is told no reason: a still node that is
+    // missing, or a prompt that is too long, is no news to a user who asked for neither. Moving this
+    // below the probe would show that user a route reason for a route that was never asked.
+    if (planning.referencePicture === false)
+      return { request: undefined, notice: null };
     try {
       const answer = await deps.probe({
         ...deps.readSettings(),
@@ -94,8 +105,18 @@ export function createNleReferenceRoute(deps: NleReferenceRouteDeps) {
       });
       if (answer.route === "other")
         return { request: undefined, notice: answer.reason };
+      // IMPORTANT: `asked` stays the probe's own request, without the subject text. `makeStill`
+      // compares it with a fresh probe, which knows nothing of the user's text; the text is not a
+      // file of the host, and comparing it there would end every picture as "files changed".
       asked = answer.request;
-      return { request: answer.request, notice: null };
+      const subjectText = referenceSubjectToSend(planning.subjectText);
+      return {
+        request:
+          subjectText === undefined || answer.request.origin !== "text_only"
+            ? answer.request
+            : { ...answer.request, subject_text: subjectText },
+        notice: null,
+      };
     } catch {
       // A host that cannot be asked is a plan that runs as it did before.
       return { request: undefined, notice: null };

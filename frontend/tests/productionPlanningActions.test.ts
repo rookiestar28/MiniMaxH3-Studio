@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  type AutomaticPlanProjection,
+  continuousJoinSuccessors,
   decodeProductionPlanningResponse,
+  type PlanningProjection,
   encodeProductionPlanningAction,
   PRODUCTION_PLANNING_PROJECTION_SCHEMA,
   planningSelectors,
@@ -193,7 +196,7 @@ describe("owned planning action codec and transport", () => {
     }
   });
   it("rejects refusal without interpreting arbitrary response bodies or retrying", async () => {
-    const json = vi.fn();
+    const json = vi.fn(async () => ({ error: "anything_else" }));
     const fetchApi = vi.fn(async () => ({ ok: false, status: 409, json }));
     await expect(
       createProductionPlanningClient({ fetchApi }).send(
@@ -201,9 +204,24 @@ describe("owned planning action codec and transport", () => {
         "prepare_context",
         prepare,
       ),
-    ).rejects.toThrow();
-    expect(json).not.toHaveBeenCalled();
+    ).rejects.toMatchObject({ status: 409, code: undefined });
     expect(fetchApi).toHaveBeenCalledOnce();
+  });
+
+  it("reads a refusal body only where the route puts a code", async () => {
+    const json = vi.fn(async () => ({ error: "planning_source_mismatch" }));
+    const refusedWith = (status: number) =>
+      createProductionPlanningClient({
+        fetchApi: vi.fn(async () => ({ ok: false, status, json })),
+      }).send("prepare", "prepare_context", prepare);
+
+    // A Prepare refused for any other status carries no code, so its body is not read.
+    await expect(refusedWith(422)).rejects.toMatchObject({ code: undefined });
+    expect(json).not.toHaveBeenCalled();
+    await expect(refusedWith(409)).rejects.toMatchObject({
+      status: 409,
+      code: "planning_source_mismatch",
+    });
   });
 });
 
@@ -309,6 +327,65 @@ describe("continuous joins in the planning codec", () => {
     }
   });
 
+  it("joins the first segment exactly when the plan continues a video", () => {
+    const opening_source = {
+      width: 1280,
+      height: 720,
+      duration_milliseconds: 8_000,
+      has_sound: false,
+    };
+    const joined = proposed();
+    joined.proposal.segments[0]!.join_policy = "continuation_v1";
+    expect(
+      decodeProductionPlanningResponse({ ...joined, opening_source }),
+    ).toEqual({ ...joined, opening_source });
+    // Neither half without the other.
+    expect(() => decodeProductionPlanningResponse(joined)).toThrow();
+    expect(() =>
+      decodeProductionPlanningResponse({ ...proposed(), opening_source }),
+    ).toThrow();
+    // A fixed length that cannot be joined keeps a cut first segment, and is blocked.
+    const blocked = proposed();
+    const value = {
+      ...blocked,
+      opening_source,
+      proposal: {
+        ...blocked.proposal,
+        importable: false,
+        blocker_codes: ["fixed_segment_too_long_to_continue"],
+      },
+    };
+    expect(decodeProductionPlanningResponse(value)).toEqual(value);
+  });
+
+  it("counts the join to the user's video, which has no boundary receipt", () => {
+    const joined = proposed();
+    joined.proposal.segments[0]!.join_policy = "continuation_v1";
+    const plan = {
+      segment_ids: ["segment_1", "segment_2"],
+      cut_boundary_receipts: [],
+    } as unknown as AutomaticPlanProjection;
+    const successors = (
+      imported: AutomaticPlanProjection,
+      projected: unknown,
+    ) => [
+      ...continuousJoinSuccessors(
+        imported,
+        projected as PlanningProjection | null,
+      ),
+    ];
+    expect(successors(plan, joined)).toEqual(["segment_1"]);
+    expect(successors(plan, proposed())).toEqual([]);
+    expect(successors(plan, null)).toEqual([]);
+    // A projection of another plan says nothing about this one.
+    expect(
+      successors(
+        { ...plan, segment_ids: ["other"] } as AutomaticPlanProjection,
+        joined,
+      ),
+    ).toEqual([]);
+  });
+
   it.each([
     "continuation_head_not_quiet",
     "continuation_shot_change_too_late",
@@ -372,5 +449,36 @@ describe("continuous joins in the planning codec", () => {
       { ...prepare, segment_joins: "cuts" },
     );
     expect(result).toEqual({ ...projection(), segment_joins: "cuts" });
+  });
+});
+
+describe("the identity receipt of an opening video", () => {
+  const selection = (length: number) => ({
+    ...prepare,
+    opening_source: {
+      locator: "clip.mp4",
+      source_identity: {
+        schema: "h3.context.input_geometry.receipt.v3",
+        kind: "video",
+        receipt_handle: `ig_${"a".repeat(length)}`,
+        source_fingerprint: fp,
+      },
+    },
+  });
+  const encode = (length: number) =>
+    encodeProductionPlanningAction(
+      "prepare",
+      "prepare_context",
+      selection(length),
+    );
+
+  // The server issues `secrets.token_urlsafe(40)`, which is 54 characters.
+  it.each([32, 54, 96])("takes a handle of %i characters", (length) => {
+    expect(encode(length).payload.opening_source).toEqual(
+      selection(length).opening_source,
+    );
+  });
+  it.each([31, 97])("refuses a handle of %i characters", (length) => {
+    expect(() => encode(length)).toThrow();
   });
 });

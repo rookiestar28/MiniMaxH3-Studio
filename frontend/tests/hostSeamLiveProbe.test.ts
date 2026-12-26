@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   buildBackendHostSeamObservations,
@@ -94,5 +94,75 @@ describe("shared HC-09/HC-10 live seam observation authority", () => {
         HostProbePolicyError,
       );
     expect(() => requireHostHttpAvailability(99)).toThrow(HostProbePolicyError);
+  });
+});
+
+// The probe imports the host modules by URL inside the page. These doubles stand in for
+// them, so the canvas keyboard capture row can be read against each canvas shape.
+const hostModules = vi.hoisted(() => {
+  const holder = { app: {} as Record<string, unknown> };
+  // Both URLs answer with the same module object, so no probe read depends on which
+  // double the loader pairs with which URL.
+  const double = () => ({
+    get app() {
+      return holder.app;
+    },
+    api: {},
+  });
+  return { holder, double };
+});
+vi.mock("/scripts/app.js", () => hostModules.double());
+vi.mock("/scripts/api.js", () => hostModules.double());
+
+describe("canvas keyboard capture row of the frontend probe", () => {
+  const canvasDouble = (members: Record<string, unknown>) => ({
+    canvas: document.createElement("canvas"),
+    _events_binded: true,
+    _key_callback: () => undefined,
+    state: { ghostNodeId: null as string | number | null },
+    ...members,
+  });
+  const row = async (canvas: object) => {
+    hostModules.holder.app = { canvas };
+    const result = await observeFrontendHostSeamsInPage();
+    return result.observations.find(
+      (item) => item.seam_id === "frontend.app.canvas.keyboard_capture",
+    )?.readiness_state;
+  };
+  const idle162 = {
+    _ghostPlacementBlocked: false,
+    _finishGhostPlacement: undefined,
+  };
+
+  it.each([
+    ["the ghost-null shape", { _ghostKeyHandler: null }],
+    ["the frontend 1.62 idle shape", idle162],
+  ])("reads %s as ready", async (_name, members) => {
+    expect(await row(canvasDouble(members))).toBe("ready");
+  });
+
+  it.each([
+    ["no placement members", {}],
+    [
+      "a placement flag that is not a boolean",
+      { ...idle162, _ghostPlacementBlocked: 0 },
+    ],
+    ["a missing finish member", { _ghostPlacementBlocked: false }],
+    [
+      "a placement in progress",
+      { ...idle162, _finishGhostPlacement: () => undefined },
+    ],
+    [
+      "a legacy member holding undefined",
+      { ...idle162, _ghostKeyHandler: undefined },
+    ],
+  ])("does not read %s as ready", async (_name, members) => {
+    expect(await row(canvasDouble(members))).not.toBe("ready");
+  });
+
+  it("does not read a frontend 1.62 canvas with a placement id as ready", async () => {
+    const canvas = canvasDouble(idle162);
+    canvas.state.ghostNodeId = "ghost-node";
+    expect(await row(canvas)).not.toBe("ready");
   });
 });

@@ -86,6 +86,7 @@ _CONFIG_ERROR_STATUS: Mapping[str, int] = {
     "invalid_request": 400,
     "selection_invalid_path": 422,
     "selection_unsupported_pair": 422,
+    "selection_writable_by_others": 422,
     "private_root_invalid": 503,
     "unsupported_host": 503,
     "unsupported_platform": 503,

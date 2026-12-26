@@ -8,6 +8,7 @@ import {
   executionCorrelationKeys as correlationKeys,
   sidebarWorkspaceProjectionKeys as rootKeys,
 } from "./generatedSurface";
+import { POSIX_ABSOLUTE_PATH } from "./posixPathPattern";
 
 export type SidebarLifecycle = "ready" | "stale" | "blocked";
 export type GuideReadiness = "ready" | "incomplete" | "modified";
@@ -26,6 +27,8 @@ export type GuideConformance = {
     | "fidelity.keyframe.static_hold_contradicted"
     | "fidelity.retention.scope_unspecified"
     | "fidelity.audio.final_track_contradicted"
+    | "fidelity.dialogue.language_missing"
+    | "fidelity.dialogue.speaker_unbound"
   >;
 };
 export type SidebarStageId =
@@ -164,6 +167,9 @@ const stageIds: SidebarStageId[] = [
   "audit",
   "execute",
 ];
+// CRITICAL: every id in core/prompt_fidelity.py PLAN_READINESS_IDS, here and in the type above.
+// A missing id makes the decoder refuse the whole Context result, and the sidebar host drops a
+// refused result without a message. tests/test_localized_identity_registry.py pins both lists.
 const guideReadinessReasons = new Set<GuideConformance["reasons"][number]>([
   "fidelity.soundscape.unspecified",
   "fidelity.audio.ownership_unresolved",
@@ -176,13 +182,21 @@ const guideReadinessReasons = new Set<GuideConformance["reasons"][number]>([
   "fidelity.keyframe.static_hold_contradicted",
   "fidelity.retention.scope_unspecified",
   "fidelity.audio.final_track_contradicted",
+  "fidelity.dialogue.language_missing",
+  "fidelity.dialogue.speaker_unbound",
 ]);
 const fingerprint = /^sha256:[0-9a-f]{64}$/;
 const identifier = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,191}$/;
 const workspaceId = /^ws_[A-Za-z0-9_-]{32,128}$/;
 const version = /^[0-9]+(?:\.[0-9]+){1,3}(?:[-+][A-Za-z0-9.-]+)?$/;
-const sensitive =
-  /https?:\/\/[^\s<>"']+|file:\/\/[^\s<>"']+|\b(?:authorization\s*[:=]\s*)?bearer\s+[^\s,;]+|\b(?:authorization|api[_-]?key|apikey|password|s(?:ecret)|token|sig|x-amz-[a-z0-9-]*)\s*[:=]\s*[^\s,;]+|(?:[A-Za-z]:[\\/]|\/(?:home|mnt|tmp|var|Users|private|workspace)\/)[^\s,;]+/i;
+const sensitive = new RegExp(
+  [
+    /https?:\/\/[^\s<>"']+|file:\/\/[^\s<>"']+|\b(?:authorization\s*[:=]\s*)?bearer\s+[^\s,;]+|\b(?:authorization|api[_-]?key|apikey|password|s(?:ecret)|token|sig|x-amz-[a-z0-9-]*)\s*[:=]\s*[^\s,;]+|[A-Za-z]:[\\/][^\s,;]+/
+      .source,
+    POSIX_ABSOLUTE_PATH,
+  ].join("|"),
+  "i",
+);
 
 function object(value: unknown, field: string): Record<string, unknown> {
   if (value === null || typeof value !== "object" || Array.isArray(value))

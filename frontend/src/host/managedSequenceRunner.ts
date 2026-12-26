@@ -1,4 +1,3 @@
-import { sha256Text } from "../contracts/canonicalFingerprint";
 import {
   runnerRequestId,
   safeFailureFingerprint,
@@ -10,6 +9,11 @@ import {
   serialProjectionProgress,
   validateReuseAuthority,
   parentMutationPayload,
+  serialStartIdentity,
+  startSequenceFields,
+  startedReattachPointer,
+  freshSerialChild,
+  boundChildFields,
   preparedExecutionDrifted,
   childPlanInvalid,
 } from "./managedSequenceAuthority";
@@ -93,6 +97,8 @@ export function createManagedSerialSequenceRunner({
   let reconciledRead = false;
   let effectEpoch = 0;
   let lastSuccessfulTerminalFingerprint: string | null = null;
+  // The video this run continues, if it does: segment 1 is prepared against it.
+  let openingSourceFingerprint: string | null = null;
   let reattachedTerminal: ReattachedTerminal | null = null;
   const gate = createSuccessorGate(isWorkflowCurrent);
   let tail: Promise<unknown> = Promise.resolve();
@@ -358,8 +364,12 @@ export function createManagedSerialSequenceRunner({
       }),
     );
     adopt(prepared);
+    // IMPORTANT: the request names no predecessor for segment 1, but the server answers with the
+    // opening video's fingerprint when the run continues one.
     const expectedPredecessorTerminalFingerprint =
-      nextIndex === 0 ? null : lastSuccessfulTerminalFingerprint;
+      nextIndex === 0
+        ? openingSourceFingerprint
+        : lastSuccessfulTerminalFingerprint;
     if (
       prepared.execution === null ||
       prepared.contextWorkspaceHandle === null ||
@@ -408,29 +418,10 @@ export function createManagedSerialSequenceRunner({
           prepared.execution!.fingerprint,
         ),
         "bind_prepared_child",
-        parentMutationPayload(beforeBind, {
-          segment_id: segmentId,
-          eligible_execution_fingerprint: prepared.execution!.fingerprint,
-          materialization_receipt_fingerprint:
-            prepared.execution!.materializationReceiptFingerprint,
-          graph_fingerprint: preflight.observation.graph_fingerprint,
-          compiled_prompt_fingerprint:
-            preflight.observation.compiled_prompt_fingerprint,
-          owned_projection_fingerprint:
-            preflight.observation.owned_projection_fingerprint,
-          previous_owned_projection_fingerprint:
-            plan.previousOwnedProjectionFingerprint,
-          active_workflow_fingerprint: plan.activeWorkflowFingerprint,
-          correlation: {
-            schema: "h3.context.managed_child_correlation.v1",
-            pending_correlation_id: `managed.pending.${runnerRequestId(
-              "correlation",
-              prepared.execution!.fingerprint,
-            ).slice(-40)}`,
-            execution_node_id: preflight.productShellNodeId,
-          },
-          observation: preflight.observation,
-        }),
+        parentMutationPayload(
+          beforeBind,
+          boundChildFields(segmentId, prepared.execution!, plan, preflight),
+        ),
       );
       const boundAuthority = adopt(bound);
       const childAuthority = bound.childAuthority;
@@ -441,23 +432,12 @@ export function createManagedSerialSequenceRunner({
         workflowAuthority: plan.workflowAuthority,
         activeWorkflowFingerprint: plan.activeWorkflowFingerprint,
       });
-      const child: ActiveSerialChild = {
-        execution: prepared.execution!,
-        child: childAuthority,
+      const child = freshSerialChild(
+        prepared.execution!,
+        childAuthority,
         plan,
-        coordinator: null,
-        queuePromptId: null,
-        timeoutMs: preflight.observation.timeout_ms,
-        writtenOwnedProjectionFingerprint: null,
-        runningChildRecorded: false,
-        runningRecorded: false,
-        artifactChildRecorded: false,
-        artifactRecordedByParent: false,
-        terminalChildRecorded: false,
-        terminalKind: null,
-        terminalFingerprint: null,
-        childReleased: false,
-      };
+        preflight.observation.timeout_ms,
+      );
       active = child;
       diagnostics.bind(nextIndex);
       return Object.freeze({
@@ -595,20 +575,15 @@ export function createManagedSerialSequenceRunner({
       if (started)
         throw new ManagedSerialSequenceRunnerError("already_started");
       const decoded = validateStartIntent(intent);
-      const startIdentity = sha256Text(
-        JSON.stringify({
-          authorization: intent.authorization,
-          qualification: intent.qualificationFingerprint,
-          segments: intent.segmentIds,
-          mode: intent.sequenceTaskMode ?? "t2va",
-        }),
-      );
+      const startIdentity = serialStartIdentity(intent);
       if (
         pendingStartIdentity !== null &&
         startIdentity !== pendingStartIdentity
       )
         throw new ManagedSerialSequenceRunnerError("invalid_start_intent");
       expectedSequenceMode = intent.sequenceTaskMode ?? "t2va";
+      openingSourceFingerprint =
+        intent.openingSource?.source_identity.source_fingerprint ?? null;
       childAuthority.hold(decoded, intent.modelFiles);
       segmentIds = Object.freeze([...intent.segmentIds]);
       if (startAuthorization === null) {
@@ -632,26 +607,18 @@ export function createManagedSerialSequenceRunner({
           authorized.authorizationFingerprint,
         ),
         "start_sequence",
-        parentMutationPayload(authorized, {
-          qualification_fingerprint: intent.qualificationFingerprint,
-          ...(intent.mediaBindings === undefined
-            ? {}
-            : { media_bindings: intent.mediaBindings }),
-        }),
+        parentMutationPayload(authorized, startSequenceFields(intent)),
       );
       const startedAuthority = adopt(startedResult);
       // IMPORTANT: concrete Start may refuse a file before reserving a run. Keep the same
       // authorization retryable; only a committed Start consumes this runner's start intent.
       started = true;
       attached = requestedEffectEpoch === effectEpoch;
-      if (
-        startedAuthority.parentExpiresAtEpochMs === null ||
-        !reattachStore.replace({
-          parentSequenceId: startedAuthority.parentSequenceId,
-          readAuthorityFingerprint: startedAuthority.readAuthorityFingerprint,
-          expiresAtEpochMs: startedAuthority.parentExpiresAtEpochMs,
-        })
-      ) {
+      const pointer = startedReattachPointer(
+        startedAuthority,
+        openingSourceFingerprint,
+      );
+      if (pointer === null || !reattachStore.replace(pointer)) {
         attached = false;
         const cancelled = await parentClient.send(
           runnerRequestId(
@@ -698,6 +665,7 @@ export function createManagedSerialSequenceRunner({
       );
       started = true;
       reconciledRead = true;
+      openingSourceFingerprint = pointer.openingSourceFingerprint ?? null;
       const progress = serialProjectionProgress(projection);
       segmentIds = progress.segmentIds;
       nextIndex = progress.nextIndex;

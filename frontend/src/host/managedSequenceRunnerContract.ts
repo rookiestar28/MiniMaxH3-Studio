@@ -16,6 +16,7 @@ import type {
   VisualSequenceMediaBindingSet,
 } from "./sequenceMediaBindings";
 import type { ManagedGenerationAcceleration } from "./templateAcceleration";
+import type { OpeningSourceSelection } from "./inputGeometry";
 import {
   createManagedSequenceReattachStore,
   type EligibleSegmentExecution,
@@ -50,6 +51,8 @@ export type ManagedSerialSequenceStartIntent = Readonly<{
   sequenceTaskMode?: "t2va" | "i2va" | "l2va" | "fl2va" | "ref2va";
   // The frame set for a frame parent, the visual set for a closed-recipe Ref2VA parent.
   mediaBindings?: SequenceMediaBindingSet | VisualSequenceMediaBindingSet;
+  // The video a plan continues. Sent with Start only, with a receipt nothing else has claimed.
+  openingSource?: OpeningSourceSelection;
   // Browser memory only: the chosen file names every child loads. Never sent; the authorization
   // carries their digest.
   modelFiles?: ModelFileChoices;

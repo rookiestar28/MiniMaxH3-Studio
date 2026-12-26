@@ -129,7 +129,19 @@ def test_inventory_covers_both_stacks_and_the_shipped_entrypoint() -> None:
     #  adds six Python owners for the text-only long film on the reference route: the pure
     # still card, the route readiness reasons, the per-segment reference execution plan, the
     # sequence execution descriptor, and the still operation and still store adapters.
-    assert len([row for row in document["modules"] if row["language"] == "python"]) == 381
+    #  adds the process-owned media scratch session module (one adapter owner).
+    #  adds core/canvas_model_patches.py: the closed allowlist, the record and its wire rules.
+    #  adds the media host classifier and the pinned media tool table, two pure core owners.
+    #  adds the reference-video conversion job's three Python owners: its pure protocol, its
+    # job registry and its route adapter; and the closed reference-input allowlist (stage D).
+    #  adds the film packet join and the boundary excerpt reader and the opening
+    # video's runtime (three adapter owners).
+    #  adds the Linux render job: one adapter owner. The Linux work also adds the machine
+    # architecture reader (adapter) and the POSIX path shapes (core).
+    #  adds the clip transition: two pure core owners (its arithmetic and its wire) and
+    # seven adapter owners (authority, claim, frames, host, output, service, sources).
+    #  adds the stream copy of a refused segment: one adapter owner.
+    assert len([row for row in document["modules"] if row["language"] == "python"]) == 405
     # /48 add the toolbar/decisions and Media/Text; adds filmstrip ownership;
     #  replaces one legacy Inspector module with separate tabs and timeline-menu owners;
     #  adds the monitor transform overlay and its pure gesture mapper; adds the
@@ -211,7 +223,29 @@ def test_inventory_covers_both_stacks_and_the_shipped_entrypoint() -> None:
     # the server runs an assembly, so the sequence panel follows it to its end.
     #  adds lifecycle/managedReconnectFollow.ts, the bounded history follow after a host
     # reconnect, and the one dispatcher of a host terminal.
-    assert len([row for row in document["modules"] if row["language"] == "typescript"]) == 372
+    # A refused editor request tells the user why: components/refusalReasonGroups.ts holds the
+    # copy groups, the one place a code of the refusal vocabulary gets its sentence.
+    #  adds host/canvasClosure.ts, host/canvasModelPatches.ts, host/canvasModelPatchesWire.ts
+    # and host/templateModelPatches.ts: the canvas closure walk, the patch record and its wire, and
+    # the template writer.
+    #  adds three: the conversion job's wire codec, its polling session
+    # (lifecycle/referenceConversionJob.ts) and the preparing view.
+    #  adds host/openingVideoSource.ts, which finds the video a longer video continues, and
+    # lifecycle/nleStartMedia.ts, what a Start captures from the canvas, moved out of the
+    # workspace session to keep it within its module budget.
+    #  adds twelve for the clip transition: the panel and its copy, the codec and the text
+    # rules, the host's assets, client, graph, ports and runner, the prompt queue, the lifecycle
+    # and the state. One more, contracts/posixPathPattern.ts, is the POSIX path shape of the Linux
+    # work, which no count had taken in.
+    # 's second Start adds host/userCanvas.ts, which opens the user's own canvas, and
+    # lifecycle/nleUserCanvas.ts, what a Start takes from it.
+    # 's second Start also adds state/contextOrigin.ts, which names the Context a segment
+    # left.
+    #  adds lifecycle/tabKeptEdit.ts: the Context view with an edit not yet applied, which
+    # a tab keeps while another is shown.
+    # 's renewal repair adds lifecycle/nleLeftTabRenewal.ts, which keeps the project and
+    # the editor of a tab left alive on the server.
+    assert len([row for row in document["modules"] if row["language"] == "typescript"]) == 400
     assert document["entrypoints"] == [
         {
             "kind": "shipped_frontend_runtime",
@@ -276,7 +310,10 @@ def test_every_registered_http_route_has_mechanical_responsibility_ownership() -
     # Editable draft recovery adds one finite, owner-qualified POST edge.
     # Operator perception exposes one finite GET readiness projection, without configuration writes.
     #  adds the film download's check (POST) and send (GET) routes.
-    assert len(routes) == 35
+    #  adds the reference-video conversion job's create (POST), status (GET) and cancel
+    # (POST).
+    #  adds the clip transition's one POST (check, begin, cancel and complete).
+    assert len(routes) == 39
     assert [row for row in routes if row["module"].endswith("/comfyui_perception_status.py")] == [
         {
             "handler": "_status",

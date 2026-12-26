@@ -5,23 +5,26 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import logging
 import os
+import re
 import shutil
 import stat
 import threading
 import time
 import wave
 from collections.abc import Callable, Iterator, Mapping, Sequence
-from contextlib import ExitStack, contextmanager
+from contextlib import ExitStack, contextmanager, suppress
 from dataclasses import dataclass, replace
 from dataclasses import field as dataclass_field
 from decimal import Decimal
 from fractions import Fraction
 from pathlib import Path
-from typing import cast
+from typing import Final, cast
 
 from ..core.av_reconstruction import (
     AVAudioDescriptor,
+    AVMediaCapability,
     AVMediaDescriptor,
     AVOperation,
     AVRational,
@@ -60,6 +63,16 @@ from .executable_admission import (
     pin_exact_executable,
 )
 from .executable_admission import windows_open_read_pin as _windows_open_read_pin
+from .film_packet_join import (
+    FILM_LIST_CODEC_WHITELIST,
+    FILM_LIST_FORMAT_WHITELIST,
+    FILM_LIST_PROTOCOL_WHITELIST,
+    film_copy_refusal,
+    film_join_arguments,
+    film_list_entry_name,
+    film_list_text,
+    read_h264_parameter_sets,
+)
 from .media_subprocess import (
     CancellationProbe,
     MediaProcessInvocation,
@@ -76,7 +89,21 @@ from .segment_artifact_store import (
     _write_new_file,
 )
 
+_LOGGER = logging.getLogger(__name__)
+
+# IMPORTANT: FFmpeg applies a whitelist to the next input only, so a join repeats all three before
+# every input. Given once, the later inputs would be opened with any demuxer and decoder.
+_JOIN_INPUT_GUARD: Final = (
+    "-protocol_whitelist",
+    "file",
+    "-format_whitelist",
+    "mov",
+    "-codec_whitelist",
+    "h264,aac",
+)
+
 _MAX_PROBE_STREAMS = 16
+_AAC_PRIMING_SAMPLES = 1024
 _MAX_PROBE_FRAMES = 131_072
 _MAX_TEXT = 256
 _ROOT_REQUIRED_FIELDS = frozenset({"format", "streams", "frames"})
@@ -166,6 +193,102 @@ _UNSPECIFIED_COLOUR_INPUTS = (
     ("color_space", "ispace=bt709"),
     ("color_range", "irange=tv"),
 )
+# IMPORTANT: a browser reads the matrix of an untagged video below 720 lines as BT.601
+# (`smpte170m`), and that of one from 720 lines up as BT.709 (measured in Chrome 158, untagged
+# clips of 480, 540, 576, 600, 700, 718, 720 and 1080 lines). The editor's player is a browser, so
+# the converted copy must reproduce what the original showed there: reading an untagged SD clip
+# with the BT.709 matrix moves every saturated colour. Only the matrix changes. The primaries and
+# the transfer stay BT.709, because the browser applies no gamut or transfer change to the
+# original: converting them as well (measured with `smpte170m` for all three) lifts every dark
+# channel of the copy by up to 35 levels. The range is limited in both readings. The boundary is
+# the browser's, not ours: move it only with a new measurement.
+_SD_MAX_HEIGHT_EXCLUSIVE = 720
+_UNSPECIFIED_COLOUR_INPUTS_SD = (
+    ("color_primaries", "iprimaries=bt709"),
+    ("color_transfer", "itrc=bt709"),
+    ("color_space", "ispace=smpte170m"),
+    ("color_range", "irange=tv"),
+)
+
+
+def _first_video_stream(probe_payload: bytes) -> dict[str, object]:
+    streams = json.loads(probe_payload)["streams"]
+    return next(row for row in streams if row["codec_type"] == "video")
+
+
+def oversize_source(probe_payload: bytes) -> bool:
+    """Whether the first video stream is wider or taller than the qualified limits admit."""
+
+    video = _first_video_stream(probe_payload)
+    limits = qualified_av_limits()
+    width, height = video.get("width"), video.get("height")
+    return (isinstance(width, int) and width > limits.max_width) or (
+        isinstance(height, int) and height > limits.max_height
+    )
+
+
+def square_pixel_source(probe_payload: bytes) -> bool:
+    """Whether the stream's pixels are square or unknown (SAR absent, `0:1` or equal terms)."""
+
+    ratio = _first_video_stream(probe_payload).get("sample_aspect_ratio")
+    if ratio is None:
+        return True
+    parts = str(ratio).split(":")
+    if len(parts) != 2 or not all(part.isdigit() for part in parts):
+        return False
+    numerator, denominator = int(parts[0]), int(parts[1])
+    return numerator == 0 or numerator == denominator
+
+
+def _downscale_filter(downscale: bool, square_pixels: bool) -> str:
+    """The filter text between the colour filter and `setparams`; empty inside the bound.
+
+    IMPORTANT: only the two limits and these two booleans build the text, never a probed value.
+    It sits after the colour filter, so the colour conversion runs at the source size as measured.
+    `setsar=1` is added only for square or unknown pixels: for an anamorphic source it would
+    change the displayed shape of the picture, and the filter's own SAR keeps the display aspect.
+    """
+
+    if not downscale:
+        return ""
+    limits = qualified_av_limits()
+    scale = (
+        f",scale=w='min({limits.max_width},iw)':h='min({limits.max_height},ih)'"
+        ":force_original_aspect_ratio=decrease:force_divisible_by=2"
+    )
+    return scale + (",setsar=1" if square_pixels else "")
+
+
+def standard_definition_source(probe_payload: bytes) -> bool:
+    """Whether the first video stream of a probe answer is below 720 lines (read as BT.601)."""
+
+    streams = json.loads(probe_payload)["streams"]
+    video = next(row for row in streams if row["codec_type"] == "video")
+    height = video.get("height")
+    return isinstance(height, int) and 0 < height < _SD_MAX_HEIGHT_EXCLUSIVE
+
+
+_HDR_COLOUR_TRANSFERS: Final = frozenset({"smpte2084", "arib-std-b67"})
+_WIDE_GAMUT_COLOUR_PRIMARIES: Final = "bt2020"
+
+
+def hdr_or_wide_gamut_source(probe_payload: bytes) -> bool:
+    """Whether the first video stream of a probe answer is tagged HDR (PQ or HLG) or BT.2020.
+
+    CRITICAL: a reference copy is converted to the browser's SDR reading, BT.709 for an HD
+    source. Converting a PQ, HLG or BT.2020 picture that way would produce a copy that plays
+    with washed-out or shifted colour and no error, so such a source is refused before any
+    conversion starts. Only the transfer and the primaries decide it. Never detect it by the
+    matrix alone (BT.2020 matrices travel with ordinary SDR clips and tagged SDR primaries are
+    admitted), and never treat an untagged or `unknown` field as HDR: an untagged clip keeps the
+    BT.601 or BT.709 reading by height, and refusing it would refuse most screen recordings.
+    """
+
+    video = _first_video_stream(probe_payload)
+    return (
+        video.get("color_transfer") in _HDR_COLOUR_TRANSFERS
+        or video.get("color_primaries") == _WIDE_GAMUT_COLOUR_PRIMARIES
+    )
 
 
 def unspecified_colour_fields(probe_payload: bytes) -> frozenset[str]:
@@ -190,6 +313,46 @@ class AVMediaAdapterError(RuntimeError):
     def __init__(self, code: str) -> None:
         self.code = code
         super().__init__(code)
+
+
+@dataclass(frozen=True, slots=True)
+class ReferenceInputWhitelists:
+    """The closed demuxer and decoder names one reference conversion may read as its input.
+
+    CRITICAL: these never replace or extend `qualified_ffmpeg_capability()`; they are passed to the
+    probe and the converter of an authoring reference alone, and the converted output stays the
+    qualified H.264/AAC profile. Production's reconstruction keeps reading only its own lists.
+    """
+
+    demuxers: tuple[str, ...]
+    video_decoders: tuple[str, ...]
+    audio_decoders: tuple[str, ...]
+
+    def __post_init__(self) -> None:
+        for values in (self.demuxers, self.video_decoders, self.audio_decoders):
+            if (
+                type(values) is not tuple
+                or not values
+                or len(set(values)) != len(values)
+                or any(type(name) is not str or not name or "," in name for name in values)
+            ):
+                raise AVMediaAdapterError("source_unavailable")
+
+
+def _input_whitelists(
+    capability: AVMediaCapability, reference_input: ReferenceInputWhitelists | None
+) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """The demuxer and codec whitelists of a probe or conversion, qualified unless widened."""
+
+    if reference_input is None:
+        demuxers = capability.demuxers
+        video = capability.video_decoders
+        audio = capability.audio_decoders
+    else:
+        demuxers = reference_input.demuxers
+        video = reference_input.video_decoders
+        audio = reference_input.audio_decoders
+    return demuxers, tuple(dict.fromkeys((*video, *audio)))
 
 
 @dataclass(frozen=True, slots=True)
@@ -626,13 +789,21 @@ def _duration_matches(observed: Fraction, expected: Fraction, time_base: Fractio
     if abs(observed - expected) <= tolerance:
         return True
     # IMPORTANT: MP4 states stream (edit list) and format durations in the movie timescale,
-    # 1/1000 s for host SaveVideo output. A 124-frame (5 s segment) H3 output decodes 165,334
-    # samples at 32 kHz but declares 5.167 s, ten ticks away, so a one-tick check refused every
-    # 5 s and 15 s segment. A declaration on the millisecond grid strictly within one millisecond
-    # of the decoded timeline is that rounding. Do not widen this to a plain tolerance: an
-    # off-grid declaration keeps the one-tick bound, and callers use the decoded counts, never
-    # the declaration.
-    return (observed * 1000).denominator == 1 and abs(observed - expected) < Fraction(1, 1000)
+    # 1/1000 s for host SaveVideo output, and ffprobe restates them in the stream's time base.
+    # At 1/32000 a whole millisecond is whole ticks, so the restated value stays on the
+    # millisecond grid (a 124-frame segment declares 5.167 s, ten ticks from its decoded
+    # samples). At the 1/12288 video time base it does not: 7083 ms is restated as 87,036
+    # ticks, 7.083008 s. So a declaration within one tick of a whole millisecond counts as that
+    # millisecond, and the millisecond must still be strictly within one millisecond of the
+    # decoded timeline.
+    #
+    # The picture decides which segment meets this, not one length: FFmpeg's movenc writes the
+    # video edit list rounded down when x264 put one or two B-pictures right after the key frame
+    # (the third coded picture is then the frame shown second) and the frame count is 2 modulo 3.
+    # Do not special-case a length, and keep both bounds; do not widen this to a plain
+    # tolerance. Callers use the decoded counts, never the declaration.
+    declared = Fraction(round(observed * 1000), 1000)
+    return abs(observed - declared) <= tolerance and abs(declared - expected) < Fraction(1, 1000)
 
 
 def _rotation(stream: Mapping[str, object]) -> int:
@@ -813,12 +984,23 @@ def _parse_descriptor(
         audio_start_ticks = audio_start / audio_time_base
         if audio_start_ticks.denominator != 1:
             raise AVMediaAdapterError("inspection_invalid")
-        for padding_name in ("initial_padding", "trailing_padding", "seek_preroll"):
-            if (
-                padding_name in audio_stream
-                and _integer(audio_stream[padding_name], maximum=1_000_000) != 0
-            ):
-                raise AVMediaAdapterError("inspection_invalid")
+        padding = {
+            name: _integer(audio_stream[name], maximum=1_000_000)
+            for name in ("initial_padding", "trailing_padding", "seek_preroll")
+            if name in audio_stream
+        }
+        priming = padding.pop("initial_padding", 0)
+        if any(padding.values()):
+            raise AVMediaAdapterError("inspection_invalid")
+        # CRITICAL: the one admitted nonzero value is encoder priming that FFmpeg 9 reports for AAC,
+        # exactly one frame, on a stream that starts at zero. It is stream metadata: the frame
+        # timestamps and durations below already exclude it, so nothing is subtracted or shifted.
+        # Never widen this to other values, a later start, trailing padding or seek preroll: those
+        # can stand for samples that the frame accounting below does not see.
+        if priming and not (
+            priming == _AAC_PRIMING_SAMPLES and audio_codec == "aac" and audio_start == 0
+        ):
+            raise AVMediaAdapterError("inspection_invalid")
 
     frames = _sequence(root["frames"], maximum=_MAX_PROBE_FRAMES)
     video_frame_count = 0
@@ -1158,6 +1340,41 @@ def _normalize_preview_probe_wire(value: object) -> dict[str, object]:
     return {"format": value["format"], "streams": value["streams"]}
 
 
+_REFERENCE_DURATION_TEXT: Final = re.compile(r"[0-9]{1,10}(?:\.[0-9]{1,9})?")
+
+
+def _reference_duration_wire(value: object) -> int:
+    """The container duration, in whole milliseconds, of a `format=duration` answer.
+
+    The text is checked against a closed pattern before any number is made from it: a `Fraction`
+    of an exponent such as `1e999999999` would build an enormous integer. A container that states
+    no duration, or a duration under one millisecond, leaves the duration unknown. The ceiling
+    (24 hours) belongs to the capture that records it, not to this probe.
+    """
+
+    if type(value) is not dict:
+        raise AVMediaAdapterError("media_output_invalid")
+    wire = cast(dict[str, object], value)
+    optional_empty = {"programs", "stream_groups"}
+    if "format" not in wire or not set(wire).issubset({"format"} | optional_empty):
+        raise AVMediaAdapterError("media_output_invalid")
+    for member in optional_empty:
+        if member in wire and (type(wire[member]) is not list or wire[member]):
+            raise AVMediaAdapterError("media_output_invalid")
+    format_value = wire["format"]
+    if type(format_value) is not dict or not set(format_value).issubset({"duration"}):
+        raise AVMediaAdapterError("media_output_invalid")
+    if "duration" not in format_value:
+        raise AVMediaAdapterError("preview_source_unsupported")
+    text = cast(dict[str, object], format_value)["duration"]
+    if type(text) is not str or _REFERENCE_DURATION_TEXT.fullmatch(text) is None:
+        raise AVMediaAdapterError("media_output_invalid")
+    milliseconds = int(Fraction(text) * 1000)
+    if milliseconds < 1:
+        raise AVMediaAdapterError("preview_source_unsupported")
+    return milliseconds
+
+
 def _authoring_preview_frame_count_wire(value: object) -> int:
     if type(value) is not dict:
         raise AVMediaAdapterError("preview_source_unsupported")
@@ -1426,11 +1643,15 @@ class QualifiedAVMediaAdapter:
         input_path: Path,
         *,
         deadline: float,
+        reference_input: ReferenceInputWhitelists | None = None,
     ) -> MediaProcessInvocation:
         capability = qualified_ffmpeg_capability()
         limits = qualified_av_limits()
         executable = str(self._ffprobe_path)
-        codecs = tuple(dict.fromkeys((*capability.video_decoders, *capability.audio_decoders)))
+        # CRITICAL: a reference video is read under its own closed input whitelists, never by
+        # widening the shared qualified capability (its fingerprint keys Production's pins and
+        # receipts). With none given, the qualified whitelists apply unchanged.
+        demuxers, codecs = _input_whitelists(capability, reference_input)
         entries = (
             "stream=index,codec_type,codec_name,width,height,pix_fmt,sample_aspect_ratio,"
             "color_range,color_space,color_primaries,color_transfer,time_base,start_pts,"
@@ -1452,7 +1673,7 @@ class QualifiedAVMediaAdapter:
                 "-protocol_whitelist",
                 "file",
                 "-format_whitelist",
-                ",".join(capability.demuxers),
+                ",".join(demuxers),
                 "-codec_whitelist",
                 ",".join(codecs),
                 "-show_streams",
@@ -1465,7 +1686,7 @@ class QualifiedAVMediaAdapter:
                 str(input_path),
             ),
             protocol_whitelist=("file",),
-            format_whitelist=capability.demuxers,
+            format_whitelist=demuxers,
             codec_whitelist=codecs,
             timeout_seconds=Decimal(str(self._preview_remaining(deadline))),
             max_stdout_bytes=limits.max_probe_stdout_bytes,
@@ -1519,6 +1740,59 @@ class QualifiedAVMediaAdapter:
             ),
             timeout_seconds=Decimal(str(self._preview_remaining(deadline))),
             max_stdout_bytes=64 * 1024,
+            max_stderr_bytes=256 * 1024,
+            start_new_session=False,
+        )
+
+    def _reference_duration_probe_invocation(
+        self,
+        input_path: Path,
+        *,
+        deadline: float,
+    ) -> MediaProcessInvocation:
+        """The duration-only probe of a reference video, under the conversion's own whitelists.
+
+        CRITICAL: the lists are the conversion's reference-input lists, never the preview's and
+        never a widened qualified capability. The command asks for one entry (`format=duration`),
+        no stream or frame list, so its answer is a few bytes and no stream shape can refuse it.
+        """
+
+        from ..core.authoring_reference_input import (
+            REFERENCE_INPUT_AUDIO_DECODERS,
+            REFERENCE_INPUT_DEMUXERS,
+            REFERENCE_INPUT_VIDEO_DECODERS,
+        )
+
+        executable = str(self._ffprobe_path)
+        codecs = tuple(
+            dict.fromkeys((*REFERENCE_INPUT_VIDEO_DECODERS, *REFERENCE_INPUT_AUDIO_DECODERS))
+        )
+        return MediaProcessInvocation(
+            tool="ffprobe",
+            executable=executable,
+            argv=(
+                executable,
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-protocol_whitelist",
+                "file",
+                "-format_whitelist",
+                ",".join(REFERENCE_INPUT_DEMUXERS),
+                "-codec_whitelist",
+                ",".join(codecs),
+                "-show_entries",
+                "format=duration",
+                "-of",
+                "json",
+                "-i",
+                str(input_path),
+            ),
+            protocol_whitelist=("file",),
+            format_whitelist=REFERENCE_INPUT_DEMUXERS,
+            codec_whitelist=codecs,
+            timeout_seconds=Decimal(str(self._preview_remaining(deadline))),
+            max_stdout_bytes=16 * 1024,
             max_stderr_bytes=256 * 1024,
             start_new_session=False,
         )
@@ -1779,6 +2053,12 @@ class QualifiedAVMediaAdapter:
             max_owned_output_bytes=_PREVIEW_MAX_OUTPUT_BYTES,
         )
 
+    # CRITICAL: every bound below (container, codec, size, frame rate, pixel format, 30 s) admits
+    # a source to the *preview* only. Reference capture must never call this: it asks the
+    # duration-only `probe_reference_duration`, because a reference video the preview refuses is
+    # still converted, or refused by `initialize` with its own closed code. Calling this at
+    # capture drops every 4K, `.mkv`, `.webm`, 10-bit, 29.97 fps and longer-than-30 s reference
+    # as `missing_duration`.
     @staticmethod
     def _authoring_preview_source_facts(
         value: dict[str, object],
@@ -2083,6 +2363,7 @@ class QualifiedAVMediaAdapter:
         source_path: Path,
         deadline: float,
         cancellation: CancellationProbe | None = None,
+        reference_input: ReferenceInputWhitelists | None = None,
     ) -> AuthoringVideoProbePayload:
         """Copy and fully probe one private source under the qualified process boundary."""
 
@@ -2124,6 +2405,7 @@ class QualifiedAVMediaAdapter:
                 invocation = self._authoring_video_probe_invocation(
                     staged.path,
                     deadline=deadline,
+                    reference_input=reference_input,
                 )
                 capability = qualified_ffmpeg_capability()
                 with _pin_exact_executable(
@@ -2167,21 +2449,41 @@ class QualifiedAVMediaAdapter:
         deadline: float,
         cancellation: CancellationProbe | None = None,
         unspecified_colour: frozenset[str] = frozenset(),
+        progress: OwnedOutputLease | None = None,
+        reference_input: ReferenceInputWhitelists | None = None,
+        standard_definition: bool = False,
+        downscale: bool = False,
+        square_pixels: bool = True,
     ) -> None:
-        """Convert one private MP4 into the strict Authoring source profile."""
+        """Convert one private MP4 into the strict Authoring source profile.
+
+        `progress` is an optional lease of the caller; FFmpeg writes its `-progress` report there
+        and the caller reads it. It never changes the output.
+        """
 
         if (
             not isinstance(source_path, Path)
             or not source_path.is_absolute()
             or not isinstance(output, OwnedOutputLease)
             or output.root != self._scratch_root
+            or (
+                progress is not None
+                and (
+                    not isinstance(progress, OwnedOutputLease)
+                    or progress.root != self._scratch_root
+                )
+            )
         ):
             raise AVMediaAdapterError("source_unavailable")
         _preview_io_remaining(deadline, time.monotonic)
         _raise_if_cancelled(cancellation)
         # SECURITY: only the fixed options above may reach the filter graph, never a probed value.
         assumed = tuple(
-            option for name, option in _UNSPECIFIED_COLOUR_INPUTS if name in unspecified_colour
+            option
+            for name, option in (
+                _UNSPECIFIED_COLOUR_INPUTS_SD if standard_definition else _UNSPECIFIED_COLOUR_INPUTS
+            )
+            if name in unspecified_colour
         )
         if len(assumed) != len(unspecified_colour):
             raise AVMediaAdapterError("source_unavailable")
@@ -2203,9 +2505,7 @@ class QualifiedAVMediaAdapter:
                 target = qualified_av_target_profile()
                 limits = qualified_av_limits()
                 executable = str(self._ffmpeg_path)
-                codecs = tuple(
-                    dict.fromkeys((*capability.video_decoders, *capability.audio_decoders))
-                )
+                demuxers, codecs = _input_whitelists(capability, reference_input)
                 invocation = MediaProcessInvocation(
                     tool="ffmpeg",
                     executable=executable,
@@ -2218,7 +2518,7 @@ class QualifiedAVMediaAdapter:
                         "-protocol_whitelist",
                         "file",
                         "-format_whitelist",
-                        ",".join(capability.demuxers),
+                        ",".join(demuxers),
                         "-codec_whitelist",
                         ",".join(codecs),
                         "-i",
@@ -2229,8 +2529,13 @@ class QualifiedAVMediaAdapter:
                         "0:a:0?",
                         "-vf",
                         colour_filter
+                        + _downscale_filter(downscale, square_pixels)
                         + ",setparams=range=tv:color_primaries=bt709"
-                        + ":color_trc=bt709:colorspace=bt709",
+                        + ":color_trc=bt709:colorspace=bt709"
+                        # IMPORTANT: the copy is refused unless its first picture is
+                        # at 0. Move only that picture: shifting all of them would
+                        # pull the picture away from its sound.
+                        + ",setpts='if(eq(N,0),min(PTS,0),PTS)'",
                         "-c:v",
                         "libx264",
                         "-preset",
@@ -2249,6 +2554,18 @@ class QualifiedAVMediaAdapter:
                         target.color_primaries,
                         "-color_trc",
                         target.color_transfer,
+                        # IMPORTANT: recorders leave uneven, gapped or late audio
+                        # stamps, and the facts check admits only contiguous sound
+                        # from 0. A late start becomes silence, and so does a later
+                        # gap over 20 ms (an overlap drops samples); smaller jitter
+                        # stays, so the sound is within 20 ms of its stamps. Keep
+                        # min_hard_comp: at its default of 0.1 s a shorter gap is
+                        # closed and the sound runs ahead of its picture. Regular
+                        # sound is unchanged byte for byte. Do not restamp with
+                        # `asetpts=N/SR/TB`: it closes every gap. Fixed text only,
+                        # never a probed value.
+                        "-af",
+                        "aresample=async=1:min_hard_comp=0.02:first_pts=0",
                         "-c:a",
                         "aac",
                         "-ar",
@@ -2267,18 +2584,23 @@ class QualifiedAVMediaAdapter:
                         # or grows it toward `_PREVIEW_MAX_SOURCE_BYTES` (measured).
                         "-threads",
                         str(encoder_thread_count()),
+                        *(
+                            ("-progress", str(progress.path), "-stats_period", "0.5")
+                            if progress is not None
+                            else ()
+                        ),
                         "-f",
                         "mp4",
                         "-n",
                         str(output.path),
                     ),
                     protocol_whitelist=("file",),
-                    format_whitelist=capability.demuxers,
+                    format_whitelist=demuxers,
                     codec_whitelist=codecs,
                     timeout_seconds=Decimal(str(min(remaining, limits.process_timeout_ms / 1000))),
                     max_stdout_bytes=limits.max_probe_stdout_bytes,
                     max_stderr_bytes=limits.max_probe_stderr_bytes,
-                    output_leases=(output,),
+                    output_leases=(output,) if progress is None else (output, progress),
                     max_owned_output_bytes=_PREVIEW_MAX_SOURCE_BYTES,
                 )
                 self._run_ffmpeg(invocation, cancellation)
@@ -2292,14 +2614,30 @@ class QualifiedAVMediaAdapter:
         finally:
             self._process_slots.release()
 
-    def probe_authoring_source_duration(
+    def probe_reference_duration(
         self,
         *,
         source_path: Path,
         deadline: float,
         cancellation: CancellationProbe | None = None,
     ) -> int:
-        """Copy and probe one private source, returning only its bounded duration."""
+        """Copy one private reference video and return only its container duration, in milliseconds.
+
+        CRITICAL: this is not the preview's probe and must never apply the preview's bounds (size,
+        container, codec, frame rate, 30 s). A reference video is converted into the qualified
+        profile before the editor uses it, so a source the preview cannot read is still a source
+        the editor must offer. Capture asks one question here, "how long is it", and the
+        conversion's own probe and `initialize` decide every other limit. Applying a preview bound
+        at capture once dropped every 4K, `.mkv`, `.webm`, 10-bit, 29.97 fps and longer-than-30 s
+        reference before it could be converted or refused with a closed code.
+
+        The probe runs under the conversion's reference-input whitelists, so a file the conversion
+        cannot read fails here too. That failure is a closed refusal: a container we read whose
+        streams the probe refused is `reference_codec_unsupported`; bytes of no container we read
+        are `reference_container_unsupported`. Every other failure (a busy slot, a deadline, a
+        cancel, an unreadable file, a duration the container does not state) leaves the duration
+        unknown and raises a code that is not a reference refusal.
+        """
 
         if not isinstance(source_path, Path) or not source_path.is_absolute():
             raise AVMediaAdapterError("preview_source_unsupported")
@@ -2316,37 +2654,22 @@ class QualifiedAVMediaAdapter:
                 deadline=deadline,
                 cancellation=cancellation,
             )
+            from ..core.authoring_reference_input import (
+                REFERENCE_SNIFF_BYTES,
+                reference_probe_refusal_code,
+            )
+
+            head = bytes(body[:REFERENCE_SNIFF_BYTES])
             _write_new_file(staged.path, bytes(body))
             body.clear()
-            value = self._preview_probe(
-                staged.path,
-                maximum_bytes=_PREVIEW_MAX_SOURCE_BYTES,
-                deadline=deadline,
-                cancellation=cancellation,
-            )
-            streams = value.get("streams")
-            videos = (
-                [
-                    item
-                    for item in streams
-                    if type(item) is dict and item.get("codec_type") == "video"
-                ]
-                if type(streams) is list
-                else []
-            )
             try:
-                frame_rate = Fraction(str(videos[0]["avg_frame_rate"]))
-            except (IndexError, KeyError, TypeError, ValueError, ZeroDivisionError) as exc:
-                raise AVMediaAdapterError("preview_source_unsupported") from exc
-            if frame_rate.denominator != 1:
-                raise AVMediaAdapterError("preview_source_unsupported")
-            duration, _audio = self._authoring_preview_source_facts(
-                value,
-                source_fps=int(frame_rate),
-                source_start_frame=0,
-                frames=1,
-            )
-            return duration
+                return self._reference_duration_probe(
+                    staged.path, deadline=deadline, cancellation=cancellation
+                )
+            except AVMediaAdapterError as exc:
+                if exc.code == "media_process_failed":
+                    raise AVMediaAdapterError(reference_probe_refusal_code(head)) from None
+                raise
         finally:
             cleanup_error: Exception | None = None
             if staged is not None:
@@ -2357,6 +2680,37 @@ class QualifiedAVMediaAdapter:
             self._process_slots.release()
             if cleanup_error is not None:
                 raise AVMediaAdapterError("cleanup_failed") from cleanup_error
+
+    def _reference_duration_probe(
+        self,
+        path: Path,
+        *,
+        deadline: float,
+        cancellation: CancellationProbe | None,
+    ) -> int:
+        _raise_if_cancelled(cancellation)
+        with _pin_regular_media(
+            path,
+            _PREVIEW_MAX_SOURCE_BYTES,
+            deadline=deadline,
+            cancellation=cancellation,
+        ):
+            invocation = self._reference_duration_probe_invocation(path, deadline=deadline)
+            capability = qualified_ffmpeg_capability()
+            with _pin_exact_executable(self._ffprobe_path, capability.ffprobe_sha256):
+                capture = self._runner.run(invocation, cancellation=cancellation)
+        if cast(ProcessStatus, capture.status) is not ProcessStatus.SUCCEEDED:
+            raise _probe_failure(
+                cast(ProcessStatus, capture.status),
+                cleanup_succeeded=capture.cleanup_succeeded,
+            )
+        if not capture.cleanup_succeeded:
+            raise AVMediaAdapterError("cleanup_failed")
+        try:
+            value = json.loads(capture.stdout.decode("utf-8", errors="strict"))
+        except (UnicodeError, json.JSONDecodeError, ValueError, TypeError) as exc:
+            raise AVMediaAdapterError("media_output_invalid") from exc
+        return _reference_duration_wire(value)
 
     @staticmethod
     def _validate_authoring_preview_output(
@@ -2921,25 +3275,29 @@ class QualifiedAVMediaAdapter:
         if any(item not in capability.operations for item in operations):
             raise AVMediaAdapterError("operation_unsupported")
         executable = str(self._ffmpeg_path)
-        argv: list[str] = [
-            executable,
-            "-hide_banner",
-            "-loglevel",
-            "error",
-            "-nostdin",
+        # FFmpeg applies a whitelist to the next input only, so the silence input repeats them.
+        guard = (
             "-protocol_whitelist",
             "file",
             "-format_whitelist",
             ",".join(capability.demuxers),
             "-codec_whitelist",
             ",".join((*capability.video_decoders, *capability.audio_decoders)),
+        )
+        argv: list[str] = [
+            executable,
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-nostdin",
+            *guard,
             "-i",
             str(input_path),
         ]
         if AVOperation.INSERT_SILENCE in operations:
             if silence_path is None:
                 raise AVMediaAdapterError("operation_unsupported")
-            argv.extend(("-i", str(silence_path)))
+            argv.extend((*guard, "-i", str(silence_path)))
         elif silence_path is not None:
             raise AVMediaAdapterError("operation_unsupported")
 
@@ -3075,21 +3433,9 @@ class QualifiedAVMediaAdapter:
             raise AVMediaAdapterError("resource_limit")
         target = qualified_av_target_profile() if target_profile is None else target_profile
         executable = str(self._ffmpeg_path)
-        argv: list[str] = [
-            executable,
-            "-hide_banner",
-            "-loglevel",
-            "error",
-            "-nostdin",
-            "-protocol_whitelist",
-            "file",
-            "-format_whitelist",
-            "mov",
-            "-codec_whitelist",
-            "h264,aac",
-        ]
+        argv: list[str] = [executable, "-hide_banner", "-loglevel", "error", "-nostdin"]
         for path in inputs:
-            argv.extend(("-i", str(path)))
+            argv.extend((*_JOIN_INPUT_GUARD, "-i", str(path)))
         # CRITICAL: AAC decoding includes each input's encoder tail. Trim by that segment's
         # accepted accounting before concat; a final-only trim shifts later audio and lets
         # concat's longest-stream rule put gaps in video timestamps.
@@ -3199,21 +3545,9 @@ class QualifiedAVMediaAdapter:
             raise AVMediaAdapterError("resource_limit")
         target = qualified_av_target_profile()
         executable = str(self._ffmpeg_path)
-        argv: list[str] = [
-            executable,
-            "-hide_banner",
-            "-loglevel",
-            "error",
-            "-nostdin",
-            "-protocol_whitelist",
-            "file",
-            "-format_whitelist",
-            "mov",
-            "-codec_whitelist",
-            "h264,aac",
-        ]
+        argv: list[str] = [executable, "-hide_banner", "-loglevel", "error", "-nostdin"]
         for path in inputs:
-            argv.extend(("-i", str(path)))
+            argv.extend((*_JOIN_INPUT_GUARD, "-i", str(path)))
         argv.extend(
             (
                 "-filter_complex",
@@ -3273,6 +3607,151 @@ class QualifiedAVMediaAdapter:
             output_leases=(output,),
             max_owned_output_bytes=maximum_output_bytes,
         )
+
+    def _film_copy_invocation(
+        self,
+        inputs: tuple[Path, ...],
+        list_path: Path,
+        output: OwnedOutputLease,
+        maximum_output_bytes: int,
+        *,
+        segment_samples: tuple[int, ...],
+        target: AVTargetProfile,
+    ) -> MediaProcessInvocation:
+        limits = qualified_av_limits()
+        executable = str(self._ffmpeg_path)
+        return MediaProcessInvocation(
+            tool="ffmpeg",
+            executable=executable,
+            argv=film_join_arguments(
+                executable,
+                inputs,
+                list_path,
+                output.path,
+                segment_samples=segment_samples,
+                target=target,
+            ),
+            protocol_whitelist=FILM_LIST_PROTOCOL_WHITELIST,
+            format_whitelist=FILM_LIST_FORMAT_WHITELIST,
+            codec_whitelist=FILM_LIST_CODEC_WHITELIST,
+            timeout_seconds=Decimal(limits.process_timeout_ms) / Decimal(1000),
+            max_stdout_bytes=limits.max_probe_stdout_bytes,
+            max_stderr_bytes=limits.max_process_stderr_bytes,
+            output_leases=(output,),
+            max_owned_output_bytes=maximum_output_bytes,
+        )
+
+    def _copy_film_join(
+        self,
+        plan: AVReconstructionPlan,
+        sources: tuple[Path, ...],
+        descriptors: tuple[AVMediaDescriptor, ...],
+        output: OwnedOutputLease,
+        maximum_output_bytes: int,
+        *,
+        scratch_leases: list[OwnedOutputLease],
+        pins: ExitStack,
+        cancellation: CancellationProbe | None,
+    ) -> AVMediaDescriptor | None:
+        """Join the film by copying its segments' pictures into ``output``.
+
+        None means that the pictures must be encoded, and ``output`` is then still empty.
+        """
+
+        target = plan.target_profile
+        frames = tuple(item.accounting.emitted_frames for item in plan.segments)
+        samples = tuple(item.accounting.emitted_samples for item in plan.segments)
+        reason = film_copy_refusal(
+            target,
+            descriptors,
+            frames,
+            tuple(read_h264_parameter_sets(path) for path in sources),
+        )
+        staging: OwnedOutputLease | None = None
+        descriptor: AVMediaDescriptor | None = None
+        if reason is None:
+            try:
+                listing = create_output_lease(self._scratch_root, suffix=".ffconcat")
+                scratch_leases.append(listing)
+                names = tuple(
+                    name
+                    for path in sources
+                    if (name := film_list_entry_name(path, listing.path)) is not None
+                )
+                if len(names) != len(sources):
+                    reason = "list_name"
+                else:
+                    text = film_list_text(names, frames, target.frame_rate.fraction)
+                    content = text.encode("ascii")
+                    _write_new_file(listing.path, content)
+                    # SECURITY: with `-safe 0` the closed names protect only when FFmpeg reads
+                    # the text written here, so the pinned file is compared with it.
+                    pinned_size, pinned_fingerprint = pins.enter_context(
+                        _pin_regular_media(listing.path, len(content))
+                    )
+                    if (
+                        pinned_size != len(content)
+                        or pinned_fingerprint != "sha256:" + hashlib.sha256(content).hexdigest()
+                    ):
+                        raise AVMediaAdapterError("media_output_invalid")
+                    # IMPORTANT: the copy writes into its own lease. The runner releases every
+                    # output lease of a failed command, so a copy that wrote into ``output``
+                    # would leave the encode that follows nowhere to write.
+                    staging = create_output_lease(output.root, suffix=".mp4")
+                    scratch_leases.append(staging)
+                    self._run_ffmpeg(
+                        self._film_copy_invocation(
+                            sources,
+                            listing.path,
+                            staging,
+                            maximum_output_bytes,
+                            segment_samples=samples,
+                            target=target,
+                        ),
+                        cancellation,
+                    )
+                    descriptor = self._inspect_staged_output(
+                        staging,
+                        segment_id="reconstruction.aggregate",
+                        authority_fingerprint=plan.fingerprint,
+                        maximum_bytes=plan.limits.max_aggregate_output_bytes,
+                        maximum_duration_ms=plan.limits.max_total_duration_ms,
+                        cancellation=cancellation,
+                    )
+            except (AVMediaAdapterError, ArtifactStoreError, MediaProcessError, OSError) as exc:
+                # A cancellation is not a failure of the copy and never leads to an encode.
+                if isinstance(exc, AVMediaAdapterError) and exc.code in (
+                    "cancelled",
+                    "cancellation_failed",
+                ):
+                    raise
+                reason = "copy_failed"
+        if reason is None and staging is not None and descriptor is not None:
+            try:
+                _assert_exact_output(
+                    descriptor,
+                    expected_frames=sum(frames),
+                    expected_samples=sum(samples),
+                    target_profile=target,
+                )
+            except AVMediaAdapterError:
+                reason = "copy_refused"
+            else:
+                _raise_if_cancelled(cancellation)
+                try:
+                    output.adopt_artifact(staging, expected_bytes=descriptor.artifact_byte_length)
+                except (MediaProcessError, OSError):
+                    reason = "copy_not_moved"
+                else:
+                    return descriptor
+        _LOGGER.warning("the film join encodes the pictures again: %s", reason)
+        if staging is not None:
+            # IMPORTANT: a file that another program holds open can be neither moved nor deleted.
+            # This release only frees the space early; letting it raise would fail a film that the
+            # encode can still make. The lease stays in ``scratch_leases`` for the final clean-up.
+            with suppress(MediaProcessError, OSError):
+                staging.release()
+        return None
 
     def _stage_into(
         self,
@@ -3411,6 +3890,7 @@ class QualifiedAVMediaAdapter:
         success = False
         try:
             staged_by_id: dict[str, OwnedOutputLease] = {}
+            fresh_by_id: dict[str, AVMediaDescriptor] = {}
             total_input_bytes = 0
             temp_bytes = 0
             # SECURITY: public typed descriptors are assertions, not executable provenance. Every
@@ -3465,6 +3945,7 @@ class QualifiedAVMediaAdapter:
                         segment.descriptor
                     ):
                         raise AVMediaAdapterError("inspection_stale")
+                    fresh_by_id[segment.segment_id] = fresh_descriptor
                 finally:
                     if rolling:
                         verify_pins.close()
@@ -3581,33 +4062,51 @@ class QualifiedAVMediaAdapter:
             remaining_temp_bytes = limits.max_temp_bytes - temp_bytes
             if remaining_temp_bytes <= 0:
                 raise AVMediaAdapterError("resource_limit")
-            aggregate_invocation = self._aggregate_invocation(
-                tuple(aggregate_sources),
-                aggregate_output,
-                min(limits.max_aggregate_output_bytes, remaining_temp_bytes),
-                expected_frames=sum(item.accounting.emitted_frames for item in plan.segments),
-                expected_samples=sum(item.accounting.emitted_samples for item in plan.segments),
-                segment_frames=tuple(item.accounting.emitted_frames for item in plan.segments),
-                segment_samples=tuple(item.accounting.emitted_samples for item in plan.segments),
-                target_profile=plan.target_profile,
-            )
-            self._run_ffmpeg(aggregate_invocation, cancellation)
-            aggregate_descriptor = self._inspect_staged_output(
-                aggregate_output,
-                segment_id="reconstruction.aggregate",
-                authority_fingerprint=plan.fingerprint,
-                maximum_bytes=plan.limits.max_aggregate_output_bytes,
-                maximum_duration_ms=plan.limits.max_total_duration_ms,
-                cancellation=cancellation,
-            )
-            expected_frames = sum(item.accounting.emitted_frames for item in plan.segments)
-            expected_samples = sum(item.accounting.emitted_samples for item in plan.segments)
-            _assert_exact_output(
-                aggregate_descriptor,
-                expected_frames=expected_frames,
-                expected_samples=expected_samples,
-                target_profile=plan.target_profile,
-            )
+            maximum_output_bytes = min(limits.max_aggregate_output_bytes, remaining_temp_bytes)
+            copied: AVMediaDescriptor | None = None
+            if plan.target_profile != qualified_av_target_profile():
+                # A native plan passes every segment through, so each source is its staged file.
+                copied = self._copy_film_join(
+                    plan,
+                    tuple(aggregate_sources),
+                    tuple(fresh_by_id[item.segment_id] for item in plan.segments),
+                    aggregate_output,
+                    maximum_output_bytes,
+                    scratch_leases=scratch_leases,
+                    pins=source_pins,
+                    cancellation=cancellation,
+                )
+            if copied is not None:
+                aggregate_descriptor = copied
+            else:
+                accounting = tuple(item.accounting for item in plan.segments)
+                aggregate_invocation = self._aggregate_invocation(
+                    tuple(aggregate_sources),
+                    aggregate_output,
+                    maximum_output_bytes,
+                    expected_frames=sum(item.emitted_frames for item in accounting),
+                    expected_samples=sum(item.emitted_samples for item in accounting),
+                    segment_frames=tuple(item.emitted_frames for item in accounting),
+                    segment_samples=tuple(item.emitted_samples for item in accounting),
+                    target_profile=plan.target_profile,
+                )
+                self._run_ffmpeg(aggregate_invocation, cancellation)
+                aggregate_descriptor = self._inspect_staged_output(
+                    aggregate_output,
+                    segment_id="reconstruction.aggregate",
+                    authority_fingerprint=plan.fingerprint,
+                    maximum_bytes=plan.limits.max_aggregate_output_bytes,
+                    maximum_duration_ms=plan.limits.max_total_duration_ms,
+                    cancellation=cancellation,
+                )
+                expected_frames = sum(item.accounting.emitted_frames for item in plan.segments)
+                expected_samples = sum(item.accounting.emitted_samples for item in plan.segments)
+                _assert_exact_output(
+                    aggregate_descriptor,
+                    expected_frames=expected_frames,
+                    expected_samples=expected_samples,
+                    target_profile=plan.target_profile,
+                )
             temp_bytes += aggregate_descriptor.artifact_byte_length
             if temp_bytes > limits.max_temp_bytes:
                 raise AVMediaAdapterError("resource_limit")

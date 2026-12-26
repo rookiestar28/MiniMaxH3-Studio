@@ -19,6 +19,7 @@ from media_pin_fixture import semantic_media_pin
 import comfyui_h3_context.adapters.av_reconstruction_media as media_module
 from comfyui_h3_context.adapters.authoring_video_facts import (
     AUTHORING_VIDEO_FACTS_SCHEMA,
+    AuthoringVideoFacts,
     AuthoringVideoFactsError,
     probe_authoring_video_facts,
 )
@@ -26,6 +27,7 @@ from comfyui_h3_context.adapters.av_reconstruction_media import (
     AuthoringVideoProbePayload,
     AVMediaAdapterError,
     QualifiedAVMediaAdapter,
+    ReferenceInputWhitelists,
 )
 from comfyui_h3_context.adapters.media_subprocess import (
     MediaProcessInvocation,
@@ -123,8 +125,10 @@ class _FactsAdapter(QualifiedAVMediaAdapter):
         source_path: Path,
         deadline: float,
         cancellation: object | None = None,
+        reference_input: ReferenceInputWhitelists | None = None,
     ) -> AuthoringVideoProbePayload:
         assert source_path.is_absolute()
+        assert reference_input is None
         assert deadline > time.monotonic()
         assert cancellation is None
         return AuthoringVideoProbePayload(
@@ -262,6 +266,27 @@ def test_probe_rejects_malformed_value_bearing_or_overflowing_side_data_markers(
     assert caught.value.code == code
 
 
+@pytest.mark.parametrize("marker", ([{}], [{"side_data_type": "Display Matrix"}], []))
+def test_probe_sends_a_video_stream_with_side_data_to_a_converted_copy(
+    tmp_path: Path, marker: list[object]
+) -> None:
+    # A rotated phone video shows `[{}]` here. Whatever the stream carries, it is not admitted as
+    # it is, and the code is the one both import routes convert for.
+    source = (tmp_path / "source.mp4").resolve()
+    source.write_bytes(b"private-video")
+    wire = cast(dict[str, object], json.loads(_probe_wire()))
+    cast(list[dict[str, object]], wire["streams"])[0]["side_data_list"] = marker
+
+    with pytest.raises(AuthoringVideoFactsError) as caught:
+        probe_authoring_video_facts(
+            source,
+            _FactsAdapter(json.dumps(wire, separators=(",", ":")).encode()),
+            time.monotonic() + 5.0,
+        )
+
+    assert caught.value.code == "video_facts_unsupported"
+
+
 @pytest.mark.parametrize(
     "payload",
     (
@@ -385,6 +410,68 @@ def test_probe_rejects_more_frames_than_the_public_landmark_ceiling(tmp_path: Pa
         )
 
     assert caught.value.code == "resource_limit"
+
+
+def _wire_with_video_ticks(durations: list[int]) -> bytes:
+    """A video-only probe wire whose frames run back to back at the given tick durations."""
+
+    wire = cast(dict[str, object], json.loads(_probe_wire(audio=False)))
+    rows: list[dict[str, object]] = []
+    pts = 0
+    for duration in durations:
+        rows.append(
+            {
+                "media_type": "video",
+                "stream_index": 0,
+                "pts": pts,
+                "pkt_dts": pts,
+                "duration": duration,
+            }
+        )
+        pts += duration
+    wire["frames"] = rows
+    return json.dumps(wire, separators=(",", ":")).encode()
+
+
+# 1/90000 s ticks: the qualified input rate of 60 fps is 1500 ticks per frame.
+_TICKS_PER_QUALIFIED_FRAME = 1_500
+
+
+def _probe_ticks(tmp_path: Path, durations: list[int]) -> AuthoringVideoFacts:
+    source = (tmp_path / "source.mp4").resolve()
+    source.write_bytes(b"private-video")
+    return probe_authoring_video_facts(
+        source, _FactsAdapter(_wire_with_video_ticks(durations)), time.monotonic() + 30.0
+    )
+
+
+def test_probe_admits_the_longest_qualified_clip_at_the_fastest_qualified_rate(
+    tmp_path: Path,
+) -> None:
+    # The per-asset bound is the qualified duration times the qualified rate: 30 s at 60 fps.
+    facts = _probe_ticks(tmp_path, [_TICKS_PER_QUALIFIED_FRAME] * MAX_LANDMARKS_PER_ASSET)
+    assert facts.frame_count == MAX_LANDMARKS_PER_ASSET == 1_800
+
+
+def test_probe_refuses_one_frame_past_the_bound_and_one_tick_past_the_duration(
+    tmp_path: Path,
+) -> None:
+    with pytest.raises(AuthoringVideoFactsError) as extra_frame:
+        _probe_ticks(tmp_path, [_TICKS_PER_QUALIFIED_FRAME] * (MAX_LANDMARKS_PER_ASSET + 1))
+    assert extra_frame.value.code == "resource_limit"
+
+    past_duration = [_TICKS_PER_QUALIFIED_FRAME] * (MAX_LANDMARKS_PER_ASSET - 1) + [
+        _TICKS_PER_QUALIFIED_FRAME + 1
+    ]
+    with pytest.raises(AuthoringVideoFactsError) as long_clip:
+        _probe_ticks(tmp_path, past_duration)
+    assert long_clip.value.code == "resource_limit"
+
+
+def test_probe_refuses_a_frame_faster_than_the_qualified_input_rate(tmp_path: Path) -> None:
+    with pytest.raises(AuthoringVideoFactsError) as fast:
+        _probe_ticks(tmp_path, [_TICKS_PER_QUALIFIED_FRAME - 1] * 10)
+    assert fast.value.code == "video_facts_unsupported"
 
 
 @contextmanager

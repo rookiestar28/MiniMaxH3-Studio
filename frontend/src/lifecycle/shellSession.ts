@@ -16,6 +16,7 @@ import type { ProductionViewState } from "../components/ProductionWorkbench";
 import type { ProductionWorkbenchProjection } from "../contracts/productionWorkbenchCodec";
 import type { ProductionAccumulatedProject } from "../contracts/productionAccumulationCodec";
 import type { SidebarStagesDraft } from "../components/SidebarStages";
+import type { KeptEdit, RestoredView } from "./tabKeptEdit";
 import type {
   AssistedContextShortfall,
   AssistedFailureId,
@@ -39,6 +40,7 @@ import {
   type ManagedAppModePreparation,
 } from "../host/appMode";
 import { createAuthoringActionClient } from "../host/authoringActions";
+import type { createReferenceConversionClient } from "../host/authoringActions";
 import { createAuthoringMediaPreviewClient } from "../host/authoringMediaPreview";
 import {
   type BuildProvenanceProjection,
@@ -72,6 +74,7 @@ import type {
   LanguageSettingSnapshot,
 } from "../host/languageSettings";
 import type { OwnedGraphReference } from "../host/ownedGraphIdentity";
+import { createUserCanvasKeeper } from "../host/userCanvas";
 import type { createProductionAuthoringImportClient } from "../host/productionAuthoringImportClient";
 import type { createProductionPlanningClient } from "../host/productionPlanningActions";
 import type { createManagedQualificationClient } from "../host/managedQualificationActions";
@@ -235,6 +238,13 @@ export function createShellSession() {
      * cancels the run.
      */
     ownedGraphConfigureDepth: 0,
+    /** The workflow a longer video replaced, per open tab, so the next Start can put it back. */
+    userCanvas: createUserCanvasKeeper(),
+    /**
+     * the prompts a longer video's run put on this page. The visible Context that one of
+     * them produced is one segment's, and planning must not use it (`contextMadeByRun`).
+     */
+    segmentPromptIds: new Set<string>(),
     /**
      * The root graph the latest App Mode run started on, or `undefined` before a run and after a
      * configure abandoned it.
@@ -272,6 +282,16 @@ export function createShellSession() {
     // `afterLoadGraph` or `onGraphLoadError`. While it is set no bound-project read is made: a
     // configure hook still sees the tab being left as the active workflow.
     productionAwaitsLoad: false,
+    // The workflow the last load showed, to tell a switch between loaded tabs, which configures
+    // nothing, from every other load. Memory only.
+    shownWorkflow: undefined as object | undefined,
+    // An edit not applied, kept per tab while another is shown; what the tab being left holds
+    // until its load ends; the view put back on a tab while its graph is the same; and the
+    // host's open tabs, read where the leave prompt is judged. Memory only.
+    keptEdits: new Map<object, KeptEdit>(),
+    leavingEdit: undefined as KeptEdit | undefined,
+    restoredView: undefined as RestoredView | undefined,
+    readOpenWorkflows: undefined as (() => unknown) | undefined,
     productionAccumulationNotice: undefined as
       | Readonly<{
           kind: "added";
@@ -289,6 +309,12 @@ export function createShellSession() {
         }>
       | undefined,
     authoringState: { status: "absent" } as AuthoringViewState,
+    /**
+     * Stops the reference-video conversion this session is waiting on, or `null` when none runs.
+     * It lives on the session, not on the actions, so the view-destroy path reaches it even where
+     * a host stub supplies only part of the actions.
+     */
+    stopReferenceConversion: null as (() => void) | null,
     /** overlay, import, planning, readiness and sequence projection; mount memory only. */
     nleWorkspace: initialNleWorkspaceState as NleWorkspaceState,
     /** Media tools status, the one setup job and at most one continuation; mount memory. */
@@ -459,6 +485,10 @@ export type ShellDeps = Readonly<{
   comfyPromptHistoryClient: ReturnType<typeof createComfyPromptHistoryClient>;
   sequenceCoordinator: ReturnType<typeof createSequenceCoordinatorClient>;
   authoringActions: ReturnType<typeof createAuthoringActionClient>;
+  /** Absent on a host that cannot convert: the editor then shows the refusal as it is. */
+  referenceConversionClient?: ReturnType<
+    typeof createReferenceConversionClient
+  >;
   authoringMediaPreviewClient: ReturnType<
     typeof createAuthoringMediaPreviewClient
   >;

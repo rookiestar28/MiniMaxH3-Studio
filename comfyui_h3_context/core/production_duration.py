@@ -321,6 +321,8 @@ class ContinuousBoundaryRulesV1:
     quiet_margin_milliseconds: int = 0
     shot_start_milliseconds: tuple[int, ...] = ()
     head_frames: int = 0
+    #: The plan continues a video the user already has: the segment at 0 is joined to it.
+    opening_join: bool = False
 
     def __post_init__(self) -> None:
         if type(self.cut_milliseconds) is not frozenset or any(
@@ -353,11 +355,27 @@ class ContinuousBoundaryRulesV1:
                 value, "continuous_rules_shot_starts", 1, MAX_PRODUCTION_DURATION_SECONDS * 1000
             )
         _closed_int(self.head_frames, "continuous_rules_head_frames", 0, _length.FPS * 15)
+        if type(self.opening_join) is not bool:
+            raise ProductionDurationError("continuous_rules_opening")
 
     def cap_only(self) -> ContinuousBoundaryRulesV1:
         """The same joins with the cap alone, for the plan no quiet, fitting partition admits."""
 
-        return ContinuousBoundaryRulesV1(self.cut_milliseconds, self.max_continued_seconds)
+        return ContinuousBoundaryRulesV1(
+            self.cut_milliseconds, self.max_continued_seconds, opening_join=self.opening_join
+        )
+
+    def joins_at(self, start_milliseconds: int) -> bool:
+        """Whether a segment that starts here is joined: at a continuous boundary, or at 0 when
+        the plan continues a user's video. The pin's cap and its shot-change rule follow from it.
+
+        IMPORTANT: the quiet rule is not decided here. It never applies at 0, where the first shot
+        always starts, so a plan whose first shot has speech would otherwise be refused.
+        """
+
+        if start_milliseconds == 0:
+            return self.opening_join
+        return self.is_continuous(start_milliseconds)
 
     def is_continuous(self, boundary_milliseconds: int) -> bool:
         return boundary_milliseconds not in self.cut_milliseconds
@@ -722,13 +740,9 @@ def _transition_respects_constraints(
         # only a continuous boundary needs a quiet head and tail. Applying either to a cut boundary
         # moves the partition of a plan whose boundaries all fall at shot changes, so its segment
         # ids and prompts would stop matching the plans built before continuous joins existed.
-        if (
-            elapsed_seconds
-            and continuation.is_continuous(start_milliseconds)
-            and (
-                next_elapsed_seconds - elapsed_seconds > continuation.max_continued_seconds
-                or not continuation.shot_changes_fit(start_milliseconds, end_milliseconds)
-            )
+        if continuation.joins_at(start_milliseconds) and (
+            next_elapsed_seconds - elapsed_seconds > continuation.max_continued_seconds
+            or not continuation.shot_changes_fit(start_milliseconds, end_milliseconds)
         ):
             return False
         if (
@@ -853,11 +867,7 @@ def _continued_segment_too_long(
 ) -> bool:
     elapsed = 0
     for seconds in parts:
-        if (
-            elapsed
-            and continuation.is_continuous(elapsed * 1000)
-            and seconds > continuation.max_continued_seconds
-        ):
+        if continuation.joins_at(elapsed * 1000) and seconds > continuation.max_continued_seconds:
             return True
         elapsed += seconds
     return False

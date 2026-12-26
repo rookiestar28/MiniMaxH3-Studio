@@ -146,6 +146,9 @@ RUNTIME_ALLOWED_FORBIDDEN_IMPORTS = {
     # neighboring posix modules stay closed.
     "adapters/posix_filesystem_qualifier.py": frozenset({"ctypes"}),
     "adapters/posix_storage_ops.py": frozenset({"ctypes"}),
+    # CRITICAL: the native-machine reader makes one read-only Win32 call, `IsWow64Process2`, to
+    # learn the machine under an emulated Python. It starts no process and opens no file or network.
+    "adapters/native_machine.py": frozenset({"ctypes"}),
 }
 FORBIDDEN_IMPORT_PREFIXES = frozenset(
     {

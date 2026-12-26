@@ -199,7 +199,7 @@ Build a Python source distribution from a Git checkout whose reviewed public inp
 
 ```powershell
 & .\.venv\Scripts\python.exe -m build --sdist
-& .\.venv\Scripts\python.exe scripts/sdist_payload.py --archive dist/minimax_h3_studio-1.4.9.tar.gz
+& .\.venv\Scripts\python.exe scripts/sdist_payload.py --archive dist/minimax_h3_studio-1.5.0.tar.gz
 ```
 
 The standard build backend copies public tracked files into a fresh temporary tree and respects
@@ -213,6 +213,63 @@ It can be rebuilt without a Git checkout; extra files placed beside the extracte
 excluded, and changes to listed bytes fail verification. For development edits, initialize a Git
 checkout and track the reviewed inputs. The hashes detect changed inputs; they do not authenticate
 an archive from an untrusted source. Editable installation continues to use the original checkout.
+
+## Media tool pins
+
+The extension uses one exact FFmpeg and FFprobe build per supported host class (`windows-x86_64`,
+`windows-arm64`, `linux-x86_64` and `linux-arm64`). Each row of
+`comfyui_h3_context/core/media_tool_pins.py` records the build date, the release page, the archive
+file name, size and SHA-256, the release host's own asset digest and the SHA-256 of both programs.
+Users supply the pair themselves; the programs are admitted by those digests alone, never by name,
+directory or version.
+
+On Windows the host class follows the device's own machine, not the Python build: an x64 Python
+running under emulation on an ARM64 device uses the `windows-arm64` row. A machine that cannot be
+read leaves the host unclassified.
+
+- **One pin per row.** A row names exactly one build. There is no version range and no second
+  accepted build, and re-pinning one row never moves another.
+- **Prefer a release-branch build** (a numbered FFmpeg release) over a development snapshot. Use a
+  snapshot only when the needed fix exists nowhere else, and record why.
+- **Re-pin when** an FFmpeg security fix reaches a component the product exercises (the container
+  and codec parsers that imported media reaches, the encoder, the render filters and text
+  drawing), when an upstream fix changes a qualified output and the product has no build-independent
+  repair, when the build is more than 18 months old at a release, or when the pinned archive is
+  no longer published with its recorded size and digest.
+- **The release check.** `scripts/registry_publish_guard.py --check-media-pin-currency` runs in the
+  publication workflow. It fails when a row's record is incomplete or inconsistent, when its build
+  date is more than 18 months before the release date, or when a listed security exception is
+  incomplete or past its date. `scripts/registry_release_controller.py` also asks the release host
+  for each pinned archive and fails when it is gone or its size or digest differs; the operator
+  passes `--attest-media-pin-triggers-closed-or-excepted` to confirm that no open security or
+  correctness trigger remains except those listed in `MEDIA_PIN_SECURITY_EXCEPTIONS`. A stale pin
+  blocks publication until it is re-pinned or an explicit, dated exception is recorded in
+  `MEDIA_PIN_AGE_EXCEPTIONS`.
+- **A security fix that no release build holds yet** can be listed in
+  `MEDIA_PIN_SECURITY_EXCEPTIONS`: per host class, the upstream commit or CVE ids, the reason and the
+  last release date the entry covers. The release check and the release controller refuse an entry
+  for an unknown host class, without a fix or a reason, or past its date, and the release receipt
+  carries the listed entries.
+- **A re-pin is its own change.** Select the build, record its release page, size, SHA-256 and
+  licence, download it into a scratch directory and validate its members, run the capability probe
+  over every encoder, decoder, muxer, demuxer and filter the product uses, then move that row's
+  pins in one commit, reissue that row's renderer qualification and update the user-facing setup
+  text. Users with the old pair see the standard unsupported-build message and choose the new pair
+  in **Settings → Media tools**.
+- **A re-pin to libavformat 63 or later runs the native assembly tests first.** Before any row,
+  Windows or Linux, is re-pinned to a build whose libavformat is 63 or later (FFmpeg 9 onward),
+  the frozen native assembly selection (ordinary assembly, seam assembly and the derived-input
+  read) runs natively on that platform with the new pair, through the native media pin, and must
+  pass. The current Linux pin (FFmpeg 8.1, libavformat 62) is not such a re-pin.
+
+## Renderer qualification profiles
+
+The final renderer's qualification holds one profile per host class: `windows-x86_64`,
+`windows-arm64`, `linux-x86_64` and `linux-arm64`. The two Windows profiles cover the shared
+renderer files; the two Linux profiles cover those and the Linux-only files. A Linux-only edit
+revokes both Linux profiles. A shared edit, including a Windows-only fix inside a shared file,
+revokes all four. Each profile is reissued on its own native host: the ARM64 ones only on native
+ARM64, the x86-64 ones only on native x86-64.
 
 ## Release validation
 

@@ -15,6 +15,7 @@ import tempfile
 from collections.abc import Iterator
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from types import SimpleNamespace
+from typing import cast
 
 import pytest
 from hypothesis import given
@@ -34,6 +35,7 @@ from comfyui_h3_context.adapters.comfyui_sequence_coordinator import (
     SequenceCoordinatorError,
     SequenceCoordinatorRegistry,
 )
+from comfyui_h3_context.adapters.media_runtime_discovery_worker import locator_identity
 from comfyui_h3_context.adapters.media_runtime_resolution import (
     PRIVATE_ROOT_NAME,
     ComfyHostRootPort,
@@ -218,6 +220,36 @@ def test_overlap_check_is_conservative_for_posix_roots(
 ) -> None:
     assert _overlaps(Path(left), Path(right)) is overlap
     assert _overlaps(Path(right), Path(left)) is overlap
+
+
+@pytest.mark.parametrize(
+    ("left", "right"),
+    (
+        ("/mnt/c/Comfy/Output/__h3_context", "/mnt/c/comfy/output"),
+        ("/srv/comfy/TEMP", "/srv/comfy/temp/session"),
+    ),
+)
+def test_posix_overlap_refuses_a_case_variant_on_any_host(
+    monkeypatch: pytest.MonkeyPatch, left: str, right: str
+) -> None:
+    # The row above takes the running host's branch; this one reaches the POSIX branch from
+    # a Windows run too. `os.name` is restored before anything else runs. The paths stay pure
+    # POSIX ones: a `Path` on Windows would rewrite the separators.
+    first = cast(Path, PurePosixPath(left))
+    second = cast(Path, PurePosixPath(right))
+    with monkeypatch.context() as patched:
+        patched.setattr(os, "name", "posix")
+        observed = (
+            _overlaps(first, second),
+            _overlaps(second, first),
+        )
+    assert observed == (True, True)
+
+
+def test_posix_locator_identity_keeps_two_spellings_apart() -> None:
+    # Only the overlap refusal folds case: candidate directories stay distinct.
+    upper, lower = PurePosixPath("/srv/Tools"), PurePosixPath("/srv/tools")
+    assert locator_identity(upper) != locator_identity(lower)
 
 
 # --------------------------------------------------------------------------------------------

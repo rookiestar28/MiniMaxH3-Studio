@@ -79,6 +79,11 @@ ABSENT_ORIGIN_ROUTES = frozenset(
         # an Origin header; it reads no workspace and starts no job.
         "/h3-context/v1/authoring/output-capability",
         "/h3-context/v1/authoring/render/{handle}",
+        # the conversion job's status is a same-origin fetch GET the browser sends without
+        # an Origin header, like the render job's status above. It reads one job of one workspace
+        # handle, starts nothing and rejects foreign fetch metadata. Its create and cancel are
+        # POSTs and stay exact-origin.
+        "/h3-context/v1/authoring/reference-conversion/{handle}",
         "/h3-context/v1/authoring/output/{handle}/preview",
         "/h3-context/v1/authoring/output/{handle}/download",
         # the assembled film is saved by the same native download navigation. It is

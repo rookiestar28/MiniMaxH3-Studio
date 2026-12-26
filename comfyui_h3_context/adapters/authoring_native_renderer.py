@@ -9,6 +9,7 @@ from collections.abc import Callable, Iterator
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
+from typing import cast
 
 from ..core.authoring_render_jobs import RenderJobLimits, RenderJobPhase
 from ..core.authoring_render_receipts import MeasuredRenderOutput
@@ -70,7 +71,7 @@ class NativeAuthoringRenderer:
     ) -> RenderExecutionIdentity:
         identity = load_renderer_qualification()
         if (
-            sys.platform != "win32"
+            sys.platform not in {"win32", "linux"}
             or type(plan) is not RenderPlanV1
             or type(limits) is not RenderJobLimits
             or limits != RenderJobLimits()
@@ -104,10 +105,16 @@ class NativeAuthoringRenderer:
                         self._probe_path, identity.probe_fingerprint, control=control
                     )
                 )
-                session = scope.enter_context(
-                    WindowsRenderProcessSession(
-                        limits=stage._store._limits, observer=self._process_observer
+                # Read at call time: the class of the running platform, one interface.
+                session_type = WindowsRenderProcessSession
+                if sys.platform == "linux":
+                    from .posix_render_job import PosixRenderProcessSession
+
+                    session_type = cast(
+                        "type[WindowsRenderProcessSession]", PosixRenderProcessSession
                     )
+                session = scope.enter_context(
+                    session_type(limits=stage._store._limits, observer=self._process_observer)
                 )
                 runtime = _Runtime(renderer, probe, session, stage)
                 self._runtimes[control] = runtime

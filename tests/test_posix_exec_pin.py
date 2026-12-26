@@ -9,6 +9,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 from collections.abc import Callable
 from pathlib import Path
@@ -646,6 +647,7 @@ def test_media_runner_keeps_pinned_bytes_and_argument_tail_when_locator_changes_
                 start_new_session=True,
                 close_fds=True,
                 pass_fds=(pin.fd,),
+                env={"LC_ALL": "C", "TMPDIR": tempfile.gettempdir(), "AV_LOG_FORCE_NOCOLOR": "1"},
             )
             os.replace(replacement, path)
             return cast(subprocess.Popen[bytes], subprocess.Popen(argv, **kwargs))
@@ -1580,6 +1582,7 @@ def test_retained_sealed_runner_retry_uses_verified_source_and_keeps_complete_ar
                 start_new_session=True,
                 close_fds=True,
                 pass_fds=(pin.fd,),
+                env={"LC_ALL": "C", "TMPDIR": tempfile.gettempdir(), "AV_LOG_FORCE_NOCOLOR": "1"},
             )
             if len(calls) == 1:
                 assert pin.mode == "sealed_memfd" and pin.fd == retired
@@ -2057,3 +2060,41 @@ def test_walk_releases_a_directory_when_its_first_fstat_fails(
         for fd in opened:
             if fd not in closed:
                 real_os.close(fd)
+
+
+@pytest.mark.parametrize("missing", ["memfd_create", "MFD_ALLOW_SEALING", "F_ADD_SEALS"])
+def test_a_python_without_sealed_memfd_falls_back_to_the_verified_descriptor(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, missing: str
+) -> None:
+    import fcntl
+
+    native = module()
+    supervisor = importlib.import_module("comfyui_h3_context.adapters.posix_job_supervisor")
+    monkeypatch.setattr(native, "_SEALED_EXEC_DISABLED", False)
+    path, digest = tool(tmp_path)
+    monkeypatch.delattr(fcntl if missing.startswith("F_") else os, missing)
+    # A missing name alone is served by libc's function; without that too, nothing can seal a copy.
+    monkeypatch.setattr(supervisor, "libc_memfd_create", lambda: None)
+    with native.pin_posix_executable(path, digest, prefer="sealed_memfd") as pin:
+        assert pin.mode == "fd_verified"
+        assert pin.fallback_reason == "sealed_creation_unavailable"
+        pin.validate()
+
+
+@pytest.mark.parametrize("missing", ["memfd_create", "MFD_ALLOW_SEALING", "F_ADD_SEALS"])
+def test_libcs_function_makes_the_sealed_copy_where_a_name_is_missing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, missing: str
+) -> None:
+    import fcntl
+
+    native = module()
+    supervisor = importlib.import_module("comfyui_h3_context.adapters.posix_job_supervisor")
+    monkeypatch.setattr(native, "_SEALED_EXEC_DISABLED", False)
+    path, digest = tool(tmp_path)
+    monkeypatch.delattr(fcntl if missing.startswith("F_") else os, missing)
+    with native.pin_posix_executable(path, digest, prefer="sealed_memfd") as pin:
+        assert pin.mode == "sealed_memfd" and pin.fallback_reason is None
+        required = supervisor.required_seals(fcntl)
+        held = cast(Any, fcntl).fcntl(pin.fd, supervisor.seal_value(fcntl, "F_GET_SEALS"))
+        assert held & required == required
+        pin.validate()

@@ -146,7 +146,13 @@ async function prepare(page: Page, mode: "ref2va" | "fl2va") {
             (typeof canvas._ghostKeyHandler === "function" &&
               (typeof canvas.state?.ghostNodeId === "string" ||
                 (typeof canvas.state?.ghostNodeId === "number" &&
-                  Number.isFinite(canvas.state.ghostNodeId))))),
+                  Number.isFinite(canvas.state.ghostNodeId)))) ||
+            // Frontend 1.62 dropped _ghostKeyHandler: idle placement members only.
+            (!("_ghostKeyHandler" in canvas) &&
+              canvas.state?.ghostNodeId === null &&
+              typeof canvas._ghostPlacementBlocked === "boolean" &&
+              Object.hasOwn(canvas, "_finishGhostPlacement") &&
+              typeof canvas._finishGhostPlacement !== "function")),
         sources: images.map(
           (image, index) =>
             nodes.find((node: any) => String(node.id) === String(17 + index))

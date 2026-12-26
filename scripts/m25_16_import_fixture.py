@@ -77,8 +77,10 @@ from comfyui_h3_context.adapters.av_reconstruction_media import (  # noqa: E402
     QualifiedAVMediaAdapter,
 )
 from comfyui_h3_context.adapters.comfyui_authoring_workspace import (  # noqa: E402
+    REFUSAL_SCHEMA,
     AuthoringWorkbenchError,
     AuthoringWorkspaceRegistry,
+    classify_refusal,
 )
 from comfyui_h3_context.adapters.comfyui_production_workspace import (  # noqa: E402
     PRODUCTION_ACTION_SCHEMA,
@@ -144,6 +146,25 @@ def _refusal(error: BaseException) -> dict[str, Any]:
         body = projection.to_wire() if hasattr(projection, "to_wire") else projection
         return {"status": 409, "body": body}
     return {"status": status if isinstance(status, int) else 400, "body": None}
+
+
+def _authoring_refusal(error: BaseException) -> dict[str, Any]:
+    """The authoring action route's answer: a typed non-409 refusal carries its closed reason.
+
+    This mirrors the route's own mapping through the route's public classifier, so a browser
+    journey reads the same body the backend answers; every other refusal keeps `_refusal`.
+    """
+
+    status = getattr(error, "status", 400)
+    if isinstance(error, AuthoringWorkbenchError) and isinstance(status, int) and status != 409:
+        return {
+            "status": status,
+            "body": {
+                "schema": REFUSAL_SCHEMA,
+                "code": classify_refusal(status, error.code),
+            },
+        }
+    return _refusal(error)
 
 
 def _pinned_tool(variable: str) -> Path | None:
@@ -355,7 +376,7 @@ class _Service:
             decoded = cast(dict[str, object], action)
             result = self._authoring.dispatch(decoded, production_registry=self._production)
         except (AuthoringWorkbenchError, ValueError, KeyError, TypeError) as error:
-            return _refusal(error)
+            return _authoring_refusal(error)
         if decoded.get("action") in {
             "create_authoring_workspace",
             "ensure_authoring_from_production",

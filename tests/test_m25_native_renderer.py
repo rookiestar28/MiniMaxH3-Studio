@@ -5,33 +5,53 @@ from __future__ import annotations
 import hashlib
 import importlib
 import json
+import shutil
 import sys
 from contextlib import contextmanager
-from dataclasses import asdict, replace
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 import pytest
+from host_class_fixture import answering_host_class
 from test_m25_render_job_leases import image_bound as image_bound
 
 from comfyui_h3_context.adapters.authoring_render_service import RenderServiceError
 from comfyui_h3_context.core.authoring_render_jobs import RenderJobLimits
+from comfyui_h3_context.core.media_host_class import HostClass
 
 
 def _qualification_report() -> dict[str, Any]:
+    """The packaged Windows subject that matches this tree's shared files."""
     from comfyui_h3_context.adapters import authoring_renderer_qualification as qualification
 
     document = json.loads(qualification._EVIDENCE.read_bytes())
-    if document["schema"] == "h3.authoring.native_renderer_qualification.v1":
-        return dict(document)
     implementation = qualification.renderer_implementation_fingerprints()
     matches = [
         report
-        for report in document["subjects"].values()
+        for report in document["profiles"][HostClass.WINDOWS_X86_64.value]["subjects"].values()
         if report["implementation"] == implementation
     ]
     assert len(matches) == 1
     return dict(matches[0])
+
+
+def _synthetic_report() -> dict[str, Any]:
+    """A complete report bound to this tree's shared files. Reader input only, not evidence."""
+    from test_renderer_qualification_subjects import _source_report
+
+    from comfyui_h3_context.adapters import authoring_renderer_qualification as qualification
+
+    report = _source_report()
+    report["implementation"] = qualification.renderer_implementation_fingerprints()
+    return report
+
+
+def _contract_of(report: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "schema": "h3.authoring.native_renderer_qualification.v3",
+        "profiles": {HostClass.WINDOWS_X86_64.value: {"subjects": {"source": report}}},
+    }
 
 
 @pytest.mark.parametrize(
@@ -48,16 +68,18 @@ def _qualification_report() -> dict[str, Any]:
     ],
 )
 def test_font_refusal_maps_to_closed_qualification_failure(
-    monkeypatch: pytest.MonkeyPatch, code: str
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, code: str
 ) -> None:
     from comfyui_h3_context.adapters import authoring_renderer_qualification as qualification
     from comfyui_h3_context.adapters.authoring_fonts import AuthoringFontError
+    from comfyui_h3_context.core.canonical import canonical_fingerprint
 
     # Reach the font predicate independently of a pending native implementation reissue.
-    implementation = _qualification_report()["implementation"]
-    monkeypatch.setattr(
-        qualification, "renderer_implementation_fingerprints", lambda: implementation
-    )
+    contract = _contract_of(_synthetic_report())
+    path = tmp_path / "synthetic-evidence.json"
+    path.write_text(json.dumps(contract), encoding="utf-8")
+    monkeypatch.setattr(qualification, "_EVIDENCE", path)
+    monkeypatch.setattr(qualification, "_ACCEPTED_EVIDENCE", canonical_fingerprint(contract))
     called = False
 
     def refuse() -> None:
@@ -66,8 +88,9 @@ def test_font_refusal_maps_to_closed_qualification_failure(
         raise AuthoringFontError(code, "private supplied font details")
 
     monkeypatch.setattr(qualification, "load_packaged_font_manifest", refuse)
-    with pytest.raises(RenderServiceError) as raised:
-        qualification.load_renderer_qualification()
+    with answering_host_class(HostClass.WINDOWS_X86_64):
+        with pytest.raises(RenderServiceError) as raised:
+            qualification.load_renderer_qualification()
     assert called
     assert raised.value.code == "runtime_unavailable"
     assert "private supplied font details" not in str(raised.value)
@@ -76,9 +99,7 @@ def test_font_refusal_maps_to_closed_qualification_failure(
 
 
 @pytest.mark.parametrize("failure", [None, "probe", "cleanup"])
-@pytest.mark.skipif(
-    sys.platform != "win32", reason="native output-store lifetime uses Windows pins"
-)
+@pytest.mark.skipif(sys.platform not in {"win32", "linux"}, reason="no render enforcement backend")
 def test_native_service_keeps_one_runtime_through_two_probes_and_closes_before_publication(
     tmp_path: Path, image_bound: Any, monkeypatch: pytest.MonkeyPatch, failure: str | None
 ) -> None:
@@ -136,7 +157,12 @@ def test_native_service_keeps_one_runtime_through_two_probes_and_closes_before_p
         )
 
     monkeypatch.setattr(module, "pin_render_executable", pin)
-    monkeypatch.setattr(module, "WindowsRenderProcessSession", session)
+    # The stand-in replaces the session class of the running platform, read at call time.
+    if sys.platform == "linux":
+        posix = importlib.import_module("comfyui_h3_context.adapters.posix_render_job")
+        monkeypatch.setattr(posix, "PosixRenderProcessSession", session)
+    else:
+        monkeypatch.setattr(module, "WindowsRenderProcessSession", session)
     monkeypatch.setattr(module, "run_prepared_render", encode)
     monkeypatch.setattr(module, "measure_render_output", probe)
     backend = module.NativeAuthoringRenderer(
@@ -164,39 +190,23 @@ def test_qualification_is_exact_evidence_and_subject_not_json_object_key_order(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from comfyui_h3_context.adapters import authoring_renderer_qualification as qualification
-    from comfyui_h3_context.adapters.authoring_fonts import load_packaged_font_manifest
     from comfyui_h3_context.core.canonical import canonical_fingerprint
-    from comfyui_h3_context.core.composition_contract import NLE_OPERATION_IDS
-    from comfyui_h3_context.core.render_planner import (
-        RENDER_PRIMITIVE_IDS,
-        RENDERER_QUALIFICATION_ROW_IDS,
-        required_unqualified_renderer_profile,
-    )
 
     # A synthetic certificate is injected only at the trusted package boundary for reader tests.
     # This does not make the fixture an executed native qualification.
-    wire = dict(
-        schema="h3.authoring.native_renderer_qualification.v1",
-        renderer=canonical_fingerprint({"unit": "renderer"}),
-        probe=canonical_fingerprint({"unit": "probe"}),
-        implementation=qualification.renderer_implementation_fingerprints(),
-        limits=asdict(RenderJobLimits()),
-        profile=required_unqualified_renderer_profile().profile_fingerprint,
-        font_package=load_packaged_font_manifest().package_fingerprint,
-        commands={key: "unit-only" for key in NLE_OPERATION_IDS},
-        primitives={key: "unit-only" for key in RENDER_PRIMITIVE_IDS},
-        qualification_rows={key: "unit-only" for key in RENDERER_QUALIFICATION_ROW_IDS},
-    )
-    fingerprint = canonical_fingerprint(wire)
+    report = _synthetic_report()
+    wire = _contract_of(report)
     path = tmp_path / "synthetic-evidence.json"
     path.write_text(json.dumps(wire, sort_keys=True), encoding="utf-8")
     monkeypatch.setattr(qualification, "_EVIDENCE", path)
-    monkeypatch.setattr(qualification, "_ACCEPTED_EVIDENCE", fingerprint)
-    assert qualification.load_renderer_qualification().qualification_fingerprint == fingerprint
-    wire["renderer"] = canonical_fingerprint({"unit": "forged"})
-    path.write_text(json.dumps(wire), encoding="utf-8")
-    with pytest.raises(RenderServiceError, match="runtime_unavailable"):
-        qualification.load_renderer_qualification()
+    monkeypatch.setattr(qualification, "_ACCEPTED_EVIDENCE", canonical_fingerprint(wire))
+    with answering_host_class(HostClass.WINDOWS_X86_64):
+        identity = qualification.load_renderer_qualification()
+        assert identity.qualification_fingerprint == canonical_fingerprint(report)
+        report["renderer"] = canonical_fingerprint({"unit": "forged"})
+        path.write_text(json.dumps(wire), encoding="utf-8")
+        with pytest.raises(RenderServiceError, match="runtime_unavailable"):
+            qualification.load_renderer_qualification()
 
 
 def native() -> Any:
@@ -226,13 +236,16 @@ def test_packaged_qualification_rejects_missing_corrupt_or_stale_subject(
     from comfyui_h3_context.adapters import authoring_renderer_qualification as qualification
     from comfyui_h3_context.core.canonical import canonical_fingerprint
 
-    wire = _qualification_report()
+    wire = _synthetic_report()
+    contract = _contract_of(wire)
     path = tmp_path / "qualification.json"
     monkeypatch.setattr(qualification, "_EVIDENCE", path)
+    # The unchanged document's digest, so the digest case differs from an admitted one only there.
+    monkeypatch.setattr(qualification, "_ACCEPTED_EVIDENCE", canonical_fingerprint(contract))
     if mutation == "missing":
         pass
     elif mutation == "oversize":
-        path.write_bytes(b" " * 65_537)
+        path.write_bytes(b" " * (qualification._CONTRACT_BYTES + 1))
     elif mutation == "invalid_json":
         path.write_bytes(b"{")
     else:
@@ -244,19 +257,23 @@ def test_packaged_qualification_rejects_missing_corrupt_or_stale_subject(
             wire["limits"]["max_output_bytes"] += 1
         else:
             wire[mutation] = "unsupported"
-        path.write_text(json.dumps(wire), encoding="utf-8")
+        path.write_text(json.dumps(contract), encoding="utf-8")
         if mutation != "digest":
             # Exercise semantic subject checks independently of the exact evidence guard.
-            monkeypatch.setattr(qualification, "_ACCEPTED_EVIDENCE", canonical_fingerprint(wire))
-    with pytest.raises(RenderServiceError, match="runtime_unavailable"):
-        qualification.load_renderer_qualification()
+            monkeypatch.setattr(
+                qualification, "_ACCEPTED_EVIDENCE", canonical_fingerprint(contract)
+            )
+    with answering_host_class(HostClass.WINDOWS_X86_64):
+        with pytest.raises(RenderServiceError, match="runtime_unavailable"):
+            qualification.load_renderer_qualification()
 
 
 def test_packaged_qualification_matches_current_owned_implementation() -> None:
     from comfyui_h3_context.adapters import authoring_renderer_qualification as qualification
     from comfyui_h3_context.core.canonical import canonical_fingerprint
 
-    identity = qualification.load_renderer_qualification()
+    with answering_host_class(HostClass.WINDOWS_X86_64):
+        identity = qualification.load_renderer_qualification()
     assert identity.qualification_fingerprint == canonical_fingerprint(_qualification_report())
 
 
@@ -272,19 +289,22 @@ def test_generated_source_drift_revokes_renderer_qualification(
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes((qualification._PACKAGE / relative).read_bytes())
     # Synthetic reader evidence isolates drift rejection; it never qualifies a native runtime.
-    wire = _qualification_report()
+    wire = _synthetic_report()
     monkeypatch.setattr(qualification, "_PACKAGE", tmp_path)
     wire["implementation"] = qualification.renderer_implementation_fingerprints()
     evidence = tmp_path / "reader-evidence.json"
-    evidence.write_text(json.dumps(wire), encoding="utf-8")
+    contract = _contract_of(wire)
+    evidence.write_text(json.dumps(contract), encoding="utf-8")
     monkeypatch.setattr(qualification, "_EVIDENCE", evidence)
-    monkeypatch.setattr(qualification, "_ACCEPTED_EVIDENCE", canonical_fingerprint(wire))
-    qualification.load_renderer_qualification()
+    monkeypatch.setattr(qualification, "_ACCEPTED_EVIDENCE", canonical_fingerprint(contract))
+    with answering_host_class(HostClass.WINDOWS_X86_64):
+        qualification.load_renderer_qualification()
 
     source = tmp_path / generated
     source.write_bytes(source.read_bytes() + b"\n# changed generated-source authority\n")
-    with pytest.raises(RenderServiceError, match="runtime_unavailable"):
-        qualification.load_renderer_qualification()
+    with answering_host_class(HostClass.WINDOWS_X86_64):
+        with pytest.raises(RenderServiceError, match="runtime_unavailable"):
+            qualification.load_renderer_qualification()
 
 
 def test_clip_audio_drift_revokes_renderer_qualification(
@@ -305,19 +325,22 @@ def test_clip_audio_drift_revokes_renderer_qualification(
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes((qualification._PACKAGE / relative).read_bytes())
     # Synthetic reader evidence isolates drift rejection; it never qualifies a native runtime.
-    wire = _qualification_report()
+    wire = _synthetic_report()
     monkeypatch.setattr(qualification, "_PACKAGE", tmp_path)
     wire["implementation"] = qualification.renderer_implementation_fingerprints()
     evidence = tmp_path / "reader-evidence.json"
-    evidence.write_text(json.dumps(wire), encoding="utf-8")
+    contract = _contract_of(wire)
+    evidence.write_text(json.dumps(contract), encoding="utf-8")
     monkeypatch.setattr(qualification, "_EVIDENCE", evidence)
-    monkeypatch.setattr(qualification, "_ACCEPTED_EVIDENCE", canonical_fingerprint(wire))
-    qualification.load_renderer_qualification()
+    monkeypatch.setattr(qualification, "_ACCEPTED_EVIDENCE", canonical_fingerprint(contract))
+    with answering_host_class(HostClass.WINDOWS_X86_64):
+        qualification.load_renderer_qualification()
 
     source = tmp_path / helper
     source.write_bytes(source.read_bytes() + b"\n# changed clip audio arithmetic\n")
-    with pytest.raises(RenderServiceError, match="runtime_unavailable"):
-        qualification.load_renderer_qualification()
+    with answering_host_class(HostClass.WINDOWS_X86_64):
+        with pytest.raises(RenderServiceError, match="runtime_unavailable"):
+            qualification.load_renderer_qualification()
 
 
 def test_retained_source_drift_revokes_renderer_qualification(
@@ -332,19 +355,22 @@ def test_retained_source_drift_revokes_renderer_qualification(
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes((qualification._PACKAGE / relative).read_bytes())
     # Synthetic evidence tests the reader only; it never qualifies an executable.
-    wire = _qualification_report()
+    wire = _synthetic_report()
     monkeypatch.setattr(qualification, "_PACKAGE", tmp_path)
     wire["implementation"] = qualification.renderer_implementation_fingerprints()
     evidence = tmp_path / "reader-evidence.json"
-    evidence.write_text(json.dumps(wire), encoding="utf-8")
+    contract = _contract_of(wire)
+    evidence.write_text(json.dumps(contract), encoding="utf-8")
     monkeypatch.setattr(qualification, "_EVIDENCE", evidence)
-    monkeypatch.setattr(qualification, "_ACCEPTED_EVIDENCE", canonical_fingerprint(wire))
-    qualification.load_renderer_qualification()
+    monkeypatch.setattr(qualification, "_ACCEPTED_EVIDENCE", canonical_fingerprint(contract))
+    with answering_host_class(HostClass.WINDOWS_X86_64):
+        qualification.load_renderer_qualification()
 
     source = tmp_path / helper
     source.write_bytes(source.read_bytes() + b"\n# changed retained source authority\n")
-    with pytest.raises(RenderServiceError, match="runtime_unavailable"):
-        qualification.load_renderer_qualification()
+    with answering_host_class(HostClass.WINDOWS_X86_64):
+        with pytest.raises(RenderServiceError, match="runtime_unavailable"):
+            qualification.load_renderer_qualification()
 
 
 #: Each pair is a qualification subject importing a package module that is not a subject itself,
@@ -367,6 +393,20 @@ _UNBOUND_SUBJECT_IMPORTS = frozenset(
         # `OwnedOutputLease`. The module's two argv builders have no product caller; if one
         # gets a caller, bind the module instead of pinning this pair.
         ("adapters/authoring_render_source.py", "adapters/media_subprocess.py"),
+        # The admission probe reads the qualified limits (`qualified_av_limits`) to decide whether
+        # a reference video is admitted or needs a conversion. It decides admission only; no
+        # rendered pixel or sample depends on it. The pair is also pinned for the video facts.
+        ("adapters/authoring_render_source.py", "core/av_reconstruction.py"),
+        # The closed reference-input allowlist (demuxer and decoder names) and the container sniff
+        # of the first bytes. They decide only what a conversion may read and name a refusal
+        # (codec or container); the converted output is the qualified profile either way.
+        ("adapters/authoring_render_source.py", "core/authoring_reference_input.py"),
+        # `ConversionSourceError`: a closed exception carrying one refusal code from the source
+        # binding to the conversion job. It holds no rendering logic.
+        (
+            "adapters/authoring_render_source.py",
+            "core/authoring_reference_conversion_protocol.py",
+        ),
         ("adapters/authoring_source_binding.py", "adapters/comfyui_authoring_media_preview.py"),
         ("adapters/authoring_source_binding.py", "adapters/comfyui_media_runtime.py"),
         ("adapters/authoring_source_binding.py", "adapters/media_preview_authority.py"),
@@ -381,7 +421,14 @@ _UNBOUND_SUBJECT_IMPORTS = frozenset(
         ("adapters/av_reconstruction_media.py", "adapters/av_reconstruction_store.py"),
         ("adapters/av_reconstruction_media.py", "adapters/av_reconstruction_transport.py"),
         ("adapters/av_reconstruction_media.py", "adapters/executable_admission.py"),
+        # The join of a longer video's segments. The clip editor's renderer never joins
+        # a film, so no rendered pixel or sample depends on the module.
+        ("adapters/av_reconstruction_media.py", "adapters/film_packet_join.py"),
         ("adapters/av_reconstruction_media.py", "adapters/media_subprocess.py"),
+        # The reference-input allowlist and the container sniff decide only what the
+        # duration probe of a reference video may read and how its refusal is named.
+        # No rendered pixel or sample depends on them.
+        ("adapters/av_reconstruction_media.py", "core/authoring_reference_input.py"),
         ("adapters/av_reconstruction_media.py", "core/av_reconstruction.py"),
         ("adapters/av_reconstruction_media.py", "core/av_seam_policy.py"),
         ("adapters/av_reconstruction_media.py", "core/errors.py"),
@@ -421,7 +468,20 @@ _UNBOUND_SUBJECT_IMPORTS = frozenset(
 )
 
 
-def _package_imports(package: Path, relative: str) -> set[str]:
+# A shared file imports these only in its Linux branch, and the Linux profile binds them.
+_LINUX_DISPATCH_IMPORTS = frozenset(
+    {
+        ("adapters/authoring_native_renderer.py", "adapters/posix_render_job.py"),
+        ("adapters/authoring_render_executor.py", "adapters/posix_render_job.py"),
+        ("adapters/authoring_render_probe.py", "adapters/posix_render_job.py"),
+        ("adapters/authoring_render_process.py", "adapters/posix_render_job.py"),
+    }
+)
+
+
+def _package_imports(
+    package: Path, relative: str, *, outside_linux_blocks: bool = False
+) -> set[str]:
     """The package modules (as paths under the package) that one module imports directly."""
 
     import ast
@@ -429,7 +489,12 @@ def _package_imports(package: Path, relative: str) -> set[str]:
     directory = relative.rsplit("/", 1)[0].split("/") if "/" in relative else []
     package_name = "comfyui_h3_context"
     found: set[str] = set()
-    for node in ast.walk(ast.parse((package / relative).read_text(encoding="utf-8"))):
+    tree = ast.parse((package / relative).read_text(encoding="utf-8"))
+    if outside_linux_blocks:
+        for node in list(ast.walk(tree)):
+            if isinstance(node, ast.If) and ast.unparse(node.test) == "sys.platform == 'linux'":
+                node.body = []
+    for node in ast.walk(tree):
         names: list[list[str]] = []
         if isinstance(node, ast.ImportFrom):
             if node.level:
@@ -564,30 +629,92 @@ def test_package_imports_preserves_leaf_modules_and_package_boundary(
     assert _package_imports(package, "adapters/subject.py") == expected
 
 
-def test_a_subject_imports_no_unbound_package_module_beyond_the_pinned_pairs() -> None:
-    """A module a qualification subject starts to import is bound, or pinned here with its reason.
-
-    The qualification binds a closed list of files by content. When a subject begins to import a
-    new package module whose code reaches the executed program, the list must grow with it and
-    the qualification be reissued by execution: `core/clip_audio.py` (each audio run's gain and
-    fades) was first imported by the render graph without joining the list, so a change to that
-    arithmetic would have left the old qualification standing. Adding a pair here instead is a
-    claim that the imported module cannot change rendered output; make it only with that reason.
-    """
-
+def _unbound_import_findings(
+    package: Path,
+    host: HostClass,
+    dispatch: frozenset[tuple[str, str]] = _LINUX_DISPATCH_IMPORTS,
+) -> list[tuple[str, str, str]]:
+    """What one profile's files import that the profile does not bind and nothing excuses."""
     from comfyui_h3_context.adapters import authoring_renderer_qualification as qualification
 
-    package = qualification._PACKAGE
-    subjects = set(qualification._IMPLEMENTATION_PATHS)
+    subjects = set(qualification._PROFILE_PATHS[host])
     pairs = {
         (importer, imported)
         for importer in subjects
         for imported in _package_imports(package, importer)
         if imported not in subjects
     }
-    assert sorted(pairs - _UNBOUND_SUBJECT_IMPORTS) == []
+    excused = set(_UNBOUND_SUBJECT_IMPORTS)
+    findings: list[tuple[str, str, str]] = []
+    if host is HostClass.WINDOWS_X86_64:
+        # CRITICAL: a Linux dispatch is excused on Windows only while the module is bound by the
+        # Linux profile and Windows cannot reach the import. Without either, unbound code renders.
+        excused |= dispatch
+        for importer, imported in dispatch:
+            if imported not in qualification._LINUX_IMPLEMENTATION_PATHS:
+                findings.append(("not_bound_by_the_linux_profile", importer, imported))
+            if imported in _package_imports(package, importer, outside_linux_blocks=True):
+                findings.append(("imported_outside_a_linux_block", importer, imported))
+    findings += [("unbound", *pair) for pair in pairs - excused]
     # A pinned pair that no longer exists is removed, so the list never admits an edge unseen.
-    assert sorted(_UNBOUND_SUBJECT_IMPORTS - pairs) == []
+    findings += [("stale_pin", *pair) for pair in excused - pairs]
+    return sorted(findings)
+
+
+@pytest.mark.parametrize("host", [HostClass.WINDOWS_X86_64, HostClass.LINUX_X86_64])
+def test_a_subject_imports_no_unbound_package_module_beyond_the_pinned_pairs(
+    host: HostClass,
+) -> None:
+    """A module a qualification subject starts to import is bound, or pinned here with its reason.
+
+    The qualification binds a closed list of files by content, one list per host class. When a
+    subject begins to import a new package module whose code reaches the executed program, the
+    list must grow with it and the qualification be reissued by execution: `core/clip_audio.py`
+    (each audio run's gain and fades) was first imported by the render graph without joining the
+    list, so a change to that arithmetic would have left the old qualification standing. Adding a
+    pair here instead is a claim that the imported module cannot change rendered output; make it
+    only with that reason.
+    """
+
+    from comfyui_h3_context.adapters import authoring_renderer_qualification as qualification
+
+    assert _unbound_import_findings(qualification._PACKAGE, host) == []
+
+
+@pytest.mark.parametrize("fault", ["linux_only_import", "outside_its_block", "not_linux_bound"])
+def test_the_unbound_import_guard_can_fail(tmp_path: Path, fault: str) -> None:
+    from comfyui_h3_context.adapters import authoring_renderer_qualification as qualification
+
+    package = tmp_path / "comfyui_h3_context"
+    for part in ("adapters", "core"):
+        shutil.copytree(
+            qualification._PACKAGE / part,
+            package / part,
+            ignore=shutil.ignore_patterns("__pycache__"),
+        )
+    shutil.copyfile(qualification._PACKAGE / "__init__.py", package / "__init__.py")
+    host, dispatch = HostClass.WINDOWS_X86_64, _LINUX_DISPATCH_IMPORTS
+    if fault == "linux_only_import":
+        host = HostClass.LINUX_X86_64
+        importer = "adapters/posix_render_job.py"
+        expected = ("unbound", importer, "adapters/media_runtime_manager.py")
+        with (package / importer).open("ab") as stream:
+            stream.write(b"\nfrom . import media_runtime_manager\n")
+    elif fault == "outside_its_block":
+        importer = "adapters/authoring_render_probe.py"
+        expected = ("imported_outside_a_linux_block", importer, "adapters/posix_render_job.py")
+        source = (package / importer).read_bytes()
+        assert source.count(b'sys.platform == "linux"') == 1
+        (package / importer).write_bytes(
+            source.replace(b'sys.platform == "linux"', b'sys.platform == "win32"')
+        )
+    else:
+        pair = (
+            "adapters/authoring_native_renderer.py",
+            "adapters/authoring_renderer_qualification.py",
+        )
+        expected, dispatch = ("not_bound_by_the_linux_profile", *pair), dispatch | {pair}
+    assert expected in _unbound_import_findings(package, host, dispatch)
 
 
 def test_implementation_fingerprint_preserves_cross_checkout_newlines_and_bounds(
@@ -637,3 +764,91 @@ def test_native_probe_requires_its_exact_live_render_control(tmp_path: Path) -> 
     )
     with pytest.raises(RenderServiceError, match="runtime_unavailable"):
         backend.probe(path=tmp_path / "output.mp4", control=object())
+
+
+@pytest.mark.skipif(sys.platform not in {"win32", "linux"}, reason="no render enforcement backend")
+def test_one_full_hd_picture_shown_twice_renders_inside_the_job_ceiling(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The product's own tool job: one 1920x1080 picture in two clips of five seconds each."""
+    import time
+    from array import array
+    from types import SimpleNamespace
+
+    from test_m25_authoring_audio_rate_compatibility import _ffmpeg, _qualified_tools
+    from test_m25_authoring_render_graph import picture_shown_twice
+    from test_m25_authoring_render_process import process_session
+    from test_m25_render_job_leases import acquire
+
+    from comfyui_h3_context.adapters import authoring_render_executor as executor
+    from comfyui_h3_context.adapters.authoring_render_process import pin_render_executable
+    from comfyui_h3_context.adapters.authoring_render_store import RenderOutputStore
+    from comfyui_h3_context.core.av_reconstruction import qualified_ffmpeg_capability
+
+    ffmpeg, _ffprobe, _adapter = _qualified_tools(tmp_path)
+    measured: list[Any] = []
+    require = executor._require_rendered_output
+
+    def record(result: Any, stage: Any, control: Any) -> None:
+        measured.append(result)
+        require(result, stage, control)
+
+    monkeypatch.setattr(executor, "_require_rendered_output", record)
+    # Red above, blue below: the four sampled pictures must be the source's.
+    pixels = (
+        array("f", [1.0, 0.0, 0.0]) * (1920 * 540) + array("f", [0.0, 0.0, 1.0]) * (1920 * 540)
+    ).tobytes()
+    capability = qualified_ffmpeg_capability()
+    control = SimpleNamespace(deadline=time.monotonic() + 120, is_cancelled=lambda: False)
+    (tmp_path / "renders").mkdir()
+    store = RenderOutputStore(tmp_path / "renders")
+    with picture_shown_twice(1920, 1080, pixels, frames_each=120, canvas=(1920, 1080)) as bound:
+        sources = acquire(bound)
+        try:
+            stage = store.begin("render-" + "e" * 32, "sha256:" + "e" * 64)
+            prepared = executor.prepare_render_assets(
+                plan=bound.plan, sources=sources, stage=stage, control=control
+            )
+            with (
+                pin_render_executable(
+                    ffmpeg, "sha256:" + capability.ffmpeg_sha256.lower(), control=control
+                ) as renderer,
+                process_session() as session,
+            ):
+                try:
+                    executor.run_prepared_render(
+                        plan=bound.plan,
+                        prepared=prepared,
+                        renderer=renderer,
+                        session=session,
+                        control=control,
+                    )
+                finally:
+                    for result in measured:
+                        print(
+                            f"exit={result.exit_code} peak_committed={result.peak_committed_bytes}"
+                        )
+            sampled = _ffmpeg(
+                ffmpeg,
+                "-i",
+                str(stage.output_path),
+                "-vf",
+                "select=eq(n\\,24)+eq(n\\,96)+eq(n\\,144)+eq(n\\,216),scale=4:2:flags=area",
+                "-fps_mode",
+                "passthrough",
+                "-f",
+                "rawvideo",
+                "-pix_fmt",
+                "rgb24",
+                "pipe:1",
+            )
+        finally:
+            sources.release()
+            store.close()
+    assert len(sampled) == 4 * 4 * 2 * 3
+    for start in range(0, len(sampled), 4 * 2 * 3):
+        above, below = sampled[start : start + 3], sampled[start + 12 : start + 15]
+        assert above[0] > 200 and above[1] < 60 and above[2] < 60, list(above)
+        assert below[2] > 200 and below[0] < 60 and below[1] < 60, list(below)
+    if sys.platform == "win32":
+        assert measured[0].peak_committed_bytes <= (1 << 30) * 3 // 4

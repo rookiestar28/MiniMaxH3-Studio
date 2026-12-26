@@ -234,6 +234,33 @@ export async function observeFrontendHostSeamsInPage(): Promise<FrontendHostSeam
     }
     return undefined;
   };
+  // Descriptor-only, like dataDescriptor: tells a member that is absent on the whole
+  // prototype chain from a data member holding undefined and from an accessor.
+  const memberAbsent = (value: unknown, name: string): boolean => {
+    for (let depth = 0; depth < 8; depth += 1) {
+      if (value === null) return true;
+      if (typeof value !== "object" && typeof value !== "function")
+        return false;
+      if (Reflect.getOwnPropertyDescriptor(value, name) !== undefined)
+        return false;
+      value = Reflect.getPrototypeOf(value);
+    }
+    return false;
+  };
+  const ownData = (
+    value: unknown,
+    name: string,
+  ): PropertyDescriptor | undefined => {
+    if (
+      value === null ||
+      (typeof value !== "object" && typeof value !== "function")
+    )
+      return undefined;
+    const descriptor = Reflect.getOwnPropertyDescriptor(value, name);
+    return descriptor !== undefined && "value" in descriptor
+      ? descriptor
+      : undefined;
+  };
   const canvasKeyboardReady = keyboardShape(() => {
     const owner = canvasOwner();
     const element = dataDescriptor(owner, "canvas")?.value;
@@ -243,6 +270,20 @@ export async function observeFrontendHostSeamsInPage(): Promise<FrontendHostSeam
       dataDescriptor(owner, "state")?.value,
       "ghostNodeId",
     )?.value;
+    // CRITICAL: a drift check on purpose, written apart from readShape() in
+    // src/host/canvasKeyboardGuard.ts. Frontend 1.62 dropped _ghostKeyHandler, so the
+    // canvas is also ready in that idle shape: the member absent, no placement id, the
+    // _ghostPlacementBlocked flag a boolean, and _finishGhostPlacement an own member
+    // that is not a function. Dropping this branch reports a healthy 1.62 host as
+    // drifted, and admitting anything looser hides a real key-containment drift.
+    const placementFlag = ownData(owner, "_ghostPlacementBlocked");
+    const placementFinish = ownData(owner, "_finishGhostPlacement");
+    const idleFrontend162 =
+      memberAbsent(owner, "_ghostKeyHandler") &&
+      ghostId === null &&
+      typeof placementFlag?.value === "boolean" &&
+      placementFinish !== undefined &&
+      typeof placementFinish.value !== "function";
     return (
       element instanceof HTMLCanvasElement &&
       element.ownerDocument === document &&
@@ -252,7 +293,8 @@ export async function observeFrontendHostSeamsInPage(): Promise<FrontendHostSeam
       ((ghost === null && ghostId === null) ||
         (typeof ghost === "function" &&
           (typeof ghostId === "string" ||
-            (typeof ghostId === "number" && Number.isFinite(ghostId)))))
+            (typeof ghostId === "number" && Number.isFinite(ghostId)))) ||
+        idleFrontend162)
     );
   });
   const graph = app.graph as Record<string, unknown> | undefined;

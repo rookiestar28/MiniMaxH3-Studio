@@ -5,6 +5,7 @@
 
 import {
   decodeAuthoringProjection,
+  decodeAuthoringRefusal,
   decodeAuthoringSnap,
   decodeTimelineHistoryProjection,
   decodeTimelineHistoryProjectionV2,
@@ -22,6 +23,16 @@ import {
   type TimelineReceipt,
   type TimelineReceiptV2,
 } from "../contracts/authoringWorkbenchCodec";
+import {
+  REFERENCE_CONVERSION_ROUTE,
+  decodeReferenceConversionError,
+  decodeReferenceConversionStatus,
+  encodeReferenceConversionCancel,
+  encodeReferenceConversionRequest,
+  requireReferenceConversionJob,
+  requireReferenceConversionWorkspace,
+  type ReferenceConversionStatus,
+} from "../contracts/referenceConversionCodec";
 
 export const AUTHORING_ACTION_ROUTE = "/h3-context/v1/authoring/action";
 
@@ -46,12 +57,29 @@ const statusCodes = {
 export class AuthoringClientError extends Error {
   readonly code: string;
   readonly status: number;
+  // The closed reason a refused request carries in its body, when it carries a valid one. It is
+  // set only for a refusal and never changes `code` or `status`, which every caller compares.
+  readonly refusal: string | undefined;
 
-  constructor(code: string, status: number) {
+  constructor(code: string, status: number, refusal?: string) {
     super(code);
     this.name = "AuthoringClientError";
     this.code = code;
     this.status = status;
+    this.refusal = refusal;
+  }
+}
+
+async function refusalReason(
+  response: FetchResponse,
+): Promise<string | undefined> {
+  // CRITICAL: never use `responseBody()` here. Its throw (`response_body_unavailable`) means the
+  // outcome of a mutation is unknown and starts a reconcile read, while a refusal means the request
+  // was not applied. Any failure to read or decode the body leaves the reason undefined.
+  try {
+    return decodeAuthoringRefusal(await response.json());
+  } catch {
+    return undefined;
   }
 }
 
@@ -355,7 +383,132 @@ export function createAuthoringActionClient({
       throw new AuthoringClientError(
         code ?? "internal_failure",
         response.status,
+        await refusalReason(response),
       );
     },
   };
 }
+
+// -------------------------------------------------------------------------- reference conversion
+// The conversion job's own client: create, status and cancel. A refusal keeps its closed code; a
+// body that is not the closed shape is a contract failure and never reads as progress. It lives in
+// this module because this is the one module that talks to the authoring routes.
+
+export type ReferenceConversionFetch = (
+  path: string,
+  init: RequestInit,
+) => Promise<{ ok: boolean; status: number; json(): Promise<unknown> }>;
+
+export class ReferenceConversionClientError extends Error {
+  readonly code: string;
+  readonly status: number;
+
+  constructor(code: string, status: number) {
+    super(code);
+    this.name = "ReferenceConversionClientError";
+    this.code = code;
+    this.status = status;
+  }
+}
+
+export function createReferenceConversionClient({
+  fetchApi,
+}: {
+  fetchApi: ReferenceConversionFetch;
+}) {
+  async function send(
+    suffix: string,
+    init: RequestInit,
+    signal: AbortSignal | undefined,
+    workspace: string,
+    job?: string,
+  ): Promise<ReferenceConversionStatus> {
+    let response: Awaited<ReturnType<ReferenceConversionFetch>>;
+    try {
+      response = await fetchApi(`${REFERENCE_CONVERSION_ROUTE}${suffix}`, {
+        ...init,
+        credentials: "same-origin",
+        signal,
+      });
+    } catch {
+      // No reply was decoded: the job may or may not have changed. Its own code, never a refusal.
+      throw new ReferenceConversionClientError("transport_failure", 0);
+    }
+    let body: unknown;
+    try {
+      body = await response.json();
+    } catch {
+      throw new ReferenceConversionClientError(
+        "contract_failure",
+        response.status,
+      );
+    }
+    if (response.status !== 200) {
+      let code: string;
+      try {
+        code = decodeReferenceConversionError(body);
+      } catch {
+        // A proxy page or a bodiless answer says nothing about the job: the poll may retry it.
+        throw new ReferenceConversionClientError(
+          "transport_failure",
+          response.status,
+        );
+      }
+      throw new ReferenceConversionClientError(code, response.status);
+    }
+    let status: ReferenceConversionStatus;
+    try {
+      status = decodeReferenceConversionStatus(body);
+    } catch {
+      throw new ReferenceConversionClientError("contract_failure", 200);
+    }
+    // CRITICAL: a status of another workspace or job is never adopted, whatever the body says.
+    if (
+      status.workspaceHandle !== workspace ||
+      (job !== undefined && status.jobHandle !== job)
+    )
+      throw new ReferenceConversionClientError("contract_failure", 200);
+    return status;
+  }
+
+  return Object.freeze({
+    create(workspace: string, signal?: AbortSignal) {
+      return send(
+        "",
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: encodeReferenceConversionRequest(workspace),
+        },
+        signal,
+        workspace,
+      );
+    },
+    status(job: string, workspace: string, signal?: AbortSignal) {
+      return send(
+        `/${requireReferenceConversionJob(job)}?workspace_handle=${requireReferenceConversionWorkspace(workspace)}`,
+        { method: "GET", headers: { accept: "application/json" } },
+        signal,
+        workspace,
+        job,
+      );
+    },
+    cancel(job: string, workspace: string, signal?: AbortSignal) {
+      return send(
+        `/${requireReferenceConversionJob(job)}/cancel`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: encodeReferenceConversionCancel(workspace),
+        },
+        signal,
+        workspace,
+        job,
+      );
+    },
+  });
+}
+
+export type ReferenceConversionClient = ReturnType<
+  typeof createReferenceConversionClient
+>;

@@ -19,18 +19,24 @@ import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+from decimal import Decimal
 from pathlib import Path
 from typing import Protocol
 
+from ..core.av_reconstruction import qualified_ffmpeg_capability
 from ..core.canonical import canonical_fingerprint
+from ..core.media_host_class import HostClass, running_host_class
 from .av_reconstruction_media import AVMediaAdapterError, QualifiedAVMediaAdapter
 from .composition_root import MEDIA_RUNTIME, component
+from .executable_admission import executable_pin_scope, pin_exact_executable
 from .media_runtime_resolution import (
     MediaRuntimeResolution,
     MediaRuntimeResolver,
     ResolutionState,
     SourceKind,
 )
+from .media_scratch_session import process_session_root
+from .media_subprocess import MediaProcessInvocation, ProcessStatus, SubprocessMediaRunner
 
 FEATURES = ("import", "preview", "derivatives", "assembly", "render")
 ACTIVATION_DEADLINE_SECONDS = 60.0
@@ -96,12 +102,51 @@ def binding_identity(resolution: MediaRuntimeResolution) -> str:
 
 
 def _construct_adapter(ffmpeg: Path, ffprobe: Path, scratch: Path) -> QualifiedAVMediaAdapter:
+    # IMPORTANT: the adapter gets this process's own session directory, never the shared scratch
+    # root. Every media lease is made under the adapter's root, and only a session can be told
+    # apart from a live process's files by its held lock. Passing `scratch` here would put each
+    # lease back at the shared root, where one process's sweep cannot tell a live lease from a
+    # dead one. The binding keeps the stable root (`_apply`), so its identity does not change
+    # with the random session name. This factory is also the seam tests replace.
     return QualifiedAVMediaAdapter(
         ffmpeg_path=ffmpeg,
         ffprobe_path=ffprobe,
-        scratch_root=scratch,
+        scratch_root=process_session_root(scratch),
         clock_ms=lambda: int(time.time() * 1000),
     )
+
+
+def linux_execution_check(ffprobe: Path) -> None:
+    """Run the pinned `ffprobe -version` once; raises when this system cannot run the build.
+
+    A BtbN build links FFmpeg statically but the C runtime dynamically, so a host with an older or
+    missing glibc passes the digest admission and then fails to load. The check turns that into
+    one typed activation failure instead of a failure on the user's first import or preview.
+
+    CRITICAL: this runs only on a Linux host class (see `build_media_runtime_manager`).
+    Windows activation must keep issuing no extra process and no extra pin.
+    """
+
+    # The running class's own pin: another class's digest would refuse its admitted pair.
+    digest = qualified_ffmpeg_capability(running_host_class()).ffprobe_sha256
+    locator = str(ffprobe)
+    with executable_pin_scope(), pin_exact_executable(ffprobe, digest):
+        capture = SubprocessMediaRunner().run(
+            MediaProcessInvocation(
+                tool="ffprobe",
+                argv=(locator, "-version"),
+                executable=locator,
+                protocol_whitelist=("file",),
+                format_whitelist=("mov",),
+                codec_whitelist=("h264",),
+                timeout_seconds=Decimal("15"),
+                max_stdout_bytes=64 * 1024,
+                max_stderr_bytes=64 * 1024,
+                start_new_session=True,
+            )
+        )
+    if capture.status is not ProcessStatus.SUCCEEDED or capture.exit_code != 0:
+        raise RuntimeError("media_tools_cannot_run")
 
 
 class PreviewPublication:
@@ -152,9 +197,11 @@ class MediaRuntimeManager:
         busy_probes: tuple[Callable[[], bool], ...] = (),
         thread_starter: Callable[[Callable[[], None]], None] = _start_daemon,
         clock: Callable[[], float] = time.monotonic,
+        execution_check: Callable[[Path], None] | None = None,
     ) -> None:
         self._resolver = resolver
         self._adapter_factory = adapter_factory
+        self._execution_check = execution_check
         self._publisher: Publisher = publisher if publisher is not None else PreviewPublication()
         self._busy_probes = busy_probes
         self._thread_starter = thread_starter
@@ -457,6 +504,13 @@ class MediaRuntimeManager:
         if ffmpeg is None or ffprobe is None or scratch is None:
             raise ValueError("a located resolution carries its pair")
         identity = binding_identity(resolution)
+        if self._execution_check is not None:
+            try:
+                self._execution_check(ffprobe)
+            except Exception:  # noqa: BLE001 - a build that cannot run is one reported state
+                with self._condition:
+                    self._state.failure = "activation_failed"
+                return None
         try:
             adapter = self._adapter_factory(ffmpeg, ffprobe, scratch)
         except (AVMediaAdapterError, OSError, RuntimeError, TypeError, ValueError):
@@ -516,10 +570,19 @@ def _derivative_busy() -> bool:
     return authoring_media_lease_generation_busy()
 
 
+def _is_linux_class(host: HostClass | None) -> bool:
+    return host is not None and host.value.startswith("linux-")
+
+
 def build_media_runtime_manager(*, resolver: MediaRuntimeResolver) -> MediaRuntimeManager:
     """Construct the process manager. Called only by the composition root; performs no I/O."""
 
-    return MediaRuntimeManager(resolver=resolver, busy_probes=(_preview_busy, _derivative_busy))
+    return MediaRuntimeManager(
+        resolver=resolver,
+        busy_probes=(_preview_busy, _derivative_busy),
+        # The execution check is Linux-only by construction: every Linux class gets it, no other.
+        execution_check=(linux_execution_check if _is_linux_class(running_host_class()) else None),
+    )
 
 
 media_runtime_manager = component(MEDIA_RUNTIME, MediaRuntimeManager)
@@ -535,5 +598,6 @@ __all__ = [
     "PreviewPublication",
     "binding_identity",
     "build_media_runtime_manager",
+    "linux_execution_check",
     "media_runtime_manager",
 ]

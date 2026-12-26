@@ -13,10 +13,17 @@ import copy
 import hashlib
 import json
 import secrets
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, cast
 
 import pytest
+from host_class_fixture import answering_host_class
+from test_media_pin_identity_change import (
+    _PREVIOUS_BUILD,
+    _PREVIOUS_FFMPEG_SHA256,
+    _PREVIOUS_FFPROBE_SHA256,
+)
 from test_production_import import (
     _JOINED_PARTS,
     _JOINED_SHOTS,
@@ -48,6 +55,8 @@ from comfyui_h3_context.core.m26_assembly import (
     decode_production_seam_report,
     mint_m26_assembly_authorization,
 )
+from comfyui_h3_context.core.media_host_class import HostClass
+from comfyui_h3_context.core.media_tool_pins import MEDIA_TOOL_PINS
 from comfyui_h3_context.core.production_duration import SegmentationPolicyV1
 from comfyui_h3_context.core.production_import import (
     ProductionContinuationBoundaryReceiptV1,
@@ -149,17 +158,35 @@ def _measurement(value: object) -> SeamMeasurementV1 | str:
 
 def _cut_subject_execution(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Any:
     _fixed_tokens(monkeypatch)
-    _c, _p, _r, _w, authority, sequence, receipts = _m26_subject(SegmentationPolicyV1.FIXED_15)
-    store = PrivateSegmentArtifactStore(tmp_path / "artifacts", clock_ms=lambda: 2_000)
-    runtime, _bridge = _m26_runtime(tmp_path, store)
-    return _m26_execute(
-        runtime=runtime,
-        authority=authority,
-        sequence=sequence,
-        receipts=receipts,
-        clock=_M26Clock(),
-        seam_measurer=_m26_measure(_seam(1_000, 2_000)),
+    # The golden was recorded with the windows-x86_64 pair, and an assembly plan rightly names
+    # the pair of the host that runs it (core/media_tool_pins.py). The golden's subject is the
+    # report's bytes, not the host, so one class is answered and every host proves the same
+    # bytes. A golden per host, or a skip, would leave the other hosts proving nothing.
+    # IMPORTANT: an assembly plan names the pair's build and digests, so the pin row is answered
+    # too: the one the golden was recorded with. A re-pin must not regenerate the golden; that the
+    # old bytes still hold under the old row is the proof that only the pin moved.
+    row = MEDIA_TOOL_PINS[HostClass.WINDOWS_X86_64]
+    recorded_with = replace(
+        row,
+        distribution="gyan.dev-full_build",
+        profile_component=f"gyan-full-{_PREVIOUS_BUILD}",
+        build_version=_PREVIOUS_BUILD,
+        ffmpeg_sha256=_PREVIOUS_FFMPEG_SHA256,
+        ffprobe_sha256=_PREVIOUS_FFPROBE_SHA256,
     )
+    with monkeypatch.context() as recorded, answering_host_class(HostClass.WINDOWS_X86_64):
+        recorded.setitem(MEDIA_TOOL_PINS, HostClass.WINDOWS_X86_64, recorded_with)
+        _c, _p, _r, _w, authority, sequence, receipts = _m26_subject(SegmentationPolicyV1.FIXED_15)
+        store = PrivateSegmentArtifactStore(tmp_path / "artifacts", clock_ms=lambda: 2_000)
+        runtime, _bridge = _m26_runtime(tmp_path, store)
+        return _m26_execute(
+            runtime=runtime,
+            authority=authority,
+            sequence=sequence,
+            receipts=receipts,
+            clock=_M26Clock(),
+            seam_measurer=_m26_measure(_seam(1_000, 2_000)),
+        )
 
 
 def test_the_golden_covers_the_cut_cases_and_every_unmeasured_reason() -> None:

@@ -67,13 +67,13 @@ def test_complete_composition_source_span_reaches_lease_decoder(frames: int, kin
         ("workspaceRevision", True),
         ("runtimeEpoch", -1),
         ("sourceEndFrame", 0),
-        ("sourceStartFrame", 512),
+        ("sourceStartFrame", 1_800),
         ("derivativeKind", "waveform"),
         ("derivativeKind", "font_subset"),
         ("profileFingerprint", "sha256:" + "0" * 64),
         ("assetId", "../private"),
         ("publicFingerprint", "private"),
-        ("sourceEndFrame", 513),
+        ("sourceEndFrame", 1_801),
     ],
 )
 def test_create_rejects_unsupported_or_unbounded_fields(key: str, value: object) -> None:

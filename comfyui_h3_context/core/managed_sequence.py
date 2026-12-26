@@ -11,6 +11,13 @@ from enum import Enum
 from typing import TypeGuard
 
 from .canonical import binary64_token, canonical_bytes, canonical_fingerprint
+from .canvas_model_patches import (
+    CanvasModelPatchError,
+    ModelPatchV1,
+    check_model_patches,
+    model_patches_from_wire,
+    model_patches_to_wire,
+)
 from .contracts import TaskMode
 from .generation_profile import TASK_MODE_FAMILY, ModeFamily
 from .guide_conformance import GuideReadiness
@@ -222,14 +229,15 @@ class ManagedSequenceSegmentAuthorizationV1:
                 "predecessor_cut_receipt_fingerprint",
             )
         if continuation:
-            # A continuous join needs a predecessor, the fixed pin and trim, and whole shown seconds
-            # the trained ceiling allows (the pinned ceiling is 13 s, not the cut ceiling of 15 s).
+            # A continuous join needs a tail to pin (the previous segment's, or, for segment 1, the
+            # video the authorization names), the fixed pin and trim, and whole shown seconds the
+            # trained ceiling allows (the pinned ceiling is 13 s, not the cut ceiling of 15 s).
             # IMPORTANT: ``frame_count`` stays what the segment's materialization receipt carries,
             # the length a CUT of the shown duration would have, so the receipt, the Context report
             # and every cut check keep their meaning. The length the model actually generates is
             # derived from the shown seconds (``generated_frames``), never copied from here.
             if (
-                self.predecessor_segment_id is None
+                (self.predecessor_segment_id is None) != (self.ordinal == 1)
                 or self.pin_frames != PIN_FRAMES
                 or self.head_trim_frames != PIN_FRAMES
                 or self.duration_milliseconds % 1000 != 0
@@ -364,6 +372,9 @@ class GenerationAccelerationV1:
 
 
 CANVAS_PARAMETERS_SCHEMA = "h3.context.canvas_parameters.v1"
+# The same record when the user's canvas also carries model patches. A record without patches is
+# always v1, byte for byte, so an authorization that carries none keeps its fingerprint.
+CANVAS_PARAMETERS_V2_SCHEMA = "h3.context.canvas_parameters.v2"
 _CANVAS_TEXT_MAXIMUM = 80
 _CANVAS_TEXT_FIELDS = (
     "sampler_name",
@@ -406,8 +417,17 @@ class CanvasParametersV1:
     weight_dtype: str | None = None
     clip_device: str | None = None
     ref_image_size: str | None = None
+    # The nodes the user added to the model path, in canvas order, and how many of the leading
+    # ones the canvas's scheduler also passes through. Present together or not at all.
+    model_patches: tuple[ModelPatchV1, ...] = ()
+    scheduler_patches: int = 0
 
     def __post_init__(self) -> None:
+        if self.model_patches or self.scheduler_patches:
+            try:
+                check_model_patches(self.model_patches, self.scheduler_patches)
+            except CanvasModelPatchError as exc:
+                raise ManagedSequenceError("canvas_parameters") from exc
         for name in _CANVAS_TEXT_FIELDS:
             value = getattr(self, name)
             if value is not None and (
@@ -426,22 +446,33 @@ class CanvasParametersV1:
                 raise ManagedSequenceError("canvas_parameters")
         # An empty record would be a second spelling of "nothing was set", and one side of an
         # explicit size is no size.
-        if all(getattr(self, name) is None for name in _CANVAS_FIELDS) or (
-            (self.width is None) != (self.height is None)
-        ):
+        if (
+            all(getattr(self, name) is None for name in _CANVAS_FIELDS) and not self.model_patches
+        ) or ((self.width is None) != (self.height is None)):
             raise ManagedSequenceError("canvas_parameters")
 
     @classmethod
     def from_wire(cls, raw: object) -> CanvasParametersV1:
-        if (
-            type(raw) is not dict
-            or raw.get("schema") != CANVAS_PARAMETERS_SCHEMA
-            or not set(raw) <= {"schema", *_CANVAS_FIELDS}
+        if type(raw) is not dict or any(value is None for value in raw.values()):
             # A null is not another way to leave a value out.
-            or any(value is None for value in raw.values())
+            raise ManagedSequenceError("canvas_parameters")
+        schema = raw.get("schema")
+        patched = schema == CANVAS_PARAMETERS_V2_SCHEMA
+        # IMPORTANT: v2 is the record with patches and v1 the record without. Each member of the
+        # pair is closed, so one record never has two spellings.
+        patch_members = {"model_patches", "scheduler_patches"}
+        if (
+            (schema != CANVAS_PARAMETERS_SCHEMA and not patched)
+            or not set(raw) <= {"schema", *_CANVAS_FIELDS, *(patch_members if patched else ())}
+            or (patched and not patch_members <= set(raw))
         ):
             raise ManagedSequenceError("canvas_parameters")
         values = {name: value for name, value in raw.items() if name != "schema"}
+        if patched:
+            try:
+                values["model_patches"] = model_patches_from_wire(values["model_patches"])
+            except CanvasModelPatchError as exc:
+                raise ManagedSequenceError("canvas_parameters") from exc
         for name in _CANVAS_FLOAT_BOUNDS:
             if name not in values:
                 continue
@@ -457,11 +488,18 @@ class CanvasParametersV1:
         return self.aspect_ratio is not None or self.width is not None
 
     def to_wire(self) -> dict[str, object]:
-        wire: dict[str, object] = {"schema": CANVAS_PARAMETERS_SCHEMA}
+        wire: dict[str, object] = {
+            "schema": CANVAS_PARAMETERS_V2_SCHEMA
+            if self.model_patches
+            else CANVAS_PARAMETERS_SCHEMA
+        }
         for name in _CANVAS_FIELDS:
             value = getattr(self, name)
             if value is not None:
                 wire[name] = binary64_token(value) if name in _CANVAS_FLOAT_BOUNDS else value
+        if self.model_patches:
+            wire["model_patches"] = model_patches_to_wire(self.model_patches)
+            wire["scheduler_patches"] = self.scheduler_patches
         return wire
 
 
@@ -492,6 +530,8 @@ class ManagedSequenceAuthorizationV1:
     asset_choice_fingerprint: str | None = dataclass_field(default=None, kw_only=True)
     # The values the user set on the canvas, or None when it was left as the template has it.
     canvas_parameters: CanvasParametersV1 | None = dataclass_field(default=None, kw_only=True)
+    # The content fingerprint of the video segment 1 continues, or None when there is none.
+    opening_source_fingerprint: str | None = dataclass_field(default=None, kw_only=True)
 
     def __post_init__(self) -> None:
         if self.schema != MANAGED_SEQUENCE_AUTHORIZATION_SCHEMA:
@@ -517,6 +557,8 @@ class ManagedSequenceAuthorizationV1:
             and type(self.canvas_parameters) is not CanvasParametersV1
         ):
             raise ManagedSequenceError("canvas_parameters")
+        if self.opening_source_fingerprint is not None:
+            _fingerprint(self.opening_source_fingerprint, "opening_source_fingerprint")
         if self.max_concurrency != 1:
             raise ManagedSequenceError("concurrency")
         if self.explicit_intent != "generate_approved_sequence":
@@ -550,6 +592,13 @@ class ManagedSequenceAuthorizationV1:
                 # The tail a successor consumes is the last 39 frames of whole shown seconds
                 # (``24 * S - 39``); a fractional predecessor has no such window.
                 raise ManagedSequenceError("segment_continuation")
+        # CRITICAL: a row read alone cannot tell whether its sequence has a video to continue, so
+        # this is where the two must agree. A joined segment 1 without one has no tail to pin; a
+        # cut segment 1 beside one would generate a film that ignores the user's video.
+        if (self.opening_source_fingerprint is not None) != (
+            self.segments[0].join_policy == JOIN_CONTINUATION_V1
+        ):
+            raise ManagedSequenceError("opening_source")
         if len(canonical_bytes(self.to_wire())) > 262_144:
             raise ManagedSequenceError("authorization_size")
 
@@ -579,6 +628,8 @@ class ManagedSequenceAuthorizationV1:
             wire["asset_choice_fingerprint"] = self.asset_choice_fingerprint
         if self.canvas_parameters is not None:
             wire["canvas_parameters"] = self.canvas_parameters.to_wire()
+        if self.opening_source_fingerprint is not None:
+            wire["opening_source_fingerprint"] = self.opening_source_fingerprint
         return wire
 
 
@@ -1061,6 +1112,116 @@ def _successful_slot(slot: SequenceSlotV1) -> bool:
         slot.state in {SequenceSlotStateV1.SUCCEEDED, SequenceSlotStateV1.REUSED}
         and slot.terminal_fingerprint is not None
         and slot.artifact_receipt_fingerprint is not None
+    )
+
+
+_HOST_OWNED_ACTIVE_SLOT_STATES = frozenset(
+    {
+        SequenceSlotStateV1.SUBMITTED,
+        SequenceSlotStateV1.RUNNING,
+        SequenceSlotStateV1.ARTIFACT_VERIFIED,
+    }
+)
+
+
+def settleable_unknown_slot(slot: SequenceSlotV1) -> bool:
+    """Whether the slot holds unknown ownership, with or without a recorded prompt id.
+
+    CRITICAL: this alone never proves the host holds nothing, and neither does the parent's own
+    prompt id, recorded or missing. The coordinator can have recorded the submission before the
+    parent did, and a recorded prompt can still be running on the host. Settling needs the child
+    owner's answer as well (``given_up_children`` of Cancel and of the lease expiry); only a slot
+    whose child owner has given up on it is settled without an observation. A wrong settlement
+    releases the only authority able to accept a result the host may still produce.
+    """
+
+    return slot.state is SequenceSlotStateV1.UNKNOWN_OWNERSHIP
+
+
+def settles_given_up_child(before: ManagedSequenceV1, candidate: ManagedSequenceV1) -> bool:
+    """Whether ``candidate`` drops an active segment whose child owner has given up on it.
+
+    IMPORTANT: the slot is ``unknown_ownership`` in the candidate. There is no abandoned state:
+    the product does not know whether the host ran the prompt, so it never claims a result, and
+    the projection keeps its shape and its recorded prompt id. What changes is that the active
+    segment and the parent's reservations are released, which is what lets the parent retire. A
+    slot the parent still held as submitted, running or verified is turned into unknown by the
+    same candidate (``settle_cancelled_given_up_child``), never by this predicate alone.
+    """
+
+    active = before.active_segment_id
+    if active is None or candidate.active_segment_id is not None:
+        return False
+    before_slot = next((row for row in before.slots if row.segment_id == active), None)
+    candidate_slot = next((row for row in candidate.slots if row.segment_id == active), None)
+    return (
+        before_slot is not None
+        and candidate_slot is not None
+        and (
+            settleable_unknown_slot(before_slot)
+            or before_slot.state in _HOST_OWNED_ACTIVE_SLOT_STATES
+        )
+        and candidate_slot.state is SequenceSlotStateV1.UNKNOWN_OWNERSHIP
+    )
+
+
+def settle_cancelled_given_up_child(
+    sequence: ManagedSequenceV1,
+    *,
+    expected_revision: int,
+    given_up_children: frozenset[str],
+) -> ManagedSequenceV1:
+    """Finish a Cancel that had to keep a host-owned child, once the child owner has given up on it.
+
+    Cancel keeps `active_segment_id` and the reservations while the child owner still holds the
+    child (it answered "held"). This is the later step: the child owner now says it holds nothing
+    the product can still accept (the host reported the terminal, or the child's own bounded wait
+    ended), so the parent releases its own resources. Anything else returns the sequence
+    unchanged.
+
+    CRITICAL: only a cancelled parent gets here. A live or paused parent is settled by the lease
+    expiry and then by Cancel, never by this transition: a segment that is still submitted,
+    running or verified on a parent that was not cancelled has a client that can report its
+    terminal, and turning it into unknown first would refuse that report.
+
+    CRITICAL: nothing here claims a result. The slot keeps its recorded prompt id (a slot the
+    parent still held as submitted, running or verified becomes `unknown_ownership` with its
+    receipt fingerprint untouched) and a result that arrives after this transition is refused by
+    the parent as before. Only the active segment and the reservations go, which is what lets the
+    parent retire. A verified artifact is not touched: the release frees accounting and records,
+    never the bytes of the host output or of the private artifact store.
+    """
+
+    _require_revision(sequence, expected_revision)
+    active = sequence.active_segment_id
+    if (
+        sequence.state is not ManagedSequenceStateV1.CANCELLED
+        or active is None
+        or active not in given_up_children
+    ):
+        return sequence
+    index = next((i for i, row in enumerate(sequence.slots) if row.segment_id == active), None)
+    if index is None:
+        return sequence
+    slot = sequence.slots[index]
+    slots = sequence.slots
+    if slot.state in _HOST_OWNED_ACTIVE_SLOT_STATES:
+        slots = (
+            slots[:index]
+            + (replace(slot, state=SequenceSlotStateV1.UNKNOWN_OWNERSHIP),)
+            + slots[index + 1 :]
+        )
+    elif not settleable_unknown_slot(slot):
+        return sequence
+    ledger = sequence.ledger_reservation
+    artifact = sequence.artifact_reservation
+    return replace(
+        sequence,
+        revision=sequence.revision + 1,
+        slots=slots,
+        active_segment_id=None,
+        ledger_reservation=None if ledger is None else replace(ledger, released=True),
+        artifact_reservation=None if artifact is None else replace(artifact, released=True),
     )
 
 
@@ -1620,11 +1781,17 @@ def prepare_sequence_child(
         raise ManagedSequenceError("materialization_drift")
     # F18: only a continuous join can degrade, and only the server's own handle store names the
     # reason (the service observes it). The execution still names the authorized receipt.
-    if degraded_join_reason is not None and authority.join_policy != JOIN_CONTINUATION_V1:
+    # Segment 1's join to the user's video never degrades: its tail is read again instead.
+    if degraded_join_reason is not None and (
+        authority.join_policy != JOIN_CONTINUATION_V1 or index == 0
+    ):
         raise ManagedSequenceError("degraded_join_not_continuous")
     if index == 0:
         if predecessor_terminal_fingerprint is not None:
             raise ManagedSequenceError("predecessor_evidence")
+        # The video segment 1 continues stands where a predecessor's terminal state would. It is
+        # the authorization's (None without one), never the request's.
+        predecessor_terminal_fingerprint = sequence.authorization.opening_source_fingerprint
     else:
         previous = sequence.slots[index - 1]
         if (
@@ -2348,6 +2515,7 @@ def expire_managed_sequence_lease(
     *,
     expected_revision: int,
     now: float,
+    given_up_children: frozenset[str] = frozenset(),
 ) -> ManagedSequenceV1:
     _require_revision(sequence, expected_revision)
     if sequence.state in {ManagedSequenceStateV1.CANCELLED, ManagedSequenceStateV1.SUCCEEDED}:
@@ -2389,6 +2557,14 @@ def expire_managed_sequence_lease(
                 + slots[index + 1 :]
             )
             state = ManagedSequenceStateV1.PAUSED_UNKNOWN_OWNERSHIP
+            if settleable_unknown_slot(slot) and slot.segment_id in given_up_children:
+                # IMPORTANT: the child owner has given up on this child (no prompt was ever
+                # recorded by either owner, or its own bounded wait is over). The
+                # lease-transition owner settles the child by its own record; the slot keeps
+                # unknown ownership and its prompt id. Both owners must agree: the coordinator can
+                # record a submission before the parent does, and that child is host-owned (see
+                # the guard in `cancel_managed_sequence`).
+                active_segment_id = None
         elif slot.state in {SequenceSlotStateV1.PREPARED, SequenceSlotStateV1.BOUND}:
             # CRITICAL: no prompt exists in these states. The lease-transition owner releases the
             # exact Context/Production/ManagedRun resources before publishing this reset; retaining
@@ -2478,11 +2654,20 @@ def retry_managed_sequence_segment(
 
 
 def cancel_managed_sequence(
-    sequence: ManagedSequenceV1, *, expected_revision: int
+    sequence: ManagedSequenceV1,
+    *,
+    expected_revision: int,
+    given_up_children: frozenset[str] = frozenset(),
 ) -> ManagedSequenceV1:
     _require_revision(sequence, expected_revision)
     if sequence.state is ManagedSequenceStateV1.CANCELLED:
-        return sequence
+        # A repeat Cancel is the one entry that can finish an earlier Cancel which had to keep a
+        # host-owned child (the child owner still held it then). Unchanged otherwise.
+        return settle_cancelled_given_up_child(
+            sequence,
+            expected_revision=expected_revision,
+            given_up_children=given_up_children,
+        )
     host_owned_states = {
         # CRITICAL: a published binding may already be invoked before submission is reported.
         # Preserve it until explicit non-ownership cleanup or the exact late host observation.
@@ -2492,7 +2677,30 @@ def cancel_managed_sequence(
         SequenceSlotStateV1.ARTIFACT_VERIFIED,
         SequenceSlotStateV1.UNKNOWN_OWNERSHIP,
     }
-    host_owned = any(row.state in host_owned_states for row in sequence.slots)
+    # CRITICAL: a slot whose child owner has given up on it is never released as host-owned and
+    # never given a result; only the parent's resources are released. Counting it as host-owned
+    # here kept `active_segment_id` and the reservations forever, so no new sequence could be
+    # authorized, whether the slot had a recorded prompt id or not.
+    # RACE this guard exists for: the coordinator records a child's submission before the parent
+    # does (a lost or refused acknowledgement), so the parent can hold unknown ownership with no
+    # prompt id while the host really runs the prompt, and a recorded prompt can still be running
+    # inside the child's bounded wait. The parent's own view of the prompt id, recorded or
+    # missing, must never settle such a slot: only a segment the child owner also confirmed as
+    # given up qualifies (`given_up_children`, answered by the coordinator from its own records).
+    # Settling on the parent's view alone would release the only authority able to accept the
+    # host's result. Any doubt keeps the slot host-owned, as before. A slot that is no longer the
+    # active segment was settled by an earlier transition (the settlement clears
+    # `active_segment_id` only after that confirmation), and stays settled.
+    host_owned = any(
+        row.state in host_owned_states
+        and not (
+            settleable_unknown_slot(row)
+            and (
+                row.segment_id in given_up_children or row.segment_id != sequence.active_segment_id
+            )
+        )
+        for row in sequence.slots
+    )
     slots = tuple(
         (
             row
@@ -2601,5 +2809,8 @@ __all__ = [
     "record_managed_sequence_terminal",
     "resume_managed_sequence",
     "retry_managed_sequence_segment",
+    "settle_cancelled_given_up_child",
+    "settleable_unknown_slot",
+    "settles_given_up_child",
     "start_managed_sequence",
 ]

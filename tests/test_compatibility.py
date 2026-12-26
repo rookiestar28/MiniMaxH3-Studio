@@ -8,10 +8,12 @@ import os
 import subprocess
 import sys
 import unittest
+from dataclasses import replace
 from pathlib import Path
 
 from comfyui_h3_context.core import (
     COMPATIBILITY_MATRIX_SCHEMA,
+    ArchitectureFamily,
     CompatibilityAssessment,
     CompatibilityMatrix,
     CompatibilityObservation,
@@ -22,6 +24,7 @@ from comfyui_h3_context.core import (
     default_compatibility_matrix,
 )
 from comfyui_h3_context.core.errors import CompatibilityError, RegistrationConflictError
+from comfyui_h3_context.core.media_host_class import HostClass
 from comfyui_h3_context.registration import register_nodes
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -35,6 +38,7 @@ def observation_for(profile_id: str) -> CompatibilityObservation:
     return CompatibilityObservation(
         profile_id=profile_id,
         platform=PlatformFamily.LINUX_WSL,
+        architecture=ArchitectureFamily.X86_64,
         python_version=CompatibilityVersion(3, 10, 12),
         host_version=CompatibilityVersion(0, 32, 0),
         host_revision="b323a345bbbfb2f3a95b5b73b68eb7919a26515e",  # pragma: allowlist secret
@@ -50,6 +54,25 @@ def observation_for(profile_id: str) -> CompatibilityObservation:
     )
 
 
+def core_observation(
+    profile_id: str, platform: PlatformFamily, architecture: ArchitectureFamily
+) -> CompatibilityObservation:
+    """An observation of a pure-core host: no host facts, so only the named facts can differ."""
+
+    return CompatibilityObservation(
+        profile_id=profile_id,
+        platform=platform,
+        architecture=architecture,
+        python_version=CompatibilityVersion(3, 10, 12),
+        host_version=None,
+        host_revision=None,
+        dependencies=(),
+        native_node_ids=(),
+        optional_imports=(),
+        foreign_registration_collisions=(),
+    )
+
+
 class CompatibilityContractTests(unittest.TestCase):
     def test_default_matrix_is_versioned_and_fingerprinted(self) -> None:
         matrix = default_compatibility_matrix()
@@ -58,7 +81,12 @@ class CompatibilityContractTests(unittest.TestCase):
         self.assertGreaterEqual(len(matrix.profiles), 2)
         self.assertEqual(
             {profile.platform for profile in matrix.profiles},
-            {PlatformFamily.LINUX_WSL, PlatformFamily.WINDOWS, PlatformFamily.ANY},
+            {
+                PlatformFamily.LINUX,
+                PlatformFamily.LINUX_WSL,
+                PlatformFamily.WINDOWS,
+                PlatformFamily.ANY,
+            },
         )
         self.assertEqual(matrix.fingerprint, default_compatibility_matrix().fingerprint)
         encoded = json.dumps(matrix.to_wire(), sort_keys=True)
@@ -80,6 +108,7 @@ class CompatibilityContractTests(unittest.TestCase):
         mismatched = CompatibilityObservation(
             profile_id=observation.profile_id,
             platform=observation.platform,
+            architecture=observation.architecture,
             python_version=observation.python_version,
             host_version=observation.host_version,
             host_revision="0" * 40,
@@ -106,6 +135,7 @@ class CompatibilityContractTests(unittest.TestCase):
         changed = CompatibilityObservation(
             profile_id=observation.profile_id,
             platform=observation.platform,
+            architecture=observation.architecture,
             python_version=observation.python_version,
             host_version=CompatibilityVersion(0, 33, 0),
             host_revision="0" * 40,
@@ -122,6 +152,7 @@ class CompatibilityContractTests(unittest.TestCase):
         observation = CompatibilityObservation(
             profile_id="comfyui-reference-0.32.0",
             platform=PlatformFamily.LINUX_WSL,
+            architecture=ArchitectureFamily.X86_64,
             python_version=CompatibilityVersion(3, 9, 18),
             host_version=CompatibilityVersion(0, 32, 0),
             host_revision="b323a345bbbfb2f3a95b5b73b68eb7919a26515e",  # pragma: allowlist secret
@@ -142,6 +173,95 @@ class CompatibilityContractTests(unittest.TestCase):
             {"python_below_minimum", "dependency_exact_mismatch", "dependency_below_minimum"},
         )
 
+    def test_a_profile_and_an_observation_must_name_the_same_architecture(self) -> None:
+        x86_64, arm64, unknown = (
+            ArchitectureFamily.X86_64,
+            ArchitectureFamily.ARM64,
+            ArchitectureFamily.UNKNOWN,
+        )
+        core = default_compatibility_matrix().profile("linux-x86_64")
+        assert core is not None
+        for wanted, observed, refused in (
+            (x86_64, x86_64, False),
+            (x86_64, arm64, True),
+            (arm64, x86_64, True),
+            (x86_64, unknown, True),
+            (arm64, unknown, True),
+            (ArchitectureFamily.ANY, x86_64, False),
+            (ArchitectureFamily.ANY, arm64, False),
+            (ArchitectureFamily.ANY, unknown, False),
+        ):
+            with self.subTest(profile=wanted.value, observed=observed.value):
+                matrix = CompatibilityMatrix(profiles=(replace(core, architecture=wanted),))
+                assessment = assess_compatibility(
+                    matrix, core_observation("linux-x86_64", PlatformFamily.LINUX, observed)
+                )
+                codes = {diagnostic.code for diagnostic in assessment.diagnostics}
+                self.assertEqual(codes, {"architecture_mismatch"} if refused else set())
+
+    def test_any_is_a_profile_value_and_unknown_an_observation_value(self) -> None:
+        with self.assertRaises(CompatibilityError):
+            core_observation("linux-x86_64", PlatformFamily.LINUX, ArchitectureFamily.ANY)
+        core = default_compatibility_matrix().profile("linux-x86_64")
+        assert core is not None
+        with self.assertRaises(CompatibilityError):
+            replace(core, architecture=ArchitectureFamily.UNKNOWN)
+
+    def test_each_profile_states_its_architecture(self) -> None:
+        self.assertEqual(
+            {
+                profile.profile_id: profile.architecture.value
+                for profile in default_compatibility_matrix().profiles
+            },
+            {
+                "linux-wsl-core": "x86_64",
+                "windows-core": "x86_64",
+                "windows-arm64": "arm64",
+                "linux-x86_64": "x86_64",
+                "linux-arm64": "arm64",
+                "comfyui-reference-0.32.0": "any",
+                "comfyui-reference-0.46.0": "any",
+            },
+        )
+
+    def test_wsl_and_native_linux_keep_their_own_profiles(self) -> None:
+        matrix = default_compatibility_matrix()
+        for profile_id, observed, codes in (
+            ("linux-wsl-core", PlatformFamily.LINUX_WSL, set()),
+            ("linux-x86_64", PlatformFamily.LINUX_WSL, {"platform_mismatch"}),
+            ("linux-x86_64", PlatformFamily.LINUX, set()),
+        ):
+            with self.subTest(profile=profile_id, observed=observed.value):
+                assessment = assess_compatibility(
+                    matrix, core_observation(profile_id, observed, ArchitectureFamily.X86_64)
+                )
+                self.assertEqual({item.code for item in assessment.diagnostics}, codes)
+
+    def test_every_media_host_class_has_exactly_one_native_profile(self) -> None:
+        # The two derivations share only id strings, so a drift in either has to turn this red.
+        profiles = default_compatibility_matrix().profiles
+        for host in HostClass:
+            with self.subTest(host=host.value):
+                system, architecture = host.value.split("-", 1)
+                matching = [
+                    profile
+                    for profile in profiles
+                    if profile.platform.value == system
+                    and profile.architecture.value == architecture
+                ]
+                self.assertEqual(len(matching), 1)
+                if host is HostClass.WINDOWS_X86_64:
+                    self.assertEqual(matching[0].profile_id, "windows-core")
+                else:
+                    self.assertEqual(matching[0].profile_id, host.value)
+
+    def test_a_matrix_of_another_schema_is_refused(self) -> None:
+        with self.assertRaises(CompatibilityError):
+            CompatibilityMatrix(
+                profiles=default_compatibility_matrix().profiles,
+                schema="h3.compatibility.matrix.v1",
+            )
+
     def test_malformed_contract_and_secret_like_values_are_rejected(self) -> None:
         with self.assertRaises(CompatibilityError):
             CompatibilityVersion.from_wire("v3.10.0")
@@ -149,6 +269,7 @@ class CompatibilityContractTests(unittest.TestCase):
             CompatibilityObservation(
                 profile_id="bad/path",
                 platform=PlatformFamily.LINUX_WSL,
+                architecture=ArchitectureFamily.X86_64,
                 python_version=CompatibilityVersion(3, 10, 0),
                 host_version=None,
                 host_revision=None,
@@ -161,6 +282,7 @@ class CompatibilityContractTests(unittest.TestCase):
             CompatibilityObservation(
                 profile_id="safe",
                 platform=PlatformFamily.LINUX_WSL,
+                architecture=ArchitectureFamily.X86_64,
                 python_version=CompatibilityVersion(3, 10, 0),
                 host_version=None,
                 host_revision=None,

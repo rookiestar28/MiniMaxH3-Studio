@@ -3,11 +3,16 @@
 from __future__ import annotations
 
 import argparse
+import calendar
+import importlib
 import re
 import subprocess
 import sys
+import types
+from collections.abc import Mapping, Sequence
+from datetime import date
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 if sys.version_info >= (3, 11):
     import tomllib
@@ -20,6 +25,58 @@ SEMVER = re.compile(
     r"^(?P<major>0|[1-9][0-9]*)\.(?P<minor>0|[1-9][0-9]*)\.(?P<patch>0|[1-9][0-9]*)$"
 )
 FULL_SHA = re.compile(r"^[0-9a-f]{40}$")
+
+
+# A pinned media tool build may be at most this many months old at the release date.
+MEDIA_PIN_MAX_AGE_MONTHS = 18
+# An explicit, dated owner exception per host class: `{"linux-x86_64": "2027-03-31"}` excuses the
+# age rule for that row through the given release date and is recorded here with its reason.
+MEDIA_PIN_AGE_EXCEPTIONS: dict[str, str] = {}
+
+
+class MediaPinSecurityException(NamedTuple):
+    """Upstream fixes that no published release build of one pinned host class holds yet."""
+
+    fix_ids: tuple[str, ...]
+    reason: str
+    expires: str  # ISO date; the last release date this entry covers
+
+
+# Open security fixes the owner accepted for a bounded time, per host class. It excuses only what
+# it lists: the age rule keeps its own table above, and the release operator's attestation names
+# this one. An empty table is the normal state.
+# Read from upstream master at e14354e603 (2026-12-26): the fixes to a demuxer, decoder, encoder or
+# filter the product uses whose unfixed code is in the pinned build. The four pins were built from
+# one upstream commit, so they miss the same fixes.
+_UNRELEASED_FIXES = (
+    "3a943f7135",
+    "efdf1824dd",
+    "d4f1093406",
+    "3d2d0fa82c",
+    "73ed3b21af",  # pragma: allowlist secret
+    "c3fb0a1192",  # pragma: allowlist secret
+    "0caba94885",
+    "3d91033988",
+    "4ed0aaec95",
+    "2ae0be4642",
+    "e7d776b16d",
+    "a2364fbe4d",  # pragma: allowlist secret
+    "9897ff07bb",
+    "3023eab071",
+)
+_UNRELEASED_REASON = (
+    "upstream memory-safety fixes that the pinned build does not yet hold; "
+    "no release build holds them"
+)
+MEDIA_PIN_SECURITY_EXCEPTIONS: dict[str, tuple[MediaPinSecurityException, ...]] = {
+    host: (MediaPinSecurityException(_UNRELEASED_FIXES, _UNRELEASED_REASON, "2027-03-26"),)
+    for host in ("linux-arm64", "linux-x86_64", "windows-arm64", "windows-x86_64")
+}
+_PIN_SHA256 = re.compile(r"^[0-9a-f]{64}$")
+_PIN_DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
+_PIN_RELEASE_PAGE = re.compile(
+    r"^https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/releases/tag/[A-Za-z0-9._-]+$"
+)
 
 
 class PublishGuardError(ValueError):
@@ -146,6 +203,165 @@ def validate_candidate_identity(current_ref: str, expected_candidate: str) -> st
     return checked_out
 
 
+def add_months(day: date, months: int) -> date:
+    """`day` plus whole calendar months, clamped to the last day of a shorter month."""
+
+    index = day.year * 12 + (day.month - 1) + months
+    year, month_index = divmod(index, 12)
+    month = month_index + 1
+    return date(year, month, min(day.day, calendar.monthrange(year, month)[1]))
+
+
+def media_pin_age_exceeded(build_date: date, release_date: date) -> bool:
+    """True when a build made on `build_date` is more than 18 months old on `release_date`."""
+
+    return release_date > add_months(build_date, MEDIA_PIN_MAX_AGE_MONTHS)
+
+
+def media_runtime_pin_currency(
+    rows: Sequence[Mapping[str, object]],
+    release_date: date,
+    *,
+    exceptions: Mapping[str, str] | None = None,
+) -> list[str]:
+    """Record and age failures of the pinned media tool rows; an empty list means current.
+
+    Pure: the caller supplies the rows and the release date, so no test reads the clock. A row is
+    refused when its record is incomplete or inconsistent, when its build date lies in the future
+    or when its age exceeds the limit without a dated exception that still covers `release_date`.
+    """
+
+    excused = MEDIA_PIN_AGE_EXCEPTIONS if exceptions is None else exceptions
+    failures: list[str] = []
+    for row in rows:
+        host = str(row.get("host", "?"))
+        try:
+            built = date.fromisoformat(str(row.get("pinned_build_date")))
+        except ValueError:
+            failures.append(f"{host}: pinned_build_date is not an ISO date")
+            built = None
+        size = row.get("archive_bytes")
+        if type(size) is not int or size <= 0:
+            failures.append(f"{host}: archive_bytes must be a positive integer")
+        digest = str(row.get("archive_sha256"))
+        if _PIN_SHA256.fullmatch(digest) is None:
+            failures.append(f"{host}: archive_sha256 is not a lowercase SHA-256")
+        asset_digest = str(row.get("github_asset_digest"))
+        if _PIN_DIGEST.fullmatch(asset_digest) is None or asset_digest != f"sha256:{digest}":
+            failures.append(f"{host}: the GitHub asset digest does not match archive_sha256")
+        page = str(row.get("release_page_url"))
+        if _PIN_RELEASE_PAGE.fullmatch(page) is None or not page.endswith(
+            "/" + str(row.get("build_version"))
+        ):
+            failures.append(f"{host}: the release page does not name the pinned build")
+        if built is None:
+            continue
+        if built > release_date:
+            failures.append(f"{host}: pinned_build_date lies after the release date")
+        elif media_pin_age_exceeded(built, release_date):
+            limit = excused.get(host)
+            try:
+                covered = limit is not None and release_date <= date.fromisoformat(limit)
+            except ValueError:
+                covered = False
+            if not covered:
+                failures.append(
+                    f"{host}: the pinned build is older than {MEDIA_PIN_MAX_AGE_MONTHS} months"
+                )
+    return failures
+
+
+def media_pin_security_exception_failures(
+    rows: Sequence[Mapping[str, object]],
+    release_date: date,
+    *,
+    exceptions: Mapping[str, Sequence[MediaPinSecurityException]] | None = None,
+) -> list[str]:
+    """Why the dated security exceptions cannot stand for a release on `release_date`.
+
+    Pure, like the currency check. An entry is refused when its host class is not a pinned row, when
+    it names no fix or gives no reason, or when its date cannot be read or lies before the release
+    date.
+    """
+
+    listed = MEDIA_PIN_SECURITY_EXCEPTIONS if exceptions is None else exceptions
+    hosts = {str(row.get("host")) for row in rows}
+    failures: list[str] = []
+    for host, entries in sorted(listed.items()):
+        if host not in hosts:
+            failures.append(f"{host}: a security exception names no pinned host class")
+        for entry in entries:
+            if not entry.fix_ids or not all(fix.strip() for fix in entry.fix_ids):
+                failures.append(f"{host}: a security exception names no fix")
+            if not entry.reason.strip():
+                failures.append(f"{host}: a security exception gives no reason")
+            try:
+                expires = date.fromisoformat(entry.expires)
+            except ValueError:
+                failures.append(f"{host}: a security exception has no readable date")
+                continue
+            if expires < release_date:
+                failures.append(f"{host}: a security exception expired on {entry.expires}")
+    return failures
+
+
+def media_pin_security_exception_record() -> list[dict[str, object]]:
+    """The listed security exceptions as plain values, for the release receipt."""
+
+    return [
+        {
+            "host": host,
+            "fix_ids": list(entry.fix_ids),
+            "reason": entry.reason,
+            "expires": entry.expires,
+        }
+        for host, entries in sorted(MEDIA_PIN_SECURITY_EXCEPTIONS.items())
+        for entry in entries
+    ]
+
+
+def load_media_pin_rows(root: Path = ROOT) -> list[dict[str, object]]:
+    """The pinned media tool rows of `root`, read without importing the package's adapters.
+
+    CRITICAL: the package root imports every adapter, which the publication environment need not
+    carry. The two parent packages are stood in by empty modules for this one import and every
+    module added meanwhile is removed afterwards, so nothing half-imported stays behind.
+    """
+
+    package = root / "comfyui_h3_context"
+    before = set(sys.modules)
+    stubbed: list[str] = []
+    try:
+        for name, path in (
+            ("comfyui_h3_context", package),
+            ("comfyui_h3_context.core", package / "core"),
+        ):
+            if name not in sys.modules:
+                stub = types.ModuleType(name)
+                stub.__path__ = [str(path)]
+                sys.modules[name] = stub
+                stubbed.append(name)
+        table = importlib.import_module("comfyui_h3_context.core.media_tool_pins").MEDIA_TOOL_PINS
+        return [
+            {
+                "host": host.value,
+                "build_version": pin.build_version,
+                "pinned_build_date": pin.pinned_build_date,
+                "archive_filename": pin.archive_filename,
+                "archive_bytes": pin.archive_bytes,
+                "archive_sha256": pin.archive_sha256,
+                "github_asset_digest": pin.github_asset_digest,
+                "release_page_url": pin.release_page_url,
+            }
+            for host, pin in sorted(table.items(), key=lambda item: item[0].value)
+        ]
+    finally:
+        if stubbed:
+            for name in set(sys.modules) - before:
+                if name == "comfyui_h3_context" or name.startswith("comfyui_h3_context."):
+                    sys.modules.pop(name, None)
+
+
 def decide_publish(
     current: tuple[str, tuple[int, int, int]],
     previous: tuple[str, tuple[int, int, int]] | None,
@@ -207,6 +423,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--expected-candidate", required=True)
     parser.add_argument("--expected-version", default="")
     parser.add_argument("--github-output", type=Path, required=True)
+    parser.add_argument(
+        "--check-media-pin-currency",
+        action="store_true",
+        help="fail closed when a pinned media tool row is stale or its record is inconsistent",
+    )
+    parser.add_argument("--release-date", type=date.fromisoformat, default=None)
     args = parser.parse_args(argv)
 
     try:
@@ -223,6 +445,13 @@ def main(argv: list[str] | None = None) -> int:
             current_version=current[0],
             should_publish=should_publish,
         )
+        if args.check_media_pin_currency and should_publish:
+            rows = load_media_pin_rows()
+            release_date = args.release_date or date.today()
+            failures = media_runtime_pin_currency(rows, release_date)
+            failures += media_pin_security_exception_failures(rows, release_date)
+            if failures:
+                raise PublishGuardError("media_runtime_pin_currency: " + "; ".join(failures))
         write_outputs(
             args.github_output,
             should_publish=should_publish,

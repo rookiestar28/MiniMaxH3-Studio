@@ -241,6 +241,7 @@ class RegistryPublicationWorkflowTests(unittest.TestCase):
             "--current-ref",
             "--expected-candidate",
             "--expected-version",
+            "--check-media-pin-currency",
         ):
             self.assertIn(argument, guard["run"])
         self.assertNotIn("github.event", guard["run"])

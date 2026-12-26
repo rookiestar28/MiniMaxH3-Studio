@@ -1,0 +1,163 @@
+{
+  "route": "/h3-context/v1/authoring/clip-transition",
+  "request_schema": "h3.context.clip_transition.request.v1",
+  "answer_schema": "h3.context.clip_transition.answer.v1",
+  "run_settings": { "frames": 158, "frame_rate": 24, "sampler_name": "euler", "scheduler": "simple", "denoise": 1 },
+  "refusals": {
+    "transition_track_locked": { "status": 409, "ask_again": false },
+    "transition_clip_too_short": { "status": 422, "ask_again": false },
+    "transition_clip_unsupported": { "status": 422, "ask_again": false },
+    "transition_text_invalid": { "status": 422, "ask_again": false },
+    "transition_source_limit": { "status": 409, "ask_again": true },
+    "transition_timeline_full": { "status": 409, "ask_again": false },
+    "transition_placement_unavailable": { "status": 409, "ask_again": false },
+    "transition_host_unsupported": { "status": 503, "ask_again": false },
+    "transition_output_refused": { "status": 422, "ask_again": false },
+    "transition_superseded": { "status": 409, "ask_again": false },
+    "transition_over": { "status": 410, "ask_again": false },
+    "transition_stale": { "status": 409, "ask_again": false },
+    "media_tools_unavailable": { "status": 503, "ask_again": false },
+    "source_unavailable": { "status": 503, "ask_again": false },
+    "reference_container_unsupported": { "status": 422, "ask_again": false },
+    "reference_codec_unsupported": { "status": 422, "ask_again": false },
+    "opening_source_colour_unsupported": { "status": 422, "ask_again": false },
+    "opening_source_too_short": { "status": 422, "ask_again": false },
+    "input_too_large": { "status": 413, "ask_again": false },
+    "decode_failed": { "status": 422, "ask_again": false },
+    "request_invalid": { "status": 400, "ask_again": false },
+    "workspace_busy": { "status": 423, "ask_again": true },
+    "authoring_gone": { "status": 410, "ask_again": false },
+    "source_stale": { "status": 409, "ask_again": false },
+    "render_sources_unavailable": { "status": 422, "ask_again": false },
+    "capacity": { "status": 429, "ask_again": false },
+    "internal_invariant": { "status": 500, "ask_again": false }
+  },
+  "requests": {
+    "check": {
+      "schema": "h3.context.clip_transition.request.v1",
+      "action": "check",
+      "authoring_workspace_handle": "authoring-00000000000000000000000000000001",
+      "left_clip_id": "clip-1",
+      "right_clip_id": "clip-2"
+    },
+    "begin": {
+      "schema": "h3.context.clip_transition.request.v1",
+      "action": "begin",
+      "authoring_workspace_handle": "authoring-00000000000000000000000000000001",
+      "left_clip_id": "clip-1",
+      "right_clip_id": "clip-2",
+      "movement": "whip_pan",
+      "first_description": "a lighthouse on a cliff at dusk",
+      "second_description": "a quiet forest path in morning fog",
+      "fast_generation": true,
+      "steps": 8
+    },
+    "begin_keep_going": {
+      "schema": "h3.context.clip_transition.request.v1",
+      "action": "begin",
+      "authoring_workspace_handle": "authoring-00000000000000000000000000000001",
+      "left_clip_id": "clip-1",
+      "right_clip_id": "clip-2",
+      "movement": "keep_going",
+      "first_description": null,
+      "second_description": null,
+      "fast_generation": false,
+      "steps": 30
+    },
+    "complete": {
+      "schema": "h3.context.clip_transition.request.v1",
+      "action": "complete",
+      "authoring_workspace_handle": "authoring-00000000000000000000000000000001",
+      "operation_id": "transition-00000000000000000000000000000001",
+      "try": 1,
+      "output": {
+        "filename": "transition_00001_.mp4",
+        "subfolder": "h3_clip_transition/transition-00000000000000000000000000000001-1"
+      }
+    },
+    "complete_without_output": {
+      "schema": "h3.context.clip_transition.request.v1",
+      "action": "complete",
+      "authoring_workspace_handle": "authoring-00000000000000000000000000000001",
+      "operation_id": "transition-00000000000000000000000000000001",
+      "try": 2,
+      "output": null
+    },
+    "cancel": {
+      "schema": "h3.context.clip_transition.request.v1",
+      "action": "cancel",
+      "authoring_workspace_handle": "authoring-00000000000000000000000000000001",
+      "operation_id": "transition-00000000000000000000000000000001"
+    }
+  },
+  "answers": {
+    "eligible": {
+      "schema": "h3.context.clip_transition.answer.v1",
+      "outcome": "eligible",
+      "width": 1344,
+      "height": 768,
+      "smaller": true,
+      "removes_transition": true,
+      "removes_fade_out": false,
+      "removes_fade_in": false,
+      "locked_tracks_after": ["track-titles"],
+      "other": "none"
+    },
+    "run": {
+      "schema": "h3.context.clip_transition.answer.v1",
+      "outcome": "run",
+      "run": {
+        "operation_id": "transition-00000000000000000000000000000001",
+        "try": 1,
+        "output_prefix": "h3_clip_transition/transition-00000000000000000000000000000001-1/transition",
+        "text": "One continuous shot without any cut. The camera stays where it is and the action of the first picture simply goes on into the last picture, with the natural sound of the place.",
+        "noise_seed": 4503599627370495,
+        "width": 864,
+        "height": 480,
+        "frames": 158,
+        "frame_rate": 24,
+        "sampler_name": "euler",
+        "scheduler": "simple",
+        "denoise": 1,
+        "fast_generation": true,
+        "steps": 8,
+        "left": { "handle": "sch_AAAAAAAAAAAAAAAAAAAAAA", "has_sound": true },
+        "right": { "handle": "sch_BBBBBBBBBBBBBBBBBBBBBB", "has_sound": false },
+        "capture_handle": "sch_CCCCCCCCCCCCCCCCCCCCCC"
+      }
+    },
+    "placed": {
+      "schema": "h3.context.clip_transition.answer.v1",
+      "outcome": "placed",
+      "operation_id": "transition-00000000000000000000000000000001",
+      "connects": true,
+      "asset_id": "generated.00000000000000000000000000000001",
+      "clip_id": "clip-9",
+      "retained": "off"
+    },
+    "not_placed": {
+      "schema": "h3.context.clip_transition.answer.v1",
+      "outcome": "not_placed",
+      "operation_id": "transition-00000000000000000000000000000001",
+      "connects": true,
+      "asset_id": "generated.00000000000000000000000000000001",
+      "reason": "cut_changed",
+      "retained": "kept"
+    },
+    "ended": {
+      "schema": "h3.context.clip_transition.answer.v1",
+      "outcome": "ended",
+      "operation_id": "transition-00000000000000000000000000000001"
+    },
+    "cancelled": {
+      "schema": "h3.context.clip_transition.answer.v1",
+      "outcome": "cancelled",
+      "operation_id": "transition-00000000000000000000000000000001"
+    },
+    "refused": {
+      "schema": "h3.context.clip_transition.answer.v1",
+      "outcome": "refused",
+      "code": "workspace_busy"
+    }
+  }
+}

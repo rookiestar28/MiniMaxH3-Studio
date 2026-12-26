@@ -6,6 +6,7 @@ import {
   semanticProposalReviewItemKeys as itemKeys,
   semanticProposalReviewProjectionKeys as projectionKeys,
 } from "./generatedSurface";
+import { POSIX_ABSOLUTE_PATH } from "./posixPathPattern";
 
 export const SEMANTIC_PROPOSAL_REVIEW_HANDLE_SCHEMA =
   "h3.context.semantic_proposal_review_handle.v1" as const;
@@ -20,8 +21,14 @@ const MAX_TEXT = 4_096;
 const fingerprint = /^sha256:[0-9a-f]{64}$/;
 const identifier = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,191}$/;
 const reviewId = /^review_[A-Za-z0-9_-]{32,96}$/;
-const sensitive =
-  /https?:\/\/|file:\/\/|authorization|bearer\s|api[_-]?key|password|secret|token\s*=|sig\s*=|x-amz-|(?:[A-Za-z]:[\\/]|\/(?:home|mnt|tmp|var|Users|private)\/)/i;
+const sensitive = new RegExp(
+  [
+    /https?:\/\/|file:\/\/|authorization|bearer\s|api[_-]?key|password|secret|token\s*=|sig\s*=|x-amz-|[A-Za-z]:[\\/]/
+      .source,
+    POSIX_ABSOLUTE_PATH,
+  ].join("|"),
+  "i",
+);
 
 export type SemanticProposalReviewHandle = {
   schema: typeof SEMANTIC_PROPOSAL_REVIEW_HANDLE_SCHEMA;

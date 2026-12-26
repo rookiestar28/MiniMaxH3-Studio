@@ -134,6 +134,8 @@ GENERATED_OUTPUTS = (
     "governance/contracts/architecture_fitness_v1.json",
     "governance/contracts/architecture_inventory_v1.json",
     "governance/contracts/authoring_output_v1.schema.json",
+    "governance/contracts/authoring_reference_conversion_request_v1.schema.json",
+    "governance/contracts/authoring_reference_conversion_status_v1.schema.json",
     "governance/contracts/authoring_render_job_request_v1.schema.json",
     "governance/contracts/authoring_render_receipt_v1.schema.json",
     "governance/contracts/closeout_matrix_v1.json",

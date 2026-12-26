@@ -45,6 +45,7 @@ from test_m25_media_derivative_contract import create_wire
 from test_m25_media_source_leases import Claim
 from test_m25_nle_authoring_state import state_for
 
+import comfyui_h3_context.adapters.authoring_derivative_generator as generator_module
 import comfyui_h3_context.adapters.authoring_derivative_source as claim_module
 import comfyui_h3_context.adapters.authoring_media_leases as leases_module
 from comfyui_h3_context.adapters.authoring_derivative_generator import AuthoringDerivativeGenerator
@@ -67,6 +68,7 @@ from comfyui_h3_context.core.authoring_media import (
     derivative_byte_limit,
     public_asset_manifest_fingerprint,
 )
+from comfyui_h3_context.core.av_reconstruction import qualified_ffmpeg_capability
 from comfyui_h3_context.core.composition_contract import (
     PublicCompositionSnapshot,
     TimingLandmark,
@@ -411,6 +413,20 @@ def test_a_prepared_playback_body_has_the_key_of_the_clip_that_uses_it(
     # depends on which state asked.
     again = workspace.admit(workspace.asset_request("video_proxy"))
     assert again.current() and again.cache_key == prepared.cache_key
+
+
+def test_a_re_pin_of_the_media_tools_misses_every_body_made_by_the_old_pair(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    workspace = _Workspace(tmp_path, monkeypatch)
+    old = workspace.admit(workspace.asset_request("video_proxy"))
+
+    pinned = qualified_ffmpeg_capability()
+    repinned = replace(pinned, ffmpeg_sha256="0" * 64)
+    monkeypatch.setattr(generator_module, "qualified_ffmpeg_capability", lambda: repinned)
+
+    new = workspace.admit(workspace.asset_request("video_proxy"))
+    assert new.cache_key != old.cache_key
 
 
 def test_an_asset_without_audio_shares_its_prepared_picture_with_an_overlay_clip(

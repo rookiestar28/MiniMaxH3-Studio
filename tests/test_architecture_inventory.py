@@ -24,6 +24,7 @@ from typing import Any
 
 from scripts.governance.architecture_inventory import (
     ARCHITECTURE_INVENTORY_SCHEMA,
+    MAX_COMPONENT_MEMBERS,
     AcceptanceBinding,
     ArchitectureInventory,
     ArchitectureInventoryError,
@@ -137,6 +138,17 @@ class CyclicComponentTests(unittest.TestCase):
             members=("core.a", "core.b"), closes_through=(EdgeKind.MODULE_LEVEL,)
         )
         self.assertTrue(component.runtime_cycle)
+
+    def test_the_member_bound_matches_the_schema_and_refuses_an_overflow(self) -> None:
+        schema = json.loads(ARTIFACT_SCHEMA.read_text(encoding="utf-8"))
+        self.assertEqual(
+            schema["$defs"]["cycle"]["properties"]["members"]["maxItems"], MAX_COMPONENT_MEMBERS
+        )
+        names = tuple(f"core.m{index:03d}" for index in range(MAX_COMPONENT_MEMBERS + 1))
+        closes = (EdgeKind.TYPE_CHECKING,)
+        CyclicComponent(members=names[:-1], closes_through=closes)
+        with self.assertRaises(ArchitectureInventoryError):
+            CyclicComponent(members=names, closes_through=closes)
 
 
 class InventoryGuardTests(unittest.TestCase):

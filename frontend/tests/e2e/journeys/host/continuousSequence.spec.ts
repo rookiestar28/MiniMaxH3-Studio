@@ -314,10 +314,13 @@ for (const rowName of [...Object.keys(ROWS), PLANNED_ROW]) {
       const request = response.request();
       if (request.method() !== "POST") return;
       const path = normalizeM2508HostApiPath(new URL(response.url()).pathname);
-      const body = request.postDataJSON();
       const status = response.status();
+      // CRITICAL: read a request body only for a route this row reads. A host may carry custom
+      // nodes that POST form data (an image chooser posts when a prompt starts), and
+      // `postDataJSON` throws on such a body; a throw in this listener fails the row.
       if (path.endsWith("/prompt")) {
-        const prompt = body?.prompt as Record<string, QueuedNode> | undefined;
+        const prompt = request.postDataJSON()?.prompt as
+          Record<string, QueuedNode> | undefined;
         if (
           prompt === undefined ||
           !Object.values(prompt).some((node) => node.class_type === ANCHOR)
@@ -351,6 +354,14 @@ for (const rowName of [...Object.keys(ROWS), PLANNED_ROW]) {
         );
         return;
       }
+      if (
+        path !== PLANNING_ROUTE &&
+        path !== MANAGED_SEQUENCE_ROUTE &&
+        path !== IMPORT_ROUTE &&
+        path !== PRODUCTION_ROUTE
+      )
+        return;
+      const body = request.postDataJSON();
       const action = typeof body?.action === "string" ? body.action : null;
       const label =
         path === PLANNING_ROUTE

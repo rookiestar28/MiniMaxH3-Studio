@@ -6,9 +6,10 @@ export const CANDIDATE_BUNDLE_PATH_ENV = "H3_CONTEXT_CANDIDATE_BUNDLE_PATH";
 export const CANDIDATE_BUNDLE_SHA256_ENV = "H3_CONTEXT_CANDIDATE_BUNDLE_SHA256";
 export const CANDIDATE_BACKEND_HOST_ROOT_ENV = "H3_CONTEXT_HOST_ROOT";
 // IMPORTANT: admit the complete pinned runtime (dev 3,877,770 bytes; merged frame sequences
-// 3,915,785 bytes). A smaller bound rejects exact candidates before host setup; the owning unit
+// 3,915,785 bytes; 4,207,153 bytes at the 1.5.0 integration). A smaller bound rejects exact
+// candidates before host setup, so keep this bound above the shipped bundle; the owning unit
 // tripwire checks the shipped manifest size. Keep SHA-256 equality as the content guard.
-export const MAX_CANDIDATE_BUNDLE_BYTES = 4 * 1_048_576;
+export const MAX_CANDIDATE_BUNDLE_BYTES = 8 * 1_048_576;
 // Keep this above the shipped package census while retaining a hard traversal
 // bound. The package crossed 256 when the governed contract inventories grew.
 const MAX_CANDIDATE_BACKEND_FILES = 512;

@@ -14,9 +14,10 @@
     },
     {
       "disposition": "retain: the installed package opens it at run time",
-      "path": "comfyui_h3_context/contracts/authoring_renderer_qualification_v2.json",
+      "path": "comfyui_h3_context/contracts/authoring_renderer_qualification_v3.json",
       "readers": [
         "comfyui_h3_context/adapters/authoring_renderer_qualification.py",
+        "scripts/render_qualification/install.py",
         "tests/test_m23_48_packaged_readership.py",
         "tests/test_renderer_qualification_subjects.py"
       ],

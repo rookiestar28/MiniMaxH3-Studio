@@ -250,6 +250,7 @@ def test_the_chain_6_5_7_trims_each_segment_and_carries_the_exact_tail_across_ea
     pin_images, pin_audio = nodes.tail_segment(registry, second.consume)
     assert pin_images.shape == (PIN_FRAMES, HEIGHT, WIDTH, TAIL_FRAME_CHANNELS)
     assert _frame_values(pin_images) == tail_one_frames
+    assert pin_audio is not None
     assert pin_audio["waveform"].shape == (1, CHANNELS, PIN_SAMPLES)
     assert float(pin_audio["waveform"][0, 0, 0]) == float(32_000 * 6 - 52_000)
     assert float(pin_audio["waveform"][0, 1, -1]) == float(32_000 * 6 - 1)
@@ -560,3 +561,111 @@ def test_the_node_methods_reach_the_registry_the_composition_root_owns(
 
     assert torch.equal(result[0], images)
     assert registry.store.live_status("sequence.1", 1) is None
+
+
+# --- The opening video's tail ---------------------------------------------------------------------
+
+
+def test_segment_one_pins_the_opening_tail_and_sets_the_size_of_the_chain() -> None:
+    """The opening tail is kept under ordinal 0 and may have another size than segment 1 decodes."""
+
+    registry, clock = _registry()
+    registry.store.commit_opening(
+        sequence_id="sequence.1",
+        frames=bytes(PIN_FRAMES * (HEIGHT + 8) * (WIDTH + 16) * 3),
+        pcm=bytes(CHANNELS * PIN_SAMPLES * PCM_BYTES_PER_SAMPLE),
+        width=WIDTH + 16,
+        height=HEIGHT + 8,
+        channels=CHANNELS,
+    )
+    handles = registry.issue_slot_handles(
+        sequence_id="sequence.1",
+        ordinal=1,
+        attempt_epoch=1,
+        predecessor_terminal_fingerprint=FINGERPRINT,
+        shown_seconds=5,
+        width=64,
+        height=64,
+        pinned=True,
+        record_tail=True,
+        expires_at=clock.now + TTL,
+        opening=True,
+    )
+    assert handles.consume is not None and handles.capture is not None
+
+    images, audio = nodes.tail_segment(registry, handles.consume)
+    assert tuple(images.shape) == (PIN_FRAMES, HEIGHT + 8, WIDTH + 16, TAIL_FRAME_CHANNELS)
+    assert audio is not None and audio["waveform"].shape[-1] == PIN_SAMPLES
+
+    original = _decode(5, pinned=True)
+    result = nodes.finish_segment(registry, handles.capture, *original)
+
+    _assert_trim_contract(original, result)
+    assert registry.store.live_status("sequence.1", 1) is None
+    # N+1's commit deletes N's tail, the opening one included.
+    assert registry.store.live_status("sequence.1", 0) == "tail_missing"
+
+
+def test_a_later_segment_still_refuses_another_size_than_its_predecessor() -> None:
+    registry, clock = _registry()
+    registry.store.commit(
+        sequence_id="sequence.1",
+        ordinal=1,
+        frames=bytes(PIN_FRAMES * (HEIGHT + 8) * (WIDTH + 16) * 3),
+        pcm=bytes(CHANNELS * PIN_SAMPLES * PCM_BYTES_PER_SAMPLE),
+        width=WIDTH + 16,
+        height=HEIGHT + 8,
+        channels=CHANNELS,
+    )
+    handles = _slot(registry, clock, ordinal=2, seconds=5, pinned=True, record_tail=False)
+    assert handles.capture is not None
+
+    refusal = _refusal(
+        lambda: nodes.finish_segment(registry, handles.capture, *_decode(5, pinned=True))
+    )
+    assert refusal.code == "continuation_geometry"
+
+
+def test_an_opening_video_without_sound_pins_the_pictures_alone() -> None:
+    registry, clock = _registry()
+    registry.store.commit_opening(
+        sequence_id="sequence.1",
+        frames=bytes(PIN_FRAMES * HEIGHT * WIDTH * 3),
+        pcm=b"",
+        width=WIDTH,
+        height=HEIGHT,
+        channels=0,
+    )
+    handles = registry.issue_slot_handles(
+        sequence_id="sequence.1",
+        ordinal=1,
+        attempt_epoch=1,
+        predecessor_terminal_fingerprint=FINGERPRINT,
+        shown_seconds=5,
+        width=64,
+        height=64,
+        pinned=True,
+        record_tail=False,
+        expires_at=clock.now + TTL,
+        opening=True,
+    )
+    assert handles.consume is not None
+
+    images, audio = nodes.tail_segment(registry, handles.consume)
+    assert images.shape[0] == PIN_FRAMES
+    assert audio is None
+
+
+def test_a_generated_tail_is_never_kept_without_sound() -> None:
+    registry, _ = _registry()
+    with pytest.raises(SequenceContinuationError):
+        registry.store.commit(
+            sequence_id="sequence.1",
+            ordinal=1,
+            frames=bytes(PIN_FRAMES * HEIGHT * WIDTH * 3),
+            pcm=b"",
+            width=WIDTH,
+            height=HEIGHT,
+            channels=0,
+        )
+    assert registry.store.stats()["entries"] == 0

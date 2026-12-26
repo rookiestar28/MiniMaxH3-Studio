@@ -52,7 +52,7 @@ from .media_runtime_resolution import _link_free_existing_prefix
 from .media_subprocess import create_output_lease
 from .posix_storage_ops import ensure_storage_directory
 from .retained_asset_source import check_retention_budget, require_retention_source
-from .retained_asset_use import RetainedAssetUse, _mint_retained_use
+from .retained_asset_use import RetainedAssetUse, _file_identity, _mint_retained_use
 from .segment_artifact_store import (
     ArtifactStoreError,
     _copy_regular_file_into_new,
@@ -683,7 +683,9 @@ class RetainedAssetStore:
                 self._leased_assets.discard(use.asset_id)
             self._close_idle_owner()
 
-    def _use_current(self, handle: str, asset: RetainedAsset, identity: os.stat_result) -> bool:
+    def _use_current(
+        self, handle: str, asset: RetainedAsset, identity: os.stat_result, prove: bool
+    ) -> bool:
         with self._lock:
             use = self._uses.get(handle)
             if (
@@ -709,7 +711,16 @@ class RetainedAssetStore:
                     project_references=asset.project_references,
                     closed_at_ms=asset.closed_at_ms,
                 )
-                return comparable == asset and _identity(self._verify(asset)) == _identity(identity)
+                if comparable != asset:
+                    return False
+                stored = (
+                    _identity(self._verify(asset))
+                    if prove
+                    else _file_identity(
+                        self.owner_directory / (asset.asset_id + ".mp4"), asset.byte_length
+                    )
+                )
+                return stored == _identity(identity)
             except Exception:
                 return False
 
@@ -758,7 +769,7 @@ class RetainedAssetStore:
                     and self._uses.get(use.use_handle) is use
                     and use.asset_id == identifier
                     and not use.receipt.released
-                    and use.source.current()
+                    and use.source.verify_artifact()
                     for use in uses
                 )
                 if not authorized:
@@ -868,8 +879,9 @@ class RetainedAssetStore:
                     facts=facts,
                     duration=asset.duration_ms,
                     expires_at=time.monotonic() + _USE_TTL,
-                    current=lambda: (
-                        use is not None and self._use_current(use.use_handle, asset, original)
+                    current=lambda prove: (
+                        use is not None
+                        and self._use_current(use.use_handle, asset, original, prove)
                     ),
                     finalized=lambda: (
                         self._use_finalized(use.use_handle) if use is not None else None
@@ -877,7 +889,9 @@ class RetainedAssetStore:
                 )
                 self._uses[use.use_handle] = use
                 self._leased_assets.add(asset.asset_id)
-                if not use.source.current():
+                # SECURITY: a new use, like a claimed one and a new project pin, is granted only on
+                # bytes read now; `current()` reads none.
+                if not use.source.verify_artifact():
                     raise RetainedAssetError("asset_changed")
                 return use
             except BaseException as error:
@@ -900,7 +914,7 @@ class RetainedAssetStore:
             use = self._uses.get(use_handle)
             if self._closed or use is None or use.receipt.released:
                 raise RetainedAssetError("lease_invalid")
-            if not use.source.current():
+            if not use.source.verify_artifact():
                 raise RetainedAssetError("source_stale")
             return use
 

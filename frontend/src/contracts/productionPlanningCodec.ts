@@ -1,3 +1,5 @@
+import { receiptHandle } from "../host/inputGeometry";
+
 export const PRODUCTION_PLANNING_ACTION_SCHEMA =
   "h3.context.production_planning.action.v1" as const;
 export const PRODUCTION_PLANNING_PROJECTION_SCHEMA =
@@ -71,6 +73,8 @@ export type ReferenceRouteRequest =
       asset_binding_fingerprint: string;
       steps: number;
       fast_generation: boolean;
+      // The user's own line about the subject, when they wrote one. Absent, never null or empty.
+      subject_text?: string;
     }>
   | Readonly<{ origin: "user_references" }>;
 export type ExecutionDescriptor = Readonly<{
@@ -118,6 +122,37 @@ export type PlanningProposal = Readonly<{
   still_run?: ReferenceStillRun;
   card_file?: ReferenceCardFile;
 }>;
+/** Prepare was refused because the project holds an imported plan. */
+export const PLANNING_SOURCE_MISMATCH = "planning_source_mismatch";
+
+/** Why the server refused a selected video. A test pins this list to the backend's. */
+export const OPENING_VIDEO_REFUSALS = [
+  "opening_source_too_short",
+  "opening_source_colour_unsupported",
+  "opening_source_mode",
+  "opening_source_unreadable",
+  "reference_codec_unsupported",
+  "reference_container_unsupported",
+  "media_tools_unavailable",
+  "host_input_unavailable",
+  "geometry_identity_unavailable",
+  "geometry_capacity",
+  "geometry_receipt_stale",
+  "geometry_receipt_mismatch",
+  "input_unavailable",
+  "input_changed",
+  "input_unsafe",
+  "input_too_large",
+  "media_type_rejected",
+] as const;
+export type OpeningVideoRefusal = (typeof OPENING_VIDEO_REFUSALS)[number];
+/** What the server says about the video a plan continues: never a name or a locator. */
+export type OpeningSourceFacts = Readonly<{
+  width: number;
+  height: number;
+  duration_milliseconds: number;
+  has_sound: boolean;
+}>;
 export type PlanningProjection = Readonly<{
   schema: typeof PRODUCTION_PLANNING_PROJECTION_SCHEMA;
   request_id: string;
@@ -131,6 +166,8 @@ export type PlanningProjection = Readonly<{
   target_seconds: number;
   policy: SegmentationPolicy;
   segment_joins: SegmentJoins;
+  /** Present exactly when the plan continues a video the user selected. */
+  opening_source?: OpeningSourceFacts;
   admission_id: string | null;
   proposal: PlanningProposal | null;
 }>;
@@ -187,15 +224,29 @@ export function proposalBoundaries(
   return Object.freeze(boundaries);
 }
 
-/** The segments an imported plan joins continuously to their predecessor, from its own receipts. */
+/**
+ * The segments an imported plan joins continuously: to their predecessor, from its own receipts,
+ * and segment 1 to the user's video when the proposal it was imported from joins it.
+ */
 export function continuousJoinSuccessors(
   plan: AutomaticPlanProjection | null,
+  projection: PlanningProjection | null,
 ): ReadonlySet<string> {
-  return new Set(
+  const joined = new Set(
     (plan?.cut_boundary_receipts ?? [])
       .filter((receipt) => receipt.join_policy === "continuation_v1")
       .map((receipt) => receipt.successor_segment_id),
   );
+  // IMPORTANT: the join to the user's video has no boundary receipt, having no predecessor
+  // segment. Read by receipts alone, a one-segment plan has no join at all, and the canvas size
+  // check of a joined run is skipped.
+  const first = projection?.proposal?.segments[0];
+  if (
+    first?.join_policy === "continuation_v1" &&
+    first.segment_id === plan?.segment_ids[0]
+  )
+    joined.add(first.segment_id);
+  return joined;
 }
 
 export const PRODUCTION_CUT_BOUNDARY_RECEIPT_SCHEMA =
@@ -285,7 +336,7 @@ const payloadKeys: Record<PlanningAction, readonly string[]> = {
 // runs in the task mode it was planned in.
 const optionalPayloadKeys: Partial<Record<PlanningAction, readonly string[]>> =
   {
-    prepare_context: ["segment_joins"],
+    prepare_context: ["segment_joins", "opening_source"],
     propose: ["cut_boundaries_milliseconds", "reference_route"],
   };
 function reject(): never {
@@ -364,6 +415,51 @@ function freeze<T>(value: T): T {
   return value;
 }
 
+export const MAX_REFERENCE_SUBJECT_CODE_POINTS = 400;
+const SUBJECT_TEXT_FORBIDDEN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
+
+// CRITICAL: this is the browser's copy of the backend's `require_subject_text`, and the two must
+// agree on every request: both read the text in its NFC form, count code points there (not UTF-16
+// units), allow 1 to 400 of them, and refuse an edge space and any control, format or line-separator
+// character. If this end accepted a text the backend refuses, the plan would be proposed and then
+// refused at its first still; if it refused one the backend accepts, the user could not use it. The
+// shared route fixture pins both ends, and its `expands_under_nfc` case
+// is the one a count of the raw text gets wrong (300 characters that become 600).
+export function isReferenceSubjectText(value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  const composed = value.normalize("NFC");
+  const count = Array.from(composed).length;
+  return (
+    count >= 1 &&
+    count <= MAX_REFERENCE_SUBJECT_CODE_POINTS &&
+    composed === composed.trim() &&
+    !SUBJECT_TEXT_FORBIDDEN.test(composed)
+  );
+}
+
+/**
+ * What the field holds, made safe to keep: the NFC form, a line break or tab turned into one space,
+ * any other control or format character dropped, and at most 400 code points. An edge space stays,
+ * so that a word being typed is not eaten; `referenceSubjectToSend` removes it.
+ */
+export function cleanReferenceSubject(value: string): string {
+  const composed = value
+    .normalize("NFC")
+    .replace(/[\p{Zl}\p{Zp}\r\n\t]+/gu, " ")
+    .replace(/[\p{Cc}\p{Cf}]/gu, "");
+  return Array.from(composed)
+    .slice(0, MAX_REFERENCE_SUBJECT_CODE_POINTS)
+    .join("");
+}
+
+/** The text `propose` carries, or `undefined` when the field holds nothing to send. */
+export function referenceSubjectToSend(
+  value: string | undefined,
+): string | undefined {
+  const trimmed = cleanReferenceSubject(value ?? "").trim();
+  return isReferenceSubjectText(trimmed) ? trimmed : undefined;
+}
+
 function checkReferenceRoute(value: unknown): void {
   const origin = (value as Record<string, unknown> | null)?.origin;
   if (origin === "user_references") {
@@ -376,10 +472,17 @@ function checkReferenceRoute(value: unknown): void {
     "asset_binding_fingerprint",
     "steps",
     "fast_generation",
+    // The member is optional and never null: a request without a subject text has no key for it.
+    ...(Object.hasOwn(value as object, "subject_text") ? ["subject_text"] : []),
   ]);
   text(wire.asset_binding_fingerprint, fingerprint);
   integer(wire.steps, 1, MAX_REFERENCE_STILL_STEPS);
   boolean(wire.fast_generation);
+  if (
+    Object.hasOwn(wire, "subject_text") &&
+    !isReferenceSubjectText(wire.subject_text)
+  )
+    return reject();
 }
 
 // The backend's `SequenceExecutionDescriptorV1`: a text-only plan has a card, and a plan with the
@@ -448,6 +551,33 @@ function checkCardFile(value: unknown): void {
     return reject();
 }
 
+/** The selected video of a `prepare_context`: a locator and the identity the server issued. */
+function checkOpeningSelection(value: unknown): void {
+  const wire = object(value, ["locator", "source_identity"]);
+  if (
+    typeof wire.locator !== "string" ||
+    !wire.locator ||
+    wire.locator.length > 512
+  )
+    return reject();
+  const identity = object(wire.source_identity, [
+    "schema",
+    "kind",
+    "receipt_handle",
+    "source_fingerprint",
+  ]);
+  if (
+    identity.schema !== "h3.context.input_geometry.receipt.v3" ||
+    identity.kind !== "video"
+  )
+    return reject();
+  // IMPORTANT: the length is the server's choice inside the shared pattern; it issues
+  // `secrets.token_urlsafe(40)`, 54 characters. A fixed length here refuses every real opening
+  // video before the request is sent, and only a handle of the server's length shows it.
+  text(identity.receipt_handle, receiptHandle);
+  text(identity.source_fingerprint, fingerprint);
+}
+
 export function encodeProductionPlanningAction(
   requestId: string,
   action: PlanningAction,
@@ -477,6 +607,8 @@ export function encodeProductionPlanningAction(
       !joinSettings.has(text(wire.segment_joins))
     )
       return reject();
+    if (Object.hasOwn(wire, "opening_source"))
+      checkOpeningSelection(wire.opening_source);
   } else text(wire.planning_context_id);
   if (action === "propose") {
     text(wire.admission_id);
@@ -577,7 +709,9 @@ export function decodeProductionPlanningResponse(
   if (JSON.stringify(value)?.length > 1_048_576) return reject();
   const schema = (value as Record<string, unknown> | null)?.schema;
   if (schema === PRODUCTION_PLANNING_PROJECTION_SCHEMA) {
+    const continues = Object.hasOwn(Object(value), "opening_source");
     const wire = object(value, [
+      ...(continues ? ["opening_source"] : []),
       "schema",
       "request_id",
       "workspace_handle",
@@ -604,6 +738,18 @@ export function decodeProductionPlanningResponse(
     integer(wire.target_seconds, 4, 60);
     if (!policies.has(text(wire.policy))) return reject();
     if (!joinSettings.has(text(wire.segment_joins))) return reject();
+    if (continues) {
+      const source = object(wire.opening_source, [
+        "width",
+        "height",
+        "duration_milliseconds",
+        "has_sound",
+      ]);
+      integer(source.width, 1, 32768);
+      integer(source.height, 1, 32768);
+      integer(source.duration_milliseconds, 1, 86_400_000);
+      boolean(source.has_sound);
+    }
     if (wire.admission_id !== null) text(wire.admission_id);
     if (wire.proposal !== null) {
       const described = Object.hasOwn(Object(wire.proposal), "execution");
@@ -671,8 +817,13 @@ export function decodeProductionPlanningResponse(
           !modes.has(text(segment.task_mode)) ||
           (describedMode !== null && segment.task_mode !== describedMode) ||
           !joinPolicies.has(text(segment.join_policy)) ||
-          // The first segment has no predecessor, so it is never joined.
-          (index === 0 && segment.join_policy !== "cut")
+          // Segment 1 is joined exactly to a video the plan continues. With one it may be a cut
+          // only in a plan blocked because its fixed length cannot be joined.
+          (index === 0 &&
+            (segment.join_policy === "continuation_v1"
+              ? !continues
+              : continues &&
+                !blockers.includes("fixed_segment_too_long_to_continue")))
         )
           return reject();
         ids.add(id);

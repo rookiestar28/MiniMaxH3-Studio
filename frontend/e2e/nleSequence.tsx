@@ -1,4 +1,5 @@
 import { createRoot, type Root } from "react-dom/client";
+import tokenStyles from "../src/styles/tokens.css?inline";
 import { NlePlanningSection } from "../src/components/nle/NlePlanningSection";
 import { NleSequencePanel } from "../src/components/nle/NleSequencePanel";
 import type { NleWorkspaceBinding } from "../src/components/nle/nleWorkspaceBinding";
@@ -10,6 +11,7 @@ import {
 import { readGenerationCanvas } from "../src/host/generationCanvas";
 import { createGenerationStepsAdapter } from "../src/host/generationSteps";
 import { observeOwnedGraph } from "../src/host/ownedGraphIdentity";
+import { ProductionPlanningClientError } from "../src/host/productionPlanningActions";
 import { createNleWorkspaceSession } from "../src/lifecycle/nleWorkspaceSession";
 import {
   createShellSession,
@@ -36,10 +38,69 @@ const ownedReference = Object.freeze({
   anchorNodeId: "1",
   authoredWidgetNodeIds: Object.freeze([]),
 });
+// . `?video=mine` plans a film that continues the video of the Load Video node on the canvas,
+// and `?video=short` refuses that video at planning. Without the parameter the page is unchanged.
+const videoVariant = new URLSearchParams(location.search).get("video");
+// `?locale=` draws the page in one of the product's locales; without it the page is unchanged.
+const localeParameter = new URLSearchParams(location.search).get("locale");
+const VIDEO_NODE = "12";
+const VIDEO_FILE = "clips/mine.mp4";
+const videoFacts = Object.freeze({
+  width: 1280,
+  height: 720,
+  duration_milliseconds: 8_000,
+  has_sound: true,
+});
+let videoReceipts = 0;
+/** What each request named: the file and the one-shot receipt it was read with. */
+const videoRequests: { by: string; locator: string; receipt: string }[] = [];
+const recordVideo = (by: string, selection: unknown) => {
+  const named = selection as
+    | { locator: string; source_identity: { receipt_handle: string } }
+    | undefined;
+  if (named !== undefined)
+    videoRequests.push({
+      by,
+      locator: named.locator,
+      receipt: named.source_identity.receipt_handle,
+    });
+};
 const canvasGraph = () => ({
-  nodes: [{ id: 1, type: "SyntheticAnchor", inputs: [], outputs: [] }],
+  nodes: [
+    { id: 1, type: "SyntheticAnchor", inputs: [], outputs: [] },
+    ...(videoVariant === null
+      ? []
+      : [
+          {
+            id: Number(VIDEO_NODE),
+            type: "LoadVideo",
+            inputs: [],
+            outputs: [],
+            widgets_values: [VIDEO_FILE],
+          },
+        ]),
+  ],
   links: [],
 });
+/** The proposal of a video film: segment 1 continues the video, the rest are unchanged. */
+function videoProposal() {
+  const projected = proposedProjection();
+  const proposal = projected.proposal as unknown as {
+    segments: Record<string, unknown>[];
+  };
+  return {
+    ...projected,
+    proposal: {
+      ...proposal,
+      segments: proposal.segments.map((segment, index) => ({
+        ...segment,
+        segment_id: `segment.${index + 1}`,
+        join_policy: index === 0 ? "continuation_v1" : segment.join_policy,
+      })),
+    },
+    opening_source: videoFacts,
+  };
+}
 const engine = createManagedSequenceHarnessEngine({
   ownedProjectionFingerprint: observeOwnedGraph(canvasGraph(), ownedReference)
     .fingerprint,
@@ -67,13 +128,16 @@ function currentProduction() {
 function render() {
   if (!root) return;
   const binding = {
-    locale: "en",
+    locale: localeParameter ?? "en",
     state: session.nleWorkspace,
     production: session.productionState,
     contextAvailable: true,
     actions: {
       setTargetSeconds: nle.nleSetTargetSeconds,
       setPolicy: nle.nleSetSegmentationPolicy,
+      ...(videoVariant === null
+        ? {}
+        : { setOpeningVideo: nle.nleSetOpeningVideo }),
       prepareContext: nle.nlePrepareContext,
       openStoryboardReview: nle.nleOpenStoryboardReview,
       setStoryboardRows: nle.nleSetStoryboardRows,
@@ -100,26 +164,40 @@ function render() {
       ? binding.production.projection
       : undefined;
   root.render(
-    <main aria-label="NLE sequence workspace">
-      {/* planning lives in Production only. The harness keeps its flows by
-          mounting Production's planning section beside the editor's Sequence tab, the
-          composition the product has when the sidebar and the editor are both open. */}
-      <section aria-label="Production">
-        <NlePlanningSection
-          locale={binding.locale}
-          planning={binding.state.planning}
-          readiness={binding.state.readiness}
-          workspaceFingerprint={productionProjection?.workspaceFingerprint}
-          enabled={
-            productionProjection !== undefined && binding.contextAvailable
-          }
-          actions={binding.actions}
-        />
-      </section>
-      <section aria-label="Clip editor">
-        <NleSequencePanel binding={binding} />
-      </section>
-    </main>,
+    // IMPORTANT: draw under the product's sheet, as the product does. Without it an icon group's
+    // tooltip takes room in the page, so a press that closes another tooltip moves the button under
+    // the pointer and no click follows.
+    <div className="h3c" lang={localeParameter ?? undefined}>
+      <style>{tokenStyles}</style>
+      <main aria-label="NLE sequence workspace">
+        {/* planning lives in Production only. The harness keeps its flows by
+            mounting Production's planning section beside the editor's Sequence tab, the
+            composition the product has when the sidebar and the editor are both open. */}
+        <section aria-label="Production">
+          <NlePlanningSection
+            locale={binding.locale}
+            planning={binding.state.planning}
+            readiness={binding.state.readiness}
+            workspaceFingerprint={productionProjection?.workspaceFingerprint}
+            enabled={
+              productionProjection !== undefined && binding.contextAvailable
+            }
+            actions={binding.actions}
+            {...(videoVariant === null
+              ? {}
+              : {
+                  contextTaskMode: "t2va",
+                  videoSources: [
+                    { node_id: VIDEO_NODE, label: `Video node ${VIDEO_NODE}` },
+                  ],
+                })}
+          />
+        </section>
+        <section aria-label="Clip editor">
+          <NleSequencePanel binding={binding} />
+        </section>
+      </main>
+    </div>,
   );
 }
 
@@ -164,6 +242,7 @@ function mount() {
       workspace_id: CONTEXT_HANDLE,
       report_revision: 0,
       report_fingerprint: fp("a"),
+      ...(videoVariant === null ? {} : { task_mode: "t2va" }),
     },
   } as unknown as typeof session.workspaceState;
   const actions = {
@@ -192,6 +271,12 @@ function mount() {
       events.push("sequence:resume");
       return engine.runner().resume(identity);
     },
+    retryManagedSerialSequence: async (
+      identity: Parameters<ReturnType<typeof engine.runner>["retry"]>[0],
+    ) => {
+      events.push("sequence:retry");
+      await engine.runner().retry(identity);
+    },
     managedSerialCanvasLabel: () => engine.runner().canvasLabel(),
     runProductionIntent: async ({ action }: { action: string }) => {
       events.push(`production:${action}`);
@@ -211,6 +296,19 @@ function mount() {
     deps: {
       app: {
         graph: { serialize: canvasGraph },
+        ...(videoVariant === null
+          ? {}
+          : {
+              graphToPrompt: async () => ({
+                output: {
+                  [VIDEO_NODE]: {
+                    class_type: "LoadVideo",
+                    inputs: { file: VIDEO_FILE },
+                  },
+                },
+                workflow: {},
+              }),
+            }),
         // The workflow tab the engine's children were bound in stays the active open tab.
         extensionManager: {
           workflow: {
@@ -245,6 +343,19 @@ function mount() {
               }),
             }),
       },
+      // One receipt per read, as the server issues them: a receipt is claimed once.
+      inputVideoIdentityClient: {
+        observe: async () => {
+          videoReceipts += 1;
+          events.push("video:identity");
+          return {
+            schema: "h3.context.input_geometry.receipt.v3",
+            kind: "video",
+            receipt_handle: `ig_${String(videoReceipts).repeat(40)}`,
+            source_fingerprint: fp("7"),
+          };
+        },
+      },
       managedSequenceReattachStore: engine.reattachStore,
       managedSequenceClient: engine.parentClient,
       productionPlanningClient: {
@@ -254,6 +365,14 @@ function mount() {
           payload: Record<string, unknown>,
         ) {
           events.push(`planning:${action}`);
+          recordVideo(action, payload.opening_source);
+          if (action === "prepare_context" && videoVariant === "short")
+            throw new ProductionPlanningClientError(
+              422,
+              "opening_source_too_short",
+            );
+          const video =
+            videoVariant === null ? {} : { opening_source: videoFacts };
           const selectors = {
             request_id: requestId,
             target_seconds: session.nleWorkspace.planning.targetSeconds,
@@ -261,7 +380,7 @@ function mount() {
           };
           if (action === "prepare_context")
             return decodeProductionPlanningResponse(
-              planningProjection(selectors),
+              planningProjection({ ...selectors, ...video }),
             );
           if (action === "admit_storyboard") {
             if (
@@ -272,13 +391,16 @@ function mount() {
             return decodeProductionPlanningResponse(
               planningProjection({
                 ...selectors,
+                ...video,
                 admission_id: "admission_owned",
               }),
             );
           }
           if (action === "propose")
             return decodeProductionPlanningResponse({
-              ...proposedProjection(),
+              ...(videoVariant === null
+                ? proposedProjection()
+                : videoProposal()),
               ...selectors,
             });
           if (action === "import_plan")
@@ -323,7 +445,15 @@ window.nleSequenceHarness = {
     engine: engine.snapshot(),
     pointer: engine.reattachStore.read(),
     state: session.nleWorkspace.sequence.ui,
+    videoRequests: videoRequests.map((request) => ({ ...request })),
   }),
+  async failCurrent() {
+    const prompt = engine.runner().snapshot().activeQueuePromptId;
+    if (prompt === null) throw new Error("no_current_child");
+    await engine.sendFailure(prompt);
+    await nle.nleRefreshSequenceProjection();
+    render();
+  },
   async completeCurrent() {
     const prompt = engine.runner().snapshot().activeQueuePromptId;
     if (prompt === null) throw new Error("no_current_child");
@@ -371,7 +501,9 @@ declare global {
         engine: ReturnType<typeof engine.snapshot>;
         pointer: ReturnType<typeof engine.reattachStore.read>;
         state: string;
+        videoRequests: { by: string; locator: string; receipt: string }[];
       };
+      failCurrent(): Promise<void>;
       completeCurrent(): Promise<void>;
       recreate(): void;
       leaveView(): void;

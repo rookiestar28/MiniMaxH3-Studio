@@ -24,7 +24,9 @@ import {
   applyCustomAssets,
   applyCustomAssetsToCanvas,
   CustomAssetError,
+  readHostAssetChoices,
 } from "./customAssetResolution";
+import { writeModelPatches } from "./templateModelPatches";
 import {
   AUTOMATIC_MODEL_FILES,
   customSlotsFor,
@@ -503,6 +505,23 @@ export async function resolveMaterializeRoute(
       assetResolution?.unresolvedSlots.includes(TURBO_SLOT[modeFamily])
     )
       materializationTemplate = bypassLightningLora(materializationTemplate);
+    // CRITICAL: the canvas's model patches are written here and nowhere else: after fast generation
+    // and the bypass above (a same-file LoRA is judged against the loader this run really has), and
+    // before the splice (the owned-graph baseline must include them). A single generation carries
+    // none, so its graphs stay byte-identical. Tempting edits that break this: moving it before
+    // `resolveFastGeneration`, or into the `ready` block, whose catch swallows a refusal.
+    if (
+      spliceCanvas?.model_patches !== undefined &&
+      spliceCanvas.model_patches.length > 0
+    )
+      materializationTemplate = writeModelPatches(materializationTemplate, {
+        patches: spliceCanvas.model_patches,
+        schedulerPatches: spliceCanvas.scheduler_patches ?? 0,
+        hostLoras:
+          nodeDefinitionReadiness === "ready"
+            ? readHostAssetChoices(nodeDefinitions, "image_turbo_lora")
+            : undefined,
+      });
     spliced = spliceContextPipeline(materializationTemplate, {
       taskMode: inputs.task_mode,
       // A visual Ref2VA child is its own mode family; only a frame parent names a frame mode.

@@ -10,6 +10,7 @@ from dataclasses import replace
 from typing import Any, cast
 
 import pytest
+from test_canvas_model_patches import maximum_budget_patches
 from test_frame_mode_sequence_start import frame_start_fixture
 from test_sequence_media_bindings import binding_wire
 from test_visual_reference_start import (
@@ -29,6 +30,10 @@ from comfyui_h3_context.adapters.sequence_media_bindings import (
 )
 from comfyui_h3_context.core.av_reconstruction import AVOperation, native_av_target_profile
 from comfyui_h3_context.core.canonical import canonical_bytes, canonical_fingerprint
+from comfyui_h3_context.core.canvas_model_patches import (
+    CANVAS_MODEL_PATCHES_BUDGET_BYTES,
+    MAX_CANVAS_MODEL_PATCHES,
+)
 from comfyui_h3_context.core.contracts import (
     CURRENT_PROFILE_VERSION,
     AssetRole,
@@ -39,6 +44,7 @@ from comfyui_h3_context.core.contracts import (
 )
 from comfyui_h3_context.core.managed_sequence import (
     MAX_PREPARED_CONTEXT_RESPONSE_BYTES,
+    CanvasParametersV1,
     EligibleSegmentExecutionV1,
     GenerationAccelerationV1,
     GroupAccelerationV1,
@@ -310,11 +316,30 @@ def test_visual_prepared_context_wire_stays_inside_the_unchanged_response_cap() 
         canonical_prompt=prompt,
         canonical_prompt_fingerprint=canonical_fingerprint(prompt),
         media_bindings=maximum_bindings,
+        # The reference-set mode carries the canvas record as well: every value at its longest, and
+        # the longest list of model patches the budget allows.
+        canvas_parameters=CanvasParametersV1(
+            sampler_name="\U0001f31f" * 80,
+            scheduler="\U0001f31f" * 80,
+            upscale_method="\U0001f31f" * 80,
+            weight_dtype="\U0001f31f" * 80,
+            clip_device="\U0001f31f" * 80,
+            ref_image_size="\U0001f31f" * 80,
+            noise_seed=2**53 - 1,
+            multiple=512,
+            denoise=1.0,
+            megapixels=16.0,
+            model_patches=maximum_budget_patches(),
+            scheduler_patches=MAX_CANVAS_MODEL_PATCHES,
+        ),
     )
     entry_sizes = [len(canonical_bytes(entry.to_wire())) for entry in maximum_bindings.entries]
     response_size = len(canonical_bytes(maximum.to_wire()))
     assert all(size <= 4096 for size in entry_sizes)
     assert response_size <= MAX_PREPARED_CONTEXT_RESPONSE_BYTES == 32768
+    canvas_wire = cast(dict[str, Any], maximum.to_wire()["canvas_parameters"])
+    assert canvas_wire["scheduler_patches"] == MAX_CANVAS_MODEL_PATCHES
+    assert len(canonical_bytes(canvas_wire["model_patches"])) == CANVAS_MODEL_PATCHES_BUDGET_BYTES
     assert len(prompt) == 4096 and prompt not in repr(maximum) and "locator" not in repr(maximum)
     # Content-free measurements only; no private execution envelope is printed or persisted.
     print("maximum_visual_entry_bytes", entry_sizes, "maximum_visual_prepared_bytes", response_size)

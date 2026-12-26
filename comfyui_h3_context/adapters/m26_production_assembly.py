@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import logging
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from functools import partial
 from typing import Protocol, runtime_checkable
 
 from ..core.av_reconstruction import (
@@ -48,10 +50,11 @@ from ..core.production_import import (
 from ..core.production_storyboard import ProposalSegmentV1
 from ..core.segment_artifacts import SegmentArtifactReceipt
 from ..core.selective_rerun import SelectiveRerunDisposition
-from .av_reconstruction_media import QualifiedAVMediaAdapter
+from .av_reconstruction_media import AVMediaAdapterError, QualifiedAVMediaAdapter
 from .av_reconstruction_store import PrivateAVReconstructionStore
 from .av_reconstruction_transport import ArtifactStoreSegmentSource, AVSegmentSource
 from .m26_assembly_failure import classify_assembly_failure
+from .managed_segment_sound import refused_by_the_reader, stream_copy_segment
 from .media_subprocess import CancellationProbe
 from .segment_artifact_store import PrivateSegmentArtifactStore
 
@@ -108,6 +111,8 @@ SourceFactory = Callable[[SegmentArtifactReceipt], AVSegmentSource]
 SeamMeasurer = Callable[..., tuple[SeamMeasurementV1 | str, ...]]
 #: Wall-clock budget for the seam measurement of one assembly; past it the seams are unmeasured.
 SEAM_MEASUREMENT_SECONDS = 300.0
+SegmentCopier = Callable[..., AVSegmentSource]
+_LOGGER = logging.getLogger(__name__)
 
 
 def _default_low_level_executor(**kwargs: object) -> AVReconstructionReceipt:
@@ -319,6 +324,7 @@ def execute_m26_production_assembly(
     low_level_executor: LowLevelExecutor = _default_low_level_executor,
     source_factory: SourceFactory | None = None,
     seam_measurer: SeamMeasurer = _default_seam_measurer,
+    segment_copier: SegmentCopier = stream_copy_segment,
 ) -> M26ProductionAssemblyExecution:
     """Sole M26 wrapper from original artifacts through derived inputs to the legacy executor."""
 
@@ -330,6 +336,7 @@ def execute_m26_production_assembly(
         or not callable(clock_ms)
         or not callable(low_level_executor)
         or not callable(seam_measurer)
+        or not callable(segment_copier)
         or type(authorization) is not M26AssemblyAuthorizationV1
         or authorization.output_profile_id not in M26_OUTPUT_PROFILE_IDS
     ):
@@ -395,25 +402,56 @@ def execute_m26_production_assembly(
             requested_seconds = requested_ms // 1000
             contribution_frames = requested_seconds * 24
             contribution_samples = requested_seconds * 32_000
+            copy: AVSegmentSource | None = None
             try:
                 original_source = source_builder(artifact_receipt)
-                lease = runtime.media_bridge.derive_m26_input(
+                derive = partial(
+                    runtime.media_bridge.derive_m26_input,
                     segment_id=artifact_receipt.segment_id,
                     original_receipt_fingerprint=artifact_receipt.fingerprint,
-                    original_source=original_source,
                     contribution_frames=contribution_frames,
                     contribution_samples=contribution_samples,
                     cancellation=cancellation,
                 )
+                try:
+                    lease = derive(original_source=original_source)
+                except AVMediaAdapterError as exc:
+                    if not (
+                        refused_by_the_reader(exc)
+                        and original_source.content_fingerprint
+                        == artifact_receipt.output_fingerprint
+                        and original_source.byte_length == artifact_receipt.byte_length
+                    ):
+                        raise
+                    copy = segment_copier(
+                        runtime.low_level_adapter, original_source, cancellation=cancellation
+                    )
+                    lease = derive(original_source=copy)
+                    _LOGGER.warning(
+                        "production assembly read a stream copy of a segment the reader refused"
+                    )
             except Exception as exc:
-                raise M26ProductionAssemblyError("assembly_derived_input_failed") from exc
+                raise M26ProductionAssemblyError(
+                    "assembly_derived_input_failed",
+                    inner_code=classify_assembly_failure(exc),
+                    stage="inputs",
+                ) from exc
             leases.append(lease)
             original = lease.original_descriptor
+            # CRITICAL: a copy is compared with the copy's figures, and that loosens nothing. The
+            # stored bytes matched the receipt before they were copied (above), the pinned ffmpeg
+            # made the copy from them, and derive checked the copy against its own figures. The
+            # derived receipt below keeps naming the original.
+            read_fingerprint = (
+                artifact_receipt.output_fingerprint if copy is None else copy.content_fingerprint
+            )
+            read_length = artifact_receipt.byte_length if copy is None else copy.byte_length
             if (
                 original.segment_id != artifact_receipt.segment_id
                 or original.artifact_receipt_fingerprint != artifact_receipt.fingerprint
-                or original.artifact_output_fingerprint != artifact_receipt.output_fingerprint
-                or original.artifact_byte_length != artifact_receipt.byte_length
+                or artifact_receipt.output_fingerprint is None
+                or original.artifact_output_fingerprint != read_fingerprint
+                or original.artifact_byte_length != read_length
                 or original.video is None
                 or original.audio is None
                 or original.video.decoded_frame_count != artifact_receipt.shape[0]

@@ -6,7 +6,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import type {
   AppModeInputs,
@@ -1016,6 +1016,12 @@ async function loadGenerationReadyEntry(): Promise<{
       );
     },
   };
+}
+
+// The controller double answers `app.graph` for the tab shown unless told otherwise, so a row that
+// switches tabs hands it the fixture's open tab before setup records it. afterEach restores it.
+function followShownTab(fixture: EntryHostFixture): void {
+  appModeStartHarness.workflow = () => fixture.workflowState().activeWorkflow;
 }
 
 async function loadEntry(
@@ -2610,6 +2616,87 @@ describe("entry App Mode terminal recovery", () => {
       container.querySelector('[data-shell-reason="cancelled"]'),
     ).not.toBeNull();
     expect(container.querySelector('[data-shell-status="error"]')).toBeNull();
+  });
+
+  it("keeps a working run across a tab switch and accepts its result on the way back", async () => {
+    const deferred = deferredAppModeStart();
+    appModeStartHarness.start = () => deferred.promise;
+    const { fixture, container } = await loadEntry(
+      undefined,
+      undefined,
+      followShownTab,
+    );
+    await clickReadyAppModeStart();
+    const extension = fixture.registeredExtension();
+    const ownTab = fixture.workflowState().activeWorkflow;
+    const show = (workflow: object): void => {
+      act(() => {
+        extension.beforeLoadGraph?.();
+        fixture.setActiveWorkflow(workflow);
+        extension.afterLoadGraph?.();
+      });
+    };
+    const runtime = globalThis as typeof globalThis & {
+      __h3HostProjectionTrace?: Array<Record<string, unknown>>;
+    };
+    const trace: Array<Record<string, unknown>> = [];
+    runtime.__h3HostProjectionTrace = trace;
+    onTestFinished(() => {
+      delete runtime.__h3HostProjectionTrace;
+    });
+    show({ path: "workflows/other-tab.json" });
+    // No graph is set here, so only a noticed switch asks for the shown tab's graph.
+    expect(
+      trace.filter(
+        (entry) => entry.stage === "graph" && entry.source === "graph",
+      ),
+    ).toHaveLength(1);
+    expect(
+      container.querySelector('[data-shell-status="working"]'),
+    ).not.toBeNull();
+    show(ownTab);
+    await act(async () => {
+      deferred.resolve({
+        queueResult: acceptedQueueReceipt("prompt-back"),
+        ...OWNED_RESULT_IDENTITY,
+        graphFingerprint: appModeFingerprint(fixture.app.graph.serialize()),
+        compiledPromptFingerprint: `sha256:${"e".repeat(64)}`,
+        queuePromptId: "prompt-back",
+        route: "replace",
+      });
+      await deferred.promise;
+      await Promise.resolve();
+    });
+    act(() => fixture.dispatchProjection("17", { promptId: "prompt-back" }));
+    await waitFor(() =>
+      expect(
+        container.querySelector('[data-shell-status="projected"]'),
+      ).not.toBeNull(),
+    );
+  });
+
+  it("takes the first tab switch after the page loads for a switch", async () => {
+    const { fixture, container } = await loadEntry(
+      undefined,
+      undefined,
+      followShownTab,
+    );
+    act(() => fixture.dispatchProjection("17"));
+    await waitFor(() =>
+      expect(
+        container.querySelector('[data-shell-status="projected"]'),
+      ).not.toBeNull(),
+    );
+    // No load hook has run, so only the setup can have recorded the tab shown.
+    const extension = fixture.registeredExtension();
+    act(() => {
+      extension.beforeLoadGraph?.();
+      fixture.setActiveWorkflow({ path: "workflows/other-tab.json" });
+      extension.afterLoadGraph?.();
+    });
+    expect(
+      container.querySelector('[data-shell-status="projected"]'),
+    ).toBeNull();
   });
 
   it("bounds pre-receipt terminal retention and still handles the active ID", async () => {

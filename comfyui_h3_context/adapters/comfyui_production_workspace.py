@@ -3648,6 +3648,14 @@ class ProductionWorkspaceRegistry:
                 raise ProductionWorkbenchError("automatic_plan_unavailable", 404)
             if entry.automatic_plan.fingerprint != expected_plan_fingerprint:
                 raise ProductionWorkbenchError("stale_automatic_plan", 409)
+            # CRITICAL: a plan whose segments are published here starts nothing more. The refusal
+            # belongs at the claim, which readiness, authorize and every child bind pass before
+            # anything is queued. Left to the publication, a second run renders the whole film and
+            # then loses it: it publishes with no expected sequence state over a retained one.
+            # A run's own children still claim (results appear only when a run has succeeded), and
+            # a replayed publication does not claim.
+            if entry.accepted_authorities.generation_sequence is not None:
+                raise ProductionWorkbenchError("generation_authority_closed", 409)
             return entry.automatic_plan
 
     @contextmanager

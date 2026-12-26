@@ -90,6 +90,7 @@ _SCANS_EVERYTHING = (
     "architecture_fitness",
     "architecture_inventory",
     "authoring_output_schemas",
+    "authoring_reference_conversion_schemas",
     "authoring_render_schemas",
     "build_provenance",
     "canonical_cross_language_vectors",
@@ -127,6 +128,15 @@ GENERATORS: tuple[Generator, ...] = (
         outputs=(GOVERNANCE + "authoring_output_v1.schema.json",),
         reads=("core_public_surface",),
         notes="Closed tooling-only output transport schema derived from the pure protocol.",
+    ),
+    Generator(
+        name="authoring_reference_conversion_schemas",
+        outputs=(
+            GOVERNANCE + "authoring_reference_conversion_request_v1.schema.json",
+            GOVERNANCE + "authoring_reference_conversion_status_v1.schema.json",
+        ),
+        notes="Closed tooling-only request and status schemas derived from the pure protocol.",
+        reads=("core_public_surface",),
     ),
     Generator(
         name="authoring_render_schemas",
@@ -284,6 +294,7 @@ GENERATORS: tuple[Generator, ...] = (
         reads=(
             "architecture_inventory",
             "authoring_output_schemas",
+            "authoring_reference_conversion_schemas",
             "authoring_render_schemas",
             "build_provenance",
             "canonical_cross_language_vectors",

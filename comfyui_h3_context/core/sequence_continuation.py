@@ -49,7 +49,7 @@ DECODE_HOP_SAMPLES: Final = 800
 MAX_DECODE_HOP_SAMPLES: Final = 4_096
 
 MIN_SHOWN_SECONDS: Final = 4
-#: A segment with no predecessor has no pin, so it may show what a cut segment shows.
+#: An unpinned segment may show what a cut segment shows.
 MAX_UNPINNED_SHOWN_SECONDS: Final = 15
 #: A pinned segment is trained up to 362 frames, which shows at most 13 s after the pin.
 MAX_PINNED_SHOWN_SECONDS: Final = 13
@@ -97,8 +97,9 @@ CONTINUOUS_TASK_MODES: Final = frozenset({TaskMode.T2VA, TaskMode.REF2VA})
 JOIN_POSITION_MIDDLE: Final = "middle"
 JOIN_POSITION_LAST: Final = "last"
 #: The one list of allowed joins: for a global mode and the position of the continued segment,
-#: the only local shape that segment may have. The first segment is never continued, and a middle
-#: segment is neither the first nor the last.
+#: the only local shape that segment may have. The first segment is continued only from a video the
+#: user already has (``continuous_join_allowed``, ``opening``), so the table holds no row for it; a
+#: middle segment is neither the first nor the last.
 #:
 #: CRITICAL: a stored proposal is admitted against this list, keyed by the plan's global mode. A
 #: rule written per local shape alone ("a joined segment is T2VA") would also admit a joined local
@@ -148,8 +149,8 @@ def _int(value: object, code: str, low: int, high: int) -> int:
 def lattice_generation_frames(shown_seconds: int, *, pinned: bool) -> int:
     """Frames the model generates for a segment that shows ``shown_seconds`` whole seconds.
 
-    A pinned segment adds the pin to its target before aligning to the ``5 + 17k`` lattice; a
-    segment with no predecessor aligns its shown length alone, exactly as a cut segment does.
+    A pinned segment adds the pin to its target before aligning to the ``5 + 17k`` lattice; an
+    unpinned segment aligns its shown length alone, exactly as a cut segment does.
     """
 
     high = MAX_PINNED_SHOWN_SECONDS if pinned else MAX_UNPINNED_SHOWN_SECONDS
@@ -164,11 +165,24 @@ def lattice_generation_frames(shown_seconds: int, *, pinned: bool) -> int:
 
 
 def continuous_join_allowed(
-    global_mode: TaskMode, ordinal: int, count: int, local_mode: TaskMode
+    global_mode: TaskMode,
+    ordinal: int,
+    count: int,
+    local_mode: TaskMode,
+    *,
+    opening: bool = False,
 ) -> bool:
-    """Whether segment ``ordinal`` of ``count``, of local shape ``local_mode``, may be continued."""
+    """Whether segment ``ordinal`` of ``count``, of local shape ``local_mode``, may be continued.
 
-    if global_mode not in CONTINUOUS_TASK_MODES or not 2 <= ordinal <= count:
+    ``opening`` says the plan continues a video the user already has: only then is segment 1
+    joined, to that video, in the plan's own mode (a one-segment plan included).
+    """
+
+    if global_mode not in CONTINUOUS_TASK_MODES:
+        return False
+    if ordinal == 1:
+        return opening and count >= 1 and local_mode is global_mode
+    if not 2 <= ordinal <= count:
         return False
     position = JOIN_POSITION_LAST if ordinal == count else JOIN_POSITION_MIDDLE
     return CONTINUOUS_JOIN_SHAPES.get((global_mode, position)) is local_mode
@@ -318,6 +332,8 @@ class ContinuationHandleBinding:
     route: str
     expires_at: float
     schema: str = "h3.context.sequence_continuation_binding.v1"
+    #: Segment 1 of a plan that continues a user's video: pinned to that video's tail (ordinal 0).
+    opening: bool = False
 
     def __post_init__(self) -> None:
         if type(self.role) is not HandleRole:
@@ -340,16 +356,22 @@ class ContinuationHandleBinding:
         shape = ContinuationShape.for_segment(self.shown_seconds, pinned=pinned)
         if shape.generated_frames != self.generated_frames:
             raise SequenceContinuationError("handle_binding")
+        # IMPORTANT: a pinned segment 1 reads the tail kept under ordinal 0, which only the
+        # opening video writes. Without the mark it stays refused, so a plan with no opening video
+        # can never issue a first handle that waits for a tail that cannot exist.
+        if type(self.opening) is not bool or (self.opening and (self.ordinal != 1 or not pinned)):
+            raise SequenceContinuationError("handle_binding")
+        first_without_opening = self.ordinal < 2 and not self.opening
         predecessor = self.predecessor_terminal_fingerprint
         if self.role is HandleRole.CONSUME:
             # A consume handle exists only for a pinned successor, and it never captures.
             if not pinned or self.record_tail or predecessor is None:
                 raise SequenceContinuationError("handle_binding")
-            if self.ordinal < 2:
+            if first_without_opening:
                 raise SequenceContinuationError("handle_binding")
         else:
             # The Finish node of a segment with no predecessor trims nothing and has no fingerprint.
-            if pinned != (predecessor is not None) or (pinned and self.ordinal < 2):
+            if pinned != (predecessor is not None) or (pinned and first_without_opening):
                 raise SequenceContinuationError("handle_binding")
         if predecessor is not None and (
             type(predecessor) is not str or _FINGERPRINT.fullmatch(predecessor) is None

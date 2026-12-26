@@ -27,6 +27,7 @@ from comfyui_h3_context.core import (
     QUALIFIED_MINIMAX_H3_NODE_SOURCE_SHA256,
     QUALIFIED_VIDEO_NODE_SOURCE_SHA256,
     QUALIFIED_VIDEO_TYPES_SOURCE_SHA256,
+    ArchitectureFamily,
     CompatibilityObservation,
     CompatibilityStatus,
     CompatibilityVersion,
@@ -243,6 +244,7 @@ def _observation(record: QualifiedHostRecord, **override: object) -> Compatibili
     values: dict[str, object] = {
         "profile_id": f"comfyui-reference-{record.host_version}",
         "platform": PlatformFamily.WINDOWS,
+        "architecture": ArchitectureFamily.X86_64,
         "python_version": CompatibilityVersion(3, 13, 9),
         "host_version": CompatibilityVersion.from_wire(record.host_version),
         "host_revision": record.host_revision,

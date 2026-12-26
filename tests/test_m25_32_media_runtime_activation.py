@@ -7,12 +7,14 @@ deterministic; the native absent-to-ready row runs only with the exact pinned pa
 from __future__ import annotations
 
 import ast
+import contextlib
 import json
 import os
 import subprocess
 import sys
 import threading
 import time
+import types
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any, cast
@@ -22,6 +24,7 @@ import pytest
 import comfyui_h3_context.adapters.comfyui_authoring_output_runtime as output_module
 import comfyui_h3_context.adapters.comfyui_media_runtime as facades
 from comfyui_h3_context.adapters import composition_root
+from comfyui_h3_context.adapters import media_runtime_manager as media_runtime_manager_module
 from comfyui_h3_context.adapters.av_reconstruction_media import QualifiedAVMediaAdapter
 from comfyui_h3_context.adapters.comfyui_authoring_workspace import (
     AuthoringWorkbenchError,
@@ -49,10 +52,13 @@ from comfyui_h3_context.adapters.media_runtime_resolution import (
     SourceKind,
     private_layout,
 )
+from comfyui_h3_context.adapters.media_subprocess import ProcessStatus
 from comfyui_h3_context.adapters.production_authoring_import_service import (
     ProductionAuthoringImportService,
 )
 from comfyui_h3_context.adapters.segment_artifact_store import PrivateSegmentArtifactStore
+from comfyui_h3_context.core.av_reconstruction import qualified_ffmpeg_capability
+from comfyui_h3_context.core.media_host_class import HostClass, running_host_class
 
 REPO = Path(__file__).resolve().parents[1]
 MISSING = MediaRuntimeResolution(
@@ -1008,7 +1014,7 @@ def test_native_absent_to_ready_imports_previews_and_attaches_render_in_one_proc
         response = service.dispatch(request, deadline=time.monotonic() + 30)
         assert len(response.receipt.rows) == 1
         assert (
-            binding.adapter.probe_authoring_source_duration(
+            binding.adapter.probe_reference_duration(
                 source_path=encoded, deadline=time.monotonic() + 30
             )
             == 8_000
@@ -1032,12 +1038,173 @@ def test_native_absent_to_ready_imports_previews_and_attaches_render_in_one_proc
         assert bytes(result.take()[4:8]) == b"ftyp"
         readiness = manager.readiness()
         assert all(readiness[feature]["state"] == "ready" for feature in FEATURES[:4])
-        if sys.platform == "win32":
+        # CRITICAL: "win32" is not one host class. Each Windows class renders only with its own
+        # profile in the shipped document. A class without one refuses with
+        # render_qualification_unavailable, and this row then fails until its profile is issued.
+        # An unexpected class fails; it does not skip.
+        host = running_host_class()
+        if host in (HostClass.WINDOWS_X86_64, HostClass.WINDOWS_ARM64):
             assert output.capability()["supported"] is True
             assert readiness["render"] == {"state": "ready", "reason": None}
+        elif host not in (HostClass.LINUX_X86_64, HostClass.LINUX_ARM64):
+            # The Linux classes make no render claim in this case, as before.
+            pytest.fail(f"no render expectation for host class {host!r}")
     finally:
         manager.remove_consumer(output)
         output.close()
         active = manager.current()
         if active is not None:
             manager._detach(active)
+
+
+# -- the Linux-only execution check at activation -----------------------------------------
+
+
+def test_an_execution_check_failure_reports_activation_failed_and_builds_nothing(
+    tmp_path: Path,
+) -> None:
+    seen: list[Path] = []
+
+    def refuse(ffprobe: Path) -> None:
+        seen.append(ffprobe)
+        raise RuntimeError("media_tools_cannot_run")
+
+    resolution = located(tmp_path)
+    harness = Harness(resolution, execution_check=refuse)
+    consumer = Consumer()
+    harness.manager.add_consumer(consumer)
+
+    assert harness.manager.ensure() is None
+    assert seen == [resolution.ffprobe_path]
+    assert harness.constructed == []
+    assert harness.publisher.events == []
+    assert consumer.attached == []
+    assert harness.manager.readiness()["import"] == {
+        "state": "unavailable",
+        "reason": "activation_failed",
+    }
+
+
+def test_a_passing_execution_check_activates_normally(tmp_path: Path) -> None:
+    calls: list[Path] = []
+    harness = Harness(located(tmp_path), execution_check=calls.append)
+
+    binding = harness.manager.ensure()
+
+    assert binding is not None and len(calls) == 1
+    assert len(harness.constructed) == 1
+
+
+def test_the_default_manager_has_no_execution_check(tmp_path: Path) -> None:
+    # Windows activation must issue no extra process and no extra pin: the check is opt-in.
+    harness = Harness(located(tmp_path))
+
+    assert harness.manager._execution_check is None  # noqa: SLF001
+    assert harness.manager.ensure() is not None
+
+
+@pytest.mark.parametrize(
+    ("host", "expects_check"),
+    (
+        (HostClass.WINDOWS_X86_64, False),
+        (HostClass.WINDOWS_ARM64, False),
+        (HostClass.LINUX_X86_64, True),
+        (HostClass.LINUX_ARM64, True),
+        (None, False),
+    ),
+)
+def test_only_the_linux_host_class_builds_the_check(
+    monkeypatch: pytest.MonkeyPatch, host: HostClass | None, expects_check: bool
+) -> None:
+    monkeypatch.setattr(media_runtime_manager_module, "running_host_class", lambda: host)
+
+    manager = media_runtime_manager_module.build_media_runtime_manager(
+        resolver=Resolver(DISCOVERING)  # type: ignore[arg-type]
+    )
+
+    check = manager._execution_check  # noqa: SLF001
+    assert (check is media_runtime_manager_module.linux_execution_check) is expects_check
+    assert (check is None) is (not expects_check)
+
+
+class _FakeRunner:
+    def __init__(self, status: object, exit_code: int | None) -> None:
+        self.status = status
+        self.exit_code = exit_code
+        self.invocations: list[object] = []
+
+    def run(self, invocation: object) -> object:
+        self.invocations.append(invocation)
+        return types.SimpleNamespace(status=self.status, exit_code=self.exit_code)
+
+
+@pytest.mark.parametrize(
+    ("status", "exit_code", "passes"),
+    (
+        (ProcessStatus.SUCCEEDED, 0, True),
+        (ProcessStatus.SUCCEEDED, 127, False),
+        (ProcessStatus.FAILED, 127, False),
+        (ProcessStatus.SPAWN_FAILED, None, False),
+        (ProcessStatus.TIMED_OUT, None, False),
+    ),
+)
+def test_linux_execution_check_maps_the_probe_result(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    status: object,
+    exit_code: int | None,
+    passes: bool,
+) -> None:
+    runner = _FakeRunner(status, exit_code)
+    pinned: list[tuple[Path, str]] = []
+
+    @contextlib.contextmanager
+    def fake_pin(path: Path, digest: str) -> Iterator[None]:
+        pinned.append((path, digest))
+        yield
+
+    monkeypatch.setattr(media_runtime_manager_module, "SubprocessMediaRunner", lambda: runner)
+    monkeypatch.setattr(media_runtime_manager_module, "pin_exact_executable", fake_pin)
+    ffprobe = tmp_path / "ffprobe"
+
+    if passes:
+        media_runtime_manager_module.linux_execution_check(ffprobe)
+    else:
+        with pytest.raises(RuntimeError, match="media_tools_cannot_run"):
+            media_runtime_manager_module.linux_execution_check(ffprobe)
+
+    assert len(pinned) == 1 and pinned[0][0] == ffprobe
+    assert len(runner.invocations) == 1
+    argv = runner.invocations[0].argv  # type: ignore[attr-defined]
+    assert argv == (str(ffprobe), "-version")
+
+
+@pytest.mark.parametrize("host", (HostClass.LINUX_X86_64, HostClass.LINUX_ARM64))
+def test_linux_execution_check_asks_for_the_pin_of_the_running_class(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, host: HostClass
+) -> None:
+    asked: list[object] = []
+    pinned: list[str] = []
+    real = qualified_ffmpeg_capability
+
+    def recording(selected: HostClass | None) -> object:
+        asked.append(selected)
+        return real(selected)
+
+    @contextlib.contextmanager
+    def fake_pin(path: Path, digest: str) -> Iterator[None]:
+        pinned.append(digest)
+        yield
+
+    runner = _FakeRunner(ProcessStatus.SUCCEEDED, 0)
+    monkeypatch.setattr(media_runtime_manager_module, "running_host_class", lambda: host)
+    monkeypatch.setattr(media_runtime_manager_module, "qualified_ffmpeg_capability", recording)
+    monkeypatch.setattr(media_runtime_manager_module, "SubprocessMediaRunner", lambda: runner)
+    monkeypatch.setattr(media_runtime_manager_module, "pin_exact_executable", fake_pin)
+
+    media_runtime_manager_module.linux_execution_check(tmp_path / "ffprobe")
+
+    assert asked == [host]
+    # The builds differ: pinning the other class's digest would refuse an admitted pair.
+    other = HostClass.LINUX_ARM64 if host is HostClass.LINUX_X86_64 else HostClass.LINUX_X86_64
+    assert pinned == [real(host).ffprobe_sha256] and pinned != [real(other).ffprobe_sha256]

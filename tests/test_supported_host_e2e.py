@@ -20,6 +20,7 @@ from typing import Any
 from unittest.mock import patch
 
 from comfyui_h3_context.core.capability_manifest import PUBLIC_NODE_IDS
+from comfyui_h3_context.core.errors import MediaProcessError
 from scripts.m3_08_host_e2e import (
     EXPECTED_HOST_REVISION,
     EXPECTED_HOST_VERSION,
@@ -632,6 +633,9 @@ class SupportedHostDriverTests(unittest.TestCase):
                 {
                     "H3_CONTEXT_HOST_H2_CANARY": "1",
                     "H3_CONTEXT_H2_CANARY_ROOT": str(canary_root),
+                    "H3_CONTEXT_H2_CANARY_FFMPEG": str(
+                        Path(shutil.which("ffmpeg") or "").resolve()
+                    ),
                 },
             ):
                 module = importlib.import_module("comfyui_h3_context.host_canary")
@@ -651,6 +655,24 @@ class SupportedHostDriverTests(unittest.TestCase):
             self.assertTrue(result["cleanup_succeeded"])
             self.assertNotIn("argv", result)
             self.assertNotIn("path", result)
+
+    def test_h2_canary_starts_only_the_lanes_absolute_executable(self) -> None:
+        module = importlib.import_module("comfyui_h3_context.host_canary")
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            tool = root / "lane-ffmpeg.exe"
+            tool.write_bytes(b"")
+            environment = {"H3_CONTEXT_H2_CANARY_FFMPEG": str(tool)}
+            with patch.dict(os.environ, environment):
+                invocation = module._invocation("timeout", root)
+            self.assertEqual(invocation.executable, str(tool))
+            self.assertEqual(invocation.argv[0], str(tool))
+
+            for refused in ("", "ffmpeg", str(root / "absent.exe"), str(root)):
+                with self.subTest(refused=Path(refused).name):
+                    with patch.dict(os.environ, {"H3_CONTEXT_H2_CANARY_FFMPEG": refused}):
+                        with self.assertRaises(MediaProcessError):
+                            module._invocation("timeout", root)
 
     def test_exact_sdist_deploys_without_a_privileged_symlink(self) -> None:
         from scripts import m3_08_host_e2e as driver

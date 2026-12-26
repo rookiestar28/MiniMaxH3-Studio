@@ -24,6 +24,8 @@ export const mediaToolsCopy = {
     ready: "Media tools are ready.",
     manual:
       "Open the release page, download the exact archive below and extract it yourself. Then enter its bin folder, which contains ffmpeg.exe and ffprobe.exe.",
+    manualLinux:
+      "Open the release page, download the exact archive below and extract it yourself. Then enter the folder that contains ffmpeg and ffprobe.",
     releasePage: "Open download page",
     help: "FFmpeg setup help",
     closeHelp: "Close help",
@@ -33,7 +35,11 @@ export const mediaToolsCopy = {
       "Open the download page and choose the exact archive shown here.",
     helpVerify:
       "Before extracting, compare the archive's SHA-256 with the value shown here. On Windows, use either command, replacing <file> with the archive path:",
+    helpVerifyLinux:
+      "Before extracting, compare the archive's SHA-256 with the value shown here. On Linux, run this command, replacing <file> with the archive path:",
     helpExtract: "Extract the verified archive yourself.",
+    helpSelectLinux:
+      "Enter the folder containing ffmpeg and ffprobe, or add that folder to PATH, then choose Check again.",
     helpSelect:
       "Enter its bin folder containing ffmpeg.exe and ffprobe.exe, or add that folder to PATH, then choose Check again.",
     helpPins:
@@ -76,6 +82,8 @@ export const mediaToolsCopy = {
     ready: "媒體工具已就緒。",
     manual:
       "開啟發行頁面，下載下方指定的壓縮檔並自行解壓縮，再輸入包含 ffmpeg.exe 與 ffprobe.exe 的 bin 資料夾。",
+    manualLinux:
+      "開啟發行頁面，下載下方指定的壓縮檔並自行解壓縮，再輸入包含 ffmpeg 與 ffprobe 的資料夾。",
     releasePage: "開啟下載網址",
     help: "FFmpeg 設定說明",
     closeHelp: "關閉說明",
@@ -84,7 +92,11 @@ export const mediaToolsCopy = {
     helpDownload: "開啟下載網址，選擇此處顯示的指定壓縮檔。",
     helpVerify:
       "解壓縮前，請將壓縮檔的 SHA-256 與此處的校驗碼比對。在 Windows 可使用以下任一指令，將 <file> 換成壓縮檔路徑：",
+    helpVerifyLinux:
+      "解壓縮前，請將壓縮檔的 SHA-256 與此處的校驗碼比對。在 Linux 可執行以下指令，將 <file> 換成壓縮檔路徑：",
     helpExtract: "自行解壓縮已驗證的壓縮檔。",
+    helpSelectLinux:
+      "輸入包含 ffmpeg 與 ffprobe 的資料夾，或將該資料夾加入 PATH，再按「重新檢查」。",
     helpSelect:
       "輸入包含 ffmpeg.exe 與 ffprobe.exe 的 bin 資料夾，或將該資料夾加入 PATH，再按「重新檢查」。",
     helpPins:
@@ -125,6 +137,8 @@ export const mediaToolsCopy = {
     ready: "媒体工具已就绪。",
     manual:
       "打开发布页面，下载下方指定的压缩文件并自行解压，再输入包含 ffmpeg.exe 与 ffprobe.exe 的 bin 文件夹。",
+    manualLinux:
+      "打开发布页面，下载下方指定的压缩文件并自行解压，再输入包含 ffmpeg 与 ffprobe 的文件夹。",
     releasePage: "打开下载网址",
     help: "FFmpeg 设置说明",
     closeHelp: "关闭说明",
@@ -133,7 +147,11 @@ export const mediaToolsCopy = {
     helpDownload: "打开下载网址，选择此处显示的指定压缩文件。",
     helpVerify:
       "解压前，请将压缩文件的 SHA-256 与此处的校验码比对。在 Windows 可使用以下任一命令，将 <file> 换成压缩文件路径：",
+    helpVerifyLinux:
+      "解压前，请将压缩文件的 SHA-256 与此处的校验码比对。在 Linux 可运行以下命令，将 <file> 换成压缩文件路径：",
     helpExtract: "自行解压已验证的压缩文件。",
+    helpSelectLinux:
+      "输入包含 ffmpeg 与 ffprobe 的文件夹，或将该文件夹加入 PATH，再点击“重新检查”。",
     helpSelect:
       "输入包含 ffmpeg.exe 与 ffprobe.exe 的 bin 文件夹，或将该文件夹加入 PATH，再点击“重新检查”。",
     helpPins:
@@ -247,6 +265,8 @@ export function MediaToolsCard({
   const { state } = binding;
   const view = deriveMediaToolsView(state, feature);
   const wire = state.wire;
+  // The wire carries no host field (wire v4 is unchanged): a Linux pin ships a `.tar.xz` archive.
+  const linuxHost = wire?.manual.archiveName.endsWith(".tar.xz") === true;
   const settings = placement === "settings";
   const titleId = useId();
   const folderId = useId();
@@ -308,6 +328,23 @@ export function MediaToolsCard({
           : view.kind === "checking" || view.kind === "starting"
             ? text.checking
             : text.unavailable;
+  // The status line says only that the tools are unavailable; the read says why. A saved setting
+  // that cannot be used is `invalid_config` on the feature row, so its cause is the resolution's.
+  const causeCode =
+    view.kind !== "unavailable"
+      ? null
+      : view.reason === "invalid_config"
+        ? wire?.resolution.reason
+        : view.reason;
+  const reasonText = (code: string | null | undefined) =>
+    plainReason(locale, "mediaRuntime", code);
+  // No line for a code without words (the fallback sentence), nor for what a refusal notice says.
+  const cause =
+    reasonText(causeCode) === reasonText(null) ||
+    (state.refusal !== null &&
+      reasonText(causeCode) === reasonText(state.refusal))
+      ? null
+      : reasonText(causeCode);
   const Heading = settings ? "h3" : "h4";
   const tone =
     view.kind === "ready"
@@ -335,6 +372,11 @@ export function MediaToolsCard({
           {text.source[wire.resolution.sourceKind]}
         </span>
       ) : null}
+      {cause !== null ? (
+        <span className="h3-meta" data-h3-media-tools-cause={causeCode}>
+          {cause}
+        </span>
+      ) : null}
     </p>
   );
   const rescanRow =
@@ -353,7 +395,7 @@ export function MediaToolsCard({
   const manualBlock =
     manualVisible && wire ? (
       <div data-h3-media-tools-source="manual">
-        <p>{text.manual}</p>
+        <p>{linuxHost ? text.manualLinux : text.manual}</p>
         <p className="h3-meta">
           {wire.manual.sourceLabel} ·{" "}
           {Math.round(wire.manual.approximateBytes / 1048576)} MB ·{" "}
@@ -510,16 +552,24 @@ export function MediaToolsCard({
           <ol>
             <li>{text.helpDownload}</li>
             <li>
-              {text.helpVerify}
-              <code className="h3-readout h3s-mt-command">
-                Get-FileHash -Algorithm SHA256 &lt;file&gt;
-              </code>
-              <code className="h3-readout h3s-mt-command">
-                certutil -hashfile &lt;file&gt; SHA256
-              </code>
+              {linuxHost ? text.helpVerifyLinux : text.helpVerify}
+              {linuxHost ? (
+                <code className="h3-readout h3s-mt-command">
+                  sha256sum &lt;file&gt;
+                </code>
+              ) : (
+                <>
+                  <code className="h3-readout h3s-mt-command">
+                    Get-FileHash -Algorithm SHA256 &lt;file&gt;
+                  </code>
+                  <code className="h3-readout h3s-mt-command">
+                    certutil -hashfile &lt;file&gt; SHA256
+                  </code>
+                </>
+              )}
             </li>
             <li>{text.helpExtract}</li>
-            <li>{text.helpSelect}</li>
+            <li>{linuxHost ? text.helpSelectLinux : text.helpSelect}</li>
           </ol>
           <p>{text.helpPins}</p>
           <p>{text.helpEarlier}</p>

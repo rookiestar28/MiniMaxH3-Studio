@@ -12,11 +12,12 @@ import {
   type AppModeMediaSource,
 } from "./appModeContract";
 import type { AppModeTemplateLoader } from "./appModeTemplateSources";
+import { readHostAssetChoices } from "./customAssetResolution";
 import {
   readGenerationCanvas,
   type GenerationCanvasRequest,
 } from "./generationCanvas";
-import { serializeGraph } from "./hostSeams";
+import { readNodeDefinitionRegistry, serializeGraph } from "./hostSeams";
 import {
   admitCanvasForConnect,
   type CanvasAdmission,
@@ -31,7 +32,21 @@ export function createAppModeCanvasSources(
     generationCanvas: (
       visible: Parameters<typeof readGenerationCanvas>[0],
       request: GenerationCanvasRequest,
-    ) => readGenerationCanvas(visible, request, loadTemplate),
+    ) =>
+      readGenerationCanvas(
+        visible,
+        {
+          ...request,
+          // Every turbo slot reads the one LoRA list; a list that cannot be read is left out.
+          hostLoras:
+            request.hostLoras ??
+            readHostAssetChoices(
+              readNodeDefinitionRegistry(),
+              "image_turbo_lora",
+            ),
+        },
+        loadTemplate,
+      ),
     imageSources: (): AppModeImageSource[] => {
       const visible = serializeGraph(app);
       if (visible.status !== "ready") return [];

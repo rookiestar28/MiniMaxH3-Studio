@@ -1,0 +1,596 @@
+{
+  "budget": {
+    "accepted": {
+      "bytes": 5000,
+      "model_patches": [
+        {
+          "kind": "lora",
+          "lora_name": {
+            "count": 300,
+            "head": "\u98a8\u683c\\",
+            "tail": ".safetensors",
+            "unit": "\u89d2"
+          },
+          "strength_model": "3fe0000000000000"
+        },
+        {
+          "kind": "lora",
+          "lora_name": {
+            "count": 300,
+            "head": "\u98a8\u683c\\",
+            "tail": ".safetensors",
+            "unit": "\u89d2"
+          },
+          "strength_model": "3fe0000000000000"
+        },
+        {
+          "kind": "lora",
+          "lora_name": {
+            "count": 300,
+            "head": "\u98a8\u683c\\",
+            "tail": ".safetensors",
+            "unit": "\u89d2"
+          },
+          "strength_model": "3fe0000000000000"
+        },
+        {
+          "kind": "lora",
+          "lora_name": {
+            "count": 300,
+            "head": "\u98a8\u683c\\",
+            "tail": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.safetensors",
+            "unit": "\u89d2"
+          },
+          "strength_model": "3fe0000000000000"
+        }
+      ],
+      "scheduler_patches": 0
+    },
+    "note": "Row names are head + unit * count + tail. bytes is the canonical UTF-8 size of the list.",
+    "refused": {
+      "bytes": 5001,
+      "model_patches": [
+        {
+          "kind": "lora",
+          "lora_name": {
+            "count": 300,
+            "head": "\u98a8\u683c\\",
+            "tail": ".safetensors",
+            "unit": "\u89d2"
+          },
+          "strength_model": "3fe0000000000000"
+        },
+        {
+          "kind": "lora",
+          "lora_name": {
+            "count": 300,
+            "head": "\u98a8\u683c\\",
+            "tail": ".safetensors",
+            "unit": "\u89d2"
+          },
+          "strength_model": "3fe0000000000000"
+        },
+        {
+          "kind": "lora",
+          "lora_name": {
+            "count": 300,
+            "head": "\u98a8\u683c\\",
+            "tail": ".safetensors",
+            "unit": "\u89d2"
+          },
+          "strength_model": "3fe0000000000000"
+        },
+        {
+          "kind": "lora",
+          "lora_name": {
+            "count": 300,
+            "head": "\u98a8\u683c\\",
+            "tail": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.safetensors",
+            "unit": "\u89d2"
+          },
+          "strength_model": "3fe0000000000000"
+        }
+      ],
+      "scheduler_patches": 0
+    }
+  },
+  "records": {
+    "four_host_shaped_names": {
+      "model_patches": [
+        {
+          "kind": "lora",
+          "lora_name": "\u98a8\u683c\\\u89d2\u8272.safetensors",
+          "strength_model": "4059000000000000"
+        },
+        {
+          "kind": "lora",
+          "lora_name": "video/style.safetensors",
+          "strength_model": "c059000000000000"
+        },
+        {
+          "kind": "sigma_shift",
+          "shift_audio": "4008000000000000",
+          "shift_video": "4008000000000000"
+        },
+        {
+          "kind": "lora",
+          "lora_name": "caf\u00e9.safetensors",
+          "strength_model": "0000000000000000"
+        }
+      ],
+      "scheduler_patches": 1,
+      "schema": "h3.context.canvas_parameters.v2"
+    },
+    "lora_then_shift_with_values": {
+      "denoise": "3fe999999999999a",
+      "height": 544,
+      "model_patches": [
+        {
+          "kind": "lora",
+          "lora_name": "video\\style.safetensors",
+          "strength_model": "bff4000000000000"
+        },
+        {
+          "kind": "sigma_shift",
+          "shift_audio": "4059000000000000",
+          "shift_video": "3fe0000000000000"
+        }
+      ],
+      "sampler_name": "euler",
+      "scheduler": "beta",
+      "scheduler_patches": 2,
+      "schema": "h3.context.canvas_parameters.v2",
+      "width": 960
+    },
+    "one_lora": {
+      "model_patches": [
+        {
+          "kind": "lora",
+          "lora_name": "style.safetensors",
+          "strength_model": "3fe8000000000000"
+        }
+      ],
+      "scheduler_patches": 0,
+      "schema": "h3.context.canvas_parameters.v2"
+    },
+    "one_shift_through_the_scheduler": {
+      "model_patches": [
+        {
+          "kind": "sigma_shift",
+          "shift_audio": "4000000000000000",
+          "shift_video": "3ff8000000000000"
+        }
+      ],
+      "scheduler_patches": 1,
+      "schema": "h3.context.canvas_parameters.v2"
+    },
+    "the_scheduler_passes_none": {
+      "model_patches": [
+        {
+          "kind": "lora",
+          "lora_name": "style.safetensors",
+          "strength_model": "3ff0000000000000"
+        },
+        {
+          "kind": "sigma_shift",
+          "shift_audio": "4000000000000000",
+          "shift_video": "4000000000000000"
+        }
+      ],
+      "scheduler_patches": 0,
+      "schema": "h3.context.canvas_parameters.v2"
+    }
+  },
+  "refused_records": [
+    {
+      "label": "v1 schema with the patch members",
+      "wire": {
+        "model_patches": [
+          {
+            "kind": "lora",
+            "lora_name": "style.safetensors",
+            "strength_model": "3ff0000000000000"
+          }
+        ],
+        "scheduler_patches": 0,
+        "schema": "h3.context.canvas_parameters.v1"
+      }
+    },
+    {
+      "label": "v2 without the patch list",
+      "wire": {
+        "scheduler_patches": 0,
+        "schema": "h3.context.canvas_parameters.v2"
+      }
+    },
+    {
+      "label": "v2 without the scheduler count",
+      "wire": {
+        "model_patches": [
+          {
+            "kind": "lora",
+            "lora_name": "style.safetensors",
+            "strength_model": "3ff0000000000000"
+          }
+        ],
+        "schema": "h3.context.canvas_parameters.v2"
+      }
+    },
+    {
+      "label": "an empty patch list",
+      "wire": {
+        "model_patches": [],
+        "scheduler_patches": 0,
+        "schema": "h3.context.canvas_parameters.v2"
+      }
+    },
+    {
+      "label": "five patches",
+      "wire": {
+        "model_patches": [
+          {
+            "kind": "lora",
+            "lora_name": "style.safetensors",
+            "strength_model": "3ff0000000000000"
+          },
+          {
+            "kind": "lora",
+            "lora_name": "style.safetensors",
+            "strength_model": "3ff0000000000000"
+          },
+          {
+            "kind": "lora",
+            "lora_name": "style.safetensors",
+            "strength_model": "3ff0000000000000"
+          },
+          {
+            "kind": "lora",
+            "lora_name": "style.safetensors",
+            "strength_model": "3ff0000000000000"
+          },
+          {
+            "kind": "lora",
+            "lora_name": "style.safetensors",
+            "strength_model": "3ff0000000000000"
+          }
+        ],
+        "scheduler_patches": 0,
+        "schema": "h3.context.canvas_parameters.v2"
+      }
+    },
+    {
+      "label": "a patch list that is not a list",
+      "wire": {
+        "model_patches": {
+          "0": {
+            "kind": "lora",
+            "lora_name": "style.safetensors",
+            "strength_model": "3ff0000000000000"
+          }
+        },
+        "scheduler_patches": 0,
+        "schema": "h3.context.canvas_parameters.v2"
+      }
+    },
+    {
+      "label": "a row that is not an object",
+      "wire": {
+        "model_patches": [
+          "style.safetensors"
+        ],
+        "scheduler_patches": 0,
+        "schema": "h3.context.canvas_parameters.v2"
+      }
+    },
+    {
+      "label": "an unknown kind",
+      "wire": {
+        "model_patches": [
+          {
+            "kind": "lora_loader",
+            "lora_name": "style.safetensors",
+            "strength_model": "3ff0000000000000"
+          }
+        ],
+        "scheduler_patches": 0,
+        "schema": "h3.context.canvas_parameters.v2"
+      }
+    },
+    {
+      "label": "a missing kind",
+      "wire": {
+        "model_patches": [
+          {
+            "lora_name": "style.safetensors",
+            "strength_model": "3ff0000000000000"
+          }
+        ],
+        "scheduler_patches": 0,
+        "schema": "h3.context.canvas_parameters.v2"
+      }
+    },
+    {
+      "label": "an extra member of a row",
+      "wire": {
+        "model_patches": [
+          {
+            "extra": "x",
+            "kind": "lora",
+            "lora_name": "style.safetensors",
+            "strength_model": "3ff0000000000000"
+          }
+        ],
+        "scheduler_patches": 0,
+        "schema": "h3.context.canvas_parameters.v2"
+      }
+    },
+    {
+      "label": "a name that is not a string",
+      "wire": {
+        "model_patches": [
+          {
+            "kind": "lora",
+            "lora_name": 7,
+            "strength_model": "3ff0000000000000"
+          }
+        ],
+        "scheduler_patches": 0,
+        "schema": "h3.context.canvas_parameters.v2"
+      }
+    },
+    {
+      "label": "a name with a leading slash",
+      "wire": {
+        "model_patches": [
+          {
+            "kind": "lora",
+            "lora_name": "/style.safetensors",
+            "strength_model": "3ff0000000000000"
+          }
+        ],
+        "scheduler_patches": 0,
+        "schema": "h3.context.canvas_parameters.v2"
+      }
+    },
+    {
+      "label": "a name that is not in form C",
+      "wire": {
+        "model_patches": [
+          {
+            "kind": "lora",
+            "lora_name": "cafe\u0301.safetensors",
+            "strength_model": "3ff0000000000000"
+          }
+        ],
+        "scheduler_patches": 0,
+        "schema": "h3.context.canvas_parameters.v2"
+      }
+    },
+    {
+      "label": "a name with a lone surrogate",
+      "wire": {
+        "model_patches": [
+          {
+            "kind": "lora",
+            "lora_name": "a\ud800b",
+            "strength_model": "3ff0000000000000"
+          }
+        ],
+        "scheduler_patches": 0,
+        "schema": "h3.context.canvas_parameters.v2"
+      }
+    },
+    {
+      "label": "a strength that is a raw number",
+      "wire": {
+        "model_patches": [
+          {
+            "kind": "lora",
+            "lora_name": "style.safetensors",
+            "strength_model": 1.0
+          }
+        ],
+        "scheduler_patches": 0,
+        "schema": "h3.context.canvas_parameters.v2"
+      }
+    },
+    {
+      "label": "a strength token in capitals",
+      "wire": {
+        "model_patches": [
+          {
+            "kind": "lora",
+            "lora_name": "style.safetensors",
+            "strength_model": "3FF0000000000000"
+          }
+        ],
+        "scheduler_patches": 0,
+        "schema": "h3.context.canvas_parameters.v2"
+      }
+    },
+    {
+      "label": "a strength token that is short",
+      "wire": {
+        "model_patches": [
+          {
+            "kind": "lora",
+            "lora_name": "style.safetensors",
+            "strength_model": "3ff00000"
+          }
+        ],
+        "scheduler_patches": 0,
+        "schema": "h3.context.canvas_parameters.v2"
+      }
+    },
+    {
+      "label": "a strength above 100",
+      "wire": {
+        "model_patches": [
+          {
+            "kind": "lora",
+            "lora_name": "style.safetensors",
+            "strength_model": "4059400000000000"
+          }
+        ],
+        "scheduler_patches": 0,
+        "schema": "h3.context.canvas_parameters.v2"
+      }
+    },
+    {
+      "label": "a strength below -100",
+      "wire": {
+        "model_patches": [
+          {
+            "kind": "lora",
+            "lora_name": "style.safetensors",
+            "strength_model": "c059400000000000"
+          }
+        ],
+        "scheduler_patches": 0,
+        "schema": "h3.context.canvas_parameters.v2"
+      }
+    },
+    {
+      "label": "a strength that is not a number",
+      "wire": {
+        "model_patches": [
+          {
+            "kind": "lora",
+            "lora_name": "style.safetensors",
+            "strength_model": "7ff8000000000000"
+          }
+        ],
+        "scheduler_patches": 0,
+        "schema": "h3.context.canvas_parameters.v2"
+      }
+    },
+    {
+      "label": "a strength that is infinite",
+      "wire": {
+        "model_patches": [
+          {
+            "kind": "lora",
+            "lora_name": "style.safetensors",
+            "strength_model": "7ff0000000000000"
+          }
+        ],
+        "scheduler_patches": 0,
+        "schema": "h3.context.canvas_parameters.v2"
+      }
+    },
+    {
+      "label": "a shift of zero",
+      "wire": {
+        "model_patches": [
+          {
+            "kind": "sigma_shift",
+            "shift_audio": "3ff0000000000000",
+            "shift_video": "0000000000000000"
+          }
+        ],
+        "scheduler_patches": 0,
+        "schema": "h3.context.canvas_parameters.v2"
+      }
+    },
+    {
+      "label": "a shift above 100",
+      "wire": {
+        "model_patches": [
+          {
+            "kind": "sigma_shift",
+            "shift_audio": "3ff0000000000000",
+            "shift_video": "4059200000000000"
+          }
+        ],
+        "scheduler_patches": 0,
+        "schema": "h3.context.canvas_parameters.v2"
+      }
+    },
+    {
+      "label": "a scheduler count of the list length plus one",
+      "wire": {
+        "model_patches": [
+          {
+            "kind": "lora",
+            "lora_name": "style.safetensors",
+            "strength_model": "3ff0000000000000"
+          }
+        ],
+        "scheduler_patches": 2,
+        "schema": "h3.context.canvas_parameters.v2"
+      }
+    },
+    {
+      "label": "a negative scheduler count",
+      "wire": {
+        "model_patches": [
+          {
+            "kind": "lora",
+            "lora_name": "style.safetensors",
+            "strength_model": "3ff0000000000000"
+          }
+        ],
+        "scheduler_patches": -1,
+        "schema": "h3.context.canvas_parameters.v2"
+      }
+    },
+    {
+      "label": "a scheduler count that is true",
+      "wire": {
+        "model_patches": [
+          {
+            "kind": "lora",
+            "lora_name": "style.safetensors",
+            "strength_model": "3ff0000000000000"
+          }
+        ],
+        "scheduler_patches": true,
+        "schema": "h3.context.canvas_parameters.v2"
+      }
+    },
+    {
+      "label": "a scheduler count that is text",
+      "wire": {
+        "model_patches": [
+          {
+            "kind": "lora",
+            "lora_name": "style.safetensors",
+            "strength_model": "3ff0000000000000"
+          }
+        ],
+        "scheduler_patches": "0",
+        "schema": "h3.context.canvas_parameters.v2"
+      }
+    },
+    {
+      "label": "a null patch list",
+      "wire": {
+        "model_patches": null,
+        "scheduler_patches": 0,
+        "schema": "h3.context.canvas_parameters.v2"
+      }
+    },
+    {
+      "label": "an unknown member",
+      "wire": {
+        "model_patches": [
+          {
+            "kind": "lora",
+            "lora_name": "style.safetensors",
+            "strength_model": "3ff0000000000000"
+          }
+        ],
+        "patches": [
+          {
+            "kind": "lora",
+            "lora_name": "style.safetensors",
+            "strength_model": "3ff0000000000000"
+          }
+        ],
+        "scheduler_patches": 0,
+        "schema": "h3.context.canvas_parameters.v2"
+      }
+    }
+  ],
+  "schema": "h3.context.test.canvas_parameters.v2"
+}

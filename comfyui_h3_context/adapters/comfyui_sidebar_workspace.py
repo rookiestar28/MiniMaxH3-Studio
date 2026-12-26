@@ -71,6 +71,7 @@ from .assisted_draft_execution import (
 from .authoring_source_binding import (
     AuthoringSourceBindingReceipt,
     authoring_source_duration_milliseconds,
+    authoring_source_refusal_code,
     claim_process_authoring_sources,
 )
 from .comfyui_provider_settings import (
@@ -884,6 +885,8 @@ class SidebarAuthoringSource:
     paired_video_id: str | None
     connection_order: int
     identity_fingerprint: str
+    #: The closed code capture recorded for a video it cannot offer; `None` for every other row.
+    refusal: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -1210,6 +1213,8 @@ class SidebarWorkspaceRegistry:
             if entry is None or entry.production_ephemeral:
                 raise KeyError("workspace is unavailable")
             entry.touched_at = now
+            if entry.authoring_source_binding is not None:
+                entry.authoring_source_binding.renew()
             self._entries.move_to_end(workspace_id)
             return self._project(workspace_id, entry)
 
@@ -1391,6 +1396,7 @@ class SidebarWorkspaceRegistry:
         rows: list[SidebarAuthoringSource] = []
         for asset in registry.assets:
             duration_milliseconds: int | None = None
+            refusal: str | None = None
             metadata = asset.metadata
             if metadata is not None and metadata.duration_seconds is not None:
                 duration_milliseconds = int(metadata.duration_seconds * 1000)
@@ -1401,6 +1407,13 @@ class SidebarWorkspaceRegistry:
                     entry.authoring_source_binding,
                     asset.asset_id,
                 )
+                if duration_milliseconds is None:
+                    # A video the capture could not offer carries its closed code to the editor
+                    # instead of the generic missing-duration answer.
+                    refusal = authoring_source_refusal_code(
+                        entry.authoring_source_binding,
+                        asset.asset_id,
+                    )
             rows.append(
                 SidebarAuthoringSource(
                     asset_id=asset.asset_id,
@@ -1409,6 +1422,7 @@ class SidebarWorkspaceRegistry:
                     paired_video_id=asset.paired_video_id,
                     connection_order=asset.connection_order,
                     identity_fingerprint=canonical_fingerprint(asset.to_wire()),
+                    refusal=refusal,
                 )
             )
         rows.sort(key=lambda row: row.connection_order)
@@ -1433,6 +1447,8 @@ class SidebarWorkspaceRegistry:
                 raise KeyError("workspace is unavailable")
             seed = self._build_authoring_seed(entry)
             binding = entry.authoring_source_binding
+            if binding is not None:
+                binding.renew()
             # IMPORTANT: transfer is one-time and atomic with the seed snapshot. Copying this
             # reference would leave two lifecycle owners and can expose stale source authority.
             entry.authoring_source_binding = None
@@ -1493,6 +1509,7 @@ class SidebarWorkspaceRegistry:
             # IMPORTANT: the same action grant must reach publish, edit and accept. Recomputing
             # it here loses the instruction and incorrectly rejects a requested camera/cut.
             allowance=guarantee.requested_allowance,
+            authored_text=report.prompt_document.text,
         )
         if audit.prose_blocking:
             raise SidebarWorkspaceError("assisted_proposal_audit", "candidate audit failed")
@@ -1860,6 +1877,8 @@ class SidebarWorkspaceRegistry:
                 or action["expected_report_fingerprint"] != projection.report_fingerprint
             ):
                 raise SidebarWorkspaceError("stale_action", "workspace identity changed")
+            if entry.authoring_source_binding is not None:
+                entry.authoring_source_binding.renew()
             kind = action["action"]
             payload = action["payload"]
             if type(payload) is not dict:

@@ -44,7 +44,10 @@ ARCHITECTURE_INVENTORY_SCHEMA = "h3-context-architecture-inventory/1"
 
 MAX_MODULES = 512
 MAX_EDGES_PER_MODULE = 256
-MAX_COMPONENT_MEMBERS = 64
+# IMPORTANT: this bound protects the scan from running away; it is not a design limit. The schema's
+# cycle.members maxItems must match and an overflow still refuses. The generated contract pins the
+# exact members, so every new member shows in its diff.
+MAX_COMPONENT_MEMBERS = 128
 MAX_TEXT = 200
 MAX_PATH_LENGTH = 260
 MAX_COHORT_MODULES = 32

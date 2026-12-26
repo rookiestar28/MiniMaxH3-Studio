@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-24.04, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - name: Check out code
@@ -42,7 +42,7 @@ jobs:
   quality:
     timeout-minutes: 20
     name: Supply and quality
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Check out code
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
@@ -93,7 +93,7 @@ jobs:
   backend:
     timeout-minutes: 120
     name: Backend tests and security
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Check out code
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
@@ -134,14 +134,18 @@ jobs:
       - name: Verify actual backend partition conservation
         run: python scripts/ci_preflight.py --backend-partition
       - name: Run backend tests with coverage
-        run: python -m pytest --cov=comfyui_h3_context --cov-report=term-missing --ignore=tests/test_m25_20_conformance_cases.py --ignore=tests/test_m25_20_conformance_expect.py --ignore=tests/test_m25_20_conformance_join.py --cov-fail-under=75
+        run: python -m pytest --cov=comfyui_h3_context --cov-report=term-missing --ignore=tests/test_m25_20_conformance_cases.py --ignore=tests/test_m25_20_conformance_expect.py --ignore=tests/test_m25_20_conformance_join.py --junitxml="$RUNNER_TEMP/backend-junit.xml" --cov-fail-under=75
+      # CRITICAL: a skip does not turn pytest red. This reads the report of the run above, so a
+      # Linux-only test that stopped running fails the job; keep it in this job, after the tests.
+      - name: Require the named Linux-only tests to have run
+        run: python scripts/linux_only_tests.py --junit "$RUNNER_TEMP/backend-junit.xml"
       - name: Run offline security audit
         run: python scripts/security_audit.py
 
   conformance:
     name: Untraced semantic conformance
     timeout-minutes: 120
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Check out code
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
@@ -161,7 +165,7 @@ jobs:
   frontend:
     timeout-minutes: 30
     name: Frontend check, unit and build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Check out code
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
@@ -198,13 +202,13 @@ jobs:
         run: pnpm --dir frontend run build
 
   browser:
-    timeout-minutes: 90
+    timeout-minutes: 125
     name: Hermetic browser (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-latest
+          - os: ubuntu-24.04
             python: .venv/bin/python
           - os: windows-latest
             python: .venv/Scripts/python.exe

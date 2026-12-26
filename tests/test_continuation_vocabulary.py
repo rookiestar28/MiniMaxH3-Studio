@@ -209,9 +209,25 @@ def test_a_malformed_join_is_refused(overrides: dict[str, Any]) -> None:
         _segment(2, joined=True, **overrides)
 
 
-def test_the_first_segment_cannot_be_a_join() -> None:
+def test_a_joined_row_names_a_predecessor_exactly_after_the_first_segment() -> None:
+    # Segment 1 may continue a video the user already has, so it names no predecessor; whether
+    # there is such a video is the authorization's rule (tests/test_opening_video_contracts.py).
+    assert _segment(1, joined=True).predecessor_segment_id is None
     with pytest.raises(ManagedSequenceError, match="segment_continuation"):
-        _segment(1, joined=True)
+        _segment(
+            1,
+            joined=True,
+            predecessor_segment_id="segment.0",
+            predecessor_cut_receipt_fingerprint=_fp("boundary.1"),
+        )
+    with pytest.raises(ManagedSequenceError, match="segment_continuation"):
+        _segment(
+            2, joined=True, predecessor_segment_id=None, predecessor_cut_receipt_fingerprint=None
+        )
+    for member in ("pin_frames", "head_trim_frames"):
+        changes: dict[str, Any] = {member: PIN_FRAMES}
+        with pytest.raises(ManagedSequenceError, match="segment_authorization_schema"):
+            _segment(1, **changes)
 
 
 @pytest.mark.parametrize(
@@ -565,10 +581,18 @@ def test_a_malformed_continuation_proposal_segment_is_refused(overrides: dict[st
         _joined(second, **overrides)
 
 
-def test_the_first_proposal_segment_cannot_be_a_join() -> None:
-    first = _proposal_segments()[0]
+def test_a_joined_proposal_segment_names_a_predecessor_exactly_after_the_first() -> None:
+    # The same split as the managed row: the proposal holds the rule about the user's video.
+    first, second, *_ = _proposal_segments()
+    assert _joined(first).predecessor_segment_id is None
     with pytest.raises(ValueError, match="proposal_segment_join_policy"):
-        _joined(first)
+        _joined(first, predecessor_segment_id="segment_zero")
+    with pytest.raises(ValueError, match="proposal_segment_join_policy"):
+        _joined(second, predecessor_segment_id=None)
+    for member in ("pin_frames", "head_trim_frames"):
+        changes: dict[str, Any] = {member: PIN_FRAMES}
+        with pytest.raises(ValueError, match="proposal_segment_join_policy"):
+            replace(first, **changes)
 
 
 @pytest.mark.parametrize(

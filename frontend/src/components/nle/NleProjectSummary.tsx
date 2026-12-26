@@ -78,7 +78,23 @@ export function NleProjectSummary({
   else if (authoring.status === "loading" && projection === undefined)
     sentence = text.loading;
   else if (authoring.status === "error" && projection === undefined)
-    sentence = plainReason(locale, "editFailed", authoring.reason);
+    sentence = plainReason(
+      locale,
+      "editFailed",
+      authoring.refusal ?? authoring.reason,
+    );
+  // A refused initialization keeps the projection but accepts no revision: say that it failed
+  // instead of the "not loaded yet" sentence, which is only true while nothing was refused.
+  else if (
+    authoring.status === "error" &&
+    authoring.reason !== "outcome_unknown" &&
+    currentTimelineRevision === undefined
+  )
+    sentence = plainReason(
+      locale,
+      "editFailed",
+      authoring.refusal ?? authoring.reason,
+    );
   else if (currentTimelineRevision === undefined) sentence = text.notLoaded;
   else
     sentence = fill(text.revision, {

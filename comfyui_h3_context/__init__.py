@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 
+from .adapters.clip_transition_service import ensure_clip_transition_route_registered
 from .adapters.comfyui_authoring_media_leases import (
     ensure_authoring_media_lease_routes_registered,
 )
@@ -15,6 +16,9 @@ from .adapters.comfyui_authoring_media_preview import (
     ensure_authoring_media_preview_route_registered,
 )
 from .adapters.comfyui_authoring_output_runtime import ensure_authoring_output_route_registered
+from .adapters.comfyui_authoring_reference_conversion import (
+    ensure_authoring_reference_conversion_routes_registered,
+)
 from .adapters.comfyui_authoring_workspace import ensure_authoring_route_registered
 from .adapters.comfyui_build_provenance import ensure_build_provenance_route_registered
 from .adapters.comfyui_duration_resolution import (
@@ -44,11 +48,13 @@ from .adapters.comfyui_sidebar_workspace import (
 )
 from .adapters.comfyui_workspace_state import ensure_workspace_state_route_registered
 from .adapters.managed_sequence_service import ensure_managed_sequence_route_registered
+from .adapters.native_machine import read_windows_native_machine
 from .adapters.perception_settings import activate_operator_perception_host
 from .adapters.production_authoring_import_service import (
     ensure_production_authoring_import_route_registered,
 )
 from .adapters.production_planning_service import ensure_production_planning_route_registered
+from .core.media_host_class import install_native_machine_reader
 from .public_api import get_public_manifest
 from .registration import (
     NODE_CLASS_MAPPINGS,
@@ -56,6 +62,10 @@ from .registration import (
     REGISTRATION_NODE_ID,
     register_nodes,
 )
+
+# CRITICAL: before anything classifies the host. `core` cannot read the native Windows machine
+# itself; without this call a Windows host stays unclassified and every media feature refuses.
+install_native_machine_reader(read_windows_native_machine)
 
 # CRITICAL: the H2 canary is absent from normal registration and activates only in an isolated
 # supported-host test process that supplies an explicit owned-root marker.
@@ -138,7 +148,7 @@ if os.environ.get("H3_CONTEXT_HOST_SEQUENCE_CONTINUATION_CANARY") == "1":
     NODE_CLASS_MAPPINGS = {**NODE_CLASS_MAPPINGS, **CANARY_NODES}
     NODE_DISPLAY_NAME_MAPPINGS = {**NODE_DISPLAY_NAME_MAPPINGS, **CANARY_DISPLAY_NAMES}
 
-__version__ = "1.4.9"
+__version__ = "1.5.0"
 WEB_DIRECTORY = "web"
 
 # CRITICAL: this bounded operator attempt runs after node registration. Its module owner survives
@@ -155,9 +165,11 @@ ensure_film_download_route_registered()
 ensure_generation_profile_route_registered()
 ensure_authoring_route_registered()
 ensure_production_authoring_import_route_registered()
+ensure_clip_transition_route_registered()
 ensure_authoring_media_preview_route_registered()
 ensure_authoring_media_lease_routes_registered()
 ensure_authoring_output_route_registered()
+ensure_authoring_reference_conversion_routes_registered()
 # CRITICAL: package import registers routes only. The media runtime activates on the first media
 # request through the composition-root manager; resolving, hashing or publishing an adapter here
 # would put discovery and a 0.4 GiB executable hash on every ComfyUI start.

@@ -49,14 +49,16 @@
       "path": "frontend/src/entry.tsx"
     }
   ],
-  "fingerprint": "sha256:b2a5cf3eaf370a5285ad2d705f175e5a9717e3fc727f9063baf54e8abce86a15",
+  "fingerprint": "sha256:742c411ce126429f36065b7e1f526f12a60c53434d0dea84f562828a29208932",
   "known_violations": [],
   "modules": [
     {
       "imports": [
+        "comfyui_h3_context/adapters/clip_transition_service.py",
         "comfyui_h3_context/adapters/comfyui_authoring_media_leases.py",
         "comfyui_h3_context/adapters/comfyui_authoring_media_preview.py",
         "comfyui_h3_context/adapters/comfyui_authoring_output_runtime.py",
+        "comfyui_h3_context/adapters/comfyui_authoring_reference_conversion.py",
         "comfyui_h3_context/adapters/comfyui_authoring_workspace.py",
         "comfyui_h3_context/adapters/comfyui_build_provenance.py",
         "comfyui_h3_context/adapters/comfyui_duration_resolution.py",
@@ -75,9 +77,11 @@
         "comfyui_h3_context/adapters/comfyui_sidebar_workspace.py",
         "comfyui_h3_context/adapters/comfyui_workspace_state.py",
         "comfyui_h3_context/adapters/managed_sequence_service.py",
+        "comfyui_h3_context/adapters/native_machine.py",
         "comfyui_h3_context/adapters/perception_settings.py",
         "comfyui_h3_context/adapters/production_authoring_import_service.py",
         "comfyui_h3_context/adapters/production_planning_service.py",
+        "comfyui_h3_context/core/media_host_class.py",
         "comfyui_h3_context/host_canary.py",
         "comfyui_h3_context/latent_resume_canary.py",
         "comfyui_h3_context/masked_av_canary.py",
@@ -87,7 +91,7 @@
         "comfyui_h3_context/two_ended_bridge_canary.py"
       ],
       "language": "python",
-      "lines": 185,
+      "lines": 197,
       "path": "comfyui_h3_context/__init__.py",
       "source_reachability": {
         "class": "product",
@@ -243,6 +247,7 @@
         "comfyui_h3_context/adapters/authoring_video_facts.py",
         "comfyui_h3_context/adapters/av_reconstruction_media.py",
         "comfyui_h3_context/adapters/media_subprocess.py",
+        "comfyui_h3_context/adapters/retained_asset_use.py",
         "comfyui_h3_context/core/authoring_asset_manifest.py",
         "comfyui_h3_context/core/authoring_media.py",
         "comfyui_h3_context/core/canonical.py",
@@ -250,7 +255,7 @@
         "comfyui_h3_context/core/nle_authoring_contract.py"
       ],
       "language": "python",
-      "lines": 551,
+      "lines": 556,
       "path": "comfyui_h3_context/adapters/authoring_derivative_source.py",
       "source_reachability": {
         "class": "product",
@@ -305,7 +310,7 @@
         "comfyui_h3_context/core/segment_artifacts.py"
       ],
       "language": "python",
-      "lines": 477,
+      "lines": 484,
       "path": "comfyui_h3_context/adapters/authoring_generated_source.py",
       "source_reachability": {
         "class": "product",
@@ -328,7 +333,7 @@
         "comfyui_h3_context/adapters/authoring_source_binding.py"
       ],
       "language": "python",
-      "lines": 230,
+      "lines": 240,
       "path": "comfyui_h3_context/adapters/authoring_image_source.py",
       "source_reachability": {
         "class": "product",
@@ -379,12 +384,13 @@
         "comfyui_h3_context/adapters/authoring_render_service.py",
         "comfyui_h3_context/adapters/authoring_render_store.py",
         "comfyui_h3_context/adapters/authoring_renderer_qualification.py",
+        "comfyui_h3_context/adapters/posix_render_job.py",
         "comfyui_h3_context/core/authoring_render_jobs.py",
         "comfyui_h3_context/core/authoring_render_receipts.py",
         "comfyui_h3_context/core/render_planner.py"
       ],
       "language": "python",
-      "lines": 156,
+      "lines": 163,
       "path": "comfyui_h3_context/adapters/authoring_native_renderer.py",
       "source_reachability": {
         "class": "product",
@@ -408,13 +414,14 @@
         "comfyui_h3_context/adapters/authoring_render_process.py",
         "comfyui_h3_context/adapters/authoring_render_store.py",
         "comfyui_h3_context/adapters/authoring_renderer_qualification.py",
+        "comfyui_h3_context/adapters/posix_render_job.py",
         "comfyui_h3_context/adapters/segment_artifact_store.py",
         "comfyui_h3_context/core/authoring_output_protocol.py",
         "comfyui_h3_context/core/authoring_render_jobs.py",
         "comfyui_h3_context/core/authoring_render_receipts.py"
       ],
       "language": "python",
-      "lines": 320,
+      "lines": 366,
       "path": "comfyui_h3_context/adapters/authoring_output_preview.py",
       "source_reachability": {
         "class": "product",
@@ -469,12 +476,36 @@
     },
     {
       "imports": [
+        "comfyui_h3_context/core/authoring_reference_conversion_protocol.py"
+      ],
+      "language": "python",
+      "lines": 348,
+      "path": "comfyui_h3_context/adapters/authoring_reference_conversion.py",
+      "source_reachability": {
+        "class": "product",
+        "evidence": "product_closure",
+        "owners": [
+          "comfyui_h3_context/__init__.py",
+          "comfyui_h3_context/adapters/assisted_draft_execution.py",
+          "comfyui_h3_context/adapters/authoring_derivative_generator.py",
+          "comfyui_h3_context/adapters/authoring_derivative_source.py",
+          "comfyui_h3_context/adapters/authoring_generated_source.py",
+          "comfyui_h3_context/adapters/authoring_image_source.py",
+          "comfyui_h3_context/adapters/authoring_native_renderer.py",
+          "comfyui_h3_context/adapters/authoring_output_preview.py"
+        ],
+        "retained_reason": "reachable from a shipped entry point"
+      }
+    },
+    {
+      "imports": [
         "comfyui_h3_context/adapters/authoring_fonts.py",
         "comfyui_h3_context/adapters/authoring_image_source.py",
         "comfyui_h3_context/adapters/authoring_render_graph.py",
         "comfyui_h3_context/adapters/authoring_render_leases.py",
         "comfyui_h3_context/adapters/authoring_render_process.py",
         "comfyui_h3_context/adapters/authoring_render_store.py",
+        "comfyui_h3_context/adapters/posix_render_job.py",
         "comfyui_h3_context/adapters/segment_artifact_store.py",
         "comfyui_h3_context/core/authoring_render_jobs.py",
         "comfyui_h3_context/core/composition_contract.py",
@@ -482,7 +513,7 @@
         "comfyui_h3_context/core/safe_paths.py"
       ],
       "language": "python",
-      "lines": 425,
+      "lines": 446,
       "path": "comfyui_h3_context/adapters/authoring_render_executor.py",
       "source_reachability": {
         "class": "product",
@@ -510,7 +541,7 @@
         "comfyui_h3_context/core/render_planner.py"
       ],
       "language": "python",
-      "lines": 974,
+      "lines": 1043,
       "path": "comfyui_h3_context/adapters/authoring_render_graph.py",
       "source_reachability": {
         "class": "product",
@@ -536,13 +567,14 @@
         "comfyui_h3_context/adapters/authoring_render_source.py",
         "comfyui_h3_context/adapters/authoring_source_binding.py",
         "comfyui_h3_context/adapters/av_reconstruction_media.py",
+        "comfyui_h3_context/adapters/retained_asset_use.py",
         "comfyui_h3_context/core/authoring_render_jobs.py",
         "comfyui_h3_context/core/composition_contract.py",
         "comfyui_h3_context/core/registry.py",
         "comfyui_h3_context/core/render_planner.py"
       ],
       "language": "python",
-      "lines": 396,
+      "lines": 401,
       "path": "comfyui_h3_context/adapters/authoring_render_leases.py",
       "source_reachability": {
         "class": "product",
@@ -563,13 +595,14 @@
     {
       "imports": [
         "comfyui_h3_context/adapters/authoring_render_process.py",
+        "comfyui_h3_context/adapters/posix_render_job.py",
         "comfyui_h3_context/adapters/segment_artifact_store.py",
         "comfyui_h3_context/core/authoring_render_jobs.py",
         "comfyui_h3_context/core/authoring_render_receipts.py",
         "comfyui_h3_context/core/safe_paths.py"
       ],
       "language": "python",
-      "lines": 477,
+      "lines": 511,
       "path": "comfyui_h3_context/adapters/authoring_render_probe.py",
       "source_reachability": {
         "class": "product",
@@ -589,12 +622,13 @@
     },
     {
       "imports": [
+        "comfyui_h3_context/adapters/posix_render_job.py",
         "comfyui_h3_context/adapters/segment_artifact_store.py",
         "comfyui_h3_context/core/authoring_render_jobs.py",
         "comfyui_h3_context/core/safe_paths.py"
       ],
       "language": "python",
-      "lines": 793,
+      "lines": 801,
       "path": "comfyui_h3_context/adapters/authoring_render_process.py",
       "source_reachability": {
         "class": "product",
@@ -659,13 +693,16 @@
         "comfyui_h3_context/adapters/media_subprocess.py",
         "comfyui_h3_context/adapters/retained_asset_use.py",
         "comfyui_h3_context/adapters/segment_artifact_store.py",
+        "comfyui_h3_context/core/authoring_reference_conversion_protocol.py",
+        "comfyui_h3_context/core/authoring_reference_input.py",
+        "comfyui_h3_context/core/av_reconstruction.py",
         "comfyui_h3_context/core/canonical.py",
         "comfyui_h3_context/core/composition_contract.py",
         "comfyui_h3_context/core/nle_authoring_contract.py",
         "comfyui_h3_context/core/render_planner.py"
       ],
       "language": "python",
-      "lines": 855,
+      "lines": 1141,
       "path": "comfyui_h3_context/adapters/authoring_render_source.py",
       "source_reachability": {
         "class": "product",
@@ -718,10 +755,11 @@
         "comfyui_h3_context/core/authoring_render_jobs.py",
         "comfyui_h3_context/core/canonical.py",
         "comfyui_h3_context/core/composition_contract.py",
+        "comfyui_h3_context/core/media_host_class.py",
         "comfyui_h3_context/core/render_planner.py"
       ],
       "language": "python",
-      "lines": 238,
+      "lines": 287,
       "path": "comfyui_h3_context/adapters/authoring_renderer_qualification.py",
       "source_reachability": {
         "class": "product",
@@ -756,7 +794,7 @@
         "comfyui_h3_context/core/timeline_authoring.py"
       ],
       "language": "python",
-      "lines": 1137,
+      "lines": 1231,
       "path": "comfyui_h3_context/adapters/authoring_source_binding.py",
       "source_reachability": {
         "class": "product",
@@ -782,7 +820,7 @@
         "comfyui_h3_context/core/composition_contract.py"
       ],
       "language": "python",
-      "lines": 631,
+      "lines": 642,
       "path": "comfyui_h3_context/adapters/authoring_video_facts.py",
       "source_reachability": {
         "class": "product",
@@ -805,9 +843,11 @@
         "comfyui_h3_context/adapters/av_reconstruction_store.py",
         "comfyui_h3_context/adapters/av_reconstruction_transport.py",
         "comfyui_h3_context/adapters/executable_admission.py",
+        "comfyui_h3_context/adapters/film_packet_join.py",
         "comfyui_h3_context/adapters/media_subprocess.py",
         "comfyui_h3_context/adapters/seam_observation_media.py",
         "comfyui_h3_context/adapters/segment_artifact_store.py",
+        "comfyui_h3_context/core/authoring_reference_input.py",
         "comfyui_h3_context/core/av_reconstruction.py",
         "comfyui_h3_context/core/av_seam_policy.py",
         "comfyui_h3_context/core/canonical.py",
@@ -817,7 +857,7 @@
         "comfyui_h3_context/core/seam_observation.py"
       ],
       "language": "python",
-      "lines": 3977,
+      "lines": 4476,
       "path": "comfyui_h3_context/adapters/av_reconstruction_media.py",
       "source_reachability": {
         "class": "product",
@@ -879,7 +919,7 @@
         "comfyui_h3_context/core/safe_paths.py"
       ],
       "language": "python",
-      "lines": 1952,
+      "lines": 1958,
       "path": "comfyui_h3_context/adapters/av_reconstruction_store.py",
       "source_reachability": {
         "class": "product",
@@ -906,6 +946,243 @@
       "language": "python",
       "lines": 122,
       "path": "comfyui_h3_context/adapters/av_reconstruction_transport.py",
+      "source_reachability": {
+        "class": "product",
+        "evidence": "product_closure",
+        "owners": [
+          "comfyui_h3_context/__init__.py",
+          "comfyui_h3_context/adapters/assisted_draft_execution.py",
+          "comfyui_h3_context/adapters/authoring_derivative_generator.py",
+          "comfyui_h3_context/adapters/authoring_derivative_source.py",
+          "comfyui_h3_context/adapters/authoring_generated_source.py",
+          "comfyui_h3_context/adapters/authoring_image_source.py",
+          "comfyui_h3_context/adapters/authoring_native_renderer.py",
+          "comfyui_h3_context/adapters/authoring_output_preview.py"
+        ],
+        "retained_reason": "reachable from a shipped entry point"
+      }
+    },
+    {
+      "imports": [
+        "comfyui_h3_context/adapters/av_reconstruction_media.py",
+        "comfyui_h3_context/adapters/executable_admission.py",
+        "comfyui_h3_context/adapters/media_subprocess.py",
+        "comfyui_h3_context/core/authoring_reference_input.py",
+        "comfyui_h3_context/core/av_reconstruction.py",
+        "comfyui_h3_context/core/length.py",
+        "comfyui_h3_context/core/safe_paths.py",
+        "comfyui_h3_context/core/sequence_continuation.py"
+      ],
+      "language": "python",
+      "lines": 733,
+      "path": "comfyui_h3_context/adapters/boundary_excerpt_media.py",
+      "source_reachability": {
+        "class": "product",
+        "evidence": "product_closure",
+        "owners": [
+          "comfyui_h3_context/__init__.py",
+          "comfyui_h3_context/adapters/assisted_draft_execution.py",
+          "comfyui_h3_context/adapters/authoring_derivative_generator.py",
+          "comfyui_h3_context/adapters/authoring_derivative_source.py",
+          "comfyui_h3_context/adapters/authoring_generated_source.py",
+          "comfyui_h3_context/adapters/authoring_image_source.py",
+          "comfyui_h3_context/adapters/authoring_native_renderer.py",
+          "comfyui_h3_context/adapters/authoring_output_preview.py"
+        ],
+        "retained_reason": "reachable from a shipped entry point"
+      }
+    },
+    {
+      "imports": [
+        "comfyui_h3_context/adapters/sequence_continuation_store.py",
+        "comfyui_h3_context/core/clip_transition.py",
+        "comfyui_h3_context/core/sequence_continuation.py"
+      ],
+      "language": "python",
+      "lines": 195,
+      "path": "comfyui_h3_context/adapters/clip_transition_authority.py",
+      "source_reachability": {
+        "class": "product",
+        "evidence": "product_closure",
+        "owners": [
+          "comfyui_h3_context/__init__.py",
+          "comfyui_h3_context/adapters/assisted_draft_execution.py",
+          "comfyui_h3_context/adapters/authoring_derivative_generator.py",
+          "comfyui_h3_context/adapters/authoring_derivative_source.py",
+          "comfyui_h3_context/adapters/authoring_generated_source.py",
+          "comfyui_h3_context/adapters/authoring_image_source.py",
+          "comfyui_h3_context/adapters/authoring_native_renderer.py",
+          "comfyui_h3_context/adapters/authoring_output_preview.py"
+        ],
+        "retained_reason": "reachable from a shipped entry point"
+      }
+    },
+    {
+      "imports": [
+        "comfyui_h3_context/adapters/segment_artifact_store.py",
+        "comfyui_h3_context/core/segment_artifacts.py"
+      ],
+      "language": "python",
+      "lines": 58,
+      "path": "comfyui_h3_context/adapters/clip_transition_claim.py",
+      "source_reachability": {
+        "class": "product",
+        "evidence": "product_closure",
+        "owners": [
+          "comfyui_h3_context/__init__.py",
+          "comfyui_h3_context/adapters/assisted_draft_execution.py",
+          "comfyui_h3_context/adapters/authoring_derivative_generator.py",
+          "comfyui_h3_context/adapters/authoring_derivative_source.py",
+          "comfyui_h3_context/adapters/authoring_generated_source.py",
+          "comfyui_h3_context/adapters/authoring_image_source.py",
+          "comfyui_h3_context/adapters/authoring_native_renderer.py",
+          "comfyui_h3_context/adapters/authoring_output_preview.py"
+        ],
+        "retained_reason": "reachable from a shipped entry point"
+      }
+    },
+    {
+      "imports": [
+        "comfyui_h3_context/adapters/seam_observation_media.py",
+        "comfyui_h3_context/core/clip_transition.py",
+        "comfyui_h3_context/core/seam_observation.py",
+        "comfyui_h3_context/core/sequence_continuation.py"
+      ],
+      "language": "python",
+      "lines": 185,
+      "path": "comfyui_h3_context/adapters/clip_transition_frames.py",
+      "source_reachability": {
+        "class": "product",
+        "evidence": "product_closure",
+        "owners": [
+          "comfyui_h3_context/__init__.py",
+          "comfyui_h3_context/adapters/clip_transition_frames.py",
+          "comfyui_h3_context/nodes.py",
+          "comfyui_h3_context/public_api.py",
+          "comfyui_h3_context/registration.py",
+          "comfyui_h3_context/sequence_continuation_nodes.py"
+        ],
+        "retained_reason": "reachable from a shipped entry point"
+      }
+    },
+    {
+      "imports": [
+        "comfyui_h3_context/adapters/comfyui_continuation_probe.py",
+        "comfyui_h3_context/core/clip_transition.py",
+        "comfyui_h3_context/core/sequence_continuation.py"
+      ],
+      "language": "python",
+      "lines": 72,
+      "path": "comfyui_h3_context/adapters/clip_transition_host.py",
+      "source_reachability": {
+        "class": "product",
+        "evidence": "product_closure",
+        "owners": [
+          "comfyui_h3_context/__init__.py",
+          "comfyui_h3_context/adapters/assisted_draft_execution.py",
+          "comfyui_h3_context/adapters/authoring_derivative_generator.py",
+          "comfyui_h3_context/adapters/authoring_derivative_source.py",
+          "comfyui_h3_context/adapters/authoring_generated_source.py",
+          "comfyui_h3_context/adapters/authoring_image_source.py",
+          "comfyui_h3_context/adapters/authoring_native_renderer.py",
+          "comfyui_h3_context/adapters/authoring_output_preview.py"
+        ],
+        "retained_reason": "reachable from a shipped entry point"
+      }
+    },
+    {
+      "imports": [
+        "comfyui_h3_context/adapters/managed_artifact_scopes.py",
+        "comfyui_h3_context/adapters/media_runtime_resolution.py",
+        "comfyui_h3_context/adapters/segment_artifact_store.py",
+        "comfyui_h3_context/core/canonical.py",
+        "comfyui_h3_context/core/clip_transition.py",
+        "comfyui_h3_context/core/clip_transition_protocol.py",
+        "comfyui_h3_context/core/safe_paths.py",
+        "comfyui_h3_context/core/segment_artifacts.py"
+      ],
+      "language": "python",
+      "lines": 154,
+      "path": "comfyui_h3_context/adapters/clip_transition_output.py",
+      "source_reachability": {
+        "class": "product",
+        "evidence": "product_closure",
+        "owners": [
+          "comfyui_h3_context/__init__.py",
+          "comfyui_h3_context/adapters/assisted_draft_execution.py",
+          "comfyui_h3_context/adapters/authoring_derivative_generator.py",
+          "comfyui_h3_context/adapters/authoring_derivative_source.py",
+          "comfyui_h3_context/adapters/authoring_generated_source.py",
+          "comfyui_h3_context/adapters/authoring_image_source.py",
+          "comfyui_h3_context/adapters/authoring_native_renderer.py",
+          "comfyui_h3_context/adapters/authoring_output_preview.py"
+        ],
+        "retained_reason": "reachable from a shipped entry point"
+      }
+    },
+    {
+      "imports": [
+        "comfyui_h3_context/adapters/authoring_render_source.py",
+        "comfyui_h3_context/adapters/authoring_source_binding.py",
+        "comfyui_h3_context/adapters/boundary_excerpt_media.py",
+        "comfyui_h3_context/adapters/clip_transition_authority.py",
+        "comfyui_h3_context/adapters/clip_transition_claim.py",
+        "comfyui_h3_context/adapters/clip_transition_host.py",
+        "comfyui_h3_context/adapters/clip_transition_output.py",
+        "comfyui_h3_context/adapters/clip_transition_sources.py",
+        "comfyui_h3_context/adapters/comfyui_authoring_workspace.py",
+        "comfyui_h3_context/adapters/comfyui_media_runtime.py",
+        "comfyui_h3_context/adapters/comfyui_route_seam.py",
+        "comfyui_h3_context/adapters/composition_root.py",
+        "comfyui_h3_context/adapters/media_runtime_manager.py",
+        "comfyui_h3_context/adapters/recovery_owner.py",
+        "comfyui_h3_context/adapters/retained_asset_service.py",
+        "comfyui_h3_context/adapters/segment_artifact_store.py",
+        "comfyui_h3_context/adapters/sequence_continuation_store.py",
+        "comfyui_h3_context/core/canonical.py",
+        "comfyui_h3_context/core/clip_transition.py",
+        "comfyui_h3_context/core/clip_transition_protocol.py",
+        "comfyui_h3_context/core/contracts.py",
+        "comfyui_h3_context/core/errors.py",
+        "comfyui_h3_context/core/nle_authoring_contract.py",
+        "comfyui_h3_context/core/reference_set_authoring.py",
+        "comfyui_h3_context/core/segment_artifacts.py",
+        "comfyui_h3_context/core/sequence_continuation.py",
+        "comfyui_h3_context/core/timeline_authoring.py"
+      ],
+      "language": "python",
+      "lines": 848,
+      "path": "comfyui_h3_context/adapters/clip_transition_service.py",
+      "source_reachability": {
+        "class": "product",
+        "evidence": "product_closure",
+        "owners": [
+          "comfyui_h3_context/__init__.py",
+          "comfyui_h3_context/adapters/assisted_draft_execution.py",
+          "comfyui_h3_context/adapters/authoring_derivative_generator.py",
+          "comfyui_h3_context/adapters/authoring_derivative_source.py",
+          "comfyui_h3_context/adapters/authoring_generated_source.py",
+          "comfyui_h3_context/adapters/authoring_image_source.py",
+          "comfyui_h3_context/adapters/authoring_native_renderer.py",
+          "comfyui_h3_context/adapters/authoring_output_preview.py"
+        ],
+        "retained_reason": "reachable from a shipped entry point"
+      }
+    },
+    {
+      "imports": [
+        "comfyui_h3_context/adapters/authoring_generated_source.py",
+        "comfyui_h3_context/adapters/authoring_render_source.py",
+        "comfyui_h3_context/adapters/authoring_source_binding.py",
+        "comfyui_h3_context/adapters/boundary_excerpt_media.py",
+        "comfyui_h3_context/adapters/media_subprocess.py",
+        "comfyui_h3_context/adapters/retained_asset_use.py",
+        "comfyui_h3_context/adapters/sequence_continuation_store.py",
+        "comfyui_h3_context/core/clip_transition.py"
+      ],
+      "language": "python",
+      "lines": 107,
+      "path": "comfyui_h3_context/adapters/clip_transition_sources.py",
       "source_reachability": {
         "class": "product",
         "evidence": "product_closure",
@@ -1060,6 +1337,27 @@
     },
     {
       "imports": [
+        "comfyui_h3_context/adapters/authoring_reference_conversion.py",
+        "comfyui_h3_context/adapters/comfyui_authoring_workspace.py",
+        "comfyui_h3_context/adapters/comfyui_route_seam.py",
+        "comfyui_h3_context/adapters/composition_root.py",
+        "comfyui_h3_context/core/authoring_reference_conversion_protocol.py"
+      ],
+      "language": "python",
+      "lines": 153,
+      "path": "comfyui_h3_context/adapters/comfyui_authoring_reference_conversion.py",
+      "source_reachability": {
+        "class": "product",
+        "evidence": "product_closure",
+        "owners": [
+          "comfyui_h3_context/__init__.py",
+          "comfyui_h3_context/adapters/comfyui_authoring_reference_conversion.py"
+        ],
+        "retained_reason": "reachable from a shipped entry point"
+      }
+    },
+    {
+      "imports": [
         "comfyui_h3_context/adapters/authoring_derivative_generator.py",
         "comfyui_h3_context/adapters/authoring_derivative_source.py",
         "comfyui_h3_context/adapters/authoring_fonts.py",
@@ -1067,14 +1365,20 @@
         "comfyui_h3_context/adapters/authoring_render_source.py",
         "comfyui_h3_context/adapters/authoring_source_binding.py",
         "comfyui_h3_context/adapters/av_reconstruction_media.py",
+        "comfyui_h3_context/adapters/clip_transition_claim.py",
         "comfyui_h3_context/adapters/comfyui_production_workspace.py",
         "comfyui_h3_context/adapters/comfyui_route_seam.py",
         "comfyui_h3_context/adapters/comfyui_sidebar_workspace.py",
         "comfyui_h3_context/adapters/composition_root.py",
+        "comfyui_h3_context/adapters/retained_asset_use.py",
+        "comfyui_h3_context/adapters/segment_artifact_store.py",
         "comfyui_h3_context/core/__init__.py",
         "comfyui_h3_context/core/authoring_media.py",
         "comfyui_h3_context/core/authoring_preview_protocol.py",
+        "comfyui_h3_context/core/authoring_reference_conversion_protocol.py",
+        "comfyui_h3_context/core/av_reconstruction.py",
         "comfyui_h3_context/core/canonical.py",
+        "comfyui_h3_context/core/clip_transition.py",
         "comfyui_h3_context/core/composition_contract.py",
         "comfyui_h3_context/core/contracts.py",
         "comfyui_h3_context/core/durable_workspace_state.py",
@@ -1084,13 +1388,14 @@
         "comfyui_h3_context/core/production_authoring_import.py",
         "comfyui_h3_context/core/project_document.py",
         "comfyui_h3_context/core/reference_set_authoring.py",
+        "comfyui_h3_context/core/segment_artifacts.py",
         "comfyui_h3_context/core/temporal_profile.py",
         "comfyui_h3_context/core/timeline_authoring.py",
         "comfyui_h3_context/core/timeline_history.py",
         "comfyui_h3_context/core/timeline_history_v2.py"
       ],
       "language": "python",
-      "lines": 2583,
+      "lines": 3302,
       "path": "comfyui_h3_context/adapters/comfyui_authoring_workspace.py",
       "source_reachability": {
         "class": "product",
@@ -1309,7 +1614,7 @@
         "comfyui_h3_context/core/video_container_recognition.py"
       ],
       "language": "python",
-      "lines": 872,
+      "lines": 948,
       "path": "comfyui_h3_context/adapters/comfyui_input_geometry.py",
       "source_reachability": {
         "class": "product",
@@ -1398,13 +1703,14 @@
         "comfyui_h3_context/adapters/executable_admission.py",
         "comfyui_h3_context/adapters/m26_production_assembly.py",
         "comfyui_h3_context/adapters/media_runtime_manager.py",
+        "comfyui_h3_context/adapters/media_scratch_session.py",
         "comfyui_h3_context/adapters/segment_artifact_store.py",
         "comfyui_h3_context/core/av_reconstruction.py",
         "comfyui_h3_context/core/canonical.py",
         "comfyui_h3_context/core/m26_assembly.py"
       ],
       "language": "python",
-      "lines": 159,
+      "lines": 164,
       "path": "comfyui_h3_context/adapters/comfyui_media_runtime.py",
       "source_reachability": {
         "class": "product",
@@ -1433,7 +1739,7 @@
         "comfyui_h3_context/adapters/media_runtime_resolution.py"
       ],
       "language": "python",
-      "lines": 473,
+      "lines": 474,
       "path": "comfyui_h3_context/adapters/comfyui_media_runtime_setup.py",
       "source_reachability": {
         "class": "product",
@@ -1546,7 +1852,7 @@
         "comfyui_h3_context/core/sequence_continuation.py"
       ],
       "language": "python",
-      "lines": 7501,
+      "lines": 7509,
       "path": "comfyui_h3_context/adapters/comfyui_production_workspace.py",
       "source_reachability": {
         "class": "product",
@@ -1718,7 +2024,7 @@
         "comfyui_h3_context/core/ui_projection.py"
       ],
       "language": "python",
-      "lines": 4432,
+      "lines": 4709,
       "path": "comfyui_h3_context/adapters/comfyui_sequence_coordinator.py",
       "source_reachability": {
         "class": "product",
@@ -1765,7 +2071,7 @@
         "comfyui_h3_context/core/ui_projection.py"
       ],
       "language": "python",
-      "lines": 2398,
+      "lines": 2417,
       "path": "comfyui_h3_context/adapters/comfyui_sidebar_workspace.py",
       "source_reachability": {
         "class": "product",
@@ -1848,6 +2154,10 @@
     },
     {
       "imports": [
+        "comfyui_h3_context/adapters/authoring_reference_conversion.py",
+        "comfyui_h3_context/adapters/authoring_render_source.py",
+        "comfyui_h3_context/adapters/clip_transition_authority.py",
+        "comfyui_h3_context/adapters/clip_transition_service.py",
         "comfyui_h3_context/adapters/comfyui_authoring_output_runtime.py",
         "comfyui_h3_context/adapters/comfyui_authoring_workspace.py",
         "comfyui_h3_context/adapters/comfyui_input_geometry.py",
@@ -1868,7 +2178,7 @@
         "comfyui_h3_context/adapters/workspace_state_service.py"
       ],
       "language": "python",
-      "lines": 321,
+      "lines": 347,
       "path": "comfyui_h3_context/adapters/composition_root.py",
       "source_reachability": {
         "class": "product",
@@ -2004,7 +2314,7 @@
         "comfyui_h3_context/core/safe_paths.py"
       ],
       "language": "python",
-      "lines": 265,
+      "lines": 328,
       "path": "comfyui_h3_context/adapters/executable_admission.py",
       "source_reachability": {
         "class": "product",
@@ -2032,6 +2342,30 @@
       "language": "python",
       "lines": 113,
       "path": "comfyui_h3_context/adapters/film_download_authority.py",
+      "source_reachability": {
+        "class": "product",
+        "evidence": "product_closure",
+        "owners": [
+          "comfyui_h3_context/__init__.py",
+          "comfyui_h3_context/adapters/assisted_draft_execution.py",
+          "comfyui_h3_context/adapters/authoring_derivative_generator.py",
+          "comfyui_h3_context/adapters/authoring_derivative_source.py",
+          "comfyui_h3_context/adapters/authoring_generated_source.py",
+          "comfyui_h3_context/adapters/authoring_image_source.py",
+          "comfyui_h3_context/adapters/authoring_native_renderer.py",
+          "comfyui_h3_context/adapters/authoring_output_preview.py"
+        ],
+        "retained_reason": "reachable from a shipped entry point"
+      }
+    },
+    {
+      "imports": [
+        "comfyui_h3_context/core/av_reconstruction.py",
+        "comfyui_h3_context/core/safe_paths.py"
+      ],
+      "language": "python",
+      "lines": 312,
+      "path": "comfyui_h3_context/adapters/film_packet_join.py",
       "source_reachability": {
         "class": "product",
         "evidence": "product_closure",
@@ -2129,6 +2463,7 @@
         "comfyui_h3_context/adapters/av_reconstruction_store.py",
         "comfyui_h3_context/adapters/av_reconstruction_transport.py",
         "comfyui_h3_context/adapters/m26_assembly_failure.py",
+        "comfyui_h3_context/adapters/managed_segment_sound.py",
         "comfyui_h3_context/adapters/media_subprocess.py",
         "comfyui_h3_context/adapters/segment_artifact_store.py",
         "comfyui_h3_context/core/av_reconstruction.py",
@@ -2142,7 +2477,7 @@
         "comfyui_h3_context/core/selective_rerun.py"
       ],
       "language": "python",
-      "lines": 619,
+      "lines": 657,
       "path": "comfyui_h3_context/adapters/m26_production_assembly.py",
       "source_reachability": {
         "class": "product",
@@ -2313,11 +2648,40 @@
     },
     {
       "imports": [
+        "comfyui_h3_context/adapters/av_reconstruction_media.py",
+        "comfyui_h3_context/adapters/av_reconstruction_transport.py",
+        "comfyui_h3_context/adapters/media_subprocess.py",
+        "comfyui_h3_context/core/av_reconstruction.py",
+        "comfyui_h3_context/core/errors.py",
+        "comfyui_h3_context/core/safe_paths.py"
+      ],
+      "language": "python",
+      "lines": 185,
+      "path": "comfyui_h3_context/adapters/managed_segment_sound.py",
+      "source_reachability": {
+        "class": "product",
+        "evidence": "product_closure",
+        "owners": [
+          "comfyui_h3_context/__init__.py",
+          "comfyui_h3_context/adapters/assisted_draft_execution.py",
+          "comfyui_h3_context/adapters/authoring_derivative_generator.py",
+          "comfyui_h3_context/adapters/authoring_derivative_source.py",
+          "comfyui_h3_context/adapters/authoring_generated_source.py",
+          "comfyui_h3_context/adapters/authoring_image_source.py",
+          "comfyui_h3_context/adapters/authoring_native_renderer.py",
+          "comfyui_h3_context/adapters/authoring_output_preview.py"
+        ],
+        "retained_reason": "reachable from a shipped entry point"
+      }
+    },
+    {
+      "imports": [
         "comfyui_h3_context/adapters/comfyui_input_geometry.py",
         "comfyui_h3_context/adapters/comfyui_production_workspace.py",
         "comfyui_h3_context/adapters/comfyui_route_seam.py",
         "comfyui_h3_context/adapters/composition_root.py",
         "comfyui_h3_context/adapters/managed_mode_qualification.py",
+        "comfyui_h3_context/adapters/opening_video_media.py",
         "comfyui_h3_context/adapters/production_context_materializer.py",
         "comfyui_h3_context/adapters/reference_still_operation.py",
         "comfyui_h3_context/adapters/sequence_continuation_registry.py",
@@ -2327,6 +2691,7 @@
         "comfyui_h3_context/core/context_reporting.py",
         "comfyui_h3_context/core/contracts.py",
         "comfyui_h3_context/core/managed_sequence.py",
+        "comfyui_h3_context/core/production_accumulation.py",
         "comfyui_h3_context/core/production_import.py",
         "comfyui_h3_context/core/production_storyboard.py",
         "comfyui_h3_context/core/reference_segment_execution.py",
@@ -2337,7 +2702,7 @@
         "comfyui_h3_context/core/sequence_execution.py"
       ],
       "language": "python",
-      "lines": 5533,
+      "lines": 6079,
       "path": "comfyui_h3_context/adapters/managed_sequence_service.py",
       "source_reachability": {
         "class": "product",
@@ -2388,10 +2753,11 @@
     {
       "imports": [
         "comfyui_h3_context/adapters/executable_admission.py",
+        "comfyui_h3_context/adapters/posix_host_paths.py",
         "comfyui_h3_context/core/safe_paths.py"
       ],
       "language": "python",
-      "lines": 511,
+      "lines": 565,
       "path": "comfyui_h3_context/adapters/media_runtime_discovery_worker.py",
       "source_reachability": {
         "class": "product",
@@ -2441,11 +2807,16 @@
         "comfyui_h3_context/adapters/comfyui_authoring_media_leases.py",
         "comfyui_h3_context/adapters/comfyui_authoring_media_preview.py",
         "comfyui_h3_context/adapters/composition_root.py",
+        "comfyui_h3_context/adapters/executable_admission.py",
         "comfyui_h3_context/adapters/media_runtime_resolution.py",
-        "comfyui_h3_context/core/canonical.py"
+        "comfyui_h3_context/adapters/media_scratch_session.py",
+        "comfyui_h3_context/adapters/media_subprocess.py",
+        "comfyui_h3_context/core/av_reconstruction.py",
+        "comfyui_h3_context/core/canonical.py",
+        "comfyui_h3_context/core/media_host_class.py"
       ],
       "language": "python",
-      "lines": 539,
+      "lines": 603,
       "path": "comfyui_h3_context/adapters/media_runtime_manager.py",
       "source_reachability": {
         "class": "product",
@@ -2465,8 +2836,8 @@
     },
     {
       "imports": [
-        "comfyui_h3_context/adapters/media_runtime_resolution.py",
-        "comfyui_h3_context/core/av_reconstruction.py"
+        "comfyui_h3_context/core/media_host_class.py",
+        "comfyui_h3_context/core/media_tool_pins.py"
       ],
       "language": "python",
       "lines": 52,
@@ -2491,13 +2862,17 @@
       "imports": [
         "comfyui_h3_context/adapters/composition_root.py",
         "comfyui_h3_context/adapters/media_runtime_discovery_worker.py",
+        "comfyui_h3_context/adapters/native_machine.py",
+        "comfyui_h3_context/adapters/posix_filesystem_qualifier.py",
         "comfyui_h3_context/adapters/posix_host_paths.py",
         "comfyui_h3_context/adapters/segment_artifact_store.py",
         "comfyui_h3_context/core/av_reconstruction.py",
+        "comfyui_h3_context/core/media_host_class.py",
+        "comfyui_h3_context/core/media_tool_pins.py",
         "comfyui_h3_context/core/safe_paths.py"
       ],
       "language": "python",
-      "lines": 1472,
+      "lines": 1553,
       "path": "comfyui_h3_context/adapters/media_runtime_resolution.py",
       "source_reachability": {
         "class": "product",
@@ -2517,15 +2892,65 @@
     },
     {
       "imports": [
+        "comfyui_h3_context/adapters/posix_filesystem_qualifier.py",
+        "comfyui_h3_context/core/canonical.py",
+        "comfyui_h3_context/core/safe_paths.py"
+      ],
+      "language": "python",
+      "lines": 476,
+      "path": "comfyui_h3_context/adapters/media_scratch_session.py",
+      "source_reachability": {
+        "class": "product",
+        "evidence": "product_closure",
+        "owners": [
+          "comfyui_h3_context/__init__.py",
+          "comfyui_h3_context/adapters/assisted_draft_execution.py",
+          "comfyui_h3_context/adapters/authoring_derivative_generator.py",
+          "comfyui_h3_context/adapters/authoring_derivative_source.py",
+          "comfyui_h3_context/adapters/authoring_generated_source.py",
+          "comfyui_h3_context/adapters/authoring_image_source.py",
+          "comfyui_h3_context/adapters/authoring_native_renderer.py",
+          "comfyui_h3_context/adapters/authoring_output_preview.py"
+        ],
+        "retained_reason": "reachable from a shipped entry point"
+      }
+    },
+    {
+      "imports": [
         "comfyui_h3_context/adapters/executable_admission.py",
+        "comfyui_h3_context/adapters/posix_containment.py",
         "comfyui_h3_context/adapters/posix_exec_pin.py",
         "comfyui_h3_context/core/errors.py",
         "comfyui_h3_context/core/media_admission.py",
         "comfyui_h3_context/core/safe_paths.py"
       ],
       "language": "python",
-      "lines": 877,
+      "lines": 935,
       "path": "comfyui_h3_context/adapters/media_subprocess.py",
+      "source_reachability": {
+        "class": "product",
+        "evidence": "product_closure",
+        "owners": [
+          "comfyui_h3_context/__init__.py",
+          "comfyui_h3_context/adapters/assisted_draft_execution.py",
+          "comfyui_h3_context/adapters/authoring_derivative_generator.py",
+          "comfyui_h3_context/adapters/authoring_derivative_source.py",
+          "comfyui_h3_context/adapters/authoring_generated_source.py",
+          "comfyui_h3_context/adapters/authoring_image_source.py",
+          "comfyui_h3_context/adapters/authoring_native_renderer.py",
+          "comfyui_h3_context/adapters/authoring_output_preview.py"
+        ],
+        "retained_reason": "reachable from a shipped entry point"
+      }
+    },
+    {
+      "imports": [
+        "comfyui_h3_context/core/compatibility.py",
+        "comfyui_h3_context/core/media_host_class.py"
+      ],
+      "language": "python",
+      "lines": 134,
+      "path": "comfyui_h3_context/adapters/native_machine.py",
       "source_reachability": {
         "class": "product",
         "evidence": "product_closure",
@@ -2596,6 +3021,35 @@
     },
     {
       "imports": [
+        "comfyui_h3_context/adapters/boundary_excerpt_media.py",
+        "comfyui_h3_context/adapters/comfyui_input_geometry.py",
+        "comfyui_h3_context/adapters/comfyui_media_runtime.py",
+        "comfyui_h3_context/adapters/managed_sequence_service.py",
+        "comfyui_h3_context/adapters/media_runtime_manager.py",
+        "comfyui_h3_context/adapters/production_planning_service.py",
+        "comfyui_h3_context/core/sequence_continuation.py"
+      ],
+      "language": "python",
+      "lines": 120,
+      "path": "comfyui_h3_context/adapters/opening_video_media.py",
+      "source_reachability": {
+        "class": "product",
+        "evidence": "product_closure",
+        "owners": [
+          "comfyui_h3_context/__init__.py",
+          "comfyui_h3_context/adapters/assisted_draft_execution.py",
+          "comfyui_h3_context/adapters/authoring_derivative_generator.py",
+          "comfyui_h3_context/adapters/authoring_derivative_source.py",
+          "comfyui_h3_context/adapters/authoring_generated_source.py",
+          "comfyui_h3_context/adapters/authoring_image_source.py",
+          "comfyui_h3_context/adapters/authoring_native_renderer.py",
+          "comfyui_h3_context/adapters/authoring_output_preview.py"
+        ],
+        "retained_reason": "reachable from a shipped entry point"
+      }
+    },
+    {
+      "imports": [
         "comfyui_h3_context/adapters/perception_process.py",
         "comfyui_h3_context/adapters/perception_worker.py",
         "comfyui_h3_context/core/audio_analysis.py",
@@ -2604,6 +3058,7 @@
         "comfyui_h3_context/core/downstream_producer.py",
         "comfyui_h3_context/core/errors.py",
         "comfyui_h3_context/core/evidence.py",
+        "comfyui_h3_context/core/media_host_class.py",
         "comfyui_h3_context/core/normalization.py",
         "comfyui_h3_context/core/perception_execution.py",
         "comfyui_h3_context/core/perception_producer.py",
@@ -2611,7 +3066,7 @@
         "comfyui_h3_context/core/video_analysis.py"
       ],
       "language": "python",
-      "lines": 729,
+      "lines": 731,
       "path": "comfyui_h3_context/adapters/perception_host.py",
       "source_reachability": {
         "class": "product",
@@ -2656,11 +3111,12 @@
         "comfyui_h3_context/adapters/media_runtime_resolution.py",
         "comfyui_h3_context/adapters/perception_host.py",
         "comfyui_h3_context/core/errors.py",
+        "comfyui_h3_context/core/media_host_class.py",
         "comfyui_h3_context/core/perception_execution.py",
         "comfyui_h3_context/core/private_storage_layout.py"
       ],
       "language": "python",
-      "lines": 335,
+      "lines": 339,
       "path": "comfyui_h3_context/adapters/perception_settings.py",
       "source_reachability": {
         "class": "product",
@@ -2719,21 +3175,30 @@
         "comfyui_h3_context/adapters/posix_job_supervisor.py"
       ],
       "language": "python",
-      "lines": 699,
+      "lines": 779,
       "path": "comfyui_h3_context/adapters/posix_containment.py",
       "source_reachability": {
         "class": "product",
         "evidence": "product_closure",
         "owners": [
-          "comfyui_h3_context/adapters/posix_containment.py"
+          "comfyui_h3_context/__init__.py",
+          "comfyui_h3_context/adapters/assisted_draft_execution.py",
+          "comfyui_h3_context/adapters/authoring_derivative_generator.py",
+          "comfyui_h3_context/adapters/authoring_derivative_source.py",
+          "comfyui_h3_context/adapters/authoring_generated_source.py",
+          "comfyui_h3_context/adapters/authoring_image_source.py",
+          "comfyui_h3_context/adapters/authoring_native_renderer.py",
+          "comfyui_h3_context/adapters/authoring_output_preview.py"
         ],
         "retained_reason": "reachable from a shipped entry point"
       }
     },
     {
-      "imports": [],
+      "imports": [
+        "comfyui_h3_context/adapters/posix_job_supervisor.py"
+      ],
       "language": "python",
-      "lines": 464,
+      "lines": 580,
       "path": "comfyui_h3_context/adapters/posix_exec_pin.py",
       "source_reachability": {
         "class": "product",
@@ -2753,10 +3218,12 @@
     },
     {
       "imports": [
-        "comfyui_h3_context/core/linux_fs_policy.py"
+        "comfyui_h3_context/adapters/posix_storage_ops.py",
+        "comfyui_h3_context/core/linux_fs_policy.py",
+        "comfyui_h3_context/core/safe_paths.py"
       ],
       "language": "python",
-      "lines": 294,
+      "lines": 407,
       "path": "comfyui_h3_context/adapters/posix_filesystem_qualifier.py",
       "source_reachability": {
         "class": "product",
@@ -2798,14 +3265,54 @@
     {
       "imports": [],
       "language": "python",
-      "lines": 396,
+      "lines": 675,
       "path": "comfyui_h3_context/adapters/posix_job_supervisor.py",
       "source_reachability": {
         "class": "product",
         "evidence": "product_closure",
         "owners": [
-          "comfyui_h3_context/adapters/posix_containment.py",
-          "comfyui_h3_context/adapters/posix_job_supervisor.py"
+          "comfyui_h3_context/__init__.py",
+          "comfyui_h3_context/adapters/assisted_draft_execution.py",
+          "comfyui_h3_context/adapters/authoring_derivative_generator.py",
+          "comfyui_h3_context/adapters/authoring_derivative_source.py",
+          "comfyui_h3_context/adapters/authoring_generated_source.py",
+          "comfyui_h3_context/adapters/authoring_image_source.py",
+          "comfyui_h3_context/adapters/authoring_native_renderer.py",
+          "comfyui_h3_context/adapters/authoring_output_preview.py"
+        ],
+        "retained_reason": "reachable from a shipped entry point"
+      }
+    },
+    {
+      "imports": [
+        "comfyui_h3_context/adapters/authoring_render_executor.py",
+        "comfyui_h3_context/adapters/authoring_render_graph.py",
+        "comfyui_h3_context/adapters/authoring_render_probe.py",
+        "comfyui_h3_context/adapters/authoring_render_process.py",
+        "comfyui_h3_context/adapters/posix_containment.py",
+        "comfyui_h3_context/adapters/posix_exec_pin.py",
+        "comfyui_h3_context/adapters/posix_job_supervisor.py",
+        "comfyui_h3_context/core/authoring_render_jobs.py",
+        "comfyui_h3_context/core/authoring_render_receipts.py",
+        "comfyui_h3_context/core/composition_contract.py",
+        "comfyui_h3_context/core/render_planner.py",
+        "comfyui_h3_context/core/safe_paths.py"
+      ],
+      "language": "python",
+      "lines": 780,
+      "path": "comfyui_h3_context/adapters/posix_render_job.py",
+      "source_reachability": {
+        "class": "product",
+        "evidence": "product_closure",
+        "owners": [
+          "comfyui_h3_context/__init__.py",
+          "comfyui_h3_context/adapters/assisted_draft_execution.py",
+          "comfyui_h3_context/adapters/authoring_derivative_generator.py",
+          "comfyui_h3_context/adapters/authoring_derivative_source.py",
+          "comfyui_h3_context/adapters/authoring_generated_source.py",
+          "comfyui_h3_context/adapters/authoring_image_source.py",
+          "comfyui_h3_context/adapters/authoring_native_renderer.py",
+          "comfyui_h3_context/adapters/authoring_output_preview.py"
         ],
         "retained_reason": "reachable from a shipped entry point"
       }
@@ -2967,10 +3474,12 @@
     {
       "imports": [
         "comfyui_h3_context/adapters/__init__.py",
+        "comfyui_h3_context/adapters/comfyui_input_geometry.py",
         "comfyui_h3_context/adapters/comfyui_production_workspace.py",
         "comfyui_h3_context/adapters/comfyui_route_seam.py",
         "comfyui_h3_context/adapters/comfyui_sidebar_workspace.py",
         "comfyui_h3_context/adapters/composition_root.py",
+        "comfyui_h3_context/adapters/opening_video_media.py",
         "comfyui_h3_context/adapters/production_context_materializer.py",
         "comfyui_h3_context/adapters/production_planning_source.py",
         "comfyui_h3_context/adapters/reference_still_operation.py",
@@ -2983,10 +3492,11 @@
         "comfyui_h3_context/core/reference_segment_execution.py",
         "comfyui_h3_context/core/reference_still.py",
         "comfyui_h3_context/core/segment_workspace.py",
+        "comfyui_h3_context/core/sequence_continuation.py",
         "comfyui_h3_context/core/sequence_execution.py"
       ],
       "language": "python",
-      "lines": 797,
+      "lines": 987,
       "path": "comfyui_h3_context/adapters/production_planning_service.py",
       "source_reachability": {
         "class": "product",
@@ -3054,7 +3564,7 @@
         "comfyui_h3_context/core/timeline_history_v2.py"
       ],
       "language": "python",
-      "lines": 848,
+      "lines": 854,
       "path": "comfyui_h3_context/adapters/project_document_service.py",
       "source_reachability": {
         "class": "product",
@@ -3196,7 +3706,7 @@
         "comfyui_h3_context/core/request_target.py"
       ],
       "language": "python",
-      "lines": 310,
+      "lines": 319,
       "path": "comfyui_h3_context/adapters/recovery_owner.py",
       "source_reachability": {
         "class": "product",
@@ -3223,7 +3733,7 @@
         "comfyui_h3_context/core/sequence_execution.py"
       ],
       "language": "python",
-      "lines": 176,
+      "lines": 182,
       "path": "comfyui_h3_context/adapters/reference_still_operation.py",
       "source_reachability": {
         "class": "product",
@@ -3243,13 +3753,14 @@
     },
     {
       "imports": [
+        "comfyui_h3_context/adapters/posix_filesystem_qualifier.py",
         "comfyui_h3_context/adapters/segment_artifact_store.py",
         "comfyui_h3_context/core/production_storyboard.py",
         "comfyui_h3_context/core/reference_still.py",
         "comfyui_h3_context/core/safe_paths.py"
       ],
       "language": "python",
-      "lines": 197,
+      "lines": 232,
       "path": "comfyui_h3_context/adapters/reference_still_store.py",
       "source_reachability": {
         "class": "product",
@@ -3272,6 +3783,7 @@
         "comfyui_h3_context/adapters/authoring_source_binding.py",
         "comfyui_h3_context/adapters/authoring_video_facts.py",
         "comfyui_h3_context/adapters/av_reconstruction_media.py",
+        "comfyui_h3_context/adapters/clip_transition_claim.py",
         "comfyui_h3_context/adapters/comfyui_media_runtime.py",
         "comfyui_h3_context/adapters/comfyui_production_workspace.py",
         "comfyui_h3_context/adapters/composition_root.py",
@@ -3285,7 +3797,7 @@
         "comfyui_h3_context/core/retained_assets.py"
       ],
       "language": "python",
-      "lines": 465,
+      "lines": 522,
       "path": "comfyui_h3_context/adapters/retained_asset_service.py",
       "source_reachability": {
         "class": "product",
@@ -3309,13 +3821,14 @@
         "comfyui_h3_context/adapters/authoring_source_binding.py",
         "comfyui_h3_context/adapters/authoring_video_facts.py",
         "comfyui_h3_context/adapters/av_reconstruction_media.py",
+        "comfyui_h3_context/adapters/clip_transition_claim.py",
         "comfyui_h3_context/adapters/comfyui_production_workspace.py",
         "comfyui_h3_context/adapters/segment_artifact_store.py",
         "comfyui_h3_context/core/durable_workspace_state.py",
         "comfyui_h3_context/core/retained_assets.py"
       ],
       "language": "python",
-      "lines": 209,
+      "lines": 212,
       "path": "comfyui_h3_context/adapters/retained_asset_source.py",
       "source_reachability": {
         "class": "product",
@@ -3353,7 +3866,7 @@
         "comfyui_h3_context/core/safe_paths.py"
       ],
       "language": "python",
-      "lines": 976,
+      "lines": 990,
       "path": "comfyui_h3_context/adapters/retained_asset_store.py",
       "source_reachability": {
         "class": "product",
@@ -3381,10 +3894,11 @@
         "comfyui_h3_context/core/canonical.py",
         "comfyui_h3_context/core/composition_contract.py",
         "comfyui_h3_context/core/errors.py",
-        "comfyui_h3_context/core/registry.py"
+        "comfyui_h3_context/core/registry.py",
+        "comfyui_h3_context/core/safe_paths.py"
       ],
       "language": "python",
-      "lines": 327,
+      "lines": 350,
       "path": "comfyui_h3_context/adapters/retained_asset_use.py",
       "source_reachability": {
         "class": "product",
@@ -3482,7 +3996,7 @@
         "comfyui_h3_context/core/sequence_continuation.py"
       ],
       "language": "python",
-      "lines": 270,
+      "lines": 272,
       "path": "comfyui_h3_context/adapters/sequence_continuation_registry.py",
       "source_reachability": {
         "class": "product",
@@ -3506,7 +4020,7 @@
         "comfyui_h3_context/core/sequence_continuation.py"
       ],
       "language": "python",
-      "lines": 318,
+      "lines": 382,
       "path": "comfyui_h3_context/adapters/sequence_continuation_store.py",
       "source_reachability": {
         "class": "product",
@@ -3819,7 +4333,7 @@
         "comfyui_h3_context/core/workflow_migration.py"
       ],
       "language": "python",
-      "lines": 3567,
+      "lines": 3570,
       "path": "comfyui_h3_context/core/__init__.py",
       "source_reachability": {
         "class": "product",
@@ -3888,7 +4402,7 @@
         "comfyui_h3_context/core/prompt_model_provider.py"
       ],
       "language": "python",
-      "lines": 768,
+      "lines": 771,
       "path": "comfyui_h3_context/core/assisted_draft.py",
       "source_reachability": {
         "class": "product",
@@ -4077,10 +4591,11 @@
         "comfyui_h3_context/core/contracts.py",
         "comfyui_h3_context/core/errors.py",
         "comfyui_h3_context/core/linting.py",
-        "comfyui_h3_context/core/parsing.py"
+        "comfyui_h3_context/core/parsing.py",
+        "comfyui_h3_context/core/posix_paths.py"
       ],
       "language": "python",
-      "lines": 344,
+      "lines": 347,
       "path": "comfyui_h3_context/core/audit_override.py",
       "source_reachability": {
         "class": "product",
@@ -4215,6 +4730,48 @@
       }
     },
     {
+      "imports": [],
+      "language": "python",
+      "lines": 186,
+      "path": "comfyui_h3_context/core/authoring_reference_conversion_protocol.py",
+      "source_reachability": {
+        "class": "product",
+        "evidence": "product_closure",
+        "owners": [
+          "comfyui_h3_context/__init__.py",
+          "comfyui_h3_context/adapters/assisted_draft_execution.py",
+          "comfyui_h3_context/adapters/authoring_derivative_generator.py",
+          "comfyui_h3_context/adapters/authoring_derivative_source.py",
+          "comfyui_h3_context/adapters/authoring_generated_source.py",
+          "comfyui_h3_context/adapters/authoring_image_source.py",
+          "comfyui_h3_context/adapters/authoring_native_renderer.py",
+          "comfyui_h3_context/adapters/authoring_output_preview.py"
+        ],
+        "retained_reason": "reachable from a shipped entry point"
+      }
+    },
+    {
+      "imports": [],
+      "language": "python",
+      "lines": 63,
+      "path": "comfyui_h3_context/core/authoring_reference_input.py",
+      "source_reachability": {
+        "class": "product",
+        "evidence": "product_closure",
+        "owners": [
+          "comfyui_h3_context/__init__.py",
+          "comfyui_h3_context/adapters/assisted_draft_execution.py",
+          "comfyui_h3_context/adapters/authoring_derivative_generator.py",
+          "comfyui_h3_context/adapters/authoring_derivative_source.py",
+          "comfyui_h3_context/adapters/authoring_generated_source.py",
+          "comfyui_h3_context/adapters/authoring_image_source.py",
+          "comfyui_h3_context/adapters/authoring_native_renderer.py",
+          "comfyui_h3_context/adapters/authoring_output_preview.py"
+        ],
+        "retained_reason": "reachable from a shipped entry point"
+      }
+    },
+    {
       "imports": [
         "comfyui_h3_context/core/canonical.py",
         "comfyui_h3_context/core/render_planner.py"
@@ -4269,11 +4826,13 @@
         "comfyui_h3_context/core/canonical.py",
         "comfyui_h3_context/core/continuity_handoff.py",
         "comfyui_h3_context/core/generation_sequence.py",
+        "comfyui_h3_context/core/media_host_class.py",
+        "comfyui_h3_context/core/media_tool_pins.py",
         "comfyui_h3_context/core/segment_artifacts.py",
         "comfyui_h3_context/core/selective_rerun.py"
       ],
       "language": "python",
-      "lines": 2328,
+      "lines": 2341,
       "path": "comfyui_h3_context/core/av_reconstruction.py",
       "source_reachability": {
         "class": "product",
@@ -4480,6 +5039,30 @@
     },
     {
       "imports": [
+        "comfyui_h3_context/core/canonical.py",
+        "comfyui_h3_context/core/errors.py"
+      ],
+      "language": "python",
+      "lines": 213,
+      "path": "comfyui_h3_context/core/canvas_model_patches.py",
+      "source_reachability": {
+        "class": "product",
+        "evidence": "product_closure",
+        "owners": [
+          "comfyui_h3_context/__init__.py",
+          "comfyui_h3_context/adapters/assisted_draft_execution.py",
+          "comfyui_h3_context/adapters/authoring_derivative_generator.py",
+          "comfyui_h3_context/adapters/authoring_derivative_source.py",
+          "comfyui_h3_context/adapters/authoring_generated_source.py",
+          "comfyui_h3_context/adapters/authoring_image_source.py",
+          "comfyui_h3_context/adapters/authoring_native_renderer.py",
+          "comfyui_h3_context/adapters/authoring_output_preview.py"
+        ],
+        "retained_reason": "reachable from a shipped entry point"
+      }
+    },
+    {
+      "imports": [
         "comfyui_h3_context/core/contracts.py",
         "comfyui_h3_context/core/errors.py",
         "comfyui_h3_context/core/node_contracts.py"
@@ -4528,6 +5111,56 @@
     },
     {
       "imports": [
+        "comfyui_h3_context/core/composition_contract.py",
+        "comfyui_h3_context/core/errors.py",
+        "comfyui_h3_context/core/m26_assembly.py",
+        "comfyui_h3_context/core/nle_authoring_contract.py",
+        "comfyui_h3_context/core/seam_observation.py",
+        "comfyui_h3_context/core/sequence_continuation.py",
+        "comfyui_h3_context/core/timeline_authoring.py"
+      ],
+      "language": "python",
+      "lines": 704,
+      "path": "comfyui_h3_context/core/clip_transition.py",
+      "source_reachability": {
+        "class": "product",
+        "evidence": "product_closure",
+        "owners": [
+          "comfyui_h3_context/__init__.py",
+          "comfyui_h3_context/adapters/assisted_draft_execution.py",
+          "comfyui_h3_context/adapters/authoring_derivative_generator.py",
+          "comfyui_h3_context/adapters/authoring_derivative_source.py",
+          "comfyui_h3_context/adapters/authoring_generated_source.py",
+          "comfyui_h3_context/adapters/authoring_image_source.py",
+          "comfyui_h3_context/adapters/authoring_native_renderer.py",
+          "comfyui_h3_context/adapters/authoring_output_preview.py"
+        ],
+        "retained_reason": "reachable from a shipped entry point"
+      }
+    },
+    {
+      "imports": [],
+      "language": "python",
+      "lines": 384,
+      "path": "comfyui_h3_context/core/clip_transition_protocol.py",
+      "source_reachability": {
+        "class": "product",
+        "evidence": "product_closure",
+        "owners": [
+          "comfyui_h3_context/__init__.py",
+          "comfyui_h3_context/adapters/assisted_draft_execution.py",
+          "comfyui_h3_context/adapters/authoring_derivative_generator.py",
+          "comfyui_h3_context/adapters/authoring_derivative_source.py",
+          "comfyui_h3_context/adapters/authoring_generated_source.py",
+          "comfyui_h3_context/adapters/authoring_image_source.py",
+          "comfyui_h3_context/adapters/authoring_native_renderer.py",
+          "comfyui_h3_context/adapters/authoring_output_preview.py"
+        ],
+        "retained_reason": "reachable from a shipped entry point"
+      }
+    },
+    {
+      "imports": [
         "comfyui_h3_context/core/base_evaluation.py",
         "comfyui_h3_context/core/canonical.py",
         "comfyui_h3_context/core/errors.py"
@@ -4550,17 +5183,22 @@
         "comfyui_h3_context/core/errors.py"
       ],
       "language": "python",
-      "lines": 665,
+      "lines": 796,
       "path": "comfyui_h3_context/core/compatibility.py",
       "source_reachability": {
-        "class": "qualification",
-        "evidence": "script_import",
+        "class": "product",
+        "evidence": "product_closure",
         "owners": [
-          "scripts/drift_process.py",
-          "scripts/m22_10_source_drift_fixture.py",
-          "scripts/m7_06_compatibility.py"
+          "comfyui_h3_context/__init__.py",
+          "comfyui_h3_context/adapters/assisted_draft_execution.py",
+          "comfyui_h3_context/adapters/authoring_derivative_generator.py",
+          "comfyui_h3_context/adapters/authoring_derivative_source.py",
+          "comfyui_h3_context/adapters/authoring_generated_source.py",
+          "comfyui_h3_context/adapters/authoring_image_source.py",
+          "comfyui_h3_context/adapters/authoring_native_renderer.py",
+          "comfyui_h3_context/adapters/authoring_output_preview.py"
         ],
-        "retained_reason": "reached only from repository tooling under scripts/"
+        "retained_reason": "reachable from a shipped entry point"
       }
     },
     {
@@ -4569,7 +5207,7 @@
         "comfyui_h3_context/core/errors.py"
       ],
       "language": "python",
-      "lines": 2249,
+      "lines": 2253,
       "path": "comfyui_h3_context/core/composition_contract.py",
       "source_reachability": {
         "class": "product",
@@ -5870,13 +6508,14 @@
     {
       "imports": [
         "comfyui_h3_context/core/canonical.py",
+        "comfyui_h3_context/core/canvas_model_patches.py",
         "comfyui_h3_context/core/contracts.py",
         "comfyui_h3_context/core/generation_profile.py",
         "comfyui_h3_context/core/guide_conformance.py",
         "comfyui_h3_context/core/sequence_continuation.py"
       ],
       "language": "python",
-      "lines": 2605,
+      "lines": 2816,
       "path": "comfyui_h3_context/core/managed_sequence.py",
       "source_reachability": {
         "class": "product",
@@ -5927,6 +6566,50 @@
       "language": "python",
       "lines": 1205,
       "path": "comfyui_h3_context/core/media_admission.py",
+      "source_reachability": {
+        "class": "product",
+        "evidence": "product_closure",
+        "owners": [
+          "comfyui_h3_context/__init__.py",
+          "comfyui_h3_context/adapters/assisted_draft_execution.py",
+          "comfyui_h3_context/adapters/authoring_derivative_generator.py",
+          "comfyui_h3_context/adapters/authoring_derivative_source.py",
+          "comfyui_h3_context/adapters/authoring_generated_source.py",
+          "comfyui_h3_context/adapters/authoring_image_source.py",
+          "comfyui_h3_context/adapters/authoring_native_renderer.py",
+          "comfyui_h3_context/adapters/authoring_output_preview.py"
+        ],
+        "retained_reason": "reachable from a shipped entry point"
+      }
+    },
+    {
+      "imports": [],
+      "language": "python",
+      "lines": 170,
+      "path": "comfyui_h3_context/core/media_host_class.py",
+      "source_reachability": {
+        "class": "product",
+        "evidence": "product_closure",
+        "owners": [
+          "comfyui_h3_context/__init__.py",
+          "comfyui_h3_context/adapters/assisted_draft_execution.py",
+          "comfyui_h3_context/adapters/authoring_derivative_generator.py",
+          "comfyui_h3_context/adapters/authoring_derivative_source.py",
+          "comfyui_h3_context/adapters/authoring_generated_source.py",
+          "comfyui_h3_context/adapters/authoring_image_source.py",
+          "comfyui_h3_context/adapters/authoring_native_renderer.py",
+          "comfyui_h3_context/adapters/authoring_output_preview.py"
+        ],
+        "retained_reason": "reachable from a shipped entry point"
+      }
+    },
+    {
+      "imports": [
+        "comfyui_h3_context/core/media_host_class.py"
+      ],
+      "language": "python",
+      "lines": 207,
+      "path": "comfyui_h3_context/core/media_tool_pins.py",
       "source_reachability": {
         "class": "product",
         "evidence": "product_closure",
@@ -6743,14 +7426,36 @@
       }
     },
     {
+      "imports": [],
+      "language": "python",
+      "lines": 57,
+      "path": "comfyui_h3_context/core/posix_paths.py",
+      "source_reachability": {
+        "class": "product",
+        "evidence": "product_closure",
+        "owners": [
+          "comfyui_h3_context/__init__.py",
+          "comfyui_h3_context/adapters/assisted_draft_execution.py",
+          "comfyui_h3_context/adapters/authoring_derivative_generator.py",
+          "comfyui_h3_context/adapters/authoring_derivative_source.py",
+          "comfyui_h3_context/adapters/authoring_generated_source.py",
+          "comfyui_h3_context/adapters/authoring_image_source.py",
+          "comfyui_h3_context/adapters/authoring_native_renderer.py",
+          "comfyui_h3_context/adapters/authoring_output_preview.py"
+        ],
+        "retained_reason": "reachable from a shipped entry point"
+      }
+    },
+    {
       "imports": [
         "comfyui_h3_context/core/canonical.py",
         "comfyui_h3_context/core/context_reporting.py",
         "comfyui_h3_context/core/contracts.py",
-        "comfyui_h3_context/core/errors.py"
+        "comfyui_h3_context/core/errors.py",
+        "comfyui_h3_context/core/posix_paths.py"
       ],
       "language": "python",
-      "lines": 371,
+      "lines": 372,
       "path": "comfyui_h3_context/core/preview.py",
       "source_reachability": {
         "class": "product",
@@ -6799,11 +7504,12 @@
         "comfyui_h3_context/core/local_qualification.py",
         "comfyui_h3_context/core/native_composition.py",
         "comfyui_h3_context/core/native_h3.py",
+        "comfyui_h3_context/core/posix_paths.py",
         "comfyui_h3_context/core/prompt_model_provider.py",
         "comfyui_h3_context/core/ui_projection.py"
       ],
       "language": "python",
-      "lines": 450,
+      "lines": 451,
       "path": "comfyui_h3_context/core/product_shell.py",
       "source_reachability": {
         "class": "product",
@@ -6875,7 +7581,7 @@
         "comfyui_h3_context/core/length.py"
       ],
       "language": "python",
-      "lines": 1009,
+      "lines": 1019,
       "path": "comfyui_h3_context/core/production_duration.py",
       "source_reachability": {
         "class": "product",
@@ -6992,7 +7698,7 @@
         "comfyui_h3_context/core/sequence_execution.py"
       ],
       "language": "python",
-      "lines": 2925,
+      "lines": 3036,
       "path": "comfyui_h3_context/core/production_storyboard.py",
       "source_reachability": {
         "class": "product",
@@ -7101,7 +7807,7 @@
         "comfyui_h3_context/core/intent_graph.py"
       ],
       "language": "python",
-      "lines": 1109,
+      "lines": 1128,
       "path": "comfyui_h3_context/core/prompt_fidelity.py",
       "source_reachability": {
         "class": "product",
@@ -7845,7 +8551,7 @@
         "comfyui_h3_context/core/sequence_execution.py"
       ],
       "language": "python",
-      "lines": 293,
+      "lines": 356,
       "path": "comfyui_h3_context/core/reference_still.py",
       "source_reachability": {
         "class": "product",
@@ -8086,11 +8792,10 @@
     {
       "imports": [
         "comfyui_h3_context/core/av_reconstruction.py",
-        "comfyui_h3_context/core/composition_contract.py",
         "comfyui_h3_context/core/durable_workspace_state.py"
       ],
       "language": "python",
-      "lines": 260,
+      "lines": 263,
       "path": "comfyui_h3_context/core/retained_assets.py",
       "source_reachability": {
         "class": "product",
@@ -8557,12 +9262,13 @@
     {
       "imports": [
         "comfyui_h3_context/core/contracts.py",
+        "comfyui_h3_context/core/posix_paths.py",
         "comfyui_h3_context/core/semantic_graph_evaluation.py",
         "comfyui_h3_context/core/semantic_graph_model.py",
         "comfyui_h3_context/core/semantic_graph_primitives.py"
       ],
       "language": "python",
-      "lines": 363,
+      "lines": 367,
       "path": "comfyui_h3_context/core/semantic_graph_wire.py",
       "source_reachability": {
         "class": "qualification",
@@ -8729,7 +9435,7 @@
         "comfyui_h3_context/core/length.py"
       ],
       "language": "python",
-      "lines": 543,
+      "lines": 565,
       "path": "comfyui_h3_context/core/sequence_continuation.py",
       "source_reachability": {
         "class": "product",
@@ -9051,7 +9757,7 @@
         "comfyui_h3_context/core/timeline_history.py"
       ],
       "language": "python",
-      "lines": 882,
+      "lines": 883,
       "path": "comfyui_h3_context/core/timeline_history_v2.py",
       "source_reachability": {
         "class": "product",
@@ -9147,10 +9853,11 @@
         "comfyui_h3_context/core/context_reporting.py",
         "comfyui_h3_context/core/contracts.py",
         "comfyui_h3_context/core/errors.py",
+        "comfyui_h3_context/core/posix_paths.py",
         "comfyui_h3_context/core/validation_lifecycle.py"
       ],
       "language": "python",
-      "lines": 322,
+      "lines": 323,
       "path": "comfyui_h3_context/core/ui_projection.py",
       "source_reachability": {
         "class": "product",
@@ -9590,7 +10297,7 @@
         "comfyui_h3_context/core/errors.py"
       ],
       "language": "python",
-      "lines": 139,
+      "lines": 149,
       "path": "comfyui_h3_context/host_canary.py",
       "source_reachability": {
         "class": "product",
@@ -9904,13 +10611,15 @@
     {
       "imports": [
         "comfyui_h3_context/adapters/__init__.py",
+        "comfyui_h3_context/adapters/clip_transition_authority.py",
+        "comfyui_h3_context/adapters/clip_transition_frames.py",
         "comfyui_h3_context/adapters/comfyui_sequence_continuation.py",
         "comfyui_h3_context/adapters/composition_root.py",
         "comfyui_h3_context/adapters/sequence_continuation_registry.py",
         "comfyui_h3_context/core/sequence_continuation.py"
       ],
       "language": "python",
-      "lines": 277,
+      "lines": 344,
       "path": "comfyui_h3_context/sequence_continuation_nodes.py",
       "source_reachability": {
         "class": "product",
@@ -10150,7 +10859,7 @@
         "frontend/src/state/sidebarWorkspace.ts"
       ],
       "language": "typescript",
-      "lines": 2315,
+      "lines": 2327,
       "path": "frontend/src/components/H3Sidebar.tsx",
       "source_reachability": {
         "class": "product",
@@ -10208,7 +10917,7 @@
         "frontend/src/state/mediaRuntimeState.ts"
       ],
       "language": "typescript",
-      "lines": 605,
+      "lines": 655,
       "path": "frontend/src/components/MediaToolsCard.tsx",
       "source_reachability": {
         "class": "product",
@@ -10303,7 +11012,7 @@
         "frontend/src/state/sidebarRetention.ts"
       ],
       "language": "typescript",
-      "lines": 3290,
+      "lines": 3298,
       "path": "frontend/src/components/ProductionWorkbench.tsx",
       "source_reachability": {
         "class": "product",
@@ -10593,6 +11302,27 @@
     },
     {
       "imports": [
+        "frontend/src/components/nle/clipTransitionCopy.ts",
+        "frontend/src/components/plainReasons.ts",
+        "frontend/src/contracts/clipTransitionText.ts",
+        "frontend/src/contracts/compositionCodec.ts",
+        "frontend/src/i18n/catalog.ts",
+        "frontend/src/state/clipTransitionState.ts"
+      ],
+      "language": "typescript",
+      "lines": 355,
+      "path": "frontend/src/components/nle/ClipTransitionPanel.tsx",
+      "source_reachability": {
+        "class": "product",
+        "evidence": "product_closure",
+        "owners": [
+          "frontend/src/entry.tsx"
+        ],
+        "retained_reason": "reachable from a shipped entry point"
+      }
+    },
+    {
+      "imports": [
         "frontend/src/components/nle/NleBinMenus.tsx",
         "frontend/src/components/nle/NleIconActions.tsx",
         "frontend/src/components/nle/NleTimelineMenus.tsx",
@@ -10600,6 +11330,7 @@
         "frontend/src/components/nle/nleCopy.ts",
         "frontend/src/components/nle/nleMediaBinModel.ts",
         "frontend/src/components/nle/useNleBinCardDrag.ts",
+        "frontend/src/components/plainReasons.ts",
         "frontend/src/contracts/authoringAudioPeaks.ts",
         "frontend/src/contracts/authoringMediaLeaseCodec.ts",
         "frontend/src/contracts/authoringWorkbenchCodec.ts",
@@ -10615,7 +11346,7 @@
         "frontend/src/state/authoringViewState.ts"
       ],
       "language": "typescript",
-      "lines": 850,
+      "lines": 943,
       "path": "frontend/src/components/nle/NleAuthoringAssetBin.tsx",
       "source_reachability": {
         "class": "product",
@@ -10706,6 +11437,7 @@
     },
     {
       "imports": [
+        "frontend/src/components/nle/ClipTransitionPanel.tsx",
         "frontend/src/components/nle/NleIconActions.tsx",
         "frontend/src/components/nle/NleTextPresetGrid.tsx",
         "frontend/src/components/nle/NleTextStyleControls.tsx",
@@ -10725,7 +11457,7 @@
         "frontend/src/state/sidebarRetention.ts"
       ],
       "language": "typescript",
-      "lines": 2436,
+      "lines": 2452,
       "path": "frontend/src/components/nle/NleInspectorTabs.tsx",
       "source_reachability": {
         "class": "product",
@@ -10882,7 +11614,7 @@
         "frontend/src/state/storyboardScript.ts"
       ],
       "language": "typescript",
-      "lines": 850,
+      "lines": 1080,
       "path": "frontend/src/components/nle/NlePlanningSection.tsx",
       "source_reachability": {
         "class": "product",
@@ -10907,7 +11639,7 @@
         "frontend/src/state/authoringViewState.ts"
       ],
       "language": "typescript",
-      "lines": 255,
+      "lines": 271,
       "path": "frontend/src/components/nle/NleProjectSummary.tsx",
       "source_reachability": {
         "class": "product",
@@ -10928,6 +11660,24 @@
       "language": "typescript",
       "lines": 80,
       "path": "frontend/src/components/nle/NleProposalPrompt.tsx",
+      "source_reachability": {
+        "class": "product",
+        "evidence": "product_closure",
+        "owners": [
+          "frontend/src/entry.tsx"
+        ],
+        "retained_reason": "reachable from a shipped entry point"
+      }
+    },
+    {
+      "imports": [
+        "frontend/src/components/nle/nleCopy.ts",
+        "frontend/src/i18n/catalog.ts",
+        "frontend/src/state/authoringViewState.ts"
+      ],
+      "language": "typescript",
+      "lines": 55,
+      "path": "frontend/src/components/nle/NleReferencePreparing.tsx",
       "source_reachability": {
         "class": "product",
         "evidence": "product_closure",
@@ -10966,7 +11716,7 @@
         "frontend/src/state/nleWorkspaceState.ts"
       ],
       "language": "typescript",
-      "lines": 657,
+      "lines": 663,
       "path": "frontend/src/components/nle/NleSequencePanel.tsx",
       "source_reachability": {
         "class": "product",
@@ -11404,12 +12154,14 @@
         "frontend/src/components/nle/NleInspectorTabs.tsx",
         "frontend/src/components/nle/NleMediaBin.tsx",
         "frontend/src/components/nle/NleMonitor.tsx",
+        "frontend/src/components/nle/NleReferencePreparing.tsx",
         "frontend/src/components/nle/NleSequencePanel.tsx",
         "frontend/src/components/nle/NleShell.tsx",
         "frontend/src/components/nle/NleTextBin.tsx",
         "frontend/src/components/nle/NleTimeline.tsx",
         "frontend/src/components/nle/nleCommandBuilders.ts",
         "frontend/src/components/nle/nleCopy.ts",
+        "frontend/src/components/nle/nleMediaBinModel.ts",
         "frontend/src/components/nle/nleMonitorChannel.ts",
         "frontend/src/components/nle/nleTimelineTools.ts",
         "frontend/src/components/nle/nleWorkspaceBinding.ts",
@@ -11433,8 +12185,25 @@
         "frontend/src/state/authoringViewState.ts"
       ],
       "language": "typescript",
-      "lines": 1002,
+      "lines": 1028,
       "path": "frontend/src/components/nle/NleWorkspace.tsx",
+      "source_reachability": {
+        "class": "product",
+        "evidence": "product_closure",
+        "owners": [
+          "frontend/src/entry.tsx"
+        ],
+        "retained_reason": "reachable from a shipped entry point"
+      }
+    },
+    {
+      "imports": [
+        "frontend/src/i18n/catalog.ts",
+        "frontend/src/state/clipTransitionState.ts"
+      ],
+      "language": "typescript",
+      "lines": 330,
+      "path": "frontend/src/components/nle/clipTransitionCopy.ts",
       "source_reachability": {
         "class": "product",
         "evidence": "product_closure",
@@ -11467,7 +12236,7 @@
         "frontend/src/i18n/catalog.ts"
       ],
       "language": "typescript",
-      "lines": 2384,
+      "lines": 2495,
       "path": "frontend/src/components/nle/nleCopy.ts",
       "source_reachability": {
         "class": "product",
@@ -11480,11 +12249,12 @@
     },
     {
       "imports": [
+        "frontend/src/contracts/authoringWorkbenchCodec.ts",
         "frontend/src/contracts/compositionCodec.ts",
         "frontend/src/runtime/timelineNavigation.ts"
       ],
       "language": "typescript",
-      "lines": 195,
+      "lines": 250,
       "path": "frontend/src/components/nle/nleMediaBinModel.ts",
       "source_reachability": {
         "class": "product",
@@ -11675,6 +12445,7 @@
     {
       "imports": [
         "frontend/src/components/ProductionWorkbench.tsx",
+        "frontend/src/components/nle/ClipTransitionPanel.tsx",
         "frontend/src/contracts/productionPlanningCodec.ts",
         "frontend/src/contracts/productionWorkbenchCodec.ts",
         "frontend/src/host/authoringFrameCoordinator.ts",
@@ -11694,7 +12465,7 @@
         "frontend/src/state/sidebarRetention.ts"
       ],
       "language": "typescript",
-      "lines": 130,
+      "lines": 141,
       "path": "frontend/src/components/nle/nleWorkspaceBinding.ts",
       "source_reachability": {
         "class": "product",
@@ -12030,10 +12801,11 @@
     },
     {
       "imports": [
+        "frontend/src/components/refusalReasonGroups.ts",
         "frontend/src/i18n/catalog.ts"
       ],
       "language": "typescript",
-      "lines": 1320,
+      "lines": 1574,
       "path": "frontend/src/components/plainReasons.ts",
       "source_reachability": {
         "class": "product",
@@ -12065,6 +12837,20 @@
       "language": "typescript",
       "lines": 94,
       "path": "frontend/src/components/promptGrammar.ts",
+      "source_reachability": {
+        "class": "product",
+        "evidence": "product_closure",
+        "owners": [
+          "frontend/src/entry.tsx"
+        ],
+        "retained_reason": "reachable from a shipped entry point"
+      }
+    },
+    {
+      "imports": [],
+      "language": "typescript",
+      "lines": 203,
+      "path": "frontend/src/components/refusalReasonGroups.ts",
       "source_reachability": {
         "class": "product",
         "evidence": "product_closure",
@@ -12173,10 +12959,11 @@
       "imports": [
         "frontend/src/contracts/authoringWorkbenchCodec.ts",
         "frontend/src/contracts/canonicalFingerprint.ts",
+        "frontend/src/contracts/compositionCodec.ts",
         "frontend/src/runtime/publicAssetManifest.ts"
       ],
       "language": "typescript",
-      "lines": 798,
+      "lines": 799,
       "path": "frontend/src/contracts/authoringMediaLeaseCodec.ts",
       "source_reachability": {
         "class": "product",
@@ -12224,7 +13011,7 @@
         "frontend/src/contracts/generatedSurface.ts"
       ],
       "language": "typescript",
-      "lines": 2765,
+      "lines": 2934,
       "path": "frontend/src/contracts/authoringWorkbenchCodec.ts",
       "source_reachability": {
         "class": "product",
@@ -12250,12 +13037,40 @@
       }
     },
     {
+      "imports": [],
+      "language": "typescript",
+      "lines": 328,
+      "path": "frontend/src/contracts/clipTransitionCodec.ts",
+      "source_reachability": {
+        "class": "product",
+        "evidence": "product_closure",
+        "owners": [
+          "frontend/src/entry.tsx"
+        ],
+        "retained_reason": "reachable from a shipped entry point"
+      }
+    },
+    {
+      "imports": [],
+      "language": "typescript",
+      "lines": 21,
+      "path": "frontend/src/contracts/clipTransitionText.ts",
+      "source_reachability": {
+        "class": "product",
+        "evidence": "product_closure",
+        "owners": [
+          "frontend/src/entry.tsx"
+        ],
+        "retained_reason": "reachable from a shipped entry point"
+      }
+    },
+    {
       "imports": [
         "frontend/src/contracts/canonicalFingerprint.ts",
         "frontend/src/contracts/generatedSurface.ts"
       ],
       "language": "typescript",
-      "lines": 1928,
+      "lines": 1940,
       "path": "frontend/src/contracts/compositionCodec.ts",
       "source_reachability": {
         "class": "product",
@@ -12371,7 +13186,7 @@
     {
       "imports": [],
       "language": "typescript",
-      "lines": 301,
+      "lines": 303,
       "path": "frontend/src/contracts/mediaRuntimeCodec.ts",
       "source_reachability": {
         "class": "product",
@@ -12428,6 +13243,20 @@
       }
     },
     {
+      "imports": [],
+      "language": "typescript",
+      "lines": 15,
+      "path": "frontend/src/contracts/posixPathPattern.ts",
+      "source_reachability": {
+        "class": "product",
+        "evidence": "product_closure",
+        "owners": [
+          "frontend/src/entry.tsx"
+        ],
+        "retained_reason": "reachable from a shipped entry point"
+      }
+    },
+    {
       "imports": [
         "frontend/src/contracts/canonicalFingerprint.ts",
         "frontend/src/contracts/productionWorkbenchCodec.ts"
@@ -12461,9 +13290,11 @@
       }
     },
     {
-      "imports": [],
+      "imports": [
+        "frontend/src/host/inputGeometry.ts"
+      ],
       "language": "typescript",
-      "lines": 771,
+      "lines": 922,
       "path": "frontend/src/contracts/productionPlanningCodec.ts",
       "source_reachability": {
         "class": "product",
@@ -12527,10 +13358,11 @@
     },
     {
       "imports": [
-        "frontend/src/contracts/generatedSurface.ts"
+        "frontend/src/contracts/generatedSurface.ts",
+        "frontend/src/contracts/posixPathPattern.ts"
       ],
       "language": "typescript",
-      "lines": 371,
+      "lines": 378,
       "path": "frontend/src/contracts/projectionCodecs.ts",
       "source_reachability": {
         "class": "product",
@@ -12559,6 +13391,20 @@
       }
     },
     {
+      "imports": [],
+      "language": "typescript",
+      "lines": 195,
+      "path": "frontend/src/contracts/referenceConversionCodec.ts",
+      "source_reachability": {
+        "class": "product",
+        "evidence": "product_closure",
+        "owners": [
+          "frontend/src/entry.tsx"
+        ],
+        "retained_reason": "reachable from a shipped entry point"
+      }
+    },
+    {
       "imports": [
         "frontend/src/contracts/workspaceStateCodec.ts"
       ],
@@ -12576,10 +13422,11 @@
     },
     {
       "imports": [
-        "frontend/src/contracts/generatedSurface.ts"
+        "frontend/src/contracts/generatedSurface.ts",
+        "frontend/src/contracts/posixPathPattern.ts"
       ],
       "language": "typescript",
-      "lines": 444,
+      "lines": 451,
       "path": "frontend/src/contracts/semanticProposalReviewCodec.ts",
       "source_reachability": {
         "class": "product",
@@ -12607,10 +13454,11 @@
     {
       "imports": [
         "frontend/src/contracts/generatedSurface.ts",
+        "frontend/src/contracts/posixPathPattern.ts",
         "frontend/src/contracts/projectionCodecs.ts"
       ],
       "language": "typescript",
-      "lines": 1015,
+      "lines": 1029,
       "path": "frontend/src/contracts/sidebarWorkspaceCodec.ts",
       "source_reachability": {
         "class": "product",
@@ -12623,10 +13471,11 @@
     },
     {
       "imports": [
-        "frontend/src/contracts/generatedSurface.ts"
+        "frontend/src/contracts/generatedSurface.ts",
+        "frontend/src/contracts/posixPathPattern.ts"
       ],
       "language": "typescript",
-      "lines": 324,
+      "lines": 331,
       "path": "frontend/src/contracts/transactionTransparencyCodec.ts",
       "source_reachability": {
         "class": "product",
@@ -12715,7 +13564,7 @@
         "frontend/src/state/managedJournal.ts"
       ],
       "language": "typescript",
-      "lines": 397,
+      "lines": 407,
       "path": "frontend/src/entry.tsx",
       "source_reachability": {
         "class": "product",
@@ -12829,12 +13678,13 @@
         "frontend/src/host/appModeCensus.ts",
         "frontend/src/host/appModeContract.ts",
         "frontend/src/host/appModeTemplateSources.ts",
+        "frontend/src/host/customAssetResolution.ts",
         "frontend/src/host/generationCanvas.ts",
         "frontend/src/host/hostSeams.ts",
         "frontend/src/host/templateMaterialization.ts"
       ],
       "language": "typescript",
-      "lines": 65,
+      "lines": 80,
       "path": "frontend/src/host/appModeCanvasSources.ts",
       "source_reachability": {
         "class": "product",
@@ -13104,10 +13954,11 @@
         "frontend/src/host/sequenceTemplateCanvas.ts",
         "frontend/src/host/templateAcceleration.ts",
         "frontend/src/host/templateGraphTopology.ts",
-        "frontend/src/host/templateMaterialization.ts"
+        "frontend/src/host/templateMaterialization.ts",
+        "frontend/src/host/templateModelPatches.ts"
       ],
       "language": "typescript",
-      "lines": 824,
+      "lines": 843,
       "path": "frontend/src/host/appModeRoutes.ts",
       "source_reachability": {
         "class": "product",
@@ -13199,10 +14050,11 @@
     },
     {
       "imports": [
-        "frontend/src/contracts/authoringWorkbenchCodec.ts"
+        "frontend/src/contracts/authoringWorkbenchCodec.ts",
+        "frontend/src/contracts/referenceConversionCodec.ts"
       ],
       "language": "typescript",
-      "lines": 361,
+      "lines": 514,
       "path": "frontend/src/host/authoringActions.ts",
       "source_reachability": {
         "class": "product",
@@ -13416,16 +14268,18 @@
         "frontend/src/contracts/assistedPromptProposalCodec.ts",
         "frontend/src/contracts/authoringWorkbenchCodec.ts",
         "frontend/src/contracts/canonicalFingerprint.ts",
+        "frontend/src/contracts/referenceConversionCodec.ts",
         "frontend/src/host/authoringActions.ts",
         "frontend/src/host/authoringAvailability.ts",
         "frontend/src/host/graphAdapter.ts",
         "frontend/src/host/hostSeams.ts",
+        "frontend/src/lifecycle/referenceConversionJob.ts",
         "frontend/src/lifecycle/shellSession.ts",
         "frontend/src/state/authoringViewState.ts",
         "frontend/src/state/sidebarWorkspace.ts"
       ],
       "language": "typescript",
-      "lines": 1066,
+      "lines": 1179,
       "path": "frontend/src/host/authoringSession.ts",
       "source_reachability": {
         "class": "product",
@@ -13476,11 +14330,67 @@
     },
     {
       "imports": [
+        "frontend/src/host/canvasParameters.ts",
+        "frontend/src/host/graphSerialization.ts",
+        "frontend/src/host/imageCropCapability.ts",
+        "frontend/src/host/sequenceContinuationMaterialization.ts",
+        "frontend/src/host/templateGraphTopology.ts"
+      ],
+      "language": "typescript",
+      "lines": 654,
+      "path": "frontend/src/host/canvasClosure.ts",
+      "source_reachability": {
+        "class": "product",
+        "evidence": "product_closure",
+        "owners": [
+          "frontend/src/entry.tsx"
+        ],
+        "retained_reason": "reachable from a shipped entry point"
+      }
+    },
+    {
+      "imports": [
         "frontend/src/host/hostSeams.ts"
       ],
       "language": "typescript",
-      "lines": 316,
+      "lines": 368,
       "path": "frontend/src/host/canvasKeyboardGuard.ts",
+      "source_reachability": {
+        "class": "product",
+        "evidence": "product_closure",
+        "owners": [
+          "frontend/src/entry.tsx"
+        ],
+        "retained_reason": "reachable from a shipped entry point"
+      }
+    },
+    {
+      "imports": [
+        "frontend/src/host/canvasClosure.ts",
+        "frontend/src/host/canvasModelPatchesWire.ts",
+        "frontend/src/host/canvasParameters.ts",
+        "frontend/src/host/templateAcceleration.ts",
+        "frontend/src/host/templateGraphTopology.ts"
+      ],
+      "language": "typescript",
+      "lines": 283,
+      "path": "frontend/src/host/canvasModelPatches.ts",
+      "source_reachability": {
+        "class": "product",
+        "evidence": "product_closure",
+        "owners": [
+          "frontend/src/entry.tsx"
+        ],
+        "retained_reason": "reachable from a shipped entry point"
+      }
+    },
+    {
+      "imports": [
+        "frontend/src/host/officialAssetResolution.ts"
+      ],
+      "language": "typescript",
+      "lines": 212,
+      "path": "frontend/src/host/canvasModelPatchesWire.ts",
       "source_reachability": {
         "class": "product",
         "evidence": "product_closure",
@@ -13512,12 +14422,13 @@
     {
       "imports": [
         "frontend/src/host/appModeContract.ts",
+        "frontend/src/host/canvasModelPatchesWire.ts",
         "frontend/src/host/segmentSeed.ts",
         "frontend/src/host/templateAcceleration.ts",
         "frontend/src/host/templateGraphTopology.ts"
       ],
       "language": "typescript",
-      "lines": 711,
+      "lines": 726,
       "path": "frontend/src/host/canvasParameters.ts",
       "source_reachability": {
         "class": "product",
@@ -13530,10 +14441,11 @@
     },
     {
       "imports": [
+        "frontend/src/host/canvasModelPatchesWire.ts",
         "frontend/src/host/canvasParameters.ts"
       ],
       "language": "typescript",
-      "lines": 124,
+      "lines": 165,
       "path": "frontend/src/host/canvasParametersWire.ts",
       "source_reachability": {
         "class": "product",
@@ -13568,6 +14480,98 @@
     },
     {
       "imports": [
+        "frontend/src/contracts/canonicalFingerprint.ts",
+        "frontend/src/host/clipTransitionGraph.ts",
+        "frontend/src/host/modelFileSettings.ts",
+        "frontend/src/host/officialAssetResolution.ts",
+        "frontend/src/host/referenceStillAssets.ts"
+      ],
+      "language": "typescript",
+      "lines": 49,
+      "path": "frontend/src/host/clipTransitionAssets.ts",
+      "source_reachability": {
+        "class": "product",
+        "evidence": "product_closure",
+        "owners": [
+          "frontend/src/entry.tsx"
+        ],
+        "retained_reason": "reachable from a shipped entry point"
+      }
+    },
+    {
+      "imports": [
+        "frontend/src/contracts/clipTransitionCodec.ts"
+      ],
+      "language": "typescript",
+      "lines": 55,
+      "path": "frontend/src/host/clipTransitionClient.ts",
+      "source_reachability": {
+        "class": "product",
+        "evidence": "product_closure",
+        "owners": [
+          "frontend/src/entry.tsx"
+        ],
+        "retained_reason": "reachable from a shipped entry point"
+      }
+    },
+    {
+      "imports": [
+        "frontend/src/contracts/clipTransitionCodec.ts",
+        "frontend/src/host/sequenceContinuationMaterialization.ts"
+      ],
+      "language": "typescript",
+      "lines": 181,
+      "path": "frontend/src/host/clipTransitionGraph.ts",
+      "source_reachability": {
+        "class": "product",
+        "evidence": "product_closure",
+        "owners": [
+          "frontend/src/entry.tsx"
+        ],
+        "retained_reason": "reachable from a shipped entry point"
+      }
+    },
+    {
+      "imports": [
+        "frontend/src/contracts/clipTransitionCodec.ts",
+        "frontend/src/host/clipTransitionAssets.ts",
+        "frontend/src/host/clipTransitionClient.ts",
+        "frontend/src/host/clipTransitionGraph.ts",
+        "frontend/src/host/clipTransitionRunner.ts",
+        "frontend/src/host/comfyPromptHistory.ts"
+      ],
+      "language": "typescript",
+      "lines": 140,
+      "path": "frontend/src/host/clipTransitionPorts.ts",
+      "source_reachability": {
+        "class": "product",
+        "evidence": "product_closure",
+        "owners": [
+          "frontend/src/entry.tsx"
+        ],
+        "retained_reason": "reachable from a shipped entry point"
+      }
+    },
+    {
+      "imports": [
+        "frontend/src/contracts/clipTransitionCodec.ts",
+        "frontend/src/host/comfyPromptHistory.ts",
+        "frontend/src/state/clipTransitionState.ts"
+      ],
+      "language": "typescript",
+      "lines": 319,
+      "path": "frontend/src/host/clipTransitionRunner.ts",
+      "source_reachability": {
+        "class": "product",
+        "evidence": "product_closure",
+        "owners": [
+          "frontend/src/entry.tsx"
+        ],
+        "retained_reason": "reachable from a shipped entry point"
+      }
+    },
+    {
+      "imports": [
         "frontend/src/host/templateGraphTopology.ts"
       ],
       "language": "typescript",
@@ -13590,6 +14594,20 @@
       "language": "typescript",
       "lines": 449,
       "path": "frontend/src/host/comfyPromptHistory.ts",
+      "source_reachability": {
+        "class": "product",
+        "evidence": "product_closure",
+        "owners": [
+          "frontend/src/entry.tsx"
+        ],
+        "retained_reason": "reachable from a shipped entry point"
+      }
+    },
+    {
+      "imports": [],
+      "language": "typescript",
+      "lines": 69,
+      "path": "frontend/src/host/comfyPromptQueue.ts",
       "source_reachability": {
         "class": "product",
         "evidence": "product_closure",
@@ -13683,11 +14701,12 @@
       "imports": [
         "frontend/src/host/appModeContract.ts",
         "frontend/src/host/appModeTemplateSources.ts",
+        "frontend/src/host/canvasModelPatches.ts",
         "frontend/src/host/canvasParameters.ts",
         "frontend/src/host/templateGraphTopology.ts"
       ],
       "language": "typescript",
-      "lines": 191,
+      "lines": 215,
       "path": "frontend/src/host/generationCanvas.ts",
       "source_reachability": {
         "class": "product",
@@ -13936,7 +14955,7 @@
     {
       "imports": [],
       "language": "typescript",
-      "lines": 572,
+      "lines": 586,
       "path": "frontend/src/host/hostSeams.ts",
       "source_reachability": {
         "class": "product",
@@ -14069,7 +15088,7 @@
     {
       "imports": [],
       "language": "typescript",
-      "lines": 295,
+      "lines": 304,
       "path": "frontend/src/host/inputGeometry.ts",
       "source_reachability": {
         "class": "product",
@@ -14176,6 +15195,7 @@
     {
       "imports": [
         "frontend/src/contracts/canonicalFingerprint.ts",
+        "frontend/src/host/appMode.ts",
         "frontend/src/host/appModeContract.ts",
         "frontend/src/host/canvasParametersWire.ts",
         "frontend/src/host/managedSequenceClient.ts",
@@ -14186,7 +15206,7 @@
         "frontend/src/host/templateGraphTopology.ts"
       ],
       "language": "typescript",
-      "lines": 348,
+      "lines": 455,
       "path": "frontend/src/host/managedSequenceAuthority.ts",
       "source_reachability": {
         "class": "product",
@@ -14203,7 +15223,7 @@
         "frontend/src/host/managedSequenceDiagnostics.ts"
       ],
       "language": "typescript",
-      "lines": 968,
+      "lines": 997,
       "path": "frontend/src/host/managedSequenceClient.ts",
       "source_reachability": {
         "class": "product",
@@ -14219,7 +15239,7 @@
         "frontend/src/host/managedSequenceClient.ts"
       ],
       "language": "typescript",
-      "lines": 307,
+      "lines": 329,
       "path": "frontend/src/host/managedSequenceDiagnostics.ts",
       "source_reachability": {
         "class": "product",
@@ -14232,7 +15252,6 @@
     },
     {
       "imports": [
-        "frontend/src/contracts/canonicalFingerprint.ts",
         "frontend/src/host/appMode.ts",
         "frontend/src/host/managedSequenceAuthority.ts",
         "frontend/src/host/managedSequenceClient.ts",
@@ -14244,7 +15263,7 @@
         "frontend/src/host/templateAcceleration.ts"
       ],
       "language": "typescript",
-      "lines": 1200,
+      "lines": 1168,
       "path": "frontend/src/host/managedSequenceRunner.ts",
       "source_reachability": {
         "class": "product",
@@ -14260,6 +15279,7 @@
         "frontend/src/host/appMode.ts",
         "frontend/src/host/canvasParametersWire.ts",
         "frontend/src/host/comfyPromptHistory.ts",
+        "frontend/src/host/inputGeometry.ts",
         "frontend/src/host/managedSequenceClient.ts",
         "frontend/src/host/managedSequenceDiagnostics.ts",
         "frontend/src/host/modelFileSettings.ts",
@@ -14270,7 +15290,7 @@
         "frontend/src/host/templateAcceleration.ts"
       ],
       "language": "typescript",
-      "lines": 268,
+      "lines": 271,
       "path": "frontend/src/host/managedSequenceRunnerContract.ts",
       "source_reachability": {
         "class": "product",
@@ -14436,6 +15456,26 @@
       "language": "typescript",
       "lines": 679,
       "path": "frontend/src/host/officialAssetResolution.ts",
+      "source_reachability": {
+        "class": "product",
+        "evidence": "product_closure",
+        "owners": [
+          "frontend/src/entry.tsx"
+        ],
+        "retained_reason": "reachable from a shipped entry point"
+      }
+    },
+    {
+      "imports": [
+        "frontend/src/contracts/productionPlanningCodec.ts",
+        "frontend/src/host/appModeContract.ts",
+        "frontend/src/host/graphAdapter.ts",
+        "frontend/src/host/hostSeams.ts",
+        "frontend/src/host/inputGeometry.ts"
+      ],
+      "language": "typescript",
+      "lines": 145,
+      "path": "frontend/src/host/openingVideoSource.ts",
       "source_reachability": {
         "class": "product",
         "evidence": "product_closure",
@@ -14764,7 +15804,7 @@
         "frontend/src/contracts/productionPlanningCodec.ts"
       ],
       "language": "typescript",
-      "lines": 89,
+      "lines": 125,
       "path": "frontend/src/host/productionPlanningActions.ts",
       "source_reachability": {
         "class": "product",
@@ -15005,12 +16045,13 @@
     },
     {
       "imports": [
+        "frontend/src/host/appModeContract.ts",
         "frontend/src/host/queueSeam.ts",
         "frontend/src/host/referenceStillGraph.ts",
         "frontend/src/host/referenceStillRunner.ts"
       ],
       "language": "typescript",
-      "lines": 56,
+      "lines": 64,
       "path": "frontend/src/host/referenceStillPorts.ts",
       "source_reachability": {
         "class": "product",
@@ -15443,6 +16484,46 @@
       }
     },
     {
+      "imports": [
+        "frontend/src/host/appModeError.ts",
+        "frontend/src/host/canvasModelPatchesWire.ts",
+        "frontend/src/host/closingGuideNamespace.ts",
+        "frontend/src/host/templateAcceleration.ts",
+        "frontend/src/host/templateGraphTopology.ts"
+      ],
+      "language": "typescript",
+      "lines": 321,
+      "path": "frontend/src/host/templateModelPatches.ts",
+      "source_reachability": {
+        "class": "product",
+        "evidence": "product_closure",
+        "owners": [
+          "frontend/src/entry.tsx"
+        ],
+        "retained_reason": "reachable from a shipped entry point"
+      }
+    },
+    {
+      "imports": [
+        "frontend/src/host/appModeContract.ts",
+        "frontend/src/host/canvasOwnedWrite.ts",
+        "frontend/src/host/canvasParameters.ts",
+        "frontend/src/host/ownedGraphIdentity.ts",
+        "frontend/src/host/templateAcceleration.ts"
+      ],
+      "language": "typescript",
+      "lines": 247,
+      "path": "frontend/src/host/userCanvas.ts",
+      "source_reachability": {
+        "class": "product",
+        "evidence": "product_closure",
+        "owners": [
+          "frontend/src/entry.tsx"
+        ],
+        "retained_reason": "reachable from a shipped entry point"
+      }
+    },
+    {
       "imports": [],
       "language": "typescript",
       "lines": 80,
@@ -15740,13 +16821,15 @@
         "frontend/src/host/sidebarWidth.ts",
         "frontend/src/i18n/catalog.ts",
         "frontend/src/i18n/localeStore.ts",
+        "frontend/src/lifecycle/nleUserCanvas.ts",
         "frontend/src/lifecycle/shellSession.ts",
+        "frontend/src/lifecycle/tabKeptEdit.ts",
         "frontend/src/state/managedJournal.ts",
         "frontend/src/state/shellState.ts",
         "frontend/src/state/sidebarWorkspace.ts"
       ],
       "language": "typescript",
-      "lines": 937,
+      "lines": 1113,
       "path": "frontend/src/lifecycle/extensionRegistration.tsx",
       "source_reachability": {
         "class": "product",
@@ -15857,13 +16940,15 @@
         "frontend/src/host/canvasOwnedWrite.ts",
         "frontend/src/host/comfyPromptHistory.ts",
         "frontend/src/host/managedSequence.ts",
+        "frontend/src/host/managedSequenceDiagnostics.ts",
         "frontend/src/host/modelFileSettings.ts",
         "frontend/src/host/sequenceCoordinator.ts",
         "frontend/src/host/sidebarHost.ts",
+        "frontend/src/host/templateModelPatches.ts",
         "frontend/src/lifecycle/shellSession.ts"
       ],
       "language": "typescript",
-      "lines": 380,
+      "lines": 461,
       "path": "frontend/src/lifecycle/managedSerialSession.ts",
       "source_reachability": {
         "class": "product",
@@ -15942,6 +17027,35 @@
     },
     {
       "imports": [
+        "frontend/src/contracts/clipTransitionCodec.ts",
+        "frontend/src/contracts/clipTransitionText.ts",
+        "frontend/src/host/clipTransitionAssets.ts",
+        "frontend/src/host/clipTransitionClient.ts",
+        "frontend/src/host/clipTransitionPorts.ts",
+        "frontend/src/host/clipTransitionRunner.ts",
+        "frontend/src/host/comfyPromptQueue.ts",
+        "frontend/src/host/generationSteps.ts",
+        "frontend/src/host/hostSeams.ts",
+        "frontend/src/host/modelFileSettings.ts",
+        "frontend/src/host/referenceStillPorts.ts",
+        "frontend/src/lifecycle/shellSession.ts",
+        "frontend/src/state/clipTransitionState.ts",
+        "frontend/src/state/nleWorkspaceState.ts"
+      ],
+      "language": "typescript",
+      "lines": 471,
+      "path": "frontend/src/lifecycle/nleClipTransition.ts",
+      "source_reachability": {
+        "class": "product",
+        "evidence": "product_closure",
+        "owners": [
+          "frontend/src/entry.tsx"
+        ],
+        "retained_reason": "reachable from a shipped entry point"
+      }
+    },
+    {
+      "imports": [
         "frontend/src/host/generationSteps.ts",
         "frontend/src/host/modelFileSettings.ts",
         "frontend/src/host/templateAcceleration.ts",
@@ -15951,6 +17065,24 @@
       "language": "typescript",
       "lines": 108,
       "path": "frontend/src/lifecycle/nleFastGenerationStart.ts",
+      "source_reachability": {
+        "class": "product",
+        "evidence": "product_closure",
+        "owners": [
+          "frontend/src/entry.tsx"
+        ],
+        "retained_reason": "reachable from a shipped entry point"
+      }
+    },
+    {
+      "imports": [
+        "frontend/src/contracts/productionWorkbenchCodec.ts",
+        "frontend/src/lifecycle/nleOwnerRenewal.ts",
+        "frontend/src/lifecycle/shellSession.ts"
+      ],
+      "language": "typescript",
+      "lines": 214,
+      "path": "frontend/src/lifecycle/nleLeftTabRenewal.ts",
       "source_reachability": {
         "class": "product",
         "evidence": "product_closure",
@@ -15982,7 +17114,7 @@
     {
       "imports": [],
       "language": "typescript",
-      "lines": 153,
+      "lines": 171,
       "path": "frontend/src/lifecycle/nleOwnerRenewal.ts",
       "source_reachability": {
         "class": "product",
@@ -16004,7 +17136,7 @@
         "frontend/src/host/referenceStillRunner.ts"
       ],
       "language": "typescript",
-      "lines": 174,
+      "lines": 195,
       "path": "frontend/src/lifecycle/nleReferenceRoute.ts",
       "source_reachability": {
         "class": "product",
@@ -16108,6 +17240,52 @@
     },
     {
       "imports": [
+        "frontend/src/contracts/sidebarWorkspaceCodec.ts",
+        "frontend/src/host/managedSequenceRunnerContract.ts",
+        "frontend/src/host/openingVideoSource.ts",
+        "frontend/src/host/referenceCardBinding.ts",
+        "frontend/src/host/sequenceMediaBindings.ts",
+        "frontend/src/host/sequenceMediaCapture.ts",
+        "frontend/src/host/userCanvas.ts",
+        "frontend/src/host/visualSequenceMediaCapture.ts",
+        "frontend/src/lifecycle/nleStartCanvas.ts",
+        "frontend/src/lifecycle/shellSession.ts",
+        "frontend/src/state/nleWorkspaceState.ts"
+      ],
+      "language": "typescript",
+      "lines": 118,
+      "path": "frontend/src/lifecycle/nleStartMedia.ts",
+      "source_reachability": {
+        "class": "product",
+        "evidence": "product_closure",
+        "owners": [
+          "frontend/src/entry.tsx"
+        ],
+        "retained_reason": "reachable from a shipped entry point"
+      }
+    },
+    {
+      "imports": [
+        "frontend/src/host/appModeContract.ts",
+        "frontend/src/host/canvasOwnedWrite.ts",
+        "frontend/src/host/hostSeams.ts",
+        "frontend/src/host/userCanvas.ts",
+        "frontend/src/lifecycle/shellSession.ts"
+      ],
+      "language": "typescript",
+      "lines": 83,
+      "path": "frontend/src/lifecycle/nleUserCanvas.ts",
+      "source_reachability": {
+        "class": "product",
+        "evidence": "product_closure",
+        "owners": [
+          "frontend/src/entry.tsx"
+        ],
+        "retained_reason": "reachable from a shipped entry point"
+      }
+    },
+    {
+      "imports": [
         "frontend/src/contracts/productionAuthoringImportCodec.ts",
         "frontend/src/host/productionAuthoringImportClient.ts",
         "frontend/src/lifecycle/shellSession.ts",
@@ -16128,11 +17306,13 @@
     {
       "imports": [
         "frontend/src/lifecycle/nleAssemblyFollow.ts",
+        "frontend/src/lifecycle/nleLeftTabRenewal.ts",
         "frontend/src/lifecycle/nleOwnerRenewal.ts",
-        "frontend/src/lifecycle/shellSession.ts"
+        "frontend/src/lifecycle/shellSession.ts",
+        "frontend/src/state/clipTransitionState.ts"
       ],
       "language": "typescript",
-      "lines": 154,
+      "lines": 184,
       "path": "frontend/src/lifecycle/nleWorkspaceOwnerRenewal.ts",
       "source_reachability": {
         "class": "product",
@@ -16149,15 +17329,17 @@
         "frontend/src/contracts/productionPlanningCodec.ts",
         "frontend/src/host/generationSteps.ts",
         "frontend/src/host/modelFileSettings.ts",
+        "frontend/src/host/openingVideoSource.ts",
         "frontend/src/host/referenceStillPorts.ts",
         "frontend/src/host/referenceStillRunner.ts",
         "frontend/src/lifecycle/nleReferenceRoute.ts",
         "frontend/src/lifecycle/shellSession.ts",
+        "frontend/src/state/contextOrigin.ts",
         "frontend/src/state/nleWorkspaceState.ts",
         "frontend/src/state/storyboardScript.ts"
       ],
       "language": "typescript",
-      "lines": 716,
+      "lines": 992,
       "path": "frontend/src/lifecycle/nleWorkspacePlanning.ts",
       "source_reachability": {
         "class": "product",
@@ -16183,11 +17365,8 @@
         "frontend/src/host/modelFileSettings.ts",
         "frontend/src/host/ownedGraphIdentity.ts",
         "frontend/src/host/productionManagedChildResolver.ts",
-        "frontend/src/host/referenceCardBinding.ts",
         "frontend/src/host/segmentSeed.ts",
-        "frontend/src/host/sequenceMediaBindings.ts",
-        "frontend/src/host/sequenceMediaCapture.ts",
-        "frontend/src/host/visualSequenceMediaCapture.ts",
+        "frontend/src/lifecycle/nleClipTransition.ts",
         "frontend/src/lifecycle/nleFastGenerationStart.ts",
         "frontend/src/lifecycle/nleOverlayViewActions.ts",
         "frontend/src/lifecycle/nleRenderCapabilityRead.ts",
@@ -16195,6 +17374,8 @@
         "frontend/src/lifecycle/nleSequenceRewrite.ts",
         "frontend/src/lifecycle/nleSequenceUi.ts",
         "frontend/src/lifecycle/nleStartCanvas.ts",
+        "frontend/src/lifecycle/nleStartMedia.ts",
+        "frontend/src/lifecycle/nleUserCanvas.ts",
         "frontend/src/lifecycle/nleWorkspaceImport.ts",
         "frontend/src/lifecycle/nleWorkspaceOwnerRenewal.ts",
         "frontend/src/lifecycle/nleWorkspacePlanning.ts",
@@ -16209,7 +17390,7 @@
         "frontend/src/state/sidebarRetention.ts"
       ],
       "language": "typescript",
-      "lines": 1198,
+      "lines": 1182,
       "path": "frontend/src/lifecycle/nleWorkspaceSession.ts",
       "source_reachability": {
         "class": "product",
@@ -16263,7 +17444,7 @@
         "frontend/src/state/shellState.ts"
       ],
       "language": "typescript",
-      "lines": 861,
+      "lines": 876,
       "path": "frontend/src/lifecycle/presentationBinding.tsx",
       "source_reachability": {
         "class": "product",
@@ -16294,17 +17475,17 @@
     },
     {
       "imports": [
-        "frontend/src/components/SidebarStages.tsx",
         "frontend/src/contracts/projectDocumentCodec.ts",
         "frontend/src/lifecycle/draftContent.ts",
         "frontend/src/lifecycle/projectFileSession.ts",
         "frontend/src/lifecycle/projectRecoverySession.ts",
         "frontend/src/lifecycle/shellSession.ts",
+        "frontend/src/lifecycle/tabKeptEdit.ts",
         "frontend/src/lifecycle/unsavedDraftGuard.ts",
         "frontend/src/state/nleWorkspaceState.ts"
       ],
       "language": "typescript",
-      "lines": 290,
+      "lines": 288,
       "path": "frontend/src/lifecycle/projectPersistenceSession.ts",
       "source_reachability": {
         "class": "product",
@@ -16325,6 +17506,25 @@
       "language": "typescript",
       "lines": 381,
       "path": "frontend/src/lifecycle/projectRecoverySession.ts",
+      "source_reachability": {
+        "class": "product",
+        "evidence": "product_closure",
+        "owners": [
+          "frontend/src/entry.tsx"
+        ],
+        "retained_reason": "reachable from a shipped entry point"
+      }
+    },
+    {
+      "imports": [
+        "frontend/src/contracts/authoringWorkbenchCodec.ts",
+        "frontend/src/contracts/referenceConversionCodec.ts",
+        "frontend/src/host/authoringActions.ts",
+        "frontend/src/lifecycle/shellSession.ts"
+      ],
+      "language": "typescript",
+      "lines": 272,
+      "path": "frontend/src/lifecycle/referenceConversionJob.ts",
       "source_reachability": {
         "class": "product",
         "evidence": "product_closure",
@@ -16407,6 +17607,7 @@
         "frontend/src/host/sidebarActions.ts",
         "frontend/src/host/sidebarHost.ts",
         "frontend/src/host/templateAcceleration.ts",
+        "frontend/src/host/userCanvas.ts",
         "frontend/src/host/workspaceStateClient.ts",
         "frontend/src/i18n/localeStore.ts",
         "frontend/src/lifecycle/appModeCorrelation.ts",
@@ -16424,6 +17625,7 @@
         "frontend/src/lifecycle/presentationBinding.tsx",
         "frontend/src/lifecycle/projectPersistenceSession.ts",
         "frontend/src/lifecycle/retainedAssetsSession.ts",
+        "frontend/src/lifecycle/tabKeptEdit.ts",
         "frontend/src/lifecycle/workspaceStateSession.ts",
         "frontend/src/navigation/focusRegistry.ts",
         "frontend/src/navigation/pageRegistry.ts",
@@ -16438,8 +17640,28 @@
         "frontend/src/state/sidebarWorkspace.ts"
       ],
       "language": "typescript",
-      "lines": 542,
+      "lines": 572,
       "path": "frontend/src/lifecycle/shellSession.ts",
+      "source_reachability": {
+        "class": "product",
+        "evidence": "product_closure",
+        "owners": [
+          "frontend/src/entry.tsx"
+        ],
+        "retained_reason": "reachable from a shipped entry point"
+      }
+    },
+    {
+      "imports": [
+        "frontend/src/components/SidebarStages.tsx",
+        "frontend/src/contracts/generationSequenceCodec.ts",
+        "frontend/src/lifecycle/shellSession.ts",
+        "frontend/src/state/shellState.ts",
+        "frontend/src/state/sidebarWorkspace.ts"
+      ],
+      "language": "typescript",
+      "lines": 63,
+      "path": "frontend/src/lifecycle/tabKeptEdit.ts",
       "source_reachability": {
         "class": "product",
         "evidence": "product_closure",
@@ -16605,7 +17827,7 @@
         "frontend/src/runtime/publicAssetManifest.ts"
       ],
       "language": "typescript",
-      "lines": 2741,
+      "lines": 2781,
       "path": "frontend/src/runtime/editorRuntime.ts",
       "source_reachability": {
         "class": "product",
@@ -16629,7 +17851,7 @@
         "frontend/src/runtime/sceneResolver.ts"
       ],
       "language": "typescript",
-      "lines": 1320,
+      "lines": 1325,
       "path": "frontend/src/runtime/embeddedAudioFollower.ts",
       "source_reachability": {
         "class": "product",
@@ -16776,7 +17998,7 @@
         "frontend/src/state/authoringViewState.ts"
       ],
       "language": "typescript",
-      "lines": 140,
+      "lines": 144,
       "path": "frontend/src/runtime/nleSaveIndicator.ts",
       "source_reachability": {
         "class": "product",
@@ -17042,8 +18264,38 @@
         "frontend/src/contracts/authoringWorkbenchCodec.ts"
       ],
       "language": "typescript",
-      "lines": 109,
+      "lines": 131,
       "path": "frontend/src/state/authoringViewState.ts",
+      "source_reachability": {
+        "class": "product",
+        "evidence": "product_closure",
+        "owners": [
+          "frontend/src/entry.tsx"
+        ],
+        "retained_reason": "reachable from a shipped entry point"
+      }
+    },
+    {
+      "imports": [
+        "frontend/src/contracts/clipTransitionCodec.ts"
+      ],
+      "language": "typescript",
+      "lines": 122,
+      "path": "frontend/src/state/clipTransitionState.ts",
+      "source_reachability": {
+        "class": "product",
+        "evidence": "product_closure",
+        "owners": [
+          "frontend/src/entry.tsx"
+        ],
+        "retained_reason": "reachable from a shipped entry point"
+      }
+    },
+    {
+      "imports": [],
+      "language": "typescript",
+      "lines": 18,
+      "path": "frontend/src/state/contextOrigin.ts",
       "source_reachability": {
         "class": "product",
         "evidence": "product_closure",
@@ -17122,10 +18374,11 @@
         "frontend/src/host/referenceRouteReason.ts",
         "frontend/src/host/templateAcceleration.ts",
         "frontend/src/runtime/nleLayoutGeometry.ts",
-        "frontend/src/runtime/nleOverlayGeometry.ts"
+        "frontend/src/runtime/nleOverlayGeometry.ts",
+        "frontend/src/state/clipTransitionState.ts"
       ],
       "language": "typescript",
-      "lines": 455,
+      "lines": 517,
       "path": "frontend/src/state/nleWorkspaceState.ts",
       "source_reachability": {
         "class": "product",
@@ -17396,6 +18649,18 @@
       ]
     },
     {
+      "handler": "_status",
+      "method": "GET",
+      "module": "comfyui_h3_context/adapters/comfyui_authoring_reference_conversion.py",
+      "path_symbol": "CONVERSION_STATUS_PATH",
+      "responsibilities": [
+        "application",
+        "domain",
+        "response",
+        "store"
+      ]
+    },
+    {
       "handler": "film",
       "method": "GET",
       "module": "comfyui_h3_context/adapters/comfyui_film_download.py",
@@ -17536,6 +18801,32 @@
         "application",
         "decode",
         "domain",
+        "store"
+      ]
+    },
+    {
+      "handler": "_cancel",
+      "method": "POST",
+      "module": "comfyui_h3_context/adapters/comfyui_authoring_reference_conversion.py",
+      "path_symbol": "CONVERSION_CANCEL_PATH",
+      "responsibilities": [
+        "application",
+        "decode",
+        "domain",
+        "response",
+        "store"
+      ]
+    },
+    {
+      "handler": "_create",
+      "method": "POST",
+      "module": "comfyui_h3_context/adapters/comfyui_authoring_reference_conversion.py",
+      "path_symbol": "CONVERSION_JOB_PATH",
+      "responsibilities": [
+        "application",
+        "decode",
+        "domain",
+        "response",
         "store"
       ]
     },
@@ -17710,6 +19001,19 @@
         "application",
         "decode",
         "domain",
+        "store"
+      ]
+    },
+    {
+      "handler": "_act",
+      "method": "POST",
+      "module": "comfyui_h3_context/adapters/clip_transition_service.py",
+      "path_symbol": "ROUTE",
+      "responsibilities": [
+        "application",
+        "decode",
+        "domain",
+        "response",
         "store"
       ]
     },

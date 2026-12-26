@@ -4,6 +4,7 @@ import base64
 import hashlib
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import time
@@ -12,9 +13,11 @@ from argparse import Namespace
 from collections.abc import Mapping
 from copy import deepcopy
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, cast
 from unittest.mock import patch
 
+from comfyui_h3_context.core.posix_paths import contains_posix_path
 from scripts import supplied_host_lane as lane
 
 
@@ -1255,6 +1258,61 @@ class SuppliedHostLaneUnitTests(unittest.TestCase):
                 time.sleep(0.1)
             self.assertFalse(lane.process_exists(pid))
 
+    # The POSIX branches are driven through the module's own `os` and `signal` names, so they run
+    # on every system; the tree test above exercises the real calls on Linux.
+    def _posix_teardown_signals(self, *, stubborn: bool) -> list[tuple[int, int]]:
+        sent: list[tuple[int, int]] = []
+
+        class _Owned:
+            pid = 4242
+            ended = False
+
+            def poll(self) -> int | None:
+                return 0 if self.ended else None
+
+            def wait(self, timeout: float) -> int:
+                if stubborn and not self.ended:
+                    raise subprocess.TimeoutExpired("owned", timeout)
+                self.ended = True
+                return 0
+
+            def kill(self) -> None:
+                self.ended = True
+
+        process = _Owned()
+
+        def killpg(pid: int, number: int) -> None:
+            sent.append((pid, number))
+            if number == 9:
+                process.ended = True
+
+        with (
+            patch.object(lane, "os", SimpleNamespace(name="posix", killpg=killpg)),
+            patch.object(lane, "signal", SimpleNamespace(SIGTERM=15, SIGKILL=9)),
+        ):
+            lane._terminate_owned_process_tree(cast(Any, process))
+        self.assertTrue(process.ended)
+        return sent
+
+    def test_posix_teardown_signals_the_group_and_then_kills_it(self) -> None:
+        self.assertEqual(self._posix_teardown_signals(stubborn=True), [(4242, 15), (4242, 9)])
+        self.assertEqual(self._posix_teardown_signals(stubborn=False), [(4242, 15)])
+
+    def test_posix_process_existence_uses_the_null_signal(self) -> None:
+        probed: list[tuple[int, int]] = []
+
+        def alive(pid: int, number: int) -> None:
+            probed.append((pid, number))
+
+        def gone(pid: int, number: int) -> None:
+            raise ProcessLookupError
+
+        with patch.object(lane, "os", SimpleNamespace(name="posix", kill=alive)):
+            self.assertTrue(lane.process_exists(4242))
+        with patch.object(lane, "os", SimpleNamespace(name="posix", kill=gone)):
+            self.assertFalse(lane.process_exists(4242))
+        self.assertEqual(probed, [(4242, 0)])
+
     @unittest.skipUnless(hasattr(os, "symlink"), "symlinks unavailable")
     def test_candidate_inventory_rejects_an_escaping_link(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
@@ -1350,6 +1408,22 @@ class SuppliedHostLaneUnitTests(unittest.TestCase):
         emitted = json.dumps(lane.sanitize_tree(private))
         for canary in ("Private", "super-secret", "example.invalid", "signed-secret"):
             self.assertNotIn(canary, emitted)
+
+    def test_sanitizer_removes_posix_paths_by_the_shared_recognizer(self) -> None:
+        table = Path(__file__).parent / "fixtures" / "posix_path_cases.json"
+        cases = json.loads(table.read_text(encoding="utf-8"))
+        for text in cases["positive"]:
+            with self.subTest(text=text):
+                emitted = lane.sanitize_text(text)
+                self.assertIn("<path>", emitted)
+                self.assertFalse(contains_posix_path(emitted))
+        for text in cases["negative"]:
+            with self.subTest(text=text):
+                self.assertNotIn("<path>", lane.sanitize_text(text))
+
+    def test_sanitizer_removes_a_posix_file_address(self) -> None:
+        emitted = lane.sanitize_text("at file:///home/private/spec.ts:12:3")
+        self.assertEqual(emitted, "at <url>")
 
     def test_cli_retains_a_sanitized_failed_attempt_without_overwrite(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:

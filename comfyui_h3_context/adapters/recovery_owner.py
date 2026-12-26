@@ -23,7 +23,13 @@ from .media_runtime_resolution import (
     _link_free_existing_prefix,
     _overlaps,
 )
-from .posix_filesystem_qualifier import LinuxFilesystemQualifier, mount_for_directory, read_mounts
+from .posix_filesystem_qualifier import (
+    LinuxFilesystemQualifier,
+    mount_for_directory,
+    read_mounts,
+    secure_private_directory,
+    shared_write_bits,
+)
 from .posix_storage_ops import directory_identity, open_directory_chain
 from .segment_artifact_store import _validated_directories, _windows_dll
 
@@ -118,23 +124,21 @@ def fixed_ntfs(path: Path) -> bool:
 
 
 def _trusted_private_chain(
-    entries: tuple[os.stat_result, ...], uid: int, *, projected: bool
+    chain: tuple[int, ...], entries: tuple[os.stat_result, ...], uid: int, *, projected: bool
 ) -> bool:
     leaf = entries[-1]
     if leaf.st_uid != uid:
         return False
     if projected:
         owner_access = stat.S_IWUSR | stat.S_IXUSR
-        if leaf.st_mode & owner_access != owner_access or leaf.st_mode & (
-            stat.S_IWGRP | stat.S_IWOTH
-        ):
+        if leaf.st_mode & owner_access != owner_access or shared_write_bits(chain[-1], leaf):
             return False
     if not projected and stat.S_IMODE(leaf.st_mode) != 0o700:
         return False
-    for parent, child in zip(entries[:-1], entries[1:], strict=True):
+    for fd, parent, child in zip(chain[:-1], entries[:-1], entries[1:], strict=True):
         if parent.st_uid not in {0, uid}:
             return False
-        if parent.st_mode & (stat.S_IWGRP | stat.S_IWOTH) and (
+        if shared_write_bits(fd, parent) and (
             not parent.st_mode & stat.S_ISVTX or child.st_uid != uid
         ):
             return False
@@ -174,7 +178,9 @@ def _linux_recovery_qualification(
             projected = len(chains[0]) < len(private.parts)
             if (
                 len(private.parts) - len(chains[0]) > 1
-                or not _trusted_private_chain(entries[0], os.geteuid(), projected=projected)
+                or not _trusted_private_chain(
+                    chains[0], entries[0], os.geteuid(), projected=projected
+                )
                 or (
                     expected_leaf is not None
                     and (projected or directory_identity(entries[0][-1]) != expected_leaf)
@@ -300,6 +306,9 @@ class RecoveryOwnerPort:
             raise DurableStateError("owner_changed")
         identity = None
         if self._linux is not None:
+            # IMPORTANT: never create here. A status read takes this path before any opt-in, and
+            # a missing root must stay missing.
+            secure_private_directory(private, create=False)
             identity = _linux_recovery_qualification(
                 private, served, self._linux, create=opt_in is not None
             )

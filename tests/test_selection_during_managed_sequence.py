@@ -245,12 +245,12 @@ class _ManagedRun:
         if start:
             self.start()
 
-    def start(self) -> None:
+    def start(self, request_id: str = "selection.start") -> None:
         assert self.service._entry is not None
         authorization = self.service._entry.sequence.authorization
         started = self.service.start(
             StartManagedSequenceRequestV1(
-                request_id="selection.start",
+                request_id=request_id,
                 parent_sequence_id=self.authorized.parent_sequence_id,
                 expected_revision=self.revision,
                 authorization_fingerprint=self.authorized.authorization_fingerprint,
@@ -277,6 +277,10 @@ class _ManagedRun:
     def read(self) -> ProductionWorkbenchProjection:
         return _read(self.production, self.handle)
 
+    # The prefix of every child request id and file. A second parent sets its own, because the
+    # coordinator's replay ledger outlives a parent.
+    tag = "selection"
+
     def prepare(self, ordinal: int) -> None:
         if ordinal > 1 and self.joined:
             # The predecessor's tail, as the host's capture commits it.
@@ -291,7 +295,7 @@ class _ManagedRun:
             )
         prepared = self.service.prepare_child(
             PrepareManagedSequenceChildRequestV1(
-                request_id=f"selection.prepare.{ordinal}",
+                request_id=f"{self.tag}.prepare.{ordinal}",
                 parent_sequence_id=self.authorized.parent_sequence_id,
                 expected_revision=self.revision,
                 authorization_fingerprint=self.authorized.authorization_fingerprint,
@@ -312,14 +316,14 @@ class _ManagedRun:
                     self.authority, execution, self.manifests[segment_id]
                 )
                 + frame_drift,
-                "graph_fingerprint": _fp(f"selection.graph.{ordinal}"),
-                "compiled_prompt_fingerprint": _fp(f"selection.prompt.{ordinal}"),
-                "owned_projection_fingerprint": _fp(f"owned.segment.{ordinal}.written"),
+                "graph_fingerprint": _fp(f"{self.tag}.graph.{ordinal}"),
+                "compiled_prompt_fingerprint": _fp(f"{self.tag}.prompt.{ordinal}"),
+                "owned_projection_fingerprint": _fp(f"{self.tag}.owned.{ordinal}"),
             }
         )
         bound = self.service.bind_child(
             BindManagedSequenceChildRequestV1(
-                request_id=f"selection.bind.{ordinal}",
+                request_id=f"{self.tag}.bind.{ordinal}",
                 parent_sequence_id=self.authorized.parent_sequence_id,
                 expected_revision=self.revision,
                 authorization_fingerprint=self.authorized.authorization_fingerprint,
@@ -328,7 +332,7 @@ class _ManagedRun:
                 materialization_receipt_fingerprint=execution.materialization_receipt_fingerprint,
                 graph_fingerprint=observation.graph_fingerprint,
                 compiled_prompt_fingerprint=observation.compiled_prompt_fingerprint,
-                owned_projection_fingerprint=_fp(f"owned.segment.{ordinal}.written"),
+                owned_projection_fingerprint=_fp(f"{self.tag}.owned.{ordinal}"),
                 previous_owned_projection_fingerprint=self.owned,
                 active_workflow_fingerprint=_fp("workflow.current"),
                 correlation=_child_correlation(),
@@ -346,18 +350,18 @@ class _ManagedRun:
         child = _required_response(
             self.coordinator.dispatch(
                 _action(
-                    f"selection.read.{ordinal}",
+                    f"{self.tag}.read.{ordinal}",
                     "read_sequence",
                     {"run_handle": claim.child_run_handle},
                 )
             )
         )
         command = child.sequence.eligible_commands[0]
-        prompt_id = f"prompt.selection.{ordinal}"
+        prompt_id = f"prompt.{self.tag}.{ordinal}"
         submitted = _required_response(
             self.coordinator.dispatch(
                 _action(
-                    f"selection.child.submit.{ordinal}",
+                    f"{self.tag}.child.submit.{ordinal}",
                     "record_submission",
                     {
                         "run_handle": child.run_handle,
@@ -373,7 +377,7 @@ class _ManagedRun:
         )
         parent = self.service.record_submission(
             RecordManagedSequenceSubmissionRequestV1(
-                authority=self.mutation(f"selection.submit.{ordinal}"),
+                authority=self.mutation(f"{self.tag}.submit.{ordinal}"),
                 segment_id=segment_id,
                 child_run_handle=claim.child_run_handle,
                 child_state_fingerprint=submitted.sequence.state.fingerprint,
@@ -381,26 +385,26 @@ class _ManagedRun:
                 timeout_ms=60_000,
                 active_workflow_fingerprint=_fp("workflow.current"),
                 previous_owned_projection_fingerprint=self.owned,
-                written_owned_projection_fingerprint=_fp(f"owned.segment.{ordinal}.written"),
+                written_owned_projection_fingerprint=_fp(f"{self.tag}.owned.{ordinal}"),
             )
         )
         self.revision = parent.revision
-        self.owned = _fp(f"owned.segment.{ordinal}.written")
+        self.owned = _fp(f"{self.tag}.owned.{ordinal}")
         parent = self.service.record_running(
             RecordManagedSequenceRunningRequestV1(
-                authority=self.mutation(f"selection.running.{ordinal}"),
+                authority=self.mutation(f"{self.tag}.running.{ordinal}"),
                 segment_id=segment_id,
                 queue_prompt_id=prompt_id,
                 child_state_fingerprint=submitted.sequence.state.fingerprint,
             )
         )
         self.revision = parent.revision
-        media = self.output / f"child-{ordinal}.mp4"
-        media.write_bytes(f"synthetic-encoded-child-{ordinal}".encode())
+        media = self.output / f"{self.tag}-child-{ordinal}.mp4"
+        media.write_bytes(f"synthetic-encoded-{self.tag}-child-{ordinal}".encode())
         captured = _required_response(
             self.coordinator.dispatch(
                 _action(
-                    f"selection.child.capture.{ordinal}",
+                    f"{self.tag}.child.capture.{ordinal}",
                     "record_artifact",
                     {
                         "run_handle": child.run_handle,
@@ -415,7 +419,7 @@ class _ManagedRun:
         completed = _required_response(
             self.coordinator.dispatch(
                 _action(
-                    f"selection.child.terminal.{ordinal}",
+                    f"{self.tag}.child.terminal.{ordinal}",
                     "record_terminal",
                     {
                         "run_handle": child.run_handle,
@@ -430,7 +434,7 @@ class _ManagedRun:
         assert terminal_fingerprint is not None
         self.coordinator.dispatch(
             _action(
-                f"selection.child.release.{ordinal}",
+                f"{self.tag}.child.release.{ordinal}",
                 "release_sequence",
                 {
                     "schema": RELEASE_REQUEST_V2_SCHEMA,
@@ -445,7 +449,7 @@ class _ManagedRun:
         receipt = resource.completed_children[segment_id].receipt
         parent = self.service.record_artifact(
             RecordManagedSequenceArtifactRequestV1(
-                authority=self.mutation(f"selection.artifact.{ordinal}"),
+                authority=self.mutation(f"{self.tag}.artifact.{ordinal}"),
                 segment_id=segment_id,
                 queue_prompt_id=prompt_id,
                 artifact_receipt_fingerprint=receipt.fingerprint,
@@ -455,7 +459,7 @@ class _ManagedRun:
         self.revision = parent.revision
         parent = self.service.record_terminal(
             RecordManagedSequenceTerminalRequestV1(
-                authority=self.mutation(f"selection.terminal.{ordinal}"),
+                authority=self.mutation(f"{self.tag}.terminal.{ordinal}"),
                 segment_id=segment_id,
                 queue_prompt_id=prompt_id,
                 kind="success",

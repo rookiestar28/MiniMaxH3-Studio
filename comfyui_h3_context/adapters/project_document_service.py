@@ -267,6 +267,7 @@ class ProjectDocumentService:
                 self.authoring._entries.pop(owner["authoring_handle"], None)
                 self.production._editable_projects.pop(owner["production_handle"], None)
                 self.production._authoring_anchors.pop(owner["production_handle"], None)
+                entry.life.end()
         cleanups = []
         if entry.initialized_sources is not None:
             cleanups.append(entry.initialized_sources.discard)
@@ -723,6 +724,11 @@ class ProjectDocumentService:
                 reference=reference,
                 not_admissible=unavailable,
                 touched_at=self.authoring._clock(),
+                # CRITICAL: an import or a transition's admission may hold the old entry's token.
+                # Copying it would leave this editor busy for ever: the holder clears the token on
+                # the old object only. The holder finds another entry and starts over or fails.
+                importing=None,
+                initializing=None,
             )
             if candidate.timeline_history_v2 is None:
                 raise ProjectDocumentError("editor_not_initialized")

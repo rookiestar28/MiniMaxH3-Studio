@@ -37,7 +37,7 @@ FRONTEND_SOURCE_READ = frozenset(
 )
 RUNTIME_READ = frozenset(
     {
-        "comfyui_h3_context/contracts/authoring_renderer_qualification_v2.json",
+        "comfyui_h3_context/contracts/authoring_renderer_qualification_v3.json",
         "comfyui_h3_context/contracts/build_provenance_v1.json",
         "comfyui_h3_context/contracts/contract_inventory_v1.json",
         "comfyui_h3_context/contracts/installation_profiles_v1.json",

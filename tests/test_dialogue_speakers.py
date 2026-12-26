@@ -12,10 +12,12 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 from jsonschema import Draft202012Validator
+from test_assisted_draft import RecordingModel
 from test_full_rendering import full_plan
 from test_rendering import make_plan
 
 from comfyui_h3_context.adapters.assisted_draft_execution import build_assisted_guarantee
+from comfyui_h3_context.adapters.comfyui_sidebar_workspace import SidebarWorkspaceRegistry
 from comfyui_h3_context.core import (
     ContextPlan,
     DialogueDelivery,
@@ -33,10 +35,15 @@ from comfyui_h3_context.core.assisted_draft import (
     AdoptionCondition,
     DraftCandidate,
     evaluate_repair_adoption,
+    run_assisted_draft,
 )
 from comfyui_h3_context.core.canonical_context_pipeline import compile_canonical_context_plan
 from comfyui_h3_context.core.dialogue_speakers import render_dialogue_line
-from comfyui_h3_context.core.errors import ContractValidationError, PromptRenderingError
+from comfyui_h3_context.core.errors import (
+    ContractValidationError,
+    PromptRenderingError,
+    SidebarWorkspaceError,
+)
 from comfyui_h3_context.core.production_semantics import (
     ProductionLocalShotV1,
     ProductionSemanticSliceV1,
@@ -361,3 +368,74 @@ def test_full_span_guarantee_refuses_dropped_or_detached_metadata(mutation: str)
         AdoptionCondition.USER_TEXT_PRESERVED,
         AdoptionCondition.REAUDIT_PASSED,
     }
+
+
+_THAI = "<d>[Thai] \u0e2a\u0e27\u0e31\u0e2a\u0e14\u0e35</d>"
+
+
+def _typed_into_text() -> Any:
+    """A report whose first shot holds a line the user typed; the plan declares no line."""
+
+    _, report, _ = compile_canonical_context_plan(make_plan(TaskMode.T2VA))
+    text = report.prompt_document.text
+    assert "[Shot 1]" in text
+    text = text.replace("[Shot 1]", f"[Shot 1] (S1) says: {_THAI}", 1)
+    return replace(report, prompt_document=replace(report.prompt_document, text=text))
+
+
+def _drafted(report: Any, *texts: str) -> tuple[Any, Any, RecordingModel]:
+    guarantee = build_assisted_guarantee(report)
+    model = RecordingModel(*(DraftCandidate(text) for text in texts))
+    result = run_assisted_draft(
+        plan=report.plan,
+        template=report.prompt_document,
+        guarantee=guarantee,
+        model=model,
+        instruction="Clarify.",
+        evidence_fingerprint="sha256:typed",
+    )
+    return result, guarantee, model
+
+
+@pytest.mark.parametrize("repair", [False, True], ids=["first-draft", "after-a-repair"])
+def test_a_rewrite_that_keeps_a_typed_thai_block_is_adopted_and_accepted(repair: bool) -> None:
+    report = _typed_into_text()
+    original = report.prompt_document.text
+    kept = original.replace("[Shot 1] ", "[Shot 1] Slowly. ", 1)
+    other = original.replace(_THAI, f"{_THAI} (S2) says: <d>[Dutch] Hallo.</d>", 1)
+    result, guarantee, model = _drafted(report, *((other, kept) if repair else (kept,)))
+    assert model.calls == (2 if repair else 1)
+    assert result.candidate_text == kept
+    SidebarWorkspaceRegistry._validate_assisted_candidate(report, kept, guarantee)
+
+
+@pytest.mark.parametrize(
+    "new",
+    [
+        f"{_THAI} (S2) says: <d>[Thai] \u0e25\u0e32</d>",
+        f"{_THAI} (S2) says: {_THAI}",
+        "<d>[Thai] \u0e25\u0e32</d>",
+    ],
+    ids=["a-new-block", "a-second-copy", "changed-words"],
+)
+def test_a_block_the_user_did_not_write_still_blocks(new: str) -> None:
+    report = _typed_into_text()
+    changed = report.prompt_document.text.replace(_THAI, new, 1)
+    result, guarantee, _model = _drafted(report, changed, changed)
+    assert result.adoption is not None and not result.adoption.adopted
+    assert result.adoption.failed_condition is AdoptionCondition.REAUDIT_PASSED
+    with pytest.raises(SidebarWorkspaceError):
+        SidebarWorkspaceRegistry._validate_assisted_candidate(report, changed, guarantee)
+
+
+def test_without_the_original_text_the_typed_block_blocks_as_before() -> None:
+    report = _typed_into_text()
+    name = "fidelity.dialogue.language_unstable"
+    plain = audit_prompt_fidelity(report.plan, report.prompt_document)
+    assert name in {item.diagnostic_id.value for item in plain.prose_blocking}
+    known = audit_prompt_fidelity(
+        report.plan, report.prompt_document, authored_text=report.prompt_document.text
+    )
+    assert name not in {item.diagnostic_id.value for item in known.prose_blocking}
+    # Still a warning for the user and for validation.
+    assert name in {item.diagnostic_id.value for item in known.blocking}

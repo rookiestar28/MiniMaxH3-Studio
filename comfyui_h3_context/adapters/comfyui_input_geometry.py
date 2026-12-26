@@ -25,7 +25,7 @@ from collections import OrderedDict
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import NoReturn, cast
+from typing import NoReturn, TypeVar, cast
 
 from ..core.canonical import canonical_bytes
 from ..core.safe_paths import UnsafePathError, validate_directory, validate_regular_file
@@ -39,6 +39,8 @@ from .segment_artifact_store import (
     _validated_directories,
     _windows_open_existing_file,
 )
+
+_Read = TypeVar("_Read")
 
 INPUT_GEOMETRY_REQUEST_SCHEMA = "h3.context.input_geometry.request.v2"
 INPUT_GEOMETRY_RECEIPT_SCHEMA = "h3.context.input_geometry.receipt.v2"
@@ -61,6 +63,9 @@ MAX_GEOMETRY_RECEIPTS = 16
 GEOMETRY_RECEIPT_TTL_SECONDS = 180.0
 MAX_GEOMETRY_CONCURRENCY = 2
 GEOMETRY_DEADLINE_SECONDS = 2.0
+#: A video's identity hashes every byte of up to 512 MiB, which a slow disk cannot finish in a
+#: picture's 2 s. The same bound covers the re-hash when the receipt is claimed.
+VIDEO_IDENTITY_DEADLINE_SECONDS = 15.0
 
 _FINGERPRINT = re.compile(r"sha256:[0-9a-f]{64}\Z")
 _RECEIPT_HANDLE = re.compile(r"ig_[A-Za-z0-9_-]{32,96}\Z")
@@ -421,6 +426,17 @@ class _VideoFileProbe:
     content_digest: bytes = field(repr=False)
 
 
+def _require_same_file(source: Path, identity: object) -> None:
+    """Refuse a video that was replaced or edited while it was read."""
+
+    try:
+        after = source.lstat()
+    except OSError as exc:
+        raise GeometryPreflightError("input_changed", 409) from exc
+    if _is_link_or_reparse(source, after) or _identity(after) != identity:
+        raise GeometryPreflightError("input_changed", 409)
+
+
 def _probe_video_file(path: Path, *, deadline: float) -> _VideoFileProbe:
     try:
         leaf = path.lstat()
@@ -661,7 +677,9 @@ class InputGeometryRegistry:
                 raise GeometryPreflightError("host_input_unavailable", 503) from exc
             parts = _locator_parts(request.locator)
             source = root.joinpath(*parts)
-            probe = _probe_video_file(source, deadline=time.monotonic() + GEOMETRY_DEADLINE_SECONDS)
+            probe = _probe_video_file(
+                source, deadline=time.monotonic() + VIDEO_IDENTITY_DEADLINE_SECONDS
+            )
             source_fingerprint = self._video_source_fingerprint(probe)
             handle = f"ig_{self._token_factory()}"
             if _RECEIPT_HANDLE.fullmatch(handle) is None:
@@ -690,8 +708,14 @@ class InputGeometryRegistry:
             self._slots.release()
 
     def claim_video(
-        self, value: object, *, locator: object | None = None
+        self,
+        value: object,
+        *,
+        locator: object | None = None,
+        read: Callable[[Path], object] | None = None,
     ) -> InputVideoIdentityReceipt:
+        """Claim the receipt and, with ``read``, read the claimed file before giving up the slot."""
+
         receipt = InputVideoIdentityReceipt.from_wire(value)
         locator_parts = None if locator is None else _locator_parts(locator)
         # CRITICAL: claim rehashes the entire video. Reserve the shared I/O slot before
@@ -711,7 +735,8 @@ class InputGeometryRegistry:
                 raise GeometryPreflightError("geometry_receipt_mismatch", 422)
             try:
                 probe = _probe_video_file(
-                    entry.source_path, deadline=time.monotonic() + GEOMETRY_DEADLINE_SECONDS
+                    entry.source_path,
+                    deadline=time.monotonic() + VIDEO_IDENTITY_DEADLINE_SECONDS,
                 )
                 current_fingerprint = self._video_source_fingerprint(probe)
             except GeometryPreflightError as exc:
@@ -720,7 +745,44 @@ class InputGeometryRegistry:
                 raise
             if current_fingerprint != entry.source_fingerprint:
                 raise GeometryPreflightError("input_changed", 409)
+            if read is not None:
+                read(entry.source_path)
+                _require_same_file(entry.source_path, probe.identity)
             return receipt
+        finally:
+            self._slots.release()
+
+    def read_claimed_video(
+        self, source_fingerprint: str, *, locator: object, read: Callable[[Path], _Read]
+    ) -> _Read:
+        """Prove that a video is still the file that was claimed, and read it while it is.
+
+        SECURITY: for the sequence service alone, with the fingerprint and locator it retained from
+        a claimed receipt; no route reaches this. A receipt is one-shot, so a later read cannot
+        claim one. The file is hashed before the read and its identity is checked after it, so a
+        file that was replaced or edited meanwhile is refused and what was read is dropped.
+        """
+
+        parts = _locator_parts(locator)
+        if not self._slots.acquire(blocking=False):
+            raise GeometryPreflightError("geometry_capacity", 429)
+        try:
+            root_value = self._input_root_factory()
+            if not isinstance(root_value, Path):
+                raise GeometryPreflightError("host_input_unavailable", 503)
+            try:
+                root = validate_directory(root_value)
+            except UnsafePathError as exc:
+                raise GeometryPreflightError("host_input_unavailable", 503) from exc
+            source = root.joinpath(*parts)
+            probe = _probe_video_file(
+                source, deadline=time.monotonic() + VIDEO_IDENTITY_DEADLINE_SECONDS
+            )
+            if self._video_source_fingerprint(probe) != source_fingerprint:
+                raise GeometryPreflightError("input_changed", 409)
+            result = read(source)
+            _require_same_file(source, probe.identity)
+            return result
         finally:
             self._slots.release()
 
@@ -793,9 +855,22 @@ def claim_input_geometry_source(value: object, *, locator: str) -> InputGeometry
     return _registry().claim(value, locator=locator)
 
 
-def claim_input_video_source(value: object, *, locator: str) -> InputVideoIdentityReceipt:
-    """Claim the exact private video locator without exposing source facts or growing the pool."""
-    return _registry().claim_video(value, locator=locator)
+def claim_input_video_source(
+    value: object, *, locator: str, read: Callable[[Path], object] | None = None
+) -> InputVideoIdentityReceipt:
+    """Claim the exact private video locator without exposing source facts or growing the pool.
+
+    SECURITY: ``read`` is for the server's own readers; it sees the claimed file's path.
+    """
+    return _registry().claim_video(value, locator=locator, read=read)
+
+
+def read_claimed_input_video(
+    source_fingerprint: str, *, locator: object, read: Callable[[Path], _Read]
+) -> _Read:
+    """``InputGeometryRegistry.read_claimed_video`` on the process's registry."""
+
+    return _registry().read_claimed_video(source_fingerprint, locator=locator, read=read)
 
 
 def _error_body(category: str) -> dict[str, str]:
@@ -867,6 +942,7 @@ __all__ = [
     "InputVideoIdentityRequest",
     "claim_input_geometry_receipt",
     "claim_input_video_source",
+    "read_claimed_input_video",
     "decode_input_geometry_request_json",
     "ensure_input_geometry_route_registered",
 ]

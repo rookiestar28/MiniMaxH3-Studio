@@ -48,7 +48,16 @@ def _owned_root() -> Path:
     return resolved
 
 
+def _executable() -> str:
+    """The absolute ffmpeg the host test lane resolved; the tool child has no search path."""
+    value = os.environ.get("H3_CONTEXT_H2_CANARY_FFMPEG", "")
+    if not (os.path.isabs(value) and os.path.isfile(value)):
+        raise MediaProcessError("host H2 canary executable is not configured")
+    return value
+
+
 def _invocation(scenario: str, root: Path) -> MediaProcessInvocation:
+    executable = _executable()
     output_leases: tuple[OwnedOutputLease, ...] = ()
     argv: tuple[str, ...]
     timeout = Decimal("5")
@@ -56,7 +65,7 @@ def _invocation(scenario: str, root: Path) -> MediaProcessInvocation:
         lease = create_output_lease(root / "outputs", suffix=".mkv")
         output_leases = (lease,)
         argv = (
-            "ffmpeg",
+            executable,
             "-hide_banner",
             "-loglevel",
             "error",
@@ -74,7 +83,7 @@ def _invocation(scenario: str, root: Path) -> MediaProcessInvocation:
         )
     else:
         argv = (
-            "ffmpeg",
+            executable,
             "-hide_banner",
             "-loglevel",
             "error",
@@ -91,6 +100,7 @@ def _invocation(scenario: str, root: Path) -> MediaProcessInvocation:
     return MediaProcessInvocation(
         tool="ffmpeg",
         argv=argv,
+        executable=executable,
         protocol_whitelist=("file",),
         format_whitelist=("matroska",),
         codec_whitelist=("ffv1",),

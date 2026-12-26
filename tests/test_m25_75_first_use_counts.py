@@ -14,6 +14,7 @@ while its encoder is running.
 from __future__ import annotations
 
 import asyncio
+import os
 import subprocess  # noqa: S404 -- only subclassed here, to see the processes the product starts
 import time
 from collections.abc import Callable
@@ -419,12 +420,29 @@ def test_clip_playback_takes_the_worker_from_a_preparation_that_is_encoding(
 
     spawned: list[Spawn] = []
 
+    # CRITICAL: on Linux the product starts a pinned tool as `/proc/self/fd/N`
+    # (`PosixPinnedExecutable.exec_path`), so the file name of argv[0] is a number there. Ask the
+    # pin which tool it holds; a name read from argv[0] alone recognizes no tool on Linux.
+    pinned: dict[str, str] = {}
+    if os.name != "nt":
+        from comfyui_h3_context.adapters.posix_exec_pin import PosixPinnedExecutable
+
+        exec_path = PosixPinnedExecutable.__dict__["exec_path"]
+
+        def recorded_exec_path(pin: PosixPinnedExecutable) -> str:
+            value: str = exec_path.__get__(pin)
+            pinned[value] = pin.path.stem
+            return value
+
+        monkeypatch.setattr(PosixPinnedExecutable, "exec_path", property(recorded_exec_path))
+
     class Recorded(subprocess.Popen[bytes]):
         def __init__(self, *args: Any, **kwargs: Any) -> None:
             super().__init__(*args, **kwargs)
             argv = args[0] if args else kwargs["args"]
             exited = tuple(spawn.process.poll() is not None for spawn in spawned)
-            spawned.append(Spawn(Path(argv[0]).stem, time.monotonic(), self, exited))
+            tool = pinned.get(str(argv[0]), Path(argv[0]).stem)
+            spawned.append(Spawn(tool, time.monotonic(), self, exited))
 
     # Every process the product starts from here on is the lease worker's: the source was
     # encoded and bound above.

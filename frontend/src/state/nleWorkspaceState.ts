@@ -24,6 +24,10 @@ import type {
 } from "../contracts/productionAuthoringImportCodec";
 import type { ProductionAuthoringImportRefusal } from "../host/productionAuthoringImportClient";
 import { PIN_FRAMES } from "../contracts/continuationLattice";
+import {
+  initialClipTransitionState,
+  type ClipTransitionState,
+} from "./clipTransitionState";
 import type { ProductionSegment } from "../contracts/productionWorkbenchCodec";
 import type { OutputCapability } from "../contracts/authoringOutputCodec";
 import type {
@@ -132,6 +136,29 @@ export type NlePlanningState = Readonly<{
   error: string | null;
   /** The join setting the next prepare asks for; session state, never saved in the project. */
   segmentJoins?: SegmentJoins;
+  /**
+   * What the user wrote in "Subject for the reference picture" (one line, cleaned as it is typed);
+   * session state, never saved in the project. Empty is today's behaviour: the member is not sent.
+   */
+  referenceSubject?: string;
+  /**
+   * Whether a text-only film makes a reference picture first. The user's choice, on by default;
+   * session state, never saved in the project. Only `false` changes anything: the proposal then
+   * asks for no route, so every segment is generated from its own text.
+   */
+  referencePicture?: boolean;
+  /**
+   * The Load Video node whose video the film continues, or "" for none; session state, never saved
+   * in the project.
+   */
+  openingVideo?: string;
+  /**
+   * The file that node held when the user chose it. Page memory only: never shown, stored, logged
+   * or exported. Prepare sends nothing unless the node still holds it.
+   */
+  openingVideoFile?: string;
+  /** The node no longer held that file: the user chooses again, and Prepare is held until then. */
+  openingVideoChooseAgain?: boolean;
   /** Continuous boundaries (milliseconds) the user switched to cuts; propose sends them. */
   cutBoundaries?: readonly number[];
   /**
@@ -297,6 +324,7 @@ export type NleWorkspaceState = Readonly<{
   sequence: NleSequenceState;
   functionRequest: NleFunctionRequest;
   render: NleRenderState;
+  clipTransition: ClipTransitionState;
 }>;
 
 export const NLE_DEFAULT_TARGET_SECONDS = 60;
@@ -335,6 +363,11 @@ export const initialNlePlanningState: NlePlanningState = Object.freeze({
   storyboardRows: Object.freeze([]),
   error: null,
   segmentJoins: DEFAULT_SEGMENT_JOINS,
+  referenceSubject: "",
+  referencePicture: true,
+  openingVideo: "",
+  openingVideoFile: "",
+  openingVideoChooseAgain: false,
   cutBoundaries: Object.freeze([]),
   continuationUnavailable: null,
   referenceRouteNotice: null,
@@ -367,6 +400,7 @@ export const initialNleWorkspaceState: NleWorkspaceState = Object.freeze({
   sequence: initialNleSequenceState,
   functionRequest: Object.freeze({ id: "clip_editor", generation: 0 }),
   render: Object.freeze({ status: "unread", capability: null }),
+  clipTransition: initialClipTransitionState,
 });
 
 export function clampTargetSeconds(value: number): number {
@@ -388,6 +422,34 @@ export function planningIsStale(
   return (
     planning.boundWorkspaceFingerprint !== null &&
     planning.boundWorkspaceFingerprint !== currentWorkspaceFingerprint
+  );
+}
+
+/**
+ * Whether the plan's segments are already published in its workspace. The server starts nothing
+ * more from such a plan, because a second run would be refused only when its last segment ends.
+ * A new import clears the results.
+ */
+export function planAlreadyGenerated(
+  planning: NlePlanningState,
+  production:
+    | Readonly<{
+        workspaceId: string;
+        workspaceRevision: number;
+        runState: string;
+        generationSequence: unknown;
+      }>
+    | undefined,
+): boolean {
+  return (
+    planning.plan !== null &&
+    production !== undefined &&
+    production.workspaceId === planning.plan.workspace_id &&
+    // A later edit of the workspace keeps the results; a production view still older than a
+    // new import holds the previous plan's, and says nothing about this one.
+    production.workspaceRevision >= planning.plan.workspace_revision &&
+    production.generationSequence !== null &&
+    production.runState === "succeeded"
   );
 }
 
@@ -418,7 +480,7 @@ export function liveContinuousJoins(
     planning.boundWorkspaceFingerprint !== currentWorkspaceFingerprint
   )
     return new Set();
-  return continuousJoinSuccessors(planning.plan);
+  return continuousJoinSuccessors(planning.plan, planning.projection);
 }
 
 /**

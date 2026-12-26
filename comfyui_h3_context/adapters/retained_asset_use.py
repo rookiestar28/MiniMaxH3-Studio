@@ -19,6 +19,7 @@ from ..core.composition_contract import (
 )
 from ..core.errors import MediaProcessError
 from ..core.registry import ReferenceRegistry
+from ..core.safe_paths import _native_io_path, validate_regular_file
 from .authoring_source_binding import (
     AuthoringSourceBindingError,
     AuthoringSourceBindingReceipt,
@@ -32,6 +33,15 @@ from .segment_artifact_store import _identity
 _TOKEN = object()
 _ISSUED: weakref.WeakSet[RetainedVideoSource] = weakref.WeakSet()
 _GUARD = threading.RLock()
+
+
+def _file_identity(path: Path, byte_length: int) -> tuple[int, int, int, int]:
+    """The guards of `_read` without the content: a regular file, no link, the expected size."""
+
+    metadata = _native_io_path(validate_regular_file(path, maximum_bytes=byte_length)).lstat()
+    if metadata.st_nlink != 1 or metadata.st_size != byte_length:
+        raise AuthoringSourceBindingError("source_stale")
+    return _identity(metadata)
 
 
 class RetainedVideoSource:
@@ -60,7 +70,7 @@ class RetainedVideoSource:
         self,
         lease: OwnedOutputLease,
         facts: AuthoringVideoFacts,
-        current: Callable[[], bool],
+        current: Callable[[bool], bool],
         finalized: Callable[[], None],
         *,
         _token: object,
@@ -92,7 +102,7 @@ class RetainedVideoSource:
     def __reduce_ex__(self, _protocol: SupportsIndex) -> NoReturn:
         raise TypeError("retained sources are not serializable")
 
-    def _prove(self, *, borrower: bool = False) -> bool:
+    def _prove(self, *, content: bool, stored: bool, borrower: bool = False) -> bool:
         with _GUARD:
             if self not in _ISSUED:
                 return False
@@ -101,8 +111,11 @@ class RetainedVideoSource:
                 return False
         try:
             # Do not hold this source lock while entering its owner's catalog/lease guard.
-            if not self._current():
+            if not self._current(stored):
                 return False
+            if not content:
+                identity = _file_identity(self.lease.path, self.facts.byte_length)
+                return not self.lease.released and identity == self._identity
             body, metadata = _read(self.lease.path, self.facts.byte_length)
             return (
                 not self.lease.released
@@ -114,10 +127,18 @@ class RetainedVideoSource:
             return False
 
     def current(self) -> bool:
-        return self._prove()
+        # CRITICAL: answered from release state, the state and the identity of both files,
+        # with no media read: the lease reaper asks this for every live lease each second. It cannot
+        # see a same-size replacement with a restored time. The content is read by `verify_artifact`
+        # (every `confirm`), by a render borrower, and at the store's mint, claim and new-pin steps.
+        # Reading here again costs two whole files per question; letting one of those steps use this
+        # answer grants authority over bytes nobody checked.
+        return self._prove(content=False, stored=False)
 
     def verify_artifact(self) -> bool:
-        return self._prove()
+        """Both copies read and hashed now."""
+
+        return self._prove(content=True, stored=True)
 
     @property
     def duration_milliseconds(self) -> int:
@@ -168,7 +189,9 @@ class RetainedVideoSource:
         return self
 
     def borrow_for_render(self) -> RetainedVideoBorrower:
-        if not self.current():
+        # A job reads only the working copy: that one is proven by content, here and on every
+        # question of the borrower, and the stored copy is held to its identity.
+        if not self._prove(content=True, stored=False):
             raise AuthoringSourceBindingError("source_stale")
         with self._lock:
             if self._released or self.lease.released:
@@ -219,7 +242,7 @@ class RetainedVideoBorrower:
 
     def current(self) -> bool:
         source = self._source
-        return source is not None and source._prove(borrower=True)
+        return source is not None and source._prove(content=True, stored=False, borrower=True)
 
     @property
     def path(self) -> Path | None:
@@ -320,7 +343,7 @@ def _mint_retained_use(
     facts: AuthoringVideoFacts,
     duration: int,
     expires_at: float,
-    current: Callable[[], bool],
+    current: Callable[[bool], bool],
     finalized: Callable[[], None],
 ) -> RetainedAssetUse:
     source = RetainedVideoSource(lease, facts, current, finalized, _token=_TOKEN)

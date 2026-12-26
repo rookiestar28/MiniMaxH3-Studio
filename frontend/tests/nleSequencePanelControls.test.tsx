@@ -26,6 +26,7 @@ import {
   proposedProjection,
   readyReadiness,
 } from "./support/nleSequenceFixture";
+import { PLAIN_REASON_TABLES } from "../src/components/plainReasons";
 import { bindingFixture, expandedState } from "./support/nleWorkspaceBinding";
 import { ProductionAndEditorSequence } from "./support/nleSequenceComposition";
 
@@ -39,6 +40,7 @@ type Overrides = Partial<{
   contextAvailable: boolean;
   startable: boolean;
   pointer: boolean;
+  generated: boolean;
 }>;
 
 function subject(overrides: Overrides = {}) {
@@ -56,6 +58,9 @@ function subject(overrides: Overrides = {}) {
   });
   (binding.actions as { sequenceStartable: () => boolean }).sequenceStartable =
     vi.fn(() => overrides.startable ?? false);
+  (
+    binding.actions as { planAlreadyGenerated?: () => boolean }
+  ).planAlreadyGenerated = vi.fn(() => overrides.generated ?? false);
   (
     binding.actions as { recoveryPointerPresent: () => boolean }
   ).recoveryPointerPresent = vi.fn(() => overrides.pointer ?? false);
@@ -747,5 +752,60 @@ describe("M25-63 the editor's Sequence tab", () => {
     expect(
       imported.editor.querySelector('[data-h3-nle-status="readiness"]'),
     ).not.toBeNull();
+  });
+});
+
+describe("a plan whose film has been generated", () => {
+  const sentence =
+    PLAIN_REASON_TABLES.en.readiness.codes.generation_authority_closed!;
+  const planned = {
+    plan: plan() as AutomaticPlanProjection,
+    boundWorkspaceFingerprint: fp("a"),
+  };
+
+  it("holds the readiness button and says why, once", () => {
+    const { editor } = subject({ planning: planned, generated: true });
+    expect(
+      editor.querySelector<HTMLButtonElement>(
+        '[data-h3-nle-control="readiness.request"]',
+      )!.disabled,
+    ).toBe(true);
+    expect(editor.textContent?.split(sentence)).toHaveLength(2);
+  });
+
+  it("offers no new project beside a finished film's sentence", () => {
+    const { view } = subject({ planning: planned, generated: true });
+    expect(
+      view.container.querySelector(
+        '[data-h3-nle-control="planning.create_project"]',
+      ),
+    ).toBeNull();
+  });
+
+  it("offers the refusal's new project only with a visible Context", () => {
+    const refused = {
+      status: "error" as const,
+      error: "planning_requires_empty_project",
+    };
+    const offered = '[data-h3-nle-control="planning.create_project"]';
+    expect(
+      subject({ planning: refused }).view.container.querySelectorAll(offered),
+    ).toHaveLength(1);
+    expect(
+      subject({
+        planning: refused,
+        contextAvailable: false,
+      }).view.container.querySelector(offered),
+    ).toBeNull();
+  });
+
+  it("says nothing and holds nothing without results", () => {
+    const { editor } = subject({ planning: planned });
+    expect(
+      editor.querySelector<HTMLButtonElement>(
+        '[data-h3-nle-control="readiness.request"]',
+      )!.disabled,
+    ).toBe(false);
+    expect(editor.textContent).not.toContain(sentence);
   });
 });

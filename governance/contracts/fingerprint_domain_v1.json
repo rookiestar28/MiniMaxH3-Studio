@@ -123,6 +123,28 @@
     },
     {
       "authority_paths": [
+        "governance/contracts/authoring_reference_conversion_request_v1.schema.json"
+      ],
+      "consumer_id": "comfyui-h3-context://contracts/authoring_reference_conversion_request_v1.schema.json",
+      "domain": "wire_contract",
+      "domain_version": 1,
+      "evidence": "a JSON Schema is the structural shape of a contract, not an instance of it",
+      "kind": "contract",
+      "rule": "json_schema_is_wire_contract"
+    },
+    {
+      "authority_paths": [
+        "governance/contracts/authoring_reference_conversion_status_v1.schema.json"
+      ],
+      "consumer_id": "comfyui-h3-context://contracts/authoring_reference_conversion_status_v1.schema.json",
+      "domain": "wire_contract",
+      "domain_version": 1,
+      "evidence": "a JSON Schema is the structural shape of a contract, not an instance of it",
+      "kind": "contract",
+      "rule": "json_schema_is_wire_contract"
+    },
+    {
+      "authority_paths": [
         "governance/contracts/authoring_render_job_request_v1.schema.json"
       ],
       "consumer_id": "comfyui-h3-context://contracts/authoring_render_job_request_v1.schema.json",
@@ -1080,6 +1102,28 @@
     },
     {
       "authority_paths": [
+        "frontend/src/contracts/clipTransitionCodec.ts"
+      ],
+      "consumer_id": "frontend/clipTransitionCodec",
+      "domain": "wire_contract",
+      "domain_version": 1,
+      "evidence": "a codec declares the structural shape crossing the language boundary",
+      "kind": "contract",
+      "rule": "frontend_codec_is_wire_contract"
+    },
+    {
+      "authority_paths": [
+        "frontend/src/contracts/clipTransitionText.ts"
+      ],
+      "consumer_id": "frontend/clipTransitionText",
+      "domain": "wire_contract",
+      "domain_version": 1,
+      "evidence": "a codec declares the structural shape crossing the language boundary",
+      "kind": "contract",
+      "rule": "frontend_codec_is_wire_contract"
+    },
+    {
+      "authority_paths": [
         "frontend/src/contracts/compositionCodec.ts"
       ],
       "consumer_id": "frontend/compositionCodec",
@@ -1212,6 +1256,17 @@
     },
     {
       "authority_paths": [
+        "frontend/src/contracts/posixPathPattern.ts"
+      ],
+      "consumer_id": "frontend/posixPathPattern",
+      "domain": "wire_contract",
+      "domain_version": 1,
+      "evidence": "a codec declares the structural shape crossing the language boundary",
+      "kind": "contract",
+      "rule": "frontend_codec_is_wire_contract"
+    },
+    {
+      "authority_paths": [
         "frontend/src/contracts/productionAccumulationCodec.ts"
       ],
       "consumer_id": "frontend/productionAccumulationCodec",
@@ -1292,6 +1347,17 @@
         "frontend/src/contracts/providerSettingsCodec.ts"
       ],
       "consumer_id": "frontend/providerSettingsCodec",
+      "domain": "wire_contract",
+      "domain_version": 1,
+      "evidence": "a codec declares the structural shape crossing the language boundary",
+      "kind": "contract",
+      "rule": "frontend_codec_is_wire_contract"
+    },
+    {
+      "authority_paths": [
+        "frontend/src/contracts/referenceConversionCodec.ts"
+      ],
+      "consumer_id": "frontend/referenceConversionCodec",
       "domain": "wire_contract",
       "domain_version": 1,
       "evidence": "a codec declares the structural shape crossing the language boundary",
@@ -2073,9 +2139,9 @@
     },
     {
       "authority_paths": [
-        "comfyui_h3_context/contracts/authoring_renderer_qualification_v2.json"
+        "comfyui_h3_context/contracts/authoring_renderer_qualification_v3.json"
       ],
-      "consumer_id": "h3.authoring.native_renderer_qualification.v2",
+      "consumer_id": "h3.authoring.native_renderer_qualification.v3",
       "domain": "semantic",
       "domain_version": 1,
       "evidence": "a typed runtime wire carries the instance values that decide execution, cache reuse or a receipt",
@@ -2153,7 +2219,7 @@
         "comfyui_h3_context/core/compatibility.py",
         "governance/contracts/compatibility_matrix_v1.json"
       ],
-      "consumer_id": "h3.compatibility.matrix.v1",
+      "consumer_id": "h3.compatibility.matrix.v2",
       "domain": "release_integrity",
       "domain_version": 1,
       "evidence": "supply-chain, packaging and pinned-upstream material by declared marker",
@@ -2420,6 +2486,17 @@
       "authority_paths": [
         "comfyui_h3_context/adapters/comfyui_authoring_workspace.py"
       ],
+      "consumer_id": "h3.context.authoring_workbench.refusal.v1",
+      "domain": "semantic",
+      "domain_version": 1,
+      "evidence": "a typed runtime wire carries the instance values that decide execution, cache reuse or a receipt",
+      "kind": "contract",
+      "rule": "typed_runtime_wire_is_semantic"
+    },
+    {
+      "authority_paths": [
+        "comfyui_h3_context/adapters/comfyui_authoring_workspace.py"
+      ],
       "consumer_id": "h3.context.authoring_workbench.snap.v1",
       "domain": "semantic",
       "domain_version": 1,
@@ -2542,6 +2619,17 @@
         "comfyui_h3_context/core/managed_sequence.py"
       ],
       "consumer_id": "h3.context.canvas_parameters.v1",
+      "domain": "semantic",
+      "domain_version": 1,
+      "evidence": "a typed runtime wire carries the instance values that decide execution, cache reuse or a receipt",
+      "kind": "contract",
+      "rule": "typed_runtime_wire_is_semantic"
+    },
+    {
+      "authority_paths": [
+        "comfyui_h3_context/core/managed_sequence.py"
+      ],
+      "consumer_id": "h3.context.canvas_parameters.v2",
       "domain": "semantic",
       "domain_version": 1,
       "evidence": "a typed runtime wire carries the instance values that decide execution, cache reuse or a receipt",
@@ -2828,6 +2916,17 @@
     },
     {
       "authority_paths": [
+        "governance/contracts/host_seam_census_transition_clip_transition_v1.json"
+      ],
+      "consumer_id": "h3.context.host_seam_census_transition_clip_transition.v1",
+      "domain": "semantic",
+      "domain_version": 1,
+      "evidence": "a typed runtime wire carries the instance values that decide execution, cache reuse or a receipt",
+      "kind": "contract",
+      "rule": "typed_runtime_wire_is_semantic"
+    },
+    {
+      "authority_paths": [
         "governance/contracts/host_seam_census_transition_film_download_v1.json"
       ],
       "consumer_id": "h3.context.host_seam_census_transition_film_download.v1",
@@ -3073,6 +3172,17 @@
         "governance/contracts/host_seam_census_transition_retained_media_v1.json"
       ],
       "consumer_id": "h3.context.host_seam_census_transition_retained_media.v1",
+      "domain": "semantic",
+      "domain_version": 1,
+      "evidence": "a typed runtime wire carries the instance values that decide execution, cache reuse or a receipt",
+      "kind": "contract",
+      "rule": "typed_runtime_wire_is_semantic"
+    },
+    {
+      "authority_paths": [
+        "governance/contracts/host_seam_census_transition_tab_switch_v1.json"
+      ],
+      "consumer_id": "h3.context.host_seam_census_transition_tab_switch.v1",
       "domain": "semantic",
       "domain_version": 1,
       "evidence": "a typed runtime wire carries the instance values that decide execution, cache reuse or a receipt",
@@ -6561,6 +6671,6 @@
       "rule": "declared_identity_site"
     }
   ],
-  "fingerprint": "sha256:4e0bcb8a3aba7d46ef1b156e1e40d41e4a065450776f3ec7168a1b254a108ea9",
+  "fingerprint": "sha256:370c322e38223dff487f1680cf7d1f52f5ecc67e023423c4fb5d9069fa9172a1",
   "schema": "h3-context-fingerprint-domain-assignment/1"
 }

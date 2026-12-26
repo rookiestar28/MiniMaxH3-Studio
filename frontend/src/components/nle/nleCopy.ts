@@ -102,6 +102,14 @@ export const copy = {
       gone: "The authoring workspace expired.",
       loading: "Loading authoring workspace…",
       pending: "Applying command…",
+      preparing: {
+        title: "Preparing the reference video",
+        converting:
+          "Converting the reference video for the clip editor… {percent}%",
+        count: "Reference video {done} of {total}",
+        cancel: "Cancel",
+        cancelling: "Cancelling…",
+      },
       start: "Start authoring from this context",
       startUnavailable: "Create or open a Context workspace first.",
       refresh: "Refresh workspace",
@@ -167,6 +175,10 @@ export const copy = {
       overwriteAtPlayhead: "Overwrite at playhead",
       thumbnailLoading: "Loading thumbnail",
       thumbnailUnavailable: "Thumbnail unavailable",
+      // D17a: sources the editor cannot use are listed after the cards, named by kind and position.
+      unusableHeading: "Cannot be used",
+      unusableName: "{kind} {ordinal}",
+      unusableKind: { video: "Video", image: "Picture", audio: "Audio" },
       textContent: "Title text",
       font: "Font {ordinal}",
       addTitle: "Add title",
@@ -616,6 +628,36 @@ export const copy = {
       },
       joinsHint:
         "Inside one shot, the plan joins segments continuously, so the picture carries across; at every shot change it cuts. In a Text to Video plan made without a reference picture, a cut starts a fresh generation, so people and objects may change across it. Continuous joins apply to Text to Video plans and to plans made from your own references.",
+      referenceSubject: "Subject for the reference picture",
+      referenceSubjectHint:
+        "Who or what the subject is and what they look like. No camera, place or speech.",
+      referenceSubjectCount: "{used} / {max}",
+      referencePicture: "Reference picture",
+      referencePictureHint:
+        "On: a picture is made from your text first, and every segment carries it, which takes longer. Off: every segment is generated from its own text. Inside a shot the segments still join continuously; a cut starts a fresh generation, so people and objects may change across it. Changing this means preparing the planning context again.",
+      openingVideo: "Start from a video",
+      openingVideoNone: "None",
+      openingVideoChooseAgain: "Choose the video again",
+      openingVideoHint: "The film goes on from the end of the chosen video.",
+      openingVideoCrop:
+        "If its shape differs from your canvas, the picture is cropped to the canvas.",
+      openingVideoNeedsJoins:
+        "Starting from a video needs continuous segment joins.",
+      openingVideoNeedsMode:
+        "Only Text to Video and Reference set films can start from a video.",
+      openingVideoNoSource:
+        "Add a Load Video node to the canvas to choose a video.",
+      openingVideoFacts:
+        "Your video: {width} × {height}, {seconds} s, {sound}.",
+      openingVideoSound: "with sound",
+      openingVideoSilent: "no sound",
+      openingVideoSpeech:
+        "Speech at the very start can lose its first word. Leave the first second free.",
+      openingVideoSegment: "Continues your video",
+      openingVideoNotInFilm:
+        "This film holds the new part. Your own video is not in it.",
+      openingVideoReferencePicture:
+        "The film takes its look from your video, so no reference picture is made.",
       referenceCard: {
         pending:
           "The film stays consistent: a reference picture is made from your text first, when you import this plan. Each segment then takes longer, because it carries the picture.",
@@ -749,7 +791,7 @@ export const copy = {
       start: "Generate approved sequence",
       replaceQuestion: {
         title: "Generating replaces this tab's workflow",
-        body: "Each segment writes its own graph into the current tab. Unsaved changes to the workflow will be lost. To keep them, cancel, save the workflow, then generate again. Values you changed on the canvas are used in every segment. Nodes you added to the canvas are not used in the segments.",
+        body: "Each segment writes its own graph into the current tab. Unsaved changes to the workflow will be lost. To keep them, cancel, download a copy with ComfyUI's Export, then generate again. Afterwards this tab holds the last segment's workflow under your file's name: close it without saving. If ComfyUI's Auto Save is on, turn it off first; it would save that workflow over your file. Values you changed on the canvas are used in every segment. Model nodes you added to the generation path, such as a second LoRA or a sigma shift, are used in every segment; if a longer video cannot use one of your nodes, it names that node and generates nothing. The plan's text replaces the canvas prompt and whatever feeds it, and nodes after the video is decoded are not part of a longer video.",
         cancel: "Cancel",
         confirm: "Replace and generate",
       },
@@ -917,6 +959,13 @@ export const copy = {
       gone: "創作工作區已過期。",
       loading: "正在載入創作工作區…",
       pending: "正在套用指令…",
+      preparing: {
+        title: "正在準備參考影片",
+        converting: "正在轉換參考影片以供剪輯器使用…{percent}%",
+        count: "參考影片 {done} / {total}",
+        cancel: "取消",
+        cancelling: "正在取消…",
+      },
       start: "從此脈絡開始創作",
       startUnavailable: "請先建立或開啟 Context 工作區。",
       refresh: "重新整理工作區",
@@ -974,6 +1023,9 @@ export const copy = {
       overwriteAtPlayhead: "在播放位置覆寫",
       thumbnailLoading: "正在載入縮圖",
       thumbnailUnavailable: "縮圖無法使用",
+      unusableHeading: "無法使用",
+      unusableName: "{kind} {ordinal}",
+      unusableKind: { video: "影片", image: "圖片", audio: "音訊" },
       textContent: "標題文字",
       font: "字型 {ordinal}",
       addTitle: "加入標題",
@@ -1395,6 +1447,31 @@ export const copy = {
       },
       joinsHint:
         "在同一個鏡頭內，計畫會以連續銜接串起片段，讓畫面延續下去；每次換鏡時則切換。在未使用參考圖的 Text to Video 計畫中，切換處會重新生成，切換前後的人物與物件可能改變。連續銜接適用於 Text to Video 計畫，以及用你自己的參考素材建立的計畫。",
+      referenceSubject: "參考圖的主體",
+      referenceSubjectHint:
+        "寫出主體是誰或是什麼、外觀如何。不要寫鏡頭、場景或對白。",
+      referenceSubjectCount: "{used} / {max}",
+      referencePicture: "參考圖",
+      referencePictureHint:
+        "開啟：先依你的文字產生一張圖，每個片段都會帶著它，耗時較長。關閉：每個片段各自依自己的文字生成。同一個鏡頭內仍會連續銜接；切換處會重新生成，切換前後的人物與物件可能改變。變更此選項後，需要重新準備規劃情境。",
+      openingVideo: "從影片開始",
+      openingVideoNone: "不使用",
+      openingVideoChooseAgain: "請重新選擇影片",
+      openingVideoHint: "影片會接在你選的影片結尾之後。",
+      openingVideoCrop: "若它的比例與畫布不同，畫面會裁成畫布大小。",
+      openingVideoNeedsJoins: "從影片開始需要連續的片段銜接。",
+      openingVideoNeedsMode:
+        "只有 Text to Video 與參考素材的影片可以從影片開始。",
+      openingVideoNoSource: "請在畫布加入 Load Video 節點，才能選擇影片。",
+      openingVideoFacts:
+        "你的影片：{width} × {height}，{seconds} 秒，{sound}。",
+      openingVideoSound: "有聲音",
+      openingVideoSilent: "沒有聲音",
+      openingVideoSpeech: "一開頭的對白可能漏掉第一個字。請把第一秒留白。",
+      openingVideoSegment: "接續你的影片",
+      openingVideoNotInFilm: "這部影片只包含新生成的部分，不含你自己的影片。",
+      openingVideoReferencePicture:
+        "影片的外觀沿用你的影片，因此不產生參考圖。",
       referenceCard: {
         pending:
           "影片會保持一致：匯入此計畫時，會先依你的文字產生一張參考圖。每個片段會因為帶著這張圖而花較長時間。",
@@ -1514,7 +1591,7 @@ export const copy = {
       start: "生成已核准的序列",
       replaceQuestion: {
         title: "生成影片會取代目前分頁的工作流程",
-        body: "每一段都會把自己的工作流程寫入目前分頁，尚未儲存的修改會遺失。若要保留，請先取消並儲存工作流程，再重新生成。你在畫布上改過的參數會沿用到每一段。你在畫布上自行加入的節點不會用於各段。",
+        body: "每一段都會把自己的工作流程寫入目前分頁，尚未儲存的修改會遺失。若要保留，請先取消，用 ComfyUI 的「匯出」下載一份副本，再重新生成。之後這個分頁會以你的檔案名稱保留最後一段的工作流程：請不要儲存，直接關閉它。如果 ComfyUI 的「自動儲存」已開啟，請先停用，否則它會把那份工作流程覆寫到你的檔案。你在畫布上改過的參數會沿用到每一段。你加在生成路徑上的模型節點（例如第二個 LoRA 或 Sigma 位移）會用於每一段；若較長影片無法使用你的某個節點，會指出該節點並且不生成任何內容。計畫文字會取代畫布上的提示詞及其來源節點，影片解碼之後的節點不屬於較長影片。",
         cancel: "取消",
         confirm: "取代並生成",
       },
@@ -1678,6 +1755,13 @@ export const copy = {
       gone: "创作工作区已过期。",
       loading: "正在加载创作工作区…",
       pending: "正在应用指令…",
+      preparing: {
+        title: "正在准备参考视频",
+        converting: "正在转换参考视频以供剪辑器使用…{percent}%",
+        count: "参考视频 {done} / {total}",
+        cancel: "取消",
+        cancelling: "正在取消…",
+      },
       start: "从此上下文开始创作",
       startUnavailable: "请先创建或打开 Context 工作区。",
       refresh: "刷新工作区",
@@ -1735,6 +1819,9 @@ export const copy = {
       overwriteAtPlayhead: "在播放位置覆盖",
       thumbnailLoading: "正在加载缩略图",
       thumbnailUnavailable: "缩略图不可用",
+      unusableHeading: "无法使用",
+      unusableName: "{kind} {ordinal}",
+      unusableKind: { video: "视频", image: "图片", audio: "音频" },
       textContent: "标题文字",
       font: "字体 {ordinal}",
       addTitle: "添加标题",
@@ -2156,6 +2243,30 @@ export const copy = {
       },
       joinsHint:
         "在同一个镜头内，计划会以连续衔接串起片段，让画面延续下去；每次换镜时则切换。在未使用参考图的 Text to Video 计划中，切换处会重新生成，切换前后的人物与物体可能改变。连续衔接适用于 Text to Video 计划，以及用你自己的参考素材创建的计划。",
+      referenceSubject: "参考图的主体",
+      referenceSubjectHint:
+        "写出主体是谁或是什么、外观如何。不要写镜头、场景或对白。",
+      referenceSubjectCount: "{used} / {max}",
+      referencePicture: "参考图",
+      referencePictureHint:
+        "开启：先依你的文字生成一张图，每个片段都会带着它，耗时较长。关闭：每个片段各自依自己的文字生成。同一个镜头内仍会连续衔接；切换处会重新生成，切换前后的人物与物体可能改变。更改此选项后，需要重新准备规划上下文。",
+      openingVideo: "从视频开始",
+      openingVideoNone: "不使用",
+      openingVideoChooseAgain: "请重新选择视频",
+      openingVideoHint: "视频会接在你所选视频的结尾之后。",
+      openingVideoCrop: "若它的比例与画布不同，画面会裁成画布大小。",
+      openingVideoNeedsJoins: "从视频开始需要连续的片段衔接。",
+      openingVideoNeedsMode:
+        "只有 Text to Video 和参考素材的视频可以从视频开始。",
+      openingVideoNoSource: "请在画布加入 Load Video 节点，才能选择视频。",
+      openingVideoFacts:
+        "你的视频：{width} × {height}，{seconds} 秒，{sound}。",
+      openingVideoSound: "有声音",
+      openingVideoSilent: "没有声音",
+      openingVideoSpeech: "开头的对白可能漏掉第一个字。请将第一秒留白。",
+      openingVideoSegment: "接续你的视频",
+      openingVideoNotInFilm: "这部视频只包含新生成的部分，不含你自己的视频。",
+      openingVideoReferencePicture: "画面风格沿用你的视频，因此不生成参考图。",
       referenceCard: {
         pending:
           "视频会保持一致：导入此计划时，会先依你的文字生成一张参考图。每个片段会因为带着这张图而花较长时间。",
@@ -2276,7 +2387,7 @@ export const copy = {
       start: "生成已批准的序列",
       replaceQuestion: {
         title: "生成视频会替换当前标签页的工作流",
-        body: "每一段都会把自己的工作流写入当前标签页，尚未保存的修改会丢失。如需保留，请先取消并保存工作流，再重新生成。你在画布上改过的参数会沿用到每一段。你在画布上自行添加的节点不会用于各段。",
+        body: "每一段都会把自己的工作流写入当前标签页，尚未保存的修改会丢失。如需保留，请先取消，用 ComfyUI 的“导出”下载一份副本，再重新生成。之后这个标签页会以你的文件名保留最后一段的工作流：请不要保存，直接关闭它。如果 ComfyUI 的“自动保存”已开启，请先停用，否则它会用那份工作流覆盖你的文件。你在画布上改过的参数会沿用到每一段。你加在生成路径上的模型节点（例如第二个 LoRA 或 Sigma 位移）会用于每一段；如果较长视频无法使用你的某个节点，会指出该节点并且不生成任何内容。计划文字会替换画布上的提示词及其来源节点，视频解码之后的节点不属于较长视频。",
         cancel: "取消",
         confirm: "替换并生成",
       },

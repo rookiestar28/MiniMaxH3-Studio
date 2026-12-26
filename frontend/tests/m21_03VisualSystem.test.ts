@@ -1040,7 +1040,7 @@ const TYPE_VALUES = [
   [
     "--h3-t-title",
     "600 14px/1.43 var(--h3-font)",
-    "600 14px/1.57 var(--h3-font)",
+    "700 14px/1.57 var(--h3-font)",
   ],
   [
     "--h3-t-body",

@@ -8,6 +8,7 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import fixture from "./fixtures/media_runtime_wire_v4.json";
 import { decodeMediaRuntimeStatus } from "../src/contracts/mediaRuntimeCodec";
+import { plainReason } from "../src/components/plainReasons";
 import {
   MediaToolsCard,
   deriveMediaToolsView,
@@ -47,6 +48,23 @@ describe("manual media tools card", () => {
       );
     }
   });
+  it.each(["en", "zh-TW", "zh-CN"] as const)(
+    "names a writable location, not an unsupported version, in %s",
+    (locale) => {
+      const b = binding();
+      b.state = { ...b.state, refusal: "selection_writable_by_others" };
+      const v = render(
+        <MediaToolsCard placement="settings" binding={b} locale={locale} />,
+      );
+      expect(
+        v.container.querySelector(
+          '[data-h3-media-tools-refusal="selection_writable_by_others"]',
+        )?.textContent,
+      ).toContain(
+        plainReason(locale, "mediaRuntime", "selection_writable_by_others"),
+      );
+    },
+  );
   it.each(["en", "zh-TW", "zh-CN"] as const)(
     "opens localized wire-backed help and closes with focus restored in %s",
     (locale) => {
@@ -290,5 +308,202 @@ describe("M21-22 focus after an action while the manual setup is folded", () => 
     expect(document.activeElement).toBe(
       container.querySelector(".h3s-mt-state"),
     );
+  });
+});
+
+describe("linux manual media tools card", () => {
+  const linuxBinding = (
+    archiveName = "ffmpeg-n8.1.3-1018-g945159fc5b-linux64-gpl-8.1.tar.xz",
+  ) => {
+    const b = binding();
+    b.state = {
+      ...b.state,
+      wire: {
+        ...b.state.wire!,
+        manual: {
+          ...b.state.wire!.manual,
+          releasePage:
+            "https://github.com/BtbN/FFmpeg-Builds/releases/tag/autobuild-2026-11-30-12-45",
+          archiveName,
+          archiveSha256:
+            "3bd3f0fbc19de29dc1ab395ca8539cd4f202d6a95be6a7ff7a8e2ddb966f92da", // pragma: allowlist secret
+          sourceLabel: "BtbN FFmpeg-Builds linux64 GPL build",
+        },
+      },
+    };
+    return b;
+  };
+  it.each(["en", "zh-TW", "zh-CN"] as const)(
+    "shows the Linux steps without Windows commands or file names in %s",
+    (locale) => {
+      const b = linuxBinding();
+      const v = render(
+        <MediaToolsCard placement="settings" binding={b} locale={locale} />,
+      );
+      const manual = v.container.querySelector<HTMLElement>(
+        '[data-h3-media-tools-source="manual"]',
+      )!;
+      expect(manual.textContent).toContain(
+        "ffmpeg-n8.1.3-1018-g945159fc5b-linux64-gpl-8.1.tar.xz",
+      );
+      expect(manual.textContent).not.toContain("ffmpeg.exe");
+      fireEvent.click(
+        v.container.querySelector('[data-h3-media-tools-action="help"]')!,
+      );
+      const panel = v.container.querySelector<HTMLElement>(
+        "[data-h3-media-tools-help]",
+      )!;
+      expect(panel.textContent).toContain("sha256sum <file>");
+      expect(panel.textContent).toContain(
+        "3bd3f0fbc19de29dc1ab395ca8539cd4f202d6a95be6a7ff7a8e2ddb966f92da", // pragma: allowlist secret
+      );
+      for (const windowsOnly of [
+        "Get-FileHash",
+        "certutil",
+        "ffmpeg.exe",
+        "ffprobe.exe",
+      ])
+        expect(panel.textContent).not.toContain(windowsOnly);
+    },
+  );
+  it("shows the Linux steps for an aarch64 archive", () => {
+    const name = "ffmpeg-n8.1.3-1018-g945159fc5b-linuxarm64-gpl-8.1.tar.xz";
+    const b = linuxBinding(name);
+    const v = render(
+      <MediaToolsCard placement="settings" binding={b} locale="en" />,
+    );
+    const manual = v.container.querySelector<HTMLElement>(
+      '[data-h3-media-tools-source="manual"]',
+    )!;
+    expect(manual.textContent).toContain(name);
+    expect(manual.textContent).not.toContain("ffmpeg.exe");
+    fireEvent.click(
+      v.container.querySelector('[data-h3-media-tools-action="help"]')!,
+    );
+    const panel = v.container.querySelector<HTMLElement>(
+      "[data-h3-media-tools-help]",
+    )!;
+    expect(panel.textContent).toContain("sha256sum <file>");
+    expect(panel.textContent).not.toContain("Get-FileHash");
+  });
+  it("shows the Windows steps for the ARM64 Windows archive", () => {
+    const name = "ffmpeg-n8.1.3-1018-g945159fc5b-winarm64-gpl-8.1.zip";
+    const b = linuxBinding(name);
+    const v = render(
+      <MediaToolsCard placement="settings" binding={b} locale="en" />,
+    );
+    const manual = v.container.querySelector<HTMLElement>(
+      '[data-h3-media-tools-source="manual"]',
+    )!;
+    expect(manual.textContent).toContain(name);
+    expect(manual.textContent).toContain("ffmpeg.exe and ffprobe.exe");
+    fireEvent.click(
+      v.container.querySelector('[data-h3-media-tools-action="help"]')!,
+    );
+    const panel = v.container.querySelector<HTMLElement>(
+      "[data-h3-media-tools-help]",
+    )!;
+    expect(panel.textContent).toContain("Get-FileHash");
+    expect(panel.textContent).not.toContain("sha256sum");
+  });
+  it("leaves the Windows steps for a zip archive", () => {
+    const b = binding();
+    const v = render(
+      <MediaToolsCard placement="settings" binding={b} locale="en" />,
+    );
+    fireEvent.click(
+      v.container.querySelector('[data-h3-media-tools-action="help"]')!,
+    );
+    const panel = v.container.querySelector<HTMLElement>(
+      "[data-h3-media-tools-help]",
+    )!;
+    expect(panel.textContent).toContain("Get-FileHash");
+    expect(panel.textContent).not.toContain("sha256sum");
+  });
+});
+
+// a status read names why the tools cannot be used; the card has to word it, not only
+// the code of a refused action.
+describe("the cause of unavailable tools on the card", () => {
+  const cause = "location_writable_by_others";
+  const status = (row: string, state: string) => {
+    const raw = JSON.parse(
+      JSON.stringify(fixture.samples.status_setup_required),
+    );
+    for (const feature of Object.keys(raw.features))
+      raw.features[feature] = { state: "unavailable", reason: row };
+    raw.resolution = { ...raw.resolution, state, reason: cause };
+    return decodeMediaRuntimeStatus(raw);
+  };
+  // The two ways a user meets it without pressing anything: an automatic search names it on the
+  // feature row; a saved selection reads `invalid_config` there and only the resolution says why.
+  const automatic = status(cause, "unavailable");
+  const saved = status("invalid_config", "invalid_config");
+
+  it.each(["en", "zh-TW", "zh-CN"] as const)(
+    "is worded under the status line for both ways in %s",
+    (locale) => {
+      for (const wire of [automatic, saved]) {
+        const b = binding();
+        b.state = { ...b.state, wire };
+        const v = render(
+          <MediaToolsCard placement="settings" binding={b} locale={locale} />,
+        );
+        const line = v.container.querySelector(".h3s-mt-state");
+        expect(line?.textContent).toContain(mediaToolsCopy[locale].unavailable);
+        expect(line?.textContent).toContain(
+          plainReason(locale, "mediaRuntime", cause),
+        );
+        cleanup();
+      }
+    },
+  );
+
+  it("is not said a second time when a refusal notice says it", () => {
+    const b = binding();
+    b.state = {
+      ...b.state,
+      wire: saved,
+      refusal: "selection_writable_by_others",
+    };
+    const v = render(
+      <MediaToolsCard placement="settings" binding={b} locale="en" />,
+    );
+    const sentence = plainReason("en", "mediaRuntime", cause);
+    expect(v.container.textContent?.split(sentence)).toHaveLength(2);
+  });
+
+  it("adds no line to any other state, nor for a code it has no words for", () => {
+    const initial = binding().state;
+    const unworded = {
+      ...automatic,
+      features: Object.fromEntries(
+        Object.keys(automatic.features).map((feature) => [
+          feature,
+          { state: "unavailable", reason: "a_reason_of_a_later_server" },
+        ]),
+      ),
+    } as unknown as typeof automatic;
+    const others = [
+      initial,
+      {
+        ...initial,
+        wire: decodeMediaRuntimeStatus(fixture.samples.status_ready_recovery),
+      },
+      { ...initial, wire: status("discovering", "discovering") },
+      { ...initial, status: "unavailable" as const, wire: automatic },
+      { ...initial, wire: unworded },
+    ];
+    for (const state of others) {
+      const b = binding();
+      b.state = state;
+      const v = render(
+        <MediaToolsCard placement="settings" binding={b} locale="en" />,
+      );
+      expect(
+        v.container.querySelector("[data-h3-media-tools-cause]"),
+      ).toBeNull();
+      cleanup();
+    }
   });
 });

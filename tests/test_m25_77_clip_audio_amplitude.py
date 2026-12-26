@@ -21,6 +21,7 @@ from typing import Any, cast
 
 import pytest
 from test_m25_authoring_audio_rate_compatibility import _ffmpeg, _qualified_tools
+from test_m25_authoring_render_process import expected_limits_verified, process_session
 
 from comfyui_h3_context.core.clip_audio import SAMPLES_PER_FRAME, clip_audio_factor
 from comfyui_h3_context.core.composition_contract import (
@@ -93,10 +94,7 @@ def _renders(tmp_path: Path) -> dict[str, tuple[float, ...]]:
     )
     from comfyui_h3_context.adapters.authoring_render_leases import acquire_render_job_sources
     from comfyui_h3_context.adapters.authoring_render_probe import measure_render_output
-    from comfyui_h3_context.adapters.authoring_render_process import (
-        WindowsRenderProcessSession,
-        pin_render_executable,
-    )
+    from comfyui_h3_context.adapters.authoring_render_process import pin_render_executable
     from comfyui_h3_context.adapters.authoring_render_source import prepare_bound_render_plan
     from comfyui_h3_context.adapters.authoring_render_store import RenderOutputStore
     from comfyui_h3_context.core.av_reconstruction import qualified_ffmpeg_capability
@@ -213,7 +211,7 @@ def _renders(tmp_path: Path) -> dict[str, tuple[float, ...]]:
                     pin_render_executable(
                         ffprobe, "sha256:" + capability.ffprobe_sha256.lower(), control=control
                     ) as probe,
-                    WindowsRenderProcessSession() as session,
+                    process_session() as session,
                 ):
                     run_prepared_render(
                         plan=bound.plan,
@@ -268,8 +266,10 @@ def _renders(tmp_path: Path) -> dict[str, tuple[float, ...]]:
     return decoded
 
 
-@pytest.mark.skipif(sys.platform != "win32", reason="actual renderer uses the Windows job boundary")
+@pytest.mark.skipif(sys.platform not in {"win32", "linux"}, reason="no render enforcement backend")
 def test_the_rendered_level_of_every_window_is_the_definition_level(tmp_path: Path) -> None:
+    if not expected_limits_verified():
+        pytest.skip("no job on this host is verified before the address-space limit exists")
     decoded = _renders(tmp_path)
     identity = decoded["identity"]
     rows = []

@@ -83,7 +83,7 @@ describe("M25-13 authoring media lease codec", () => {
       decodeAuthoringMediaLeaseSuccess({ ...success, mediaType: "font/otf" }),
     ).toThrow();
   });
-  it.each([64, 65, 256, 257, 362, 512])(
+  it.each([64, 65, 256, 257, 362, 512, 1800])(
     "retains complete admitted source spans and final thumbnails at %i frames",
     (frames) => {
       for (const derivativeKind of [
@@ -283,7 +283,7 @@ describe("M25-13 authoring media lease codec", () => {
       } as never),
     ).toThrow(/closed/);
     expect(() =>
-      encodeAuthoringMediaLeaseRequest({ ...create, sourceEndFrame: 513 }),
+      encodeAuthoringMediaLeaseRequest({ ...create, sourceEndFrame: 1801 }),
     ).toThrow(/sourceEndFrame/);
     expect(() =>
       encodeAuthoringMediaLeaseRequest({ ...create, sourceStartFrame: 12 }),

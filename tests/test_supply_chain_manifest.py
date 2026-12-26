@@ -19,9 +19,9 @@ ROOT = Path(__file__).resolve().parents[1]
 # IMPORTANT: move this pin only with the rebuilt bundle and supply-chain manifest; otherwise HEAD
 # fails its own deterministic runtime-parity contract.
 RUNTIME_BUNDLE_SHA256 = (
-    "21aa70f67b33af4b7795d902924f8b3af2c8fc81e1cc60b23c17d979fb009d9d"  # pragma: allowlist secret
+    "734a08839c0b421c416e2cebba915bbee419c1cd6288a2b8d24b0746e5abce81"  # pragma: allowlist secret
 )
-RUNTIME_BUNDLE_SIZE = 4182326
+RUNTIME_BUNDLE_SIZE = 4307341
 
 
 def supply_chain() -> ModuleType:
@@ -88,7 +88,7 @@ class SupplyChainManifestTests(unittest.TestCase):
         module = supply_chain()
         locked = module.frontend_lock_packages(ROOT / "frontend" / "pnpm-lock.yaml")
         licenses = module.load_frontend_license_inventory()
-        self.assertEqual(len(locked), 156)
+        self.assertEqual(len(locked), 157)
         self.assertEqual(tuple((item["name"], item["version"]) for item in licenses), locked)
         self.assertTrue(all(item["license"] != "NOASSERTION" for item in licenses))
         self.assertEqual(
@@ -140,7 +140,7 @@ class SupplyChainManifestTests(unittest.TestCase):
                 for reference in package.get("externalRefs", [])
             )
         ]
-        self.assertEqual(len(frontend), 156)
+        self.assertEqual(len(frontend), 157)
         self.assertTrue(all(package["licenseDeclared"] != "NOASSERTION" for package in packages))
         ownership = {package["comment"] for package in packages}
         self.assertTrue(
@@ -266,7 +266,7 @@ class SupplyChainManifestTests(unittest.TestCase):
         runtime_sha256 = "sha256:" + RUNTIME_BUNDLE_SHA256
         self.assertEqual(rebuilt, shipped)
         self.assertEqual(shipped["schema"], "h3-context-supply-chain/1")
-        self.assertEqual(shipped["frontend_lock_package_count"], 156)
+        self.assertEqual(shipped["frontend_lock_package_count"], 157)
         self.assertEqual(
             shipped["runtime_entries"],
             [

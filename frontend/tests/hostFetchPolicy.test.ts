@@ -17,6 +17,7 @@ import type { ProductionWorkbenchProjection } from "../src/contracts/productionW
 import { DURATION_RESOLUTION_ROUTE } from "../src/host/durationResolutionClient";
 import { initialSidebarStagesDraft } from "../src/components/SidebarStages";
 import { createAuthoringSession } from "../src/host/authoringSession";
+import { createClipTransitionSend } from "../src/host/clipTransitionClient";
 import { createSidebarActionClient } from "../src/host/sidebarActions";
 import {
   createShellSession,
@@ -36,6 +37,8 @@ import {
 import { createMediaRuntimeClient } from "../src/host/mediaRuntimeClient";
 import { createProductionAuthoringImportClient } from "../src/host/productionAuthoringImportClient";
 import { createProductionMediaPreviewClient } from "../src/host/productionMediaPreview";
+import { createProductionPlanningClient } from "../src/host/productionPlanningActions";
+import { createManagedSequenceClient } from "../src/host/managedSequenceClient";
 import { createProjectDocumentClient } from "../src/host/projectDocumentClient";
 import { createProjectRecoveryClient } from "../src/host/projectRecoveryClient";
 import { createRetainedAssetsClient } from "../src/host/retainedAssetsClient";
@@ -50,6 +53,9 @@ const LONG: Readonly<Record<string, number | null>> = {
   "/h3-context/v1/media-runtime/setup": 150_000,
   "/h3-context/v1/media-runtime": 105_000,
   "/h3-context/v1/production/authoring-import": 105_000,
+  "/h3-context/v1/authoring/clip-transition": 90_000,
+  "/h3-context/v1/production/planning/action": 110_000,
+  "/h3-context/v1/managed-sequences": 120_000,
   "/h3-context/v1/production/media-preview": 75_000,
   "/h3-context/v1/authoring/media-preview": 75_000,
   "/h3-context/retained-assets": 75_000,
@@ -454,6 +460,46 @@ const FAMILIES: ReadonlyArray<
       createProductionAuthoringImportClient({ fetchApi }).send(importRequest()),
   ],
   [
+    "/h3-context/v1/authoring/clip-transition",
+    (fetchApi) =>
+      createClipTransitionSend(fetchApi)("authoring-1", {
+        action: "cancel",
+        operationId: "transition-1",
+      }),
+  ],
+  [
+    "/h3-context/v1/production/planning/action",
+    (fetchApi) =>
+      createProductionPlanningClient({ fetchApi }).send(
+        "request-1",
+        "prepare_context",
+        {
+          workspace_handle: `pw_${"a".repeat(43)}`,
+          expected_workspace_revision: 1,
+          expected_workspace_fingerprint: fingerprint("a"),
+          context_workspace_handle: `ws_${"b".repeat(43)}`,
+          expected_report_revision: 0,
+          expected_report_fingerprint: fingerprint("a"),
+          expected_planning_revision: 0,
+          target_seconds: 20,
+          policy: "fixed_10",
+        },
+      ),
+  ],
+  [
+    "/h3-context/v1/managed-sequences",
+    (fetchApi) =>
+      createManagedSequenceClient({ fetchApi }).send(
+        "start.sequence.1",
+        "start_sequence",
+        {
+          parent_sequence_id: "sequence.1",
+          expected_revision: 0,
+          authorization_fingerprint: fingerprint("1"),
+        },
+      ),
+  ],
+  [
     "/h3-context/v1/production/media-preview",
     (fetchApi) =>
       createProductionMediaPreviewClient({ fetchApi }).open(
@@ -535,6 +581,8 @@ const FAMILIES: ReadonlyArray<
  * the rejection itself. What a session reads from it must not differ.
  */
 const PASS_THROUGH = new Set([
+  "/h3-context/v1/production/planning/action",
+  "/h3-context/v1/managed-sequences",
   "/h3-context/v1/production/media-preview",
   "/h3-context/project-document",
   "/h3-context/project-recovery",
@@ -672,7 +720,7 @@ describe("route census", () => {
   const paths = new Set<string>();
   for (const body of text.values()) {
     for (const [, path] of body.matchAll(
-      /["'`](\/(?:h3-context|history)\/[^"'`]*)["'`]/g,
+      /["'`](\/(?:h3-context|history)\/[^"'`]*|\/queue)["'`]/g,
     ))
       paths.add(path!.replace(/\$\{[^}]*\}/g, "x"));
     // `${CONSTANT}/rest` and `CONSTANT + "/rest"`.

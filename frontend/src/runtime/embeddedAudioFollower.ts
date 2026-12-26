@@ -20,6 +20,7 @@ import {
   RUNTIME_RECEIPT_SCHEMA,
   type EditorRuntime,
   type HtmlMediaElementSourceOwner,
+  type MediaPresentation,
   type MediaTransport,
   type RuntimeReceipt,
 } from "./editorRuntime";
@@ -600,7 +601,11 @@ export function createEmbeddedAudioFollower(
     const found = sources.get(`${transport.openedEpoch}:${transport.ownerId}`);
     if (!found) throw new Error("invalid_scene");
     const source = found;
-    const checkBoundary = () => {
+    const checkBoundary = (presentation: MediaPresentation) => {
+      // IMPORTANT: `mediaEnded` says no further frame will be reported, not that the sound passed
+      // its end. The audio node's `onended` decides that, and only with no successor scheduled;
+      // reading the file's end here marks the boundary reached at a cut that is still being made.
+      if (presentation.mediaEnded === true) return;
       const pin = selection;
       if (!current(pin) || pin.ownerId !== transport.ownerId) {
         source.element.muted = true;

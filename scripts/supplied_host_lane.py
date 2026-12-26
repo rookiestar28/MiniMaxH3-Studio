@@ -10,6 +10,7 @@ import argparse
 import base64
 import ctypes
 import hashlib
+import importlib.util
 import ipaddress
 import json
 import math
@@ -1311,9 +1312,27 @@ def restore_candidate(
         raise AdmissionError(f"candidate rollback failed for {failures} admitted file(s)")
 
 
-_URL = re.compile(r"https?://[^\s\"']+", re.IGNORECASE)
+def _load_posix_path_pattern() -> re.Pattern[str]:
+    # IMPORTANT: every redaction site shares one recognizer. It is loaded by file path so that
+    # this script keeps to the standard library. Keep the path written out literally: the gate's
+    # import analysis resolves it, and would otherwise widen this script to every test.
+    spec = importlib.util.spec_from_file_location(
+        "h3_shared_posix_paths",
+        Path(__file__).resolve().parents[1] / "comfyui_h3_context" / "core" / "posix_paths.py",
+    )
+    if spec is None or spec.loader is None:
+        raise RuntimeError("the shared path recognizer is not available")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return re.compile(module.POSIX_ABSOLUTE_PATH, re.IGNORECASE)
+
+
+# `file:` is listed because the path recognizer does not start inside a run of slashes, so a
+# `file:///home/...` address would otherwise reach the report.
+_URL = re.compile(r"(?:https?|file)://[^\s\"']+", re.IGNORECASE)
 _WINDOWS_PATH = re.compile(r"(?<![A-Za-z])[A-Za-z]:[\\/][^\s\"']+")
 _UNC_PATH = re.compile(r"\\\\[^\s\"']+")
+_POSIX_PATH = _load_posix_path_pattern()
 _TOKEN = re.compile(r"(?i)\b(token|signature|api[_-]?key|authorization)=([^\s&,;]+)")
 
 
@@ -1321,6 +1340,7 @@ def sanitize_text(value: str) -> str:
     text = _URL.sub("<url>", value)
     text = _WINDOWS_PATH.sub("<path>", text)
     text = _UNC_PATH.sub("<path>", text)
+    text = _POSIX_PATH.sub("<path>", text)
     text = _TOKEN.sub(lambda match: f"{match.group(1)}=<redacted>", text)
     if len(text) > MAX_REPORT_STRING:
         text = text[:MAX_REPORT_STRING] + "..."
@@ -1430,7 +1450,7 @@ def _terminate_owned_process_tree(process: subprocess.Popen[str]) -> None:
             timeout=15,
             check=False,
         )
-    else:  # pragma: no cover - exercised by Linux CI
+    else:
         # IMPORTANT: retain group signaling on POSIX; Windows stubs omit these native APIs.
         killpg = cast(Callable[[int, int], None], getattr(os, "killpg"))  # noqa: B009
         try:
@@ -1452,7 +1472,7 @@ def process_exists(pid: int) -> bool:
             return False
         kernel.CloseHandle(handle)
         return True
-    try:  # pragma: no cover - exercised by Linux CI
+    try:
         os.kill(pid, 0)
         return True
     except ProcessLookupError:

@@ -8,7 +8,6 @@
 // plan, import, qualify or queue on their own.
 
 import { chosenModelFiles } from "../host/modelFileSettings";
-import { captureReferenceCardBindings } from "../host/referenceCardBinding";
 import type { AuthoringIntent } from "../state/authoringViewState";
 import type { ProductionIntent } from "../components/ProductionWorkbench";
 import type { AssemblyOutputProfileId } from "../contracts/productionWorkbenchCodec";
@@ -22,9 +21,6 @@ import {
   serializeGraph,
   withHostFetchPolicy,
 } from "../host/hostSeams";
-import { captureQualifiedSequenceMediaBindings } from "../host/sequenceMediaCapture";
-import { withVisualStartMedia } from "../host/visualSequenceMediaCapture";
-import { SequenceMediaBindingError } from "../host/sequenceMediaBindings";
 import type { ManagedSequenceProjection } from "../host/managedSequenceClient";
 import {
   buildQualifiedManagedStartIntent,
@@ -55,6 +51,7 @@ import { normalizeLayout } from "../runtime/nleLayoutGeometry";
 import {
   initialNleSequenceState,
   initialNleSurfaceState,
+  planAlreadyGenerated,
   planningIsStale,
   projectionIsTerminal,
   readinessIsStale,
@@ -68,6 +65,9 @@ import { UNSCOPED } from "../state/sidebarRetention";
 import { deriveSequenceUi, reattachUi } from "./nleSequenceUi";
 import { createNleSequenceFinalRows } from "./nleSequenceFinalRows";
 import { readNleStartCanvas, type StartCanvasCapture } from "./nleStartCanvas";
+import { nleStartMediaFailure, withNleStartMedia } from "./nleStartMedia";
+import { keepStartCanvas } from "./nleUserCanvas";
+import { createNleClipTransition } from "./nleClipTransition";
 import { createNleFastGenerationStart } from "./nleFastGenerationStart";
 import { createNleOverlayViewActions } from "./nleOverlayViewActions";
 import { createNleWorkspaceImport } from "./nleWorkspaceImport";
@@ -178,6 +178,7 @@ export function createNleWorkspaceSession(ctx: ShellRuntime) {
     nleSyncOwnerRenewal,
     nleStopOwnerRenewal,
     nleNoteProductionExchange,
+    nleKeepLeftTab,
   } = createNleWorkspaceOwnerRenewal(ctx);
 
   function contextProjection() {
@@ -426,6 +427,13 @@ export function createNleWorkspaceSession(ctx: ShellRuntime) {
     nleClearImportHighlight,
   } = importSlice;
 
+  const clipTransition = createNleClipTransition({
+    ctx,
+    state,
+    patch,
+    syncOwnerRenewal: nleSyncOwnerRenewal,
+  });
+
   // ------------------------------------------------------------------ M26 planning
 
   const planningSlice = createNleWorkspacePlanning({
@@ -453,10 +461,16 @@ export function createNleWorkspaceSession(ctx: ShellRuntime) {
 
   // ------------------------------------------------------------------ readiness
 
+  function nlePlanAlreadyGenerated(): boolean {
+    return planAlreadyGenerated(state().planning, productionProjection());
+  }
+
   function readinessSelection(): ManagedReadinessSelection | undefined {
     const plan = state().planning.plan;
     const production = productionProjection();
     if (plan === null || production === undefined) return undefined;
+    // No readiness is read, by the button or by Start, for a plan that can start nothing.
+    if (nlePlanAlreadyGenerated()) return undefined;
     if (
       plan.workspace_revision !== production.workspaceRevision ||
       plan.workspace_fingerprint !== production.workspaceFingerprint
@@ -516,6 +530,7 @@ export function createNleWorkspaceSession(ctx: ShellRuntime) {
     return (
       production !== undefined &&
       planning.plan !== null &&
+      !nlePlanAlreadyGenerated() &&
       !planningIsStale(planning, production.workspaceFingerprint) &&
       readiness.status === "ready" &&
       readiness.readiness !== null &&
@@ -731,6 +746,16 @@ export function createNleWorkspaceSession(ctx: ShellRuntime) {
       const card = planning.projection?.proposal;
       const cardFile =
         card?.execution?.card?.state === "ready" ? card.card_file : undefined;
+      // the last film left one segment's graph here. Before anything is read, a film that
+      // reads the canvas gets the user's workflow back; a failure there stops the Start.
+      capturingMedia = true;
+      const onChildQueued = await keepStartCanvas(
+        ctx,
+        generatedOn,
+        planning.projection?.opening_source !== undefined ||
+          (cardFile === undefined && mode !== undefined && mode !== "t2va"),
+      );
+      capturingMedia = false;
       // the settings and the media come from one snapshot of the canvas.
       const canvas = await readNleStartCanvas(
         deps,
@@ -739,7 +764,8 @@ export function createNleWorkspaceSession(ctx: ShellRuntime) {
         () => deps.app.graph,
         {
           taskMode: cardFile === undefined ? (mode ?? "t2va") : "ref2va",
-          continuousJoins: continuousJoinSuccessors(plan).size > 0,
+          continuousJoins:
+            continuousJoinSuccessors(plan, planning.projection).size > 0,
         },
         () =>
           contextProjection() === context &&
@@ -763,72 +789,24 @@ export function createNleWorkspaceSession(ctx: ShellRuntime) {
         capturingMedia = true;
         return canvas.capture(read);
       };
-      if (cardFile !== undefined) {
-        // The film runs on its card: the one picture is bound from its own file, and nothing of
-        // the canvas is read, because the card is not a loader on the user's canvas.
-        capturingMedia = true;
-        intent = {
-          ...intent,
-          sequenceTaskMode: "ref2va" as const,
-          mediaBindings: await captureReferenceCardBindings(
-            cardFile,
-            (request) => deps.inputGeometryClient.observe(request),
-          ),
-        };
-      } else if (
-        context !== undefined &&
-        (mode === "i2va" || mode === "l2va" || mode === "fl2va")
-      ) {
-        const roles =
-          mode === "i2va"
-            ? ["first_frame"]
-            : mode === "l2va"
-              ? ["last_frame"]
-              : ["first_frame", "last_frame"];
-        const assets = roles.map((role) => {
-          const candidate = context.reference_candidates.find(
-            (row) => row.asset_id === `${role}_1` && row.kind === "image",
-          );
-          if (candidate === undefined)
-            throw new SequenceMediaBindingError("sequence_media_unavailable");
-          return { asset_id: candidate.asset_id, kind: candidate.kind, role };
-        });
-        const bindings = await captureOnCanvas((visibleGraph, compiled) =>
-          captureQualifiedSequenceMediaBindings(
-            visibleGraph,
-            compiled,
-            context.correlation.execution_node_id,
-            assets,
-            (request) => deps.inputGeometryClient.observe(request),
-          ),
-        );
-        intent = { ...intent, sequenceTaskMode: mode, mediaBindings: bindings };
-      } else if (context !== undefined && mode === "ref2va") {
-        // IMPORTANT: the backend answers every Ref2VA parent with a V2 result, so the intent always
-        // names the mode. Only a closed visual recipe carries retained bindings. The browser never
-        // forms another Ref2VA intent (readiness holds it); the backend refuses it at authorize.
-        intent = await withVisualStartMedia(
-          intent,
-          context,
-          deps,
-          captureOnCanvas,
-          () => {
-            capturingMedia = true;
-          },
-        );
-      }
+      intent = await withNleStartMedia(
+        intent,
+        { context, cardFile, planning },
+        deps,
+        captureOnCanvas,
+        () => {
+          capturingMedia = true;
+        },
+      );
       capturingMedia = false;
       await actions.startManagedSerialSequence(intent, {
         ...sequenceBindings(),
         generatedOn,
+        onChildQueued,
       });
     } catch (error) {
       if (capturingMedia) {
-        const failure =
-          error instanceof SequenceMediaBindingError &&
-          error.category !== "sequence_media_unavailable"
-            ? "sequence_media_changed"
-            : "sequence_media_unavailable";
+        const failure = nleStartMediaFailure(error);
         patch({
           sequence: Object.freeze({ ...state().sequence, ui: "idle", failure }),
         });
@@ -1140,6 +1118,7 @@ export function createNleWorkspaceSession(ctx: ShellRuntime) {
   }
 
   return {
+    ...clipTransition,
     nleAdmitStoryboard,
     nleSetPlanningScript,
     nleApproveAndImportPlan,
@@ -1156,6 +1135,7 @@ export function createNleWorkspaceSession(ctx: ShellRuntime) {
     nleImportSelectedOutputs,
     nleImportSelectionState,
     nleIsSidebarFocusKey,
+    nleKeepLeftTab,
     nleLauncherCapability,
     nleOpenOverlay,
     nleOpenStoryboardReview,
@@ -1170,6 +1150,7 @@ export function createNleWorkspaceSession(ctx: ShellRuntime) {
     nleRefreshProduction,
     nleRefreshSequenceProjection: refreshSequenceProjection,
     nleRequestReadiness,
+    nlePlanAlreadyGenerated,
     nleResizeOverlay,
     nleResumeSequence: rewrite.resume,
     nleAnswerReplaceQuestion: rewrite.answer,
@@ -1181,6 +1162,9 @@ export function createNleWorkspaceSession(ctx: ShellRuntime) {
     nleSelectPane,
     nleSequenceStartable,
     nleSetLayout,
+    nleSetReferenceSubject: planningSlice.nleSetReferenceSubject,
+    nleSetReferencePicture: planningSlice.nleSetReferencePicture,
+    nleSetOpeningVideo: planningSlice.nleSetOpeningVideo,
     nleSetSegmentJoins,
     nleSetSegmentationPolicy,
     nleSetStoryboardRows,

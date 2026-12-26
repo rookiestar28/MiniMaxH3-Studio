@@ -482,7 +482,18 @@ def _parse_probe(
             "start_pts",
         }
     )
-    _closed(video, required=video_required, optional=frozenset({"sample_aspect_ratio"}))
+    _closed(
+        video,
+        required=video_required,
+        optional=frozenset({"sample_aspect_ratio", "side_data_list"}),
+    )
+    # IMPORTANT: a display rotation (phone video) reaches this parser only as a side-data marker,
+    # because the request suppresses the values. Never admit such a stream: previews and renders
+    # read the stored pictures and would show them lying on their side. `unsupported`, not
+    # `invalid`, is what sends both import routes to the converted copy, and FFmpeg applies the
+    # rotation when it decodes.
+    if "side_data_list" in video:
+        raise AuthoringVideoFactsError("video_facts_unsupported")
     capability = qualified_ffmpeg_capability()
     limits = qualified_av_limits()
     if (

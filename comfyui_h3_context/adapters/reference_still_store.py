@@ -10,7 +10,9 @@ from __future__ import annotations
 import hashlib
 import os
 import re
+import threading
 import zlib
+from collections import OrderedDict
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -27,6 +29,7 @@ from ..core.reference_still import (
     require_adopted_still,
 )
 from ..core.safe_paths import UnsafePathError, ensure_directory, validate_directory
+from .posix_filesystem_qualifier import secure_private_directory
 from .segment_artifact_store import ArtifactStoreError, _read_regular_bytes, _write_new_file
 
 #: One folder under the host's output root, and the same one under its input root.
@@ -37,6 +40,29 @@ _OPERATION_ID: Final = re.compile(r"[a-z0-9][a-z0-9_]{15,63}\Z")
 _SAVED_NAME: Final = re.compile(rf"{_STILL_STEM}_[0-9]{{5}}_\.png\Z")
 _CARD_NAME: Final = re.compile(r"[0-9a-f]{64}\.png\Z")
 _PNG_SIGNATURE: Final = b"\x89PNG\r\n\x1a\n"
+
+#: How many pictures' text digests the process remembers; the oldest is dropped first.
+MAX_TEXT_DIGEST_HINTS: Final = 64
+# IMPORTANT: one registry per process, shared by every store, because the planning service adopts a
+# picture through its store and the managed service later checks it through another. It holds
+# digests only, never the user's subject text, and what it says is only a hint: the receipt that is
+# rebuilt from it must still equal the adopted card's fingerprint, so a wrong or missing entry can
+# only make a check refuse, never pass. Do not trust it on its own, and do not put any text in it.
+_TEXT_DIGEST_HINTS: Final[OrderedDict[str, str]] = OrderedDict()
+_TEXT_DIGEST_LOCK: Final = threading.Lock()
+
+
+def _remember_text_digest(image_digest: str, still_text_digest: str) -> None:
+    with _TEXT_DIGEST_LOCK:
+        _TEXT_DIGEST_HINTS.pop(image_digest, None)
+        _TEXT_DIGEST_HINTS[image_digest] = still_text_digest
+        while len(_TEXT_DIGEST_HINTS) > MAX_TEXT_DIGEST_HINTS:
+            _TEXT_DIGEST_HINTS.popitem(last=False)
+
+
+def _text_digest_hint(image_digest: str) -> str | None:
+    with _TEXT_DIGEST_LOCK:
+        return _TEXT_DIGEST_HINTS.get(image_digest)
 
 
 @dataclass(frozen=True, slots=True)
@@ -124,7 +150,10 @@ class ReferenceStillStore:
             width=size[0],
             height=size[1],
         )
-        return ReferenceStillCardFileV1(receipt, self._publish(f"{digest}.png", payload))
+        card_file = ReferenceStillCardFileV1(receipt, self._publish(f"{digest}.png", payload))
+        # After the picture is checked and published, so a refused file leaves no hint.
+        _remember_text_digest(receipt.image_digest, receipt.still_text_digest)
+        return card_file
 
     def require_adopted(self, proposal: SegmentationProposalV3, locator: str) -> None:
         """Refuse unless ``locator`` is the input copy of the picture ``proposal`` adopted."""
@@ -142,12 +171,14 @@ class ReferenceStillStore:
         size = _whole_png_size(payload)
         if size != (STILL_FROZEN_SETTINGS["width"], STILL_FROZEN_SETTINGS["height"]):
             raise ReferenceStillError("reference_still_not_adopted")
+        image_digest = f"sha256:{hashlib.sha256(payload).hexdigest()}"
         require_adopted_still(
             proposal,
-            image_digest=f"sha256:{hashlib.sha256(payload).hexdigest()}",
+            image_digest=image_digest,
             byte_length=len(payload),
             width=size[0],
             height=size[1],
+            still_text_digest=_text_digest_hint(image_digest),
         )
 
     def _read_saved(self, operation_id: str, filename: str, subfolder: str) -> bytes:
@@ -176,7 +207,11 @@ class ReferenceStillStore:
     def _publish(self, name: str, payload: bytes) -> str:
         try:
             root = validate_directory(self._input_root_factory())
-            target = ensure_directory(root.joinpath(*_STILL_FOLDER)) / name
+            folder = root.joinpath(*_STILL_FOLDER)
+            # IMPORTANT: the writer below leases this folder, and the lease refuses any group
+            # write. Only the write bits go: other programs may read ComfyUI's input folder.
+            secure_private_directory(folder, create=True, keep_reading=True)
+            target = ensure_directory(folder) / name
             # CRITICAL: written once, never replaced. The Start check fingerprints the input file's
             # identity, so rewriting even the same bytes would refuse a sequence that is already
             # using this card.

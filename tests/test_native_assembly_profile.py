@@ -6,6 +6,7 @@ import hashlib
 from dataclasses import replace
 
 import pytest
+from host_class_fixture import answering_host_class
 
 from comfyui_h3_context.core.av_reconstruction import (
     AVAudioDescriptor,
@@ -35,14 +36,18 @@ from comfyui_h3_context.core.m26_assembly import (
     build_production_assembly_capability,
     m26_output_profile_fingerprint,
 )
+from comfyui_h3_context.core.media_host_class import HostClass
 from comfyui_h3_context.core.selective_rerun import SelectiveRerunDisposition
 
-#: Identities computed on the base commit before the native profile existed. They are bound into
-#: capabilities, authorizations and stored receipts, so they must never move.
-LEGACY_CAPABILITY = "sha256:e184651bc1f8376502735bc582a87c3e880b4b5581e9d07ef95d09f8082aec8e"
+#: Identities bound into capabilities, authorizations and stored receipts. The two capability
+#: values hold the Windows x86-64 media-tool digests: they move ONLY with a re-pin of that host
+#: class, which carries its own qualification. A new output profile, a new host class or any other
+#: change must leave all three as they are. The target identity holds no program and does not move
+#: with a re-pin.
+LEGACY_CAPABILITY = "sha256:189f0fafb79161c75b06bb422f0e06a2afcf234d348358cb48dec7b561a6a1f6"
 LEGACY_TARGET = "sha256:47537ec17069b1119cb9d6ea2c8a71914d4cd8957a43e678d3712ab0a76aa44c"
 LEGACY_ASSEMBLY_CAPABILITY = (
-    "sha256:4509cbabf7b8837f4b34e390755db39c891c629a6df4cd080b0d56200ef0f170"
+    "sha256:bdd70b3c6da1180164b9383d097c185163e3e72444e08c0349c9ce944086404f"
 )
 STORE = "sha256:" + "a" * 64
 
@@ -51,6 +56,7 @@ def _fp(label: str) -> str:
     return "sha256:" + hashlib.sha256(label.encode("ascii")).hexdigest()
 
 
+@answering_host_class(HostClass.WINDOWS_X86_64)
 def test_legacy_identities_are_unchanged_by_the_native_profile() -> None:
     assert qualified_ffmpeg_capability().fingerprint == LEGACY_CAPABILITY
     assert qualified_av_target_profile().fingerprint == LEGACY_TARGET
@@ -83,6 +89,7 @@ def test_native_profile_refuses_odd_empty_or_oversized_geometry(width: int, heig
         native_av_target_profile(width, height)
 
 
+@answering_host_class(HostClass.WINDOWS_X86_64)
 def test_native_rule_identity_is_geometry_free_and_distinct_from_legacy() -> None:
     rule = native_av_target_profile_rule_fingerprint()
     assert rule == native_av_target_profile_rule_fingerprint()

@@ -9,6 +9,9 @@ import os
 import re
 import subprocess
 import sys
+import urllib.request
+from collections.abc import Callable, Mapping, Sequence
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -29,7 +32,13 @@ from scripts.registry_publication_capsule import (  # noqa: E402
     unpack_capsule,
     verify_capsule_sha256,
 )
-from scripts.registry_publish_guard import decide_publish, parse_project_version  # noqa: E402
+from scripts.registry_publish_guard import (  # noqa: E402
+    decide_publish,
+    load_media_pin_rows,
+    media_pin_security_exception_failures,
+    media_pin_security_exception_record,
+    parse_project_version,
+)
 from scripts.release_push_guard import (  # noqa: E402
     VERSION_PATHS,
     push_release,
@@ -40,6 +49,75 @@ from scripts.validate_comfy_registry_metadata import validate_metadata  # noqa: 
 
 class ReleaseControllerError(ValueError):
     """The release subject or token-free prepare chain could not be proven."""
+
+
+_GITHUB_RELEASE_PAGE = re.compile(
+    r"^https://github\.com/(?P<owner>[A-Za-z0-9_.-]+)/(?P<repo>[A-Za-z0-9_.-]+)"
+    r"/releases/tag/(?P<tag>[A-Za-z0-9._-]+)$"
+)
+_MAX_RELEASE_RECORD_BYTES = 4 * 1024 * 1024
+
+
+def fetch_github_release_record(url: str) -> Mapping[str, object]:
+    """Read one public GitHub release record; bounded, HTTPS, and only the GitHub API host."""
+
+    if not url.startswith("https://api.github.com/repos/"):
+        raise ReleaseControllerError("release record host is not the GitHub API")
+    request = urllib.request.Request(  # noqa: S310 - scheme and host fixed above
+        url, headers={"Accept": "application/vnd.github+json", "User-Agent": "release-controller"}
+    )
+    with urllib.request.urlopen(request, timeout=30) as response:  # noqa: S310
+        body = response.read(_MAX_RELEASE_RECORD_BYTES + 1)
+    if len(body) > _MAX_RELEASE_RECORD_BYTES:
+        raise ReleaseControllerError("release record is too large")
+    record = json.loads(body)
+    if not isinstance(record, dict):
+        raise ReleaseControllerError("release record is not an object")
+    return record
+
+
+def media_pin_reachability_failures(
+    rows: Sequence[Mapping[str, object]],
+    fetch: Callable[[str], Mapping[str, object]] = fetch_github_release_record,
+) -> list[str]:
+    """Rows whose pinned asset the release host no longer serves with the recorded size and digest.
+
+    This is the standing source-loss check of the media tool re-pin policy: the pinned archive must
+    still be published, with the size and the asset digest the pin records. Pure over `fetch`.
+    """
+
+    failures: list[str] = []
+    for row in rows:
+        host = str(row.get("host", "?"))
+        match = _GITHUB_RELEASE_PAGE.fullmatch(str(row.get("release_page_url")))
+        if match is None:
+            failures.append(f"{host}: the release page is not a GitHub release tag")
+            continue
+        url = (
+            f"https://api.github.com/repos/{match['owner']}/{match['repo']}"
+            f"/releases/tags/{match['tag']}"
+        )
+        try:
+            record = fetch(url)
+        except (OSError, ValueError, ReleaseControllerError):
+            failures.append(f"{host}: the release record is unreachable")
+            continue
+        assets = record.get("assets")
+        asset = next(
+            (
+                item
+                for item in (assets if isinstance(assets, list) else [])
+                if isinstance(item, dict) and item.get("name") == row.get("archive_filename")
+            ),
+            None,
+        )
+        if asset is None:
+            failures.append(f"{host}: the pinned archive is no longer published")
+        elif asset.get("size") != row.get("archive_bytes"):
+            failures.append(f"{host}: the published size differs from the pin")
+        elif asset.get("digest") != row.get("github_asset_digest"):
+            failures.append(f"{host}: the published digest differs from the pin")
+    return failures
 
 
 def guarded_push(
@@ -258,6 +336,7 @@ def prepare(
         "pack_count": 1,
         "source_index_head_unchanged": True,
         "publication_performed": False,
+        "media_pin_security_exceptions": media_pin_security_exception_record(),
     }
     (output / "release-receipt.json").write_text(
         json.dumps(receipt, indent=2) + "\n", encoding="utf-8"
@@ -266,15 +345,31 @@ def prepare(
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    # CRITICAL: no abbreviations. argparse would otherwise take the retired attestation, which did
+    # not mention the listed exceptions, as a short form of the present one.
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--tooling-sha", required=True)
     parser.add_argument("--source", required=True)
     parser.add_argument("--public-parent", required=True)
     parser.add_argument("--expected-version", required=True)
     parser.add_argument("--environment", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument(
+        "--attest-media-pin-triggers-closed-or-excepted",
+        action="store_true",
+        required=True,
+        help="the operator attests that no open security or correctness re-pin trigger remains "
+        "except those listed in MEDIA_PIN_SECURITY_EXCEPTIONS",
+    )
     args = parser.parse_args(argv)
     try:
+        rows = load_media_pin_rows(ROOT)
+        # The dated list is judged first: it needs no network, and an expired entry stops here.
+        failures = media_pin_security_exception_failures(rows, date.today())
+        failures = failures or media_pin_reachability_failures(rows)
+        if failures:
+            print("Release preparation: FAIL; media_runtime_pin_currency: " + "; ".join(failures))
+            return 1
         receipt = prepare(
             tooling_sha=args.tooling_sha,
             source=args.source,

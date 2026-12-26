@@ -33,6 +33,9 @@ from typing import Any, TypeVar
 AUTHORING_WORKSPACE = "authoring_workspace"
 EDITOR_RECOVERY = "editor_recovery"
 AUTHORING_OUTPUT = "authoring_output"
+AUTHORING_REFERENCE_CONVERSION = "authoring_reference_conversion"
+CLIP_TRANSITION = "clip_transition"
+CLIP_TRANSITION_AUTHORITY = "clip_transition_authority"
 INPUT_GEOMETRY = "input_geometry"
 MANAGED_MODE_QUALIFICATION = "managed_mode_qualification"
 MANAGED_SEQUENCE = "managed_sequence"
@@ -52,7 +55,10 @@ WORKSPACE_STATE = "workspace_state"
 
 COMPONENTS = (
     AUTHORING_OUTPUT,
+    AUTHORING_REFERENCE_CONVERSION,
     AUTHORING_WORKSPACE,
+    CLIP_TRANSITION,
+    CLIP_TRANSITION_AUTHORITY,
     EDITOR_RECOVERY,
     INPUT_GEOMETRY,
     MANAGED_MODE_QUALIFICATION,
@@ -107,10 +113,27 @@ def _build(name: str) -> Any:
         from .comfyui_authoring_output_runtime import build_authoring_output_runtime
 
         return build_authoring_output_runtime()
+    if name == AUTHORING_REFERENCE_CONVERSION:
+        from .authoring_reference_conversion import build_reference_conversion_registry
+        from .authoring_render_source import RenderSourceConversionDriver
+
+        return build_reference_conversion_registry(
+            workspace=get(AUTHORING_WORKSPACE), driver=RenderSourceConversionDriver()
+        )
     if name == AUTHORING_WORKSPACE:
         from .comfyui_authoring_workspace import build_registry as build_authoring_workspace
 
         return build_authoring_workspace()
+    if name == CLIP_TRANSITION:
+        from .clip_transition_service import build_clip_transition_service
+
+        return build_clip_transition_service(
+            registry=get(AUTHORING_WORKSPACE), authority=get(CLIP_TRANSITION_AUTHORITY)
+        )
+    if name == CLIP_TRANSITION_AUTHORITY:
+        from .clip_transition_authority import build_clip_transition_authority
+
+        return build_clip_transition_authority()
     if name == EDITOR_RECOVERY:
         from .editor_recovery_service import build_editor_recovery_service
 
@@ -294,7 +317,10 @@ def component(name: str, kind: type[T]) -> Callable[[], T]:
 
 __all__ = [
     "AUTHORING_OUTPUT",
+    "AUTHORING_REFERENCE_CONVERSION",
     "AUTHORING_WORKSPACE",
+    "CLIP_TRANSITION",
+    "CLIP_TRANSITION_AUTHORITY",
     "COMPONENTS",
     "EDITOR_RECOVERY",
     "INPUT_GEOMETRY",

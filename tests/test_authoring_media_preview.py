@@ -271,7 +271,7 @@ def test_executable_preview_refuses_source_profile_before_counting_decoded_frame
     assert list(adapter._scratch_root.iterdir()) == []
 
 
-def test_duration_probe_stages_private_source_and_returns_only_bounded_milliseconds(
+def test_duration_probe_stages_private_source_and_returns_only_whole_milliseconds(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     source = tmp_path / "source.mp4"
@@ -282,32 +282,28 @@ def test_duration_probe_stages_private_source_and_returns_only_bounded_milliseco
     adapter._scratch_root = scratch
     adapter._process_slots = threading.BoundedSemaphore(1)
     observed_paths: list[Path] = []
-    observed_maximum_bytes: list[int] = []
 
     def probe(
         path: Path,
         *,
-        maximum_bytes: int,
         deadline: float,
         cancellation: object | None,
-    ) -> dict[str, object]:
+    ) -> int:
         observed_paths.append(path)
-        observed_maximum_bytes.append(maximum_bytes)
         assert path != source
         assert path.read_bytes() == source.read_bytes()
         assert deadline > time.monotonic()
         assert cancellation is None
-        return _probe()
+        return 5_000
 
-    monkeypatch.setattr(adapter, "_preview_probe", probe)
-    duration = adapter.probe_authoring_source_duration(
+    monkeypatch.setattr(adapter, "_reference_duration_probe", probe)
+    duration = adapter.probe_reference_duration(
         source_path=source,
         deadline=time.monotonic() + 5.0,
     )
 
     assert duration == 5_000
     assert len(observed_paths) == 1
-    assert observed_maximum_bytes == [64 * 1024 * 1024]
     assert list(scratch.iterdir()) == []
 
 
@@ -390,7 +386,7 @@ def test_real_qualified_video_covers_probe_audio_trim_and_cleanup(
     monkeypatch.setattr(adapter, "_run_ffmpeg", capture_ffmpeg)
 
     assert (
-        adapter.probe_authoring_source_duration(
+        adapter.probe_reference_duration(
             source_path=source,
             deadline=time.monotonic() + 30.0,
         )

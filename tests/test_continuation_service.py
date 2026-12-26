@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import itertools
 from collections.abc import Callable
+from contextlib import nullcontext
 from dataclasses import replace
 from types import SimpleNamespace
 from typing import Any
@@ -29,6 +30,7 @@ from comfyui_h3_context.adapters.comfyui_sidebar_workspace import SidebarWorkspa
 from comfyui_h3_context.adapters.managed_sequence_service import (
     MANAGED_PREPARED_CONTEXT_SCHEMA,
     MANAGED_PREPARED_CONTEXT_V3_SCHEMA,
+    FailPreparedManagedSequenceChildRequestV1,
     ManagedPreparedContextV3,
     ManagedSequenceMutationAuthorityV1,
     ManagedSequenceService,
@@ -42,7 +44,10 @@ from comfyui_h3_context.adapters.sequence_continuation_registry import (
 )
 from comfyui_h3_context.core.canonical import canonical_bytes
 from comfyui_h3_context.core.contracts import TaskMode
+from comfyui_h3_context.core.guide_conformance import GuideReadiness
 from comfyui_h3_context.core.managed_sequence import (
+    ManagedModeQualificationV2,
+    ManagedModeQualificationV3,
     ManagedSequenceAuthorizationV1,
     SequenceSlotStateV1,
 )
@@ -57,6 +62,7 @@ from comfyui_h3_context.core.sequence_continuation import (
     PIN_GUIDE_ROLE,
     PIN_SAMPLES,
     TAIL_FRAME_CHANNELS,
+    ContinuationReadiness,
     HandleRole,
     SequenceContinuationError,
     lattice_generation_frames,
@@ -128,6 +134,7 @@ def _build(
         clock=lambda: NOW,
         epoch_clock_ms=lambda: 1_000_000,
         continuation=registry,
+        qualification_guard=lambda _held: nullcontext(),
     )
 
 
@@ -168,6 +175,8 @@ def _authorized(
 ) -> tuple[ManagedSequenceService, SequenceContinuationRegistry | None, Any, str]:
     service = _build(authorization, registry=registry)
     result = service.authorize(_authorize_request())
+    # Only a started sequence prepares a slot, and a slot's handles live as long as its lease.
+    _start(service, result)
     entry = service._entry
     assert entry is not None
     return service, registry, entry, result.parent_sequence_id
@@ -449,9 +458,29 @@ def test_release_without_a_registry_is_a_no_op() -> None:
 # --- The terminal events through the public API --------------------------------------------------
 
 
+def _join_qualification(authority: ManagedSequenceAuthorizationV1) -> ManagedModeQualificationV3:
+    """A joined sequence starts only with the qualification that records the continuation fact."""
+
+    baseline = _qualification(authority)
+    return ManagedModeQualificationV3(
+        ManagedModeQualificationV2(
+            replace(baseline, expires_at=baseline.observed_at + 60.0),
+            authority.production_plan_fingerprint,
+            tuple(_fp(f"composition.{index}") for index in range(len(authority.segments))),
+            tuple(GuideReadiness.READY for _ in authority.segments),
+            _fp("host.profile"),
+            _fp("asset.resolution"),
+        ),
+        ContinuationReadiness(True),
+    )
+
+
 def _start(service: ManagedSequenceService, parent: Any) -> Any:
     entry = service._entry
     assert entry is not None
+    authority = entry.sequence.authorization
+    joined = any(row.join_policy == JOIN_CONTINUATION_V1 for row in authority.segments)
+    qualification: Any = _join_qualification(authority) if joined else _qualification(authority)
     return service.start(
         StartManagedSequenceRequestV1(
             request_id="start.sequence.1",
@@ -459,7 +488,7 @@ def _start(service: ManagedSequenceService, parent: Any) -> Any:
             expected_revision=parent.revision,
             authorization_fingerprint=parent.authorization_fingerprint,
         ),
-        qualification=_qualification(entry.sequence.authorization),
+        qualification=qualification,
     )
 
 
@@ -523,10 +552,12 @@ def test_replacing_a_retired_sequence_leaves_no_tail_of_the_old_one() -> None:
 # --- A real prepared context through the service (V3) --------------------------------------------
 
 
-def _prepared_head() -> tuple[ManagedSequenceService, Any, SequenceContinuationRegistry]:
+def _prepared_head(
+    clock: _Clock | None = None,
+) -> tuple[ManagedSequenceService, Any, SequenceContinuationRegistry]:
     """The first of two segments, the second joined to it: prepared through the real service."""
 
-    registry = _registry()
+    registry = _registry(clock)
     service, request, *_ = _prepared_service(
         SidebarWorkspaceRegistry(max_entries=4, ttl_seconds=60),
         continuation=registry,
@@ -701,3 +732,119 @@ def test_a_pinned_v3_missing_a_member_of_the_join_is_refused(missing: str) -> No
         replace(head, **fields)
 
     assert caught.value.code == "prepared_context_continuation"
+
+
+# --- How long a handle lives: the Finish node redeems at the end of the generation ----------------
+
+# Past the sequence's 900 s idle lease and inside the hour one segment may run.
+LONG_GENERATION = 3_600.0
+
+
+def _assert_both_refused(
+    registry: SequenceContinuationRegistry, handles: Any, expected: str
+) -> None:
+    for handle, role in (
+        (handles.consume, HandleRole.CONSUME),
+        (handles.capture, HandleRole.CAPTURE),
+    ):
+        assert handle is not None
+        with pytest.raises(SequenceContinuationError) as caught:
+            registry.redeem(handle, role)
+        assert caught.value.code == expected
+
+
+@pytest.mark.parametrize("ordinal", [1, 2, 3])
+def test_the_handles_of_a_slot_are_redeemed_an_hour_after_prepare(ordinal: int) -> None:
+    clock = _Clock()
+    registry = _registry(clock)
+    service, _, entry, sequence_id = _authorized(_join_authorization, registry=registry)
+    if ordinal > 1:
+        _plant_tail(registry, sequence_id, ordinal - 1)
+    handles = _issue(service, entry, ordinal, predecessor=ordinal > 1)
+
+    clock.now += LONG_GENERATION
+
+    assert registry.redeem(handles.capture, HandleRole.CAPTURE).ordinal == ordinal
+    assert (handles.consume is None) == (ordinal == 1)
+    if handles.consume is not None:
+        assert registry.redeem(handles.consume, HandleRole.CONSUME).ordinal == ordinal
+
+
+def test_the_prepared_heads_handle_is_redeemed_an_hour_after_prepare() -> None:
+    clock = _Clock()
+    service, request, registry = _prepared_head(clock)
+    context = _read_v3(service, request)
+
+    clock.now += LONG_GENERATION
+
+    assert registry.redeem(context.capture_handle, HandleRole.CAPTURE).ordinal == 1
+
+
+def test_at_the_sequences_deadline_both_handles_are_refused_as_expired() -> None:
+    clock = _Clock()
+    registry = _registry(clock)
+    service, _, entry, sequence_id = _authorized(_join_authorization, registry=registry)
+    _plant_tail(registry, sequence_id, 1)
+    handles = _issue(service, entry, 2, predecessor=True)
+    lease = entry.sequence.lease
+    assert lease is not None
+
+    clock.now = lease.absolute_deadline
+
+    _assert_both_refused(registry, handles, "handle_expired")
+
+
+def test_a_lease_expiry_retires_both_handles_of_a_slot() -> None:
+    registry = _registry()
+    service, _, entry, sequence_id = _authorized(_join_authorization, registry=registry)
+    _plant_tail(registry, sequence_id, 1)
+    handles = _issue(service, entry, 2, predecessor=True)
+    lease = entry.sequence.lease
+    assert lease is not None
+
+    service.expire_lease(
+        sequence_id,
+        entry.sequence.authorization.fingerprint,
+        expected_revision=entry.sequence.revision,
+        now=lease.idle_deadline + 0.001,
+    )
+
+    _assert_both_refused(registry, handles, "handle_released")
+
+
+def test_a_failed_prepare_retires_the_handle_it_was_given() -> None:
+    # A head is given a capture handle only; retirement is by slot, so both roles go together.
+    service, request, registry = _prepared_head()
+    context = _read_v3(service, request)
+
+    service.fail_prepared_child(
+        FailPreparedManagedSequenceChildRequestV1(
+            authority=ManagedSequenceMutationAuthorityV1(
+                request_id="fail.prepared.1",
+                parent_sequence_id=request.parent_sequence_id,
+                expected_revision=request.expected_revision,
+                authorization_fingerprint=request.authorization_fingerprint,
+            ),
+            segment_id=context.segment_id,
+            eligible_execution_fingerprint=request.eligible_execution_fingerprint,
+            failure_fingerprint=_fp("compile.refused"),
+        )
+    )
+
+    with pytest.raises(SequenceContinuationError) as caught:
+        registry.redeem(context.capture_handle, HandleRole.CAPTURE)
+    assert caught.value.code == "handle_released"
+
+
+def test_a_sequence_that_was_never_started_is_given_no_handle() -> None:
+    registry = _registry()
+    service = _build(_join_authorization, registry=registry)
+    service.authorize(_authorize_request())
+    entry = service._entry
+    assert entry is not None
+
+    with pytest.raises(ManagedSequenceServiceError) as caught:
+        _issue(service, entry, 1)
+
+    assert (caught.value.code, caught.value.status) == ("lease_unavailable", 409)
+    assert registry.stats()["handles"] == 0

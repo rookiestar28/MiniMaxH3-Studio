@@ -2,6 +2,9 @@ import {
   DEFAULT_SEGMENT_JOINS,
   decodeProductionPlanningResponse,
   encodeProductionPlanningAction,
+  OPENING_VIDEO_REFUSALS,
+  type OpeningVideoRefusal,
+  PLANNING_SOURCE_MISMATCH,
   PRODUCTION_AUTOMATIC_PLAN_SCHEMA,
   PRODUCTION_PLANNING_PROJECTION_SCHEMA,
   type PlanningAction,
@@ -11,10 +14,40 @@ import {
 export const PRODUCTION_PLANNING_ROUTE =
   "/h3-context/v1/production/planning/action";
 
+type PlanningRefusalCode =
+  OpeningVideoRefusal | typeof PLANNING_SOURCE_MISMATCH;
+
 export class ProductionPlanningClientError extends Error {
-  constructor(readonly status: number) {
+  constructor(
+    readonly status: number,
+    readonly code?: PlanningRefusalCode,
+  ) {
     super("production planning action refused");
     this.name = "ProductionPlanningClientError";
+  }
+}
+
+/**
+ * The closed code in a refusal body, read only where this route puts one: a request that names a
+ * video can be told why the video was refused, and a Prepare refused with 409 can be told that the
+ * project holds an imported plan. Anything else is none.
+ */
+async function refusalBodyCode(
+  response: { status: number; json(): Promise<unknown> },
+  action: PlanningAction,
+  payload: Record<string, unknown>,
+): Promise<PlanningRefusalCode | undefined> {
+  const known: PlanningRefusalCode[] = [];
+  if (action === "prepare_context" && response.status === 409)
+    known.push(PLANNING_SOURCE_MISMATCH);
+  if (Object.hasOwn(payload, "opening_source"))
+    known.push(...OPENING_VIDEO_REFUSALS);
+  if (known.length === 0) return undefined;
+  try {
+    const body = (await response.json()) as { error?: unknown } | null;
+    return known.find((code) => code === body?.error);
+  } catch {
+    return undefined;
   }
 }
 
@@ -48,7 +81,10 @@ export function createProductionPlanningClient({
         signal,
       });
       if (!response.ok || response.status !== 200)
-        throw new ProductionPlanningClientError(response.status);
+        throw new ProductionPlanningClientError(
+          response.status,
+          await refusalBodyCode(response, action, payload),
+        );
       const result = decodeProductionPlanningResponse(await response.json());
       const expectedSchema =
         action === "import_plan"

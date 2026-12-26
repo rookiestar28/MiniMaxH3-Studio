@@ -15,7 +15,8 @@ Properties the rest of the item relies on, each with a test:
   entry, so at most one continuation sequence is live in a host process; the store enforces the
   same number across all sequence ids as defence in depth.
 * **Short-lived.** An entry expires ``ttl_seconds`` (the sequence idle lease, 900 s) after its
-  commit and is never renewed.
+  commit and is never renewed. Its ``(width, height)`` alone outlives the bytes, because N+1's
+  Finish compares it at the end of N+1's generation.
 * **Deleted with its owner.** N's tail goes when N+1 commits; every entry of a sequence goes with
   ``release_sequence``; nothing survives the process, so "next start" has nothing to clean.
 
@@ -49,6 +50,8 @@ from ..core.sequence_continuation import (
 
 _IDENTIFIER = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}\Z")
 _MAX_EXPIRY_MARKERS = 16
+#: The tail of the video a plan continues. Segment 1 reads it as segment N reads N-1's.
+OPENING_TAIL_ORDINAL = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -109,6 +112,14 @@ def _ordinal(value: object) -> int:
     return value
 
 
+def _read_ordinal(value: object) -> int:
+    """The ordinal of a tail to look up: a segment's, or 0 for the opening video's."""
+
+    if type(value) is not int or not OPENING_TAIL_ORDINAL <= value <= 15:
+        raise SequenceContinuationError("continuation_store_key")
+    return value
+
+
 def _edge(value: object) -> int:
     if type(value) is not int or not 1 <= value <= MAX_FRAME_EDGE:
         raise SequenceContinuationError("continuation_geometry")
@@ -141,6 +152,11 @@ class PrivateContinuationFrameStore:
         self._max_process = max_process_bytes
         self._lock = threading.RLock()
         self._entries: dict[tuple[str, int], _Entry] = {}
+        # CRITICAL: the size outlives the bytes. The next segment's Finish asks for it after its
+        # whole generation, which may take far longer than the bytes live; asking for a live tail
+        # there throws away every result of a slow machine. Every path that deletes a tail on
+        # purpose deletes its size; only expiry leaves it.
+        self._sizes: dict[tuple[str, int], tuple[int, int]] = {}
         # Which (sequence, ordinal) expired, so the typed refusal can say "expired" and not
         # "missing". Bounded; cleared with the sequence.
         self._expired: dict[tuple[str, int], None] = {}
@@ -173,10 +189,46 @@ class PrivateContinuationFrameStore:
     ) -> TailReceipt:
         """Keep one tail, or refuse it. N's tail is deleted when N+1 commits."""
 
-        key_sequence = _identifier(sequence_id)
-        key_ordinal = _ordinal(ordinal)
+        return self._keep(
+            _identifier(sequence_id), _ordinal(ordinal), frames, pcm, width, height, channels
+        )
+
+    def commit_opening(
+        self,
+        *,
+        sequence_id: str,
+        frames: bytes,
+        pcm: bytes,
+        width: int,
+        height: int,
+        channels: int,
+    ) -> TailReceipt:
+        """Keep the opening video's tail under ordinal 0, where segment 1 reads it.
+
+        IMPORTANT: the only writer of ordinal 0. A segment's Finish node uses ``commit``, which
+        refuses 0, so no generated tail can ever stand in for the user's video.
+        """
+
+        return self._keep(
+            _identifier(sequence_id), OPENING_TAIL_ORDINAL, frames, pcm, width, height, channels
+        )
+
+    def _keep(
+        self,
+        key_sequence: str,
+        key_ordinal: int,
+        frames: bytes,
+        pcm: bytes,
+        width: int,
+        height: int,
+        channels: int,
+    ) -> TailReceipt:
         edge_w, edge_h = _edge(width), _edge(height)
-        if type(channels) is not int or not 1 <= channels <= MAX_AUDIO_CHANNELS:
+        # IMPORTANT: a tail with no sound exists only for the opening video, which may have no
+        # sound track (pinned silence would make the model go on silently). A segment always
+        # decodes sound, so a generated tail without it is a wrong capture, not a silent one.
+        fewest = 0 if key_ordinal == OPENING_TAIL_ORDINAL else 1
+        if type(channels) is not int or not fewest <= channels <= MAX_AUDIO_CHANNELS:
             raise SequenceContinuationError("continuation_geometry")
         if type(frames) is not bytes or type(pcm) is not bytes:
             raise SequenceContinuationError("continuation_store_extent")
@@ -220,12 +272,16 @@ class PrivateContinuationFrameStore:
             for entry in same:
                 if entry.ordinal < key_ordinal:
                     del self._entries[(entry.sequence_id, entry.ordinal)]
+            # An older tail may have expired already, so its size is found by key, not by entry.
+            for older in [k for k in self._sizes if k[0] == key_sequence and k[1] < key_ordinal]:
+                del self._sizes[older]
+            self._sizes[key] = (edge_w, edge_h)
             return TailReceipt(key_sequence, key_ordinal, size, digest, expires_at)
 
     def live_status(self, sequence_id: str, ordinal: int) -> str | None:
         """``None`` when a live tail exists, else the closed reason it does not."""
 
-        key = (_identifier(sequence_id), _ordinal(ordinal))
+        key = (_identifier(sequence_id), _read_ordinal(ordinal))
         with self._lock:
             self._prune()
             if key in self._entries:
@@ -240,31 +296,34 @@ class PrivateContinuationFrameStore:
     def read(self, sequence_id: str, ordinal: int) -> TailPayload:
         """One verified tail. The entry stays until N+1 commits, so a retry can pin it again."""
 
-        key = (_identifier(sequence_id), _ordinal(ordinal))
+        key = (_identifier(sequence_id), _read_ordinal(ordinal))
         with self._lock:
             self.require_live(*key)
             entry = self._entries[key]
             if _digest(entry.frames, entry.pcm) != entry.digest:
                 # A mismatch means the kept bytes are not what was committed: refuse and forget.
                 del self._entries[key]
+                self._sizes.pop(key, None)
                 raise SequenceContinuationError("continuation_store_digest")
             return TailPayload(entry.frames, entry.pcm, entry.width, entry.height, entry.channels)
 
     def geometry(self, sequence_id: str, ordinal: int) -> tuple[int, int]:
-        """The ``(width, height)`` a live tail was committed at, without reading its bytes."""
+        """The ``(width, height)`` a tail was committed at, also after its bytes have expired."""
 
-        key = (_identifier(sequence_id), _ordinal(ordinal))
+        key = (_identifier(sequence_id), _read_ordinal(ordinal))
         with self._lock:
-            self.require_live(*key)
-            entry = self._entries[key]
-            return entry.width, entry.height
+            size = self._sizes.get(key)
+            if size is None:
+                raise SequenceContinuationError("continuation_tail_unavailable", "tail_missing")
+            return size
 
     # -- deletion -------------------------------------------------------------------------------
 
     def delete(self, sequence_id: str, ordinal: int) -> bool:
-        key = (_identifier(sequence_id), _ordinal(ordinal))
+        key = (_identifier(sequence_id), _read_ordinal(ordinal))
         with self._lock:
             self._expired.pop(key, None)
+            self._sizes.pop(key, None)
             return self._entries.pop(key, None) is not None
 
     def release_sequence(self, sequence_id: str) -> int:
@@ -277,6 +336,8 @@ class PrivateContinuationFrameStore:
                 del self._entries[key]
             for key in [key for key in self._expired if key[0] == key_sequence]:
                 del self._expired[key]
+            for key in [key for key in self._sizes if key[0] == key_sequence]:
+                del self._sizes[key]
             return len(removed)
 
     def release_other_sequences(self, keep_sequence_id: str) -> int:
@@ -295,6 +356,8 @@ class PrivateContinuationFrameStore:
                 del self._entries[key]
             for key in [key for key in self._expired if key[0] != keep]:
                 del self._expired[key]
+            for key in [key for key in self._sizes if key[0] != keep]:
+                del self._sizes[key]
             return len(removed)
 
     def release_all(self) -> int:
@@ -302,6 +365,7 @@ class PrivateContinuationFrameStore:
             count = len(self._entries)
             self._entries.clear()
             self._expired.clear()
+            self._sizes.clear()
             return count
 
     def stats(self) -> dict[str, int]:

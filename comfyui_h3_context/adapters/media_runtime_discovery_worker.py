@@ -22,7 +22,7 @@ import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from enum import Enum
-from pathlib import Path, PureWindowsPath
+from pathlib import Path, PurePath, PurePosixPath, PureWindowsPath
 
 from ..core.safe_paths import UnsafePathError, validate_directory
 from .executable_admission import (
@@ -31,6 +31,7 @@ from .executable_admission import (
     FileIdentity,
     pin_exact_executable,
 )
+from .posix_host_paths import lexical_posix_directory
 
 REQUEST_SCHEMA = "h3.context.media_runtime_discovery_request.v1"
 RESPONSE_SCHEMA = "h3.context.media_runtime_discovery_response.v1"
@@ -40,8 +41,10 @@ MAX_CANDIDATE_DIRECTORIES = 32
 MAX_HASHED_PAIRS = 8
 MAX_HASH_BYTES = 2 * 1024 * 1024 * 1024
 MAX_LOCATOR_CHARS = 4096
-FFMPEG_NAME = "ffmpeg.exe"
-FFPROBE_NAME = "ffprobe.exe"
+# The worker runs on the same operating system as the server, so the basenames follow the host: a
+# Windows pair carries `.exe` and a Linux pair does not. A pair is admitted by digest, not by name.
+FFMPEG_NAME = "ffmpeg.exe" if os.name == "nt" else "ffmpeg"
+FFPROBE_NAME = "ffprobe.exe" if os.name == "nt" else "ffprobe"
 _LOCAL_DRIVE_TYPES = frozenset({2, 3, 6})  # removable, fixed, RAM disk
 _RESERVED_NAMES = frozenset(
     {"con", "prn", "aux", "nul"}
@@ -67,6 +70,7 @@ class DiscoveryOutcome(str, Enum):
     TIMEOUT = "timeout"
     UNSAFE_PATH = "unsafe_path"
     UNSUPPORTED_PAIR = "unsupported_pair"
+    WRITABLE_BY_OTHERS = "writable_by_others"
     SCRATCH_UNSAFE = "scratch_unsafe"
     FAILURE = "failure"
 
@@ -140,7 +144,20 @@ class DiscoveryResponse:
                 raise DiscoveryProtocolError("identity")
 
 
-def lexical_local_directory(value: object) -> PureWindowsPath | None:
+def lexical_local_directory(value: object) -> PureWindowsPath | PurePosixPath | None:
+    """Return the host's directory locator, or `None` if `value` is not one.
+
+    On POSIX hosts this is the lexical POSIX grammar of `posix_host_paths`. On Windows it is the
+    drive-absolute grammar of `lexical_windows_directory`. A caller that names its grammar
+    explicitly must call that grammar's function, not this one.
+    """
+
+    if os.name != "nt":
+        return lexical_posix_directory(value)
+    return lexical_windows_directory(value)
+
+
+def lexical_windows_directory(value: object) -> PureWindowsPath | None:
     """Return a drive-absolute Windows directory locator, or `None` if it is not one.
 
     Purely lexical: no filesystem access, no variable expansion, no quote stripping. UNC, device,
@@ -169,15 +186,20 @@ def lexical_local_directory(value: object) -> PureWindowsPath | None:
     return PureWindowsPath(drive.upper() + "\\" + "\\".join(inner))
 
 
-def locator_identity(value: PureWindowsPath) -> str:
-    """Case-insensitive comparison identity for a lexical Windows locator."""
+def locator_identity(value: PurePath) -> str:
+    """Comparison identity for a lexical locator: case-insensitive on Windows, exact on POSIX."""
 
+    if isinstance(value, PurePosixPath):
+        return str(value).rstrip("/") or "/"
     return ntpath.normcase(str(value)).rstrip("\\")
 
 
-def _windows_drive_type(path: PureWindowsPath) -> int:
+def _windows_drive_type(path: PurePath) -> int:
     if os.name != "nt":
-        return 0
+        # A POSIX directory has no drive. The local-disk question is answered where the bytes are
+        # read: the executable pin refuses a `noexec` mount, a foreign owner and a filesystem
+        # without permission metadata, so discovery treats the directory as a fixed disk.
+        return 3
     import ctypes
 
     win_dll = getattr(ctypes, "WinDLL")  # noqa: B009
@@ -222,8 +244,8 @@ def _is_link_or_reparse(path: Path, metadata: os.stat_result) -> bool:
 
 
 def _local_directory(
-    locator: PureWindowsPath,
-    drive_type: Callable[[PureWindowsPath], int],
+    locator: PurePath,
+    drive_type: Callable[[PurePath], int],
 ) -> Path | None:
     if drive_type(locator) not in _LOCAL_DRIVE_TYPES:
         return None
@@ -253,8 +275,8 @@ def _candidate_sizes(directory: Path) -> tuple[int, int] | None:
 
 
 def _scratch_is_safe(
-    locator: PureWindowsPath,
-    drive_type: Callable[[PureWindowsPath], int],
+    locator: PurePath,
+    drive_type: Callable[[PurePath], int],
 ) -> bool:
     """Existing components of a scratch locator are local, link-free directories.
 
@@ -265,7 +287,7 @@ def _scratch_is_safe(
     if drive_type(locator) not in _LOCAL_DRIVE_TYPES:
         return False
     current = Path(locator.anchor)
-    for part in PureWindowsPath(locator).parts[1:]:
+    for part in locator.parts[1:]:
         current = current / part
         try:
             metadata = current.lstat()
@@ -278,16 +300,37 @@ def _scratch_is_safe(
     return True
 
 
+def _writable_by_others(error: ExecutableAdmissionError, directory: Path) -> bool:
+    """Whether the Linux pin refused because a group or others could change the programs.
+
+    Only the pin's own closed reason is read; anything else keeps the answer it had. `unsafe_mode`
+    also covers a program that is not executable, so the mode bits decide there.
+    """
+
+    reason = getattr(error.__cause__, "reason", None)
+    if reason in {"writable_parent", "unsafe_sticky_boundary"}:
+        return True
+    if reason != "unsafe_mode":
+        return False
+    try:
+        return any(
+            (directory / name).lstat().st_mode & 0o022 for name in (FFMPEG_NAME, FFPROBE_NAME)
+        )
+    except OSError:
+        return False
+
+
 def admit_request(
     request: DiscoveryRequest,
     *,
     clock: Callable[[], float] = time.monotonic,
-    drive_type: Callable[[PureWindowsPath], int] = _windows_drive_type,
+    drive_type: Callable[[PurePath], int] = _windows_drive_type,
 ) -> DiscoveryResponse:
     """Walk the ordered candidates and admit the first complete supported pair."""
 
     budget = _Budget(request, clock)
     explicit = request.mode is DiscoveryMode.EXPLICIT
+    managed_refused = False
     try:
         if request.scratch is not None:
             scratch = lexical_local_directory(request.scratch)
@@ -320,8 +363,16 @@ def admit_request(
             except ExecutableAdmissionError as exc:
                 if exc.code in {"discovery_limit", "discovery_timeout"}:
                     raise
+                refused = _writable_by_others(exc, directory)
                 if explicit:
-                    return DiscoveryResponse(DiscoveryOutcome.UNSUPPORTED_PAIR)
+                    return DiscoveryResponse(
+                        DiscoveryOutcome.WRITABLE_BY_OTHERS
+                        if refused
+                        else DiscoveryOutcome.UNSUPPORTED_PAIR
+                    )
+                # Candidate 0 of an automatic search is the managed folder. Its refusal is worth
+                # saying when nothing later serves; a refusal on `PATH` alone stays silent.
+                managed_refused = managed_refused or (index == 0 and refused)
                 continue
             return DiscoveryResponse(
                 DiscoveryOutcome.ADMITTED,
@@ -335,7 +386,9 @@ def admit_request(
         if exc.code == "discovery_limit":
             return DiscoveryResponse(DiscoveryOutcome.LIMIT)
         return DiscoveryResponse(DiscoveryOutcome.FAILURE)
-    return DiscoveryResponse(DiscoveryOutcome.EXHAUSTED)
+    return DiscoveryResponse(
+        DiscoveryOutcome.WRITABLE_BY_OTHERS if managed_refused else DiscoveryOutcome.EXHAUSTED
+    )
 
 
 def _reject_duplicates(pairs: Sequence[tuple[str, object]]) -> dict[str, object]:
@@ -507,5 +560,6 @@ __all__ = [
     "encode_request",
     "encode_response",
     "lexical_local_directory",
+    "lexical_windows_directory",
     "locator_identity",
 ]

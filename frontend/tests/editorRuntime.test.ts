@@ -1986,3 +1986,318 @@ describe("the warm video owner prepared ahead of an ownership change", () => {
     });
   });
 });
+
+// A media element that can play out. Unless a case says otherwise the media is one second long, as
+// long as the 24-frame clips below, so output frame 23 is its last picture.
+function endingVideoHarness() {
+  const listeners = new Map<string, Set<(event: Event) => void>>();
+  const callbacks = new Map<
+    number,
+    (now: number, metadata: VideoFrameCallbackMetadata) => void
+  >();
+  let sequence = 0;
+  let currentTime = 0;
+  let ended = false;
+  const present = (mediaTime: number) => {
+    for (const [id, callback] of [...callbacks]) {
+      callbacks.delete(id);
+      callback(0, { mediaTime } as VideoFrameCallbackMetadata);
+    }
+  };
+  const dispatchEnded = () => {
+    for (const listener of [...(listeners.get("ended") ?? [])])
+      listener(new Event("ended"));
+  };
+  const video = {
+    readyState: 1,
+    get currentTime() {
+      return currentTime;
+    },
+    set currentTime(value: number) {
+      currentTime = value;
+      ended = false;
+      queueMicrotask(() => present(value));
+    },
+    get ended() {
+      return ended;
+    },
+    play: async () => undefined,
+    pause: () => undefined,
+    removeAttribute: () => undefined,
+    load: () => undefined,
+    addEventListener(
+      type: string,
+      listener: EventListenerOrEventListenerObject,
+    ) {
+      const values = listeners.get(type) ?? new Set();
+      values.add(listener as (event: Event) => void);
+      listeners.set(type, values);
+    },
+    removeEventListener(
+      type: string,
+      listener: EventListenerOrEventListenerObject,
+    ) {
+      listeners.get(type)?.delete(listener as (event: Event) => void);
+    },
+    requestVideoFrameCallback(
+      callback: (now: number, metadata: VideoFrameCallbackMetadata) => void,
+    ) {
+      const id = ++sequence;
+      callbacks.set(id, callback);
+      return id;
+    },
+    cancelVideoFrameCallback(id: number) {
+      callbacks.delete(id);
+    },
+  } as unknown as HTMLVideoElement;
+  return {
+    video,
+    report(frame: number) {
+      currentTime = frame / 24;
+      present(frame / 24);
+    },
+    reportAt(seconds: number) {
+      currentTime = seconds;
+      present(seconds);
+    },
+    playOut(seconds = 1) {
+      currentTime = seconds;
+      ended = true;
+      dispatchEnded();
+    },
+    dispatchEnded,
+    pendingReports: () => callbacks.size,
+  };
+}
+
+function lastClipSnapshot(): PublicCompositionSnapshot {
+  const wire = structuredClone(fixture.snapshot) as Record<string, any>;
+  const clip = wire.clips[0];
+  clip.duration_frames = 24;
+  wire.clips = [clip];
+  wire.output.duration_frames = 24;
+  wire.assets = wire.assets.filter(
+    (asset: Record<string, unknown>) => asset.asset_id === "vid-primary",
+  );
+  wire.public_fingerprint = publicCompositionFingerprint(wire);
+  return decodePublicCompositionSnapshot(wire);
+}
+
+function lastClipSceneWire(
+  frame: number,
+  value: PublicCompositionSnapshot,
+): Record<string, unknown> {
+  return {
+    schema: RESOLVED_SCENE_SCHEMA,
+    profile_id: value.profileId,
+    public_fingerprint: value.publicFingerprint,
+    frame,
+    layers: [primaryLayer(frame)],
+    audio_span: null,
+    blockers: [],
+  };
+}
+
+// 32 frames at 16 fps, two seconds, as generated video often comes, under a clip of 48 output
+// frames with a gap after it. Its last frame starts at 31/16 s: output frame 46, never 47.
+function sixteenFpsSnapshot(): PublicCompositionSnapshot {
+  const wire = structuredClone(fixture.snapshot) as Record<string, any>;
+  wire.clips = [wire.clips[0]];
+  wire.output.duration_frames = 72;
+  wire.assets = wire.assets
+    .filter(
+      (asset: Record<string, unknown>) => asset.asset_id === "vid-primary",
+    )
+    .map((asset: Record<string, unknown>) => ({
+      ...asset,
+      source_time_base: { num: 1, den: 16_384 },
+      source_frame_count: 32,
+      source_sample_count: 96_000,
+      landmarks: Array.from({ length: 32 }, (_, index) => ({
+        frame_index: index,
+        pts: index * 1_024,
+        dts: index * 1_024,
+        duration_ticks: 1_024,
+      })),
+    }));
+  wire.public_fingerprint = publicCompositionFingerprint(wire);
+  return decodePublicCompositionSnapshot(wire);
+}
+
+async function playingOverNativeVideo(
+  value: PublicCompositionSnapshot,
+  resolveScene: Parameters<typeof createEditorRuntime>[0]["resolveScene"],
+) {
+  const natives = new Map<string, ReturnType<typeof endingVideoHarness>>();
+  const runtime = createEditorRuntime({
+    capability: qualifiedCapability(),
+    resolveScene,
+    openTransport: createHtmlMediaElementTransportFactory(
+      async ({ ownerId }) => {
+        const native = endingVideoHarness();
+        natives.set(ownerId, native);
+        return { element: native.video, release: async () => undefined };
+      },
+      { seekObservation: "exact_source_pts" },
+    ),
+  });
+  await runtime.open(
+    buildPublicAssetManifest(value),
+    value,
+    RUNTIME_PROFILE_FINGERPRINT,
+  );
+  await runtime.play();
+  return { runtime, primary: () => natives.get("clip-main")! };
+}
+
+describe("a clip whose media plays out", () => {
+  // 22 is one short of the last frame: the report Chromium did not give, and also the last one a
+  // 16 fps source can give for this clip. 0 is the seek's own observation and nothing after it.
+  it.each([22, 0])(
+    "is left on wall time when no report follows frame %i",
+    async (lastReported) => {
+      const { runtime, primary } = await playingOverNativeVideo(
+        adjacentCutSnapshot(),
+        adjacentCutSceneWire,
+      );
+      if (lastReported > 0) primary().report(lastReported);
+      await expect(runtime.advance(lastReported)).resolves.toMatchObject({
+        status: "applied",
+        outputFrame: lastReported,
+      });
+      primary().playOut();
+      expect(primary().pendingReports()).toBe(0);
+
+      // Not before the clip's end: its last frame is still the clip's.
+      await expect(runtime.advance(23)).resolves.toMatchObject({
+        status: "applied",
+        outputFrame: 23,
+      });
+      // The compositor paints a playing frame only when the observation has reached it.
+      expect(runtime.snapshot().sources).toEqual([
+        expect.objectContaining({
+          sourcePts: 23 * 512,
+          observedSourcePts: 23 * 512,
+        }),
+      ]);
+      await expect(runtime.advance(24)).resolves.toMatchObject({
+        status: "blocked",
+        blocker: { code: "unsupported", subjectId: "clip-main" },
+      });
+      await expect(runtime.seek(24)).resolves.toMatchObject({
+        status: "applied",
+        outputFrame: 24,
+      });
+      await runtime.close();
+    },
+  );
+
+  it("is left on its last frame's own report as before", async () => {
+    const { runtime, primary } = await playingOverNativeVideo(
+      adjacentCutSnapshot(),
+      adjacentCutSceneWire,
+    );
+    primary().report(23);
+    primary().playOut();
+    await expect(runtime.advance(23)).resolves.toMatchObject({
+      status: "applied",
+      outputFrame: 23,
+    });
+    await expect(runtime.advance(24)).resolves.toMatchObject({
+      status: "blocked",
+      blocker: { code: "unsupported", subjectId: "clip-main" },
+    });
+    await runtime.close();
+  });
+
+  it("is left when its file has fewer frames a second than the output", async () => {
+    const { runtime, primary } = await playingOverNativeVideo(
+      sixteenFpsSnapshot(),
+      (frame, current) => resolveCompositionScene(current, frame),
+    );
+    primary().reportAt(31 / 16);
+    await expect(runtime.advance(47)).resolves.toMatchObject({
+      status: "applied",
+      outputFrame: 46,
+    });
+    primary().playOut(2);
+    await expect(runtime.advance(47)).resolves.toMatchObject({
+      status: "applied",
+      outputFrame: 47,
+    });
+    expect(runtime.snapshot().sources).toEqual([
+      expect.objectContaining({
+        sourcePts: 31 * 1_024,
+        observedSourcePts: 31 * 1_024,
+      }),
+    ]);
+    await expect(runtime.advance(48)).resolves.toMatchObject({
+      status: "blocked",
+      blocker: { code: "unsupported", subjectId: "clip-main" },
+    });
+    await expect(runtime.seek(48)).resolves.toMatchObject({
+      status: "applied",
+      outputFrame: 48,
+    });
+    expect(runtime.snapshot().sources).toEqual([]);
+    await runtime.close();
+  });
+
+  it("reaches the last frame of the timeline and pauses on it", async () => {
+    const { runtime, primary } = await playingOverNativeVideo(
+      lastClipSnapshot(),
+      lastClipSceneWire,
+    );
+    primary().report(22);
+    primary().playOut();
+    await expect(runtime.advance(23)).resolves.toMatchObject({
+      status: "applied",
+      outputFrame: 23,
+    });
+    await expect(runtime.pause()).resolves.toMatchObject({
+      status: "applied",
+    });
+    // A paused repaint (a resize) wants the observation to equal the frame shown.
+    expect(runtime.snapshot()).toMatchObject({
+      status: "paused",
+      outputFrame: 23,
+      sources: [
+        expect.objectContaining({
+          sourcePts: 23 * 512,
+          observedSourcePts: 23 * 512,
+        }),
+      ],
+    });
+    await runtime.close();
+  });
+
+  it("ignores an `ended` left over from before a seek", async () => {
+    const { runtime, primary } = await playingOverNativeVideo(
+      adjacentCutSnapshot(),
+      adjacentCutSceneWire,
+    );
+    await runtime.seek(0);
+    expect(primary().pendingReports()).toBe(1);
+    primary().dispatchEnded();
+    expect(primary().pendingReports()).toBe(1);
+    primary().report(5);
+    await expect(runtime.advance(10)).resolves.toMatchObject({
+      status: "applied",
+      outputFrame: 5,
+    });
+    await runtime.close();
+  });
+
+  it("leaves a clip that ends before its media clocked by the reports", async () => {
+    const { runtime, primary } = await playingOverNativeVideo(
+      adjacentCutSnapshot(),
+      adjacentCutSceneWire,
+    );
+    primary().report(22);
+    await expect(runtime.advance(24)).resolves.toMatchObject({
+      status: "applied",
+      outputFrame: 22,
+    });
+    await runtime.close();
+  });
+});

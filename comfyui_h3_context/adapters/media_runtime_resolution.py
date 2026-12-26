@@ -20,9 +20,9 @@ from __future__ import annotations
 import json
 import ntpath
 import os
-import platform
 import posixpath
 import secrets
+import signal
 import stat
 import struct
 import subprocess
@@ -32,10 +32,12 @@ import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from enum import Enum
-from pathlib import Path, PureWindowsPath
+from pathlib import Path, PurePath, PurePosixPath, PureWindowsPath
 from typing import Protocol
 
 from ..core.av_reconstruction import qualified_ffmpeg_capability
+from ..core.media_host_class import host_class_for, kernel_machine_for, process_machine
+from ..core.media_tool_pins import media_tool_pin, pinned_host_class
 from ..core.safe_paths import (
     UnsafePathError,
     _native_io_path,
@@ -57,8 +59,11 @@ from .media_runtime_discovery_worker import (
     decode_response,
     encode_request,
     lexical_local_directory,
+    lexical_windows_directory,
     locator_identity,
 )
+from .native_machine import read_windows_native_machine
+from .posix_filesystem_qualifier import secure_private_directory
 from .posix_host_paths import lexical_posix_directory
 from .segment_artifact_store import (
     ArtifactStoreError,
@@ -71,7 +76,7 @@ from .segment_artifact_store import (
 RESOLUTION_SCHEMA = "h3.context.media_runtime_resolution.v1"
 CONFIG_SCHEMA = "h3.context.media_runtime_config.v1"
 PRIVATE_ROOT_NAME = "h3_context"
-MANAGED_PROFILE_COMPONENT = "gyan-full-2026-02-26-git-6695528af6"
+MANAGED_PROFILE_COMPONENT = "btbn-gpl-win64-autobuild-2026-11-30-12-45"
 MAX_PATH_SNAPSHOT_BYTES = 32 * 1024
 MAX_CONFIG_BYTES = 16 * 1024
 RESOLUTION_DEADLINE_SECONDS = 30.0
@@ -92,7 +97,6 @@ LEGACY_NAMES = (
 )
 _MEDIA_RUNTIME_DIRECTORY = "media-runtime"
 _CONFIG_FILENAME = "config.json"
-_SUPPORTED_MACHINES = frozenset({"amd64", "x86_64"})
 
 
 class ResolutionState(str, Enum):
@@ -115,6 +119,7 @@ class ResolutionReason(str, Enum):
     OVERRIDE_UNSUPPORTED_PAIR = "override_unsupported_pair"
     LOCAL_SELECTION_INVALID_PATH = "local_selection_invalid_path"
     LOCAL_SELECTION_UNSUPPORTED_PAIR = "local_selection_unsupported_pair"
+    LOCATION_WRITABLE_BY_OTHERS = "location_writable_by_others"
     CONFIG_CORRUPT = "config_corrupt"
     CONFIG_UNSUPPORTED = "config_unsupported"
     DISCOVERY_LIMIT = "discovery_limit"
@@ -149,6 +154,7 @@ _REASON_STATES: Mapping[ResolutionReason, frozenset[ResolutionState]] = {
     ResolutionReason.OVERRIDE_UNSUPPORTED_PAIR: frozenset({_I}),
     ResolutionReason.LOCAL_SELECTION_INVALID_PATH: frozenset({_I}),
     ResolutionReason.LOCAL_SELECTION_UNSUPPORTED_PAIR: frozenset({_I}),
+    ResolutionReason.LOCATION_WRITABLE_BY_OTHERS: frozenset({_U, _I}),
     ResolutionReason.CONFIG_CORRUPT: frozenset({_I}),
     ResolutionReason.CONFIG_UNSUPPORTED: frozenset({_I}),
     ResolutionReason.DISCOVERY_LIMIT: frozenset({_U}),
@@ -260,6 +266,8 @@ class RuntimeInputs:
     python_prefix: str
     path: str | None
     legacy: tuple[tuple[str, str], ...]
+    kernel_machine: str | None = None
+    native_machine: str | None = None
 
     def __repr__(self) -> str:
         return f"<RuntimeInputs platform={self.platform} legacy={len(self.legacy)}>"
@@ -285,20 +293,31 @@ def capture_runtime_inputs(environment: Mapping[str, str] | None = None) -> Runt
     )
     return RuntimeInputs(
         platform=sys.platform,
-        machine=platform.machine(),
+        machine=process_machine(sys.platform),
         pointer_bits=struct.calcsize("P") * 8,
         python_prefix=sys.prefix,
         path=_environment_value(values, "PATH"),
         legacy=legacy,
+        kernel_machine=kernel_machine_for(sys.platform),
+        native_machine=read_windows_native_machine() if sys.platform == "win32" else None,
     )
 
 
 def _supported_platform(inputs: RuntimeInputs) -> bool:
-    return (
-        inputs.platform == "win32"
-        and inputs.machine.casefold() in _SUPPORTED_MACHINES
-        and inputs.pointer_bits == 64
+    """True only for a host class that has a pinned tool pair (closed set, `core.media_host_class`).
+
+    CRITICAL: this is the single gate before any executable is probed. A class without a pin row,
+    a 32-bit pointer, an ARM64 machine or any other platform stays `unsupported_platform`.
+    """
+
+    host = host_class_for(
+        inputs.platform,
+        inputs.machine,
+        inputs.pointer_bits,
+        inputs.kernel_machine,
+        inputs.native_machine,
     )
+    return pinned_host_class(host) is not None
 
 
 # --------------------------------------------------------------------------------------------
@@ -315,8 +334,8 @@ class LegacyKind(str, Enum):
 class LegacyNormalization:
     kind: LegacyKind
     reason: ResolutionReason | None = None
-    directory: PureWindowsPath | None = None
-    scratch: PureWindowsPath | None = None
+    directory: PureWindowsPath | PurePosixPath | None = None
+    scratch: PureWindowsPath | PurePosixPath | None = None
 
     def __repr__(self) -> str:
         return f"<LegacyNormalization kind={self.kind.value}>"
@@ -351,9 +370,14 @@ def normalize_legacy_environment(values: Mapping[str, str]) -> LegacyNormalizati
         return invalid(ResolutionReason.OVERRIDE_INCOMPLETE)
     if len(ffmpeg) > MAX_LOCATOR_CHARS or len(ffprobe) > MAX_LOCATOR_CHARS:
         return invalid(ResolutionReason.OVERRIDE_INVALID_PATH)
-    ffmpeg_parent, ffmpeg_name = ntpath.split(ffmpeg)
-    ffprobe_parent, ffprobe_name = ntpath.split(ffprobe)
-    if ffmpeg_name.casefold() != FFMPEG_NAME or ffprobe_name.casefold() != FFPROBE_NAME:
+    # The locator grammar and the name comparison follow the host: Windows names are
+    # case-insensitive, POSIX names are exact.
+    split = ntpath.split if os.name == "nt" else posixpath.split
+    ffmpeg_parent, ffmpeg_name = split(ffmpeg)
+    ffprobe_parent, ffprobe_name = split(ffprobe)
+    if os.name == "nt":
+        ffmpeg_name, ffprobe_name = ffmpeg_name.casefold(), ffprobe_name.casefold()
+    if ffmpeg_name != FFMPEG_NAME or ffprobe_name != FFPROBE_NAME:
         return invalid(ResolutionReason.OVERRIDE_INVALID_PATH)
     ffmpeg_directory = lexical_local_directory(ffmpeg_parent)
     ffprobe_directory = lexical_local_directory(ffprobe_parent)
@@ -416,6 +440,7 @@ class MediaRuntimeConfigError(RuntimeError):
             "unsupported_platform",
             "selection_invalid_path",
             "selection_unsupported_pair",
+            "selection_writable_by_others",
             "discovery_timeout",
             "discovery_limit",
             "worker_failure",
@@ -545,8 +570,11 @@ def _host_locator(value: object, *, os_name: str) -> Path:
     # verified copy under `private_root()` on every platform, so POSIX hosts must be judged by the
     # POSIX grammar. Sending them through the Windows drive-path grammar is what refused every
     # Linux root and failed the closure with `host_storage_unavailable` (, defect D1).
+    # IMPORTANT: `os_name` names the grammar here, so the Windows branch calls the Windows grammar
+    # directly. `lexical_local_directory` follows the running host and would judge a Windows root
+    # by the POSIX grammar on a Linux server, which refused every root this seam was given.
     if os_name == "nt":
-        locator: object = lexical_local_directory(value)
+        locator: object = lexical_windows_directory(value)
     elif os_name == "posix":
         locator = lexical_posix_directory(value)
     else:
@@ -639,9 +667,18 @@ def _link_free_existing_prefix(path: Path) -> bool:
 
 
 def _overlaps(left: Path, right: Path) -> bool:
-    a = locator_identity(PureWindowsPath(str(left)))
-    b = locator_identity(PureWindowsPath(str(right)))
-    return a == b or a.startswith(b + "\\") or b.startswith(a + "\\")
+    if os.name == "nt":
+        a = locator_identity(PureWindowsPath(str(left)))
+        b = locator_identity(PureWindowsPath(str(right)))
+        return a == b or a.startswith(b + "\\") or b.startswith(a + "\\")
+    # CRITICAL: this check only ever refuses, so it folds case. A drvfs, 9p, SMB, vfat/exFAT or
+    # casefolded ext4 mount reaches one directory under several spellings, and comparing exactly
+    # (, the regression of fc0a17a25) admits a private or tool directory that is served or
+    # that users write to. The cost is refusing two directories that differ only in case on a
+    # case-sensitive filesystem. Do not fold `locator_identity`: it also tells candidates apart.
+    pa = locator_identity(PurePosixPath(str(left))).casefold()
+    pb = locator_identity(PurePosixPath(str(right))).casefold()
+    return pa == pb or pa.startswith(pb.rstrip("/") + "/") or pb.startswith(pa.rstrip("/") + "/")
 
 
 # --------------------------------------------------------------------------------------------
@@ -685,6 +722,19 @@ _WORKER_BOOTSTRAP = (
 
 def _package_parent() -> Path:
     return Path(__file__).resolve().parents[2]
+
+
+def _kill_worker(process: subprocess.Popen[bytes]) -> None:
+    """Kill the worker; on POSIX kill its whole session, which it leads (`start_new_session`)."""
+
+    killpg = getattr(os, "killpg", None)
+    sigkill = getattr(signal, "SIGKILL", None)
+    if os.name == "posix" and killpg is not None and sigkill is not None:
+        # IMPORTANT: only a still-running child may be signalled by group; its pid is its pgid.
+        if process.poll() is None:
+            killpg(process.pid, sigkill)
+        return
+    process.kill()
 
 
 def _worker_environment() -> dict[str, str]:
@@ -747,6 +797,9 @@ class SubprocessDiscoveryWorker:
                     shell=False,
                     close_fds=True,
                     creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                    # CRITICAL: on POSIX the worker leads its own session so a kill reaches the
+                    # whole group; a process left in the server's group could not be killed alone.
+                    start_new_session=os.name == "posix",
                 )
             except (OSError, ValueError) as exc:
                 raise DiscoveryWorkerError("worker_failure") from exc
@@ -787,7 +840,7 @@ class SubprocessDiscoveryWorker:
         stuck = False
         if process.poll() is None:
             try:
-                process.kill()
+                _kill_worker(process)
                 process.wait(timeout=WORKER_REAP_SECONDS)
             except (OSError, subprocess.TimeoutExpired):
                 stuck = process.poll() is None
@@ -825,7 +878,7 @@ class SubprocessDiscoveryWorker:
                 return
             self._cancelled = True
         try:
-            process.kill()
+            _kill_worker(process)
         except OSError:
             pass
 
@@ -869,7 +922,7 @@ class MediaRuntimeResolver:
         clock: Callable[[], float] = time.monotonic,
         ffmpeg_sha256: str | None = None,
         ffprobe_sha256: str | None = None,
-        profile_component: str = MANAGED_PROFILE_COMPONENT,
+        profile_component: str | None = None,
         deadline_seconds: float = RESOLUTION_DEADLINE_SECONDS,
     ) -> None:
         capability = qualified_ffmpeg_capability()
@@ -880,7 +933,9 @@ class MediaRuntimeResolver:
         self._clock = clock
         self._ffmpeg_sha256 = ffmpeg_sha256 or capability.ffmpeg_sha256
         self._ffprobe_sha256 = ffprobe_sha256 or capability.ffprobe_sha256
-        self._profile_component = profile_component
+        self._profile_component = (
+            media_tool_pin().profile_component if profile_component is None else profile_component
+        )
         self._deadline_seconds = deadline_seconds
         self._state_lock = threading.Lock()
         self._run_lock = threading.Lock()
@@ -973,6 +1028,14 @@ class MediaRuntimeResolver:
                 result = _unavailable(ResolutionReason.DISCOVERY_TIMEOUT)
             elif not mine.superseded:
                 result = self._discover(inputs, root, root_reason, snapshot, deadline)
+                # IMPORTANT: before anything makes the scratch below the private root. A plain
+                # mkdir would give the root the account's mask, and recovery needs 0700.
+                if (
+                    root is not None
+                    and result.scratch_root is not None
+                    and root in result.scratch_root.parents
+                ):
+                    secure_private_directory(root, create=True)
         finally:
             if acquired:
                 self._run_lock.release()
@@ -1140,6 +1203,10 @@ class MediaRuntimeResolver:
         expected_identity: FileIdentity | None,
         payload: bytes,
     ) -> None:
+        # IMPORTANT: before `ensure_directory`, which makes a missing directory with the account's
+        # mask. The writer below leases `media_runtime`, and the lease refuses any group write.
+        for directory in (layout.root, layout.media_runtime):
+            secure_private_directory(directory, create=True)
         try:
             parent = ensure_directory(layout.media_runtime)
         except UnsafePathError as exc:
@@ -1194,6 +1261,8 @@ class MediaRuntimeResolver:
             raise MediaRuntimeConfigError("selection_invalid_path")
         if outcome is DiscoveryOutcome.UNSUPPORTED_PAIR:
             raise MediaRuntimeConfigError("selection_unsupported_pair")
+        if outcome is DiscoveryOutcome.WRITABLE_BY_OTHERS:
+            raise MediaRuntimeConfigError("selection_writable_by_others")
         if outcome is DiscoveryOutcome.TIMEOUT:
             raise MediaRuntimeConfigError("discovery_timeout")
         if outcome is DiscoveryOutcome.LIMIT:
@@ -1279,6 +1348,8 @@ class MediaRuntimeResolver:
                 else ResolutionReason.LOCAL_SELECTION_UNSUPPORTED_PAIR
             )
             return _invalid(reason, source)
+        if outcome.outcome is DiscoveryOutcome.WRITABLE_BY_OTHERS:
+            return _invalid(ResolutionReason.LOCATION_WRITABLE_BY_OTHERS, source)
         if outcome.outcome is DiscoveryOutcome.SCRATCH_UNSAFE:
             return _invalid(ResolutionReason.PRIVATE_ROOT_INVALID, source)
         if outcome.outcome is DiscoveryOutcome.TIMEOUT:
@@ -1287,7 +1358,7 @@ class MediaRuntimeResolver:
             return _unavailable(ResolutionReason.DISCOVERY_LIMIT, source)
         return _unavailable(ResolutionReason.WORKER_FAILURE, source)
 
-    def _explicit_scratch(self, scratch: PureWindowsPath) -> Path | None:
+    def _explicit_scratch(self, scratch: PurePath) -> Path | None:
         candidate = Path(str(scratch))
         try:
             served = self._host_roots.served_roots()
@@ -1306,13 +1377,20 @@ class MediaRuntimeResolver:
             MAX_PATH_SNAPSHOT_BYTES
         ):
             return None
-        ordered: list[tuple[str, SourceKind]] = [
-            (str(layout.managed_bin), SourceKind.MANAGED),
-            (ntpath.join(inputs.python_prefix, "Library", "bin"), SourceKind.PYTHON_PREFIX),
-            (ntpath.join(inputs.python_prefix, "bin"), SourceKind.PYTHON_PREFIX),
-        ]
+        ordered: list[tuple[str, SourceKind]] = [(str(layout.managed_bin), SourceKind.MANAGED)]
+        if os.name == "nt":
+            ordered.append(
+                (ntpath.join(inputs.python_prefix, "Library", "bin"), SourceKind.PYTHON_PREFIX)
+            )
+            ordered.append((ntpath.join(inputs.python_prefix, "bin"), SourceKind.PYTHON_PREFIX))
+            separator = ";"
+        else:
+            ordered.append((posixpath.join(inputs.python_prefix, "bin"), SourceKind.PYTHON_PREFIX))
+            separator = ":"
         if inputs.path:
-            ordered.extend((entry, SourceKind.SYSTEM_PATH) for entry in inputs.path.split(";"))
+            ordered.extend(
+                (entry, SourceKind.SYSTEM_PATH) for entry in inputs.path.split(separator)
+            )
         seen: set[str] = set()
         admitted: list[tuple[str, SourceKind]] = []
         truncated = False
@@ -1413,6 +1491,9 @@ class MediaRuntimeResolver:
                     managed_searched=any(source is SourceKind.MANAGED for _, source in ordered),
                 )
             return _unavailable(ResolutionReason.SUPPORTED_PAIR_MISSING)
+        if outcome.outcome is DiscoveryOutcome.WRITABLE_BY_OTHERS:
+            # No install offer: a new download would land in the same tree.
+            return _unavailable(ResolutionReason.LOCATION_WRITABLE_BY_OTHERS)
         if outcome.outcome is DiscoveryOutcome.LIMIT:
             return _unavailable(ResolutionReason.DISCOVERY_LIMIT)
         if outcome.outcome is DiscoveryOutcome.TIMEOUT:

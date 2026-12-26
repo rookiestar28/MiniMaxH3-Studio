@@ -1,3 +1,5 @@
+import { render } from "@testing-library/react";
+import { createElement } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import type { ProductionWorkbenchProjection } from "../src/contracts/productionWorkbenchCodec";
@@ -6,13 +8,32 @@ import {
   ProductionDestinationError,
 } from "../src/host/productionActions";
 import { createProductionSession } from "../src/host/productionSession";
+import { initialSidebarStagesDraft } from "../src/components/SidebarStages";
+import { NleSequencePanel } from "../src/components/nle/NleSequencePanel";
+import type { SidebarWorkspaceProjection } from "../src/contracts/sidebarWorkspaceCodec";
 import { createLocaleStore } from "../src/i18n/localeStore";
 import { createExtensionRegistration } from "../src/lifecycle/extensionRegistration";
+import { createNleWorkspaceSession } from "../src/lifecycle/nleWorkspaceSession";
+import { createProjectPersistenceSession } from "../src/lifecycle/projectPersistenceSession";
 import {
   createShellSession,
   type ShellRuntime,
 } from "../src/lifecycle/shellSession";
-import { initialShellState } from "../src/state/shellState";
+import { initialShellState, type ShellState } from "../src/state/shellState";
+import {
+  initialWorkspaceState,
+  type SidebarWorkspaceState,
+} from "../src/state/sidebarWorkspace";
+import {
+  CONTEXT_HANDLE,
+  fp,
+  plan,
+  planningProjection,
+  productionProjection,
+  proposedProjection,
+  readyReadiness,
+} from "./support/nleSequenceFixture";
+import { bindingFixture, spyActions } from "./support/nleWorkspaceBinding";
 
 // The workspace the clip editor's sequence pane shows is the Production state of the session: the
 // pane says "production workspace unavailable" until that state carries a projection. A graph load
@@ -52,7 +73,8 @@ const refused = async (): Promise<never> => {
 // The hooks the host calls during a graph load. The last two are optional on purpose: a frontend
 // that does not call them is a host this product has to keep working on.
 type LoadHooks = {
-  beforeConfigureGraph(): void;
+  beforeLoadGraph?: () => void;
+  beforeConfigureGraph(...hookArguments: unknown[]): void;
   afterConfigureGraph(): void;
   loadedGraphNode(): void;
   afterLoadGraph?: () => void;
@@ -61,8 +83,9 @@ type LoadHooks = {
 
 function harness(options: {
   destination?: Destination;
+  other?: Destination;
   page?: string;
-  read?: () => Promise<unknown>;
+  read?: (...args: unknown[]) => Promise<unknown>;
   send?: () => Promise<unknown>;
 }) {
   // A successful projection read keeps its handle in the page's session storage, and a new session
@@ -71,7 +94,7 @@ function harness(options: {
   const state: { active: object } = { active: tabA };
   const session = createShellSession();
   session.productionState = { status: "ready", projection };
-  const read = vi.fn(
+  const read = vi.fn<(...args: unknown[]) => Promise<unknown>>(
     options.read ??
       (async () => ({
         workspaceHandle: handle,
@@ -104,16 +127,18 @@ function harness(options: {
     productionActions: { readAccumulated: read, send },
     productionDestinations: {
       peek: (workflow: object) =>
-        workflow !== tabA
-          ? undefined
-          : options.destination?.kind === "project" &&
-              unavailable.has(options.destination.workspaceHandle)
-            ? {
-                kind: "unavailable",
-                workspaceHandle: options.destination.workspaceHandle,
-                ordinal: 1,
-              }
-            : options.destination,
+        workflow === tabB
+          ? options.other
+          : workflow !== tabA
+            ? undefined
+            : options.destination?.kind === "project" &&
+                unavailable.has(options.destination.workspaceHandle)
+              ? {
+                  kind: "unavailable",
+                  workspaceHandle: options.destination.workspaceHandle,
+                  ordinal: 1,
+                }
+              : options.destination,
       ownedByAnotherWorkflow: () => false,
       markUnavailable,
       bindProject,
@@ -138,6 +163,7 @@ function harness(options: {
     browserRequestSessionToken: "token",
     nleNoteProductionExchange: vi.fn(),
     nleSyncOwnerRenewal: vi.fn(),
+    nleKeepLeftTab: vi.fn(),
   });
   const production = createProductionSession(runtime);
   Object.assign(actions, production, {
@@ -164,6 +190,16 @@ function harness(options: {
     activate(workflow);
     finish();
   }
+  // A frontend from 1.62 announces a load first.
+  function announce(): void {
+    hooks.beforeLoadGraph?.();
+  }
+  // Its switch between two loaded tabs: no configure at all.
+  function switchTab(workflow: object): void {
+    announce();
+    activate(workflow);
+    finish();
+  }
   return {
     session,
     read,
@@ -176,6 +212,11 @@ function harness(options: {
     activate,
     finish,
     load,
+    announce,
+    switchTab,
+    record: actions,
+    deps,
+    runtime,
   };
 }
 
@@ -541,5 +582,615 @@ describe("the host's load order", () => {
     h.finish();
     expect(h.read).not.toHaveBeenCalled();
     expect(h.session.productionState).toEqual({ status: "ready", projection });
+  });
+});
+
+// Frontend 1.62.3 keeps one graph per loaded tab, and its switch configures nothing
+// (`workflowService.ts`, `switchToWorkflowGraph`): `beforeLoadGraph`, the activation of the
+// shown tab, then `afterLoadGraph`. The sidebar used to keep the tab left: its Context, its project
+// and its plan stayed usable on the tab now shown.
+describe("a switch between loaded tabs that configures nothing", () => {
+  const handleB = `pw_${"b".repeat(43)}`;
+  const boundB: Destination = {
+    kind: "project",
+    workspaceHandle: handleB,
+    workspaceId: "workspace_2",
+  };
+  const readTarget = async (...args: unknown[]) => {
+    const target = args[1] as { workspaceHandle: string; workspaceId: string };
+    return { ...target, workspace: { ...target } };
+  };
+  const contextOfA = {
+    status: "ready",
+    projection: { workspace_id: "context_of_A" },
+  } as unknown as SidebarWorkspaceState;
+  const working = {
+    status: "working",
+    phase: "generating",
+    transactionId: 1,
+  } as unknown as ShellState;
+  const shownResult = { status: "projected" } as unknown as ShellState;
+  type Session = ShellRuntime["session"];
+
+  // Tab A is loaded, its project is read, and a Context has run there.
+  async function onA() {
+    const h = harness({
+      destination: bound,
+      other: boundB,
+      read: readTarget,
+    });
+    h.load(tabA);
+    await vi.waitFor(() => expect(shows(h.session)).toBe(true));
+    h.session.workspaceState = contextOfA;
+    return h;
+  }
+
+  it("drops the other tab's Context and reads the shown tab's project", async () => {
+    const h = await onA();
+    h.session.acceptedGenerationSequence = {} as NonNullable<
+      Session["acceptedGenerationSequence"]
+    >;
+    h.session.acceptedManagedIdentity = {} as NonNullable<
+      Session["acceptedManagedIdentity"]
+    >;
+    h.switchTab(tabB);
+    expect(h.session.workspaceState).toEqual(initialWorkspaceState);
+    expect(h.session.acceptedGenerationSequence).toBeUndefined();
+    expect(h.session.acceptedManagedIdentity).toBeUndefined();
+    expect(h.read).toHaveBeenCalledTimes(2);
+    expect(h.read).toHaveBeenLastCalledWith("request-read_projection", {
+      workspaceHandle: handleB,
+      workspaceId: "workspace_2",
+    });
+    await vi.waitFor(() => expect(shows(h.session)).toBe(true));
+    expect(h.session.productionSessionHandle).toBe(handleB);
+  });
+
+  it("reads the first tab's project again on the way back", async () => {
+    const h = await onA();
+    h.switchTab(tabB);
+    h.switchTab(tabA);
+    expect(h.read).toHaveBeenCalledTimes(3);
+    expect(h.read).toHaveBeenLastCalledWith("request-read_projection", {
+      workspaceHandle: handle,
+      workspaceId,
+    });
+    await vi.waitFor(() => expect(shows(h.session)).toBe(true));
+    expect(h.session.workspaceState).toEqual(initialWorkspaceState);
+  });
+
+  it("keeps a working App Mode run and clears only what the tab shows", async () => {
+    const h = await onA();
+    h.record.interruptedShellState = () => working;
+    h.session.state = working;
+    const pending = { run: 1 } as unknown as NonNullable<
+      Session["pendingAppMode"]
+    >;
+    h.session.pendingAppMode = pending;
+    h.deps.appModeLifecycle.invalidate.mockClear();
+    h.switchTab(tabB);
+    expect(h.deps.appModeLifecycle.invalidate).not.toHaveBeenCalled();
+    expect(h.session.pendingAppMode).toBe(pending);
+    expect(h.session.state).toBe(working);
+    expect(h.session.ignoreProjectionUntilGraphRefresh).toBe(false);
+    expect(h.session.cancelledProjectionSuppression).toBeUndefined();
+    expect(h.session.workspaceState).toEqual(initialWorkspaceState);
+  });
+
+  it("keeps a live film's run and its accepted identity", async () => {
+    const h = await onA();
+    h.record.managedSerialSequenceSnapshot = () => ({ live: true });
+    const identity = {} as NonNullable<Session["acceptedManagedIdentity"]>;
+    h.session.acceptedManagedIdentity = identity;
+    h.deps.appModeLifecycle.invalidate.mockClear();
+    h.switchTab(tabB);
+    expect(h.deps.appModeLifecycle.invalidate).not.toHaveBeenCalled();
+    expect(h.session.acceptedManagedIdentity).toBe(identity);
+    expect(h.session.workspaceState).toEqual(initialWorkspaceState);
+  });
+
+  it("resets once for a load that did configure", async () => {
+    const h = await onA();
+    h.deps.productionProposalDispatcher.resetAll.mockClear();
+    h.announce();
+    h.load(tabB);
+    expect(h.deps.productionProposalDispatcher.resetAll).toHaveBeenCalledTimes(
+      1,
+    );
+    expect(h.read).toHaveBeenCalledTimes(2);
+  });
+
+  it("leaves the view alone on our own write and on the same tab", async () => {
+    const h = await onA();
+    h.deps.productionProposalDispatcher.resetAll.mockClear();
+    // Our own write can open a new tab (an occupied canvas), and still is not a switch.
+    h.session.ownedGraphConfigureDepth = 1;
+    h.announce();
+    h.load(tabB);
+    h.session.ownedGraphConfigureDepth = 0;
+    h.switchTab(tabB);
+    expect(h.deps.productionProposalDispatcher.resetAll).not.toHaveBeenCalled();
+    expect(h.session.workspaceState).toBe(contextOfA);
+    expect(h.read).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not take the first load it sees for a switch", () => {
+    const h = harness({ destination: bound });
+    h.switchTab(tabA);
+    expect(h.deps.productionProposalDispatcher.resetAll).not.toHaveBeenCalled();
+    expect(h.session.productionState).toEqual({ status: "ready", projection });
+  });
+
+  it("still resets on a switch that follows a configure of a background graph", async () => {
+    const h = await onA();
+    // A background tab's graph is configured while nothing runs; no `afterLoadGraph` follows.
+    h.begin();
+    h.session.workspaceState = contextOfA;
+    h.switchTab(tabB);
+    expect(h.session.workspaceState).toEqual(initialWorkspaceState);
+    expect(h.read).toHaveBeenLastCalledWith("request-read_projection", {
+      workspaceHandle: handleB,
+      workspaceId: "workspace_2",
+    });
+  });
+
+  it("keeps a running result's graph marks, and clears an ended run's", async () => {
+    const h = await onA();
+    const mark = {} as NonNullable<Session["executedGraphRefresh"]>;
+    h.session.graphChangedDuringRun = true;
+    h.session.executedGraphRefresh = mark;
+    h.record.interruptedShellState = () => working;
+    h.session.state = working;
+    h.switchTab(tabB);
+    expect(h.session.graphChangedDuringRun).toBe(true);
+    expect(h.session.executedGraphRefresh).toBe(mark);
+
+    h.record.interruptedShellState = () => initialShellState;
+    h.switchTab(tabA);
+    expect(h.session.graphChangedDuringRun).toBe(false);
+    expect(h.session.executedGraphRefresh).toBeUndefined();
+  });
+
+  it("does not leave a film's working segment on the tab now shown", async () => {
+    const h = await onA();
+    h.record.managedSerialSequenceSnapshot = () => ({ live: true });
+    h.record.interruptedShellState = () => working;
+    h.session.state = working;
+    h.switchTab(tabB);
+    expect(h.session.state).toEqual(initialShellState);
+  });
+
+  it("asks for the shown tab's graph once on a switch, and not for another load's end", async () => {
+    const h = await onA();
+    const report = vi.spyOn(h.deps.host, "refreshGraph");
+    h.switchTab(tabB);
+    expect(report).toHaveBeenCalledTimes(1);
+    // The report reaches the Production session too, and the project is still read once.
+    expect(h.read).toHaveBeenCalledTimes(2);
+
+    // A load that configured reports its graph from its configure hooks, not at its end.
+    h.announce();
+    h.begin();
+    h.activate(tabA);
+    report.mockClear();
+    h.finish();
+    expect(report).not.toHaveBeenCalled();
+
+    // A load that leaves the same tab shown, with no configure, asks for nothing either.
+    h.switchTab(tabA);
+    expect(report).not.toHaveBeenCalled();
+  });
+
+  it("takes an unreadable host for no switch, and keeps the tab it knew", async () => {
+    const h = await onA();
+    const controller = h.deps.appModeController;
+    const readable = controller.activeWorkflow;
+    controller.activeWorkflow = () => {
+      throw new Error("unreadable");
+    };
+    h.switchTab(tabB);
+    expect(h.session.workspaceState).toBe(contextOfA);
+    controller.activeWorkflow = readable;
+    h.switchTab(tabB);
+    expect(h.session.workspaceState).toEqual(initialWorkspaceState);
+  });
+
+  it.each([
+    ["a result is shown", shownResult, 1],
+    ["a run works", working, 0],
+  ] as const)(
+    "resets the view when a load of another file configures nothing of this run while %s",
+    async (_name, state, invalidations) => {
+      const h = await onA();
+      const ownGraph = {};
+      h.session.runRootGraph = ownGraph;
+      h.record.interruptedShellState = () => state;
+      h.session.state = state;
+      h.deps.appModeLifecycle.invalidate.mockClear();
+      h.announce();
+      h.hooks.beforeConfigureGraph(undefined, undefined, undefined, {
+        graph: {},
+      });
+      h.activate(tabB);
+      h.finish();
+      expect(h.session.workspaceState).toEqual(initialWorkspaceState);
+      expect(h.deps.appModeLifecycle.invalidate).toHaveBeenCalledTimes(
+        invalidations,
+      );
+      expect(h.session.state).toEqual(
+        invalidations === 0 ? state : initialShellState,
+      );
+    },
+  );
+});
+
+describe("an edit that was not applied stays with its tab", () => {
+  const contextProjection = {
+    workspace_id: "context_of_A",
+    report_revision: 1,
+    report_fingerprint: "report",
+    prompt_fingerprint: "prompt",
+    prompt_text: "as reviewed",
+  } as unknown as SidebarWorkspaceProjection;
+  const contextOfA = {
+    status: "ready",
+    projection: contextProjection,
+  } as SidebarWorkspaceState;
+  const shownOfA = {
+    status: "projected",
+    projection: {
+      correlation: { execution_node_id: "1" },
+      prompt_text: "as reviewed",
+    },
+    transactionId: 1,
+    graphFingerprint: "whole",
+  } as unknown as ShellState;
+  const rescan = {
+    status: "ready",
+    nodeCount: 1,
+    existingGraphCompatible: true,
+    anchors: [{ executionId: "1" }],
+  };
+  type View = { onGraph(inspection: unknown, source?: string): void };
+
+  // Tab A has run a Context and the user has edited the reviewed prompt without applying it.
+  // The view is registered as `setup` does it, so the host's own graph reports reach it.
+  async function editedOnA() {
+    const h = harness({ destination: bound });
+    let view: View | undefined;
+    Object.assign(h.deps, {
+      entrySetup: {
+        setup(install: () => void) {
+          install();
+          return true;
+        },
+      },
+      host: {
+        ...h.deps.host,
+        register: (next: View) => {
+          view = next;
+        },
+      },
+    });
+    Object.assign(h.deps.appModeLifecycle, {
+      synchronizeRunSequence: vi.fn(),
+    });
+    Object.assign(h.deps.pageRegistry, { subscribe: () => vi.fn() });
+    const graph: { structure: string | undefined } = { structure: "s1" };
+    Object.assign(h.record, {
+      currentGraphProjectionIdentity: () =>
+        graph.structure === undefined
+          ? undefined
+          : {
+              graphFingerprint: "whole",
+              structureFingerprint: graph.structure,
+            },
+      releaseProjectionQuarantineIfGraphChanged: vi.fn(),
+      detachManagedSerialSequence: vi.fn(),
+      releaseProviderSession: vi.fn(),
+      projectRecoveryLeave: vi.fn(),
+      ensureProviderProjection: vi.fn(),
+      ensureBuildProvenance: vi.fn(),
+      ensureProductionWorkspace: vi.fn(),
+    });
+    (h.hooks as unknown as { setup(): void }).setup();
+    h.load(tabA);
+    await vi.waitFor(() => expect(shows(h.session)).toBe(true));
+    h.session.state = shownOfA;
+    h.session.workspaceState = contextOfA;
+    h.session.workspaceDraft = {
+      ...initialSidebarStagesDraft(contextProjection),
+      promptText: "edited by hand",
+    };
+    const report = () => view!.onGraph(rescan, "graph");
+    return { ...h, graph, report };
+  }
+
+  it("comes back with its Context, and the host's rescan leaves it", async () => {
+    const h = await editedOnA();
+    h.switchTab(tabB);
+    expect(h.session.workspaceState).toEqual(initialWorkspaceState);
+    h.switchTab(tabA);
+    expect(h.session.workspaceState).toBe(contextOfA);
+    expect(h.session.workspaceDraft?.promptText).toBe("edited by hand");
+    h.report();
+    expect(h.session.state).toBe(shownOfA);
+  });
+
+  it("comes back usable when a workspace action was in flight at the switch", async () => {
+    const h = await editedOnA();
+    h.session.workspaceState = {
+      status: "loading",
+      projection: contextProjection,
+      action: "stage_prompt",
+    };
+    h.switchTab(tabB);
+    h.switchTab(tabA);
+    // The switch aborted the action, so nothing is left that would end a kept "loading".
+    expect(h.session.workspaceState).toEqual(contextOfA);
+    expect(h.session.workspaceDraft?.promptText).toBe("edited by hand");
+    h.report();
+    expect(h.session.state).toBe(shownOfA);
+  });
+
+  it("is shown as a changed graph when the graph differs, with the text kept", async () => {
+    const h = await editedOnA();
+    h.switchTab(tabB);
+    h.graph.structure = "s2";
+    h.switchTab(tabA);
+    h.report();
+    expect(h.session.state.status).toBe("interactive");
+    expect(h.session.workspaceState).toBe(contextOfA);
+    expect(h.session.workspaceDraft?.promptText).toBe("edited by hand");
+  });
+
+  it("is held only until the graph first differs", async () => {
+    const h = await editedOnA();
+    h.switchTab(tabB);
+    h.switchTab(tabA);
+    h.report();
+    expect(h.session.state).toBe(shownOfA);
+    // The user changes a widget on the tab, and then changes it back.
+    h.graph.structure = "s2";
+    h.report();
+    expect(h.session.state.status).toBe("interactive");
+    h.graph.structure = "s1";
+    h.report();
+    expect(h.session.state).not.toBe(shownOfA);
+  });
+
+  it.each([
+    ["on leaving", undefined, "s1"],
+    ["on the way back", "s1", undefined],
+    ["both times", undefined, undefined],
+  ] as const)(
+    "counts a graph it cannot read %s as changed",
+    async (_name, leaving, returning) => {
+      const h = await editedOnA();
+      h.graph.structure = leaving === undefined ? "" : leaving;
+      h.switchTab(tabB);
+      h.graph.structure = returning === undefined ? "" : returning;
+      h.switchTab(tabA);
+      h.report();
+      expect(h.session.state.status).toBe("interactive");
+    },
+  );
+
+  it("is not kept while an App Mode run works", async () => {
+    const h = await editedOnA();
+    h.record.interruptedShellState = () => ({ status: "working" });
+    h.switchTab(tabB);
+    h.record.interruptedShellState = () => initialShellState;
+    h.switchTab(tabA);
+    expect(h.session.workspaceState).toEqual(initialWorkspaceState);
+  });
+
+  it("asks before leaving the page while only the hidden tab holds it", async () => {
+    const h = await editedOnA();
+    const workflow = { openWorkflows: [tabA, tabB] };
+    Object.assign(h.deps.app, { extensionManager: { workflow } });
+    const persistence = createProjectPersistenceSession(h.runtime);
+    const leave = () => {
+      const event = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    h.switchTab(tabB);
+    persistence.projectRecoveryObserve();
+    expect(leave()).toBe(true);
+    // The hidden tab is closed: nothing fires for it, so the question is judged when it is asked.
+    workflow.openWorkflows = [tabB];
+    expect(leave()).toBe(false);
+    persistence.projectRecoveryObserve();
+  });
+
+  it("leaves the frontends that configure on every switch as they were", async () => {
+    const h = await editedOnA();
+    h.load(tabB);
+    h.load(tabA);
+    expect(h.session.workspaceState).toEqual(initialWorkspaceState);
+    // A load that configures after being announced takes nothing with it either.
+    h.session.workspaceState = contextOfA;
+    h.announce();
+    h.load(tabB);
+    h.announce();
+    h.load(tabA);
+    expect(h.session.workspaceState).toEqual(initialWorkspaceState);
+  });
+
+  it("leaves the editor and its renewal alone", async () => {
+    const h = await editedOnA();
+    const editor = {
+      status: "ready",
+      projection: { workspaceHandle: "aw_1" },
+    } as unknown as ShellRuntime["session"]["authoringState"];
+    h.session.authoringState = editor;
+    h.record.nleStopOwnerRenewal = vi.fn();
+    h.switchTab(tabB);
+    h.switchTab(tabA);
+    expect(h.session.authoringState).toBe(editor);
+    expect(h.record.nleStopOwnerRenewal).not.toHaveBeenCalled();
+  });
+});
+
+// The longer-video plan is held by the session, not by the tab: a switch resets the view and
+// leaves `session.nleWorkspace`. What keeps tab A's plan from being started on tab B is the reset
+// of the Production state and the Start gate that reads it.
+describe("a longer-video plan stays with the tab that made it", () => {
+  const handleB = `pw_${"b".repeat(43)}`;
+  const inA = productionProjection();
+  const inB = productionProjection(fp("d"), {
+    workspace_handle: handleB,
+    workspace_id: "workspace_of_B",
+    generation_sequence: null,
+  });
+
+  // Tab A holds a plan that is imported, qualified and ready to start.
+  async function plannedOnA(other?: Destination) {
+    const h = harness({
+      destination: {
+        kind: "project",
+        workspaceHandle: handle,
+        workspaceId: inA.workspaceId,
+      },
+      other,
+      read: async (...args: unknown[]) => {
+        const target = args[1] as {
+          workspaceHandle: string;
+          workspaceId: string;
+        };
+        return {
+          ...target,
+          workspace: target.workspaceHandle === handleB ? inB : inA,
+        };
+      },
+    });
+    const planningSend = vi.fn(async () => planningProjection());
+    planningSend
+      .mockResolvedValueOnce(planningProjection())
+      .mockResolvedValueOnce(
+        planningProjection({ admission_id: "admission_owned" }),
+      )
+      .mockResolvedValueOnce(proposedProjection())
+      .mockResolvedValueOnce(
+        plan({
+          start_hold_codes: ["managed_execution_qualification_pending"],
+          startable: false,
+        }) as unknown as ReturnType<typeof planningProjection>,
+      );
+    const readinessSend = vi.fn(async () => readyReadiness());
+    const fetchApi = vi.fn();
+    const startRun = vi.fn(async () => undefined);
+    Object.assign(h.deps, {
+      api: { fetchApi },
+      productionPlanningClient: { send: planningSend },
+      managedQualificationClient: { send: readinessSend },
+      managedSequenceReattachStore: { read: () => undefined },
+      managedSequenceClient: { read: vi.fn() },
+      authoringOutputCapabilityClient: { read: vi.fn() },
+    });
+    Object.assign(h.deps.app, { graph: null });
+    Object.assign(h.deps.appModeController, {
+      fastGenerationFamily: vi.fn(async () => ({
+        turbo: "present",
+        hasSwitch: true,
+      })),
+      generationCanvas: vi.fn(async () => ({ status: "ready", values: {} })),
+    });
+    Object.assign(h.record, {
+      selectPage: vi.fn(),
+      mediaRuntimeLeaveContext: vi.fn(),
+      runProductionIntent: vi.fn(async () => undefined),
+      startNewProductionProject: vi.fn(),
+      startManagedSerialSequence: startRun,
+    });
+    const nle = createNleWorkspaceSession(h.runtime);
+    h.load(tabA);
+    await vi.waitFor(() => expect(shows(h.session)).toBe(true));
+    h.session.workspaceState = {
+      status: "ready",
+      projection: {
+        workspace_id: CONTEXT_HANDLE,
+        report_revision: 0,
+        report_fingerprint: fp("a"),
+        task_mode: "t2va",
+      },
+    } as unknown as SidebarWorkspaceState;
+    await nle.nlePrepareContext();
+    await nle.nleAdmitStoryboard("canonical_optimized_prompt");
+    await nle.nlePropose();
+    await nle.nleApproveAndImportPlan();
+    await nle.nleRequestReadiness();
+    return { ...h, nle, readinessSend, fetchApi, startRun };
+  }
+
+  // The sequence pane as the page draws it now, with the session's own gate and Start.
+  function pane(h: Awaited<ReturnType<typeof plannedOnA>>) {
+    const rendered = render(
+      createElement(NleSequencePanel, {
+        binding: bindingFixture({
+          state: h.session.nleWorkspace,
+          production: h.session.productionState,
+          actions: {
+            ...spyActions(),
+            planAlreadyGenerated: h.nle.nlePlanAlreadyGenerated,
+            sequenceStartable: h.nle.nleSequenceStartable,
+            startSequence: h.nle.nleStartSequence,
+          },
+        }),
+      }),
+    );
+    const found = {
+      startDisabled: rendered.container.querySelector<HTMLButtonElement>(
+        '[data-h3-nle-control="sequence.start"]',
+      )?.disabled,
+      noProject:
+        rendered.container.querySelector(
+          '[data-h3-nle-status="sequence-production"]',
+        ) !== null,
+    };
+    rendered.unmount();
+    return found;
+  }
+
+  it.each([
+    [
+      "with a project of its own",
+      {
+        kind: "project",
+        workspaceHandle: handleB,
+        workspaceId: "workspace_of_B",
+      } as Destination,
+    ],
+    ["without a project", undefined],
+  ])("starts nothing from it on a tab %s", async (_name, other) => {
+    const h = await plannedOnA(other);
+    // The control: on tab A the plan can start.
+    expect(pane(h)).toEqual({ startDisabled: false, noProject: false });
+
+    h.switchTab(tabB);
+    if (other !== undefined)
+      await vi.waitFor(() =>
+        expect(h.session.productionState).toMatchObject({
+          status: "ready",
+          projection: { workspaceHandle: handleB },
+        }),
+      );
+    // A's plan and its readiness are still held; only the gate keeps them from tab B.
+    expect(h.session.nleWorkspace.planning.plan).not.toBeNull();
+    expect(h.session.nleWorkspace.readiness.status).toBe("ready");
+    expect(pane(h)).toEqual({
+      startDisabled: true,
+      noProject: other === undefined,
+    });
+
+    const pressed = h.nle.nleStartSequence();
+    // The flag is absent until a question is asked: the pane asks only on `true`.
+    expect(h.session.nleWorkspace.sequence.replaceQuestion).not.toBe(true);
+    await pressed;
+    expect(h.readinessSend).toHaveBeenCalledTimes(1);
+    expect(h.startRun).not.toHaveBeenCalled();
+    expect(h.send).not.toHaveBeenCalled();
+    expect(h.fetchApi).not.toHaveBeenCalled();
   });
 });

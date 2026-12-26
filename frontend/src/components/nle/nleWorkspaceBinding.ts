@@ -38,6 +38,7 @@ import type {
   SegmentationPolicy,
 } from "../../contracts/productionPlanningCodec";
 import type { SidebarRetention } from "../../state/sidebarRetention";
+import type { ClipTransitionActions } from "./ClipTransitionPanel";
 import type { MediaToolsBinding } from "../../state/mediaRuntimeState";
 import type { SeamResult } from "../../host/hostSeams";
 import type { ProjectFileBinding } from "../../lifecycle/projectFileSession";
@@ -97,8 +98,16 @@ export type NleWorkspaceBinding = Readonly<{
     setTargetSeconds(value: number): void;
     setPlanningScript?(value: string): void;
     setPolicy(policy: SegmentationPolicy): void;
+    /** A generated transition between two clips; absent where the session cannot run one. */
+    clipTransition?: ClipTransitionActions;
     /** The plan-level join setting the next prepare asks for. */
     setSegmentJoins?(value: SegmentJoins): void;
+    /** The user's line about the subject of a text film's reference picture; sent with the next propose. */
+    setReferenceSubject?(value: string): void;
+    /** Whether a text-only film makes a reference picture first; the next prepare asks again. */
+    setReferencePicture?(value: boolean): void;
+    /** The Load Video node the film continues, or "" for none; the next prepare asks again. */
+    setOpeningVideo?(nodeId: string): void;
     /** Switch one proposal boundary between its continuous join and a cut, then propose again. */
     switchJoinBoundary?(milliseconds: number): Promise<void>;
     prepareContext(): Promise<void>;
@@ -111,6 +120,8 @@ export type NleWorkspaceBinding = Readonly<{
     approveAndImportPlan(): Promise<void>;
     createPlannedProject(): Promise<void>;
     requestReadiness(): Promise<void>;
+    /** The plan's segments are generated: Start and readiness stay off until a new import. */
+    planAlreadyGenerated?(): boolean;
     sequenceStartable(): boolean;
     startSequence(): Promise<void>;
     detachSequence(): Promise<void>;

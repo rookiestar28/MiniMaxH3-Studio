@@ -15,18 +15,29 @@ from comfyui_h3_context.adapters import perception_process as containment
 from comfyui_h3_context.core.authoring_output_protocol import OutputProtocolError
 
 
-def test_non_windows_preview_refuses_before_allocating_store(
+def test_an_unsupported_platform_preview_refuses_before_allocating_store(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     store = Mock(side_effect=AssertionError("store must remain unallocated"))
     with monkeypatch.context() as patch:
-        patch.setattr(sys, "platform", "linux")
+        patch.setattr(sys, "platform", "darwin")
         patch.setattr(preview, "RenderOutputStore", store)
         with pytest.raises(OutputProtocolError, match="preview_unavailable"):
             preview.NativeOutputPreview(
                 root=tmp_path, renderer_path=tmp_path / "renderer", probe_path=tmp_path / "probe"
             )
     store.assert_not_called()
+
+
+def test_a_linux_preview_is_constructed(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    store = Mock()
+    with monkeypatch.context() as patch:
+        patch.setattr(sys, "platform", "linux")
+        patch.setattr(preview, "RenderOutputStore", store)
+        preview.NativeOutputPreview(
+            root=tmp_path, renderer_path=tmp_path / "renderer", probe_path=tmp_path / "probe"
+        )
+    store.assert_called_once()
 
 
 def test_owned_windows_job_uses_real_loader_contract_and_assigns_before_resume(

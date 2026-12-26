@@ -302,7 +302,12 @@ class TheMeasuredPropertiesAreRecordedTests(unittest.TestCase):
         multiple = {g.name for g in declaration.GENERATORS if len(g.outputs) > 1}
         self.assertEqual(
             multiple,
-            {"authoring_render_schemas", "cross_language_surface", "supply_chain_manifest"},
+            {
+                "authoring_reference_conversion_schemas",
+                "authoring_render_schemas",
+                "cross_language_surface",
+                "supply_chain_manifest",
+            },
         )
 
     def test_one_generator_writes_shipped_python_rather_than_a_contract(self) -> None:

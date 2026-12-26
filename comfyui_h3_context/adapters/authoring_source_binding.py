@@ -38,7 +38,22 @@ _VIDEO_FROM_FILE_BACKING_FIELD = "_VideoFromFile__file"
 MAX_PENDING_AUTHORING_SOURCE_BINDINGS = 16
 AUTHORING_SOURCE_BINDING_TTL_SECONDS = 15 * 60
 MAX_CAPTURE_INPUTS = MAX_REFERENCE_IMAGES + MAX_REFERENCE_VIDEOS + 6
-MAX_AUTHORING_SOURCE_DURATION_MILLISECONDS = 30_000
+# CRITICAL: this is the wire's own source-duration range (24 hours), not a length limit. The one
+# length authority is the registry's accepted length (`core.length.MAX_ACCEPTED_MILLISECONDS`),
+# applied by the reference set and by `initialize`; a capture ceiling below it would drop a source
+# the editor can still refuse with its own closed code. A test ties this value to the codec's range.
+MAX_AUTHORING_SOURCE_DURATION_MILLISECONDS = 86_400_000
+# The closed refusals capture itself may publish for a video it cannot offer.
+CAPTURE_REFUSAL_CODES: frozenset[str] = frozenset(
+    {
+        "reference_copy_too_large",
+        "reference_codec_unsupported",
+        "reference_container_unsupported",
+    }
+)
+# `_admit_path` is asked only for the path, containment and identity; the size is read from the
+# same stat and compared by the caller, so an over-cap file is refused without being read.
+_STAT_ONLY_BOUND = 1 << 62
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -148,9 +163,28 @@ class AuthoringSourceBindingReceipt(ABC):
 
         return None
 
+    def _refusal_for(self, _source_id: str) -> str | None:
+        """Return the closed refusal code capture recorded for one source, else `None`."""
+
+        return None
+
     @abstractmethod
     def _release_sources(self) -> None:
         """Drop every implementation-owned runtime reference; must be idempotent."""
+
+    def renew(self) -> None:
+        """A use of the owning workspace keeps the copies this receipt holds in memory."""
+
+        # CRITICAL: take no lifecycle lock here. The workspace calls this under its registry lock,
+        # and an export holds the lifecycle lock while it asks for the registry lock
+        # (`acquire_render_job_sources`), so locking here would hang both threads for good.
+        # Nothing needs it: each copy renews under the pool's own lock, and a released copy has
+        # no pixels left to renew.
+        self._renew_sources()
+
+    def _renew_sources(self) -> None:
+        # File-backed sources have no lifetime of their own.
+        return None
 
     def release(self) -> None:
         with self._lifecycle_lock:
@@ -402,7 +436,7 @@ class _PathBackedAuthoringVideoSource:
 
 
 class _PathBackedReceipt(AuthoringSourceBindingReceipt):
-    __slots__ = ("_capabilities", "_durations", "_sources")
+    __slots__ = ("_capabilities", "_durations", "_refusals", "_sources")
 
     def __init__(
         self,
@@ -412,11 +446,13 @@ class _PathBackedReceipt(AuthoringSourceBindingReceipt):
         capabilities: dict[str, RuntimeVideoCapability],
         sources: dict[str, _PathBackedAuthoringVideoSource],
         durations: dict[str, int],
+        refusals: dict[str, str] | None = None,
     ) -> None:
         super().__init__(exact_registry=exact_registry, generation=generation)
         self._capabilities = capabilities
         self._sources = sources
         self._durations = durations
+        self._refusals = {} if refusals is None else refusals
 
     def _capability_for(self, source_id: str) -> RuntimeVideoCapability:
         try:
@@ -440,12 +476,20 @@ class _PathBackedReceipt(AuthoringSourceBindingReceipt):
             return None
         return self._durations.get(source_id)
 
+    def _refusal_for(self, source_id: str) -> str | None:
+        # A source that has a duration is never refused; a refusal needs no live file because it
+        # names the capture-time fact (the file's size, or what the probe could not read).
+        if source_id in self._durations:
+            return None
+        return self._refusals.get(source_id)
+
     def _release_sources(self) -> None:
         for source in self._sources.values():
             source.release()
         self._sources.clear()
         self._capabilities.clear()
         self._durations.clear()
+        self._refusals.clear()
 
 
 def _probe_path_backed_authoring_duration(source: object) -> int | None:
@@ -467,11 +511,19 @@ def _probe_path_backed_authoring_duration(source: object) -> int | None:
                 or source._path is None
             ):
                 return None
-            duration = adapter.probe_authoring_source_duration(
+            # IMPORTANT: capture asks only how long the file is (`probe_reference_duration`). The
+            # preview's bounds (size, container, codec, frame rate, 30 s) are the preview's own and
+            # must never decide here whether the editor offers a reference video.
+            duration = adapter.probe_reference_duration(
                 source_path=source._path,
                 deadline=time.monotonic() + 30.0,
             )
-    except (AVMediaAdapterError, OSError, RuntimeError, TypeError, ValueError):
+    except AVMediaAdapterError as exc:
+        # A closed refusal is published only for the file the probe actually read.
+        if exc.code in CAPTURE_REFUSAL_CODES and source.current():
+            raise AuthoringSourceBindingError(exc.code) from None
+        return None
+    except (OSError, RuntimeError, TypeError, ValueError):
         return None
     # CRITICAL: duration may authorize timed-source admission. Revalidate the exact file after the
     # subprocess window; otherwise a replaced source could borrow the probed file's authority.
@@ -548,6 +600,7 @@ class PathBackedComfyVideoFromFileV1Factory:
         }
         admitted_sources: dict[str, _PathBackedAuthoringVideoSource] = {}
         durations: dict[str, int] = {}
+        refusals: dict[str, str] = {}
         seen: set[str] = set()
         aggregate_authority_bytes = 0
         authority = self._type_authority or load_comfy_video_input_type_authority()
@@ -592,8 +645,15 @@ class PathBackedComfyVideoFromFileV1Factory:
                 root, path, file_identity = _admit_path(
                     backing,
                     input_root=root,
-                    maximum_bytes=self._max_source_bytes,
+                    maximum_bytes=_STAT_ONLY_BOUND,
                 )
+                if file_identity.size > self._max_source_bytes:
+                    # CRITICAL: the stat alone decides. The file is never opened, read, copied,
+                    # hashed or handed to a process, so no source object exists for it; the editor
+                    # shows the closed code instead of a source it cannot offer.
+                    refusals[source_id] = "reference_copy_too_large"
+                    capabilities[source_id] = RuntimeVideoCapability.UNAVAILABLE
+                    continue
                 authority_bytes = len(os.fsencode(str(path))) + len(source_id.encode("utf-8")) + 128
                 if authority_bytes > self._max_authority_bytes:
                     raise ValueError("authority bytes exceeded")
@@ -613,6 +673,10 @@ class PathBackedComfyVideoFromFileV1Factory:
             capabilities[source_id] = RuntimeVideoCapability.AVAILABLE
             try:
                 duration = self._duration_probe(source)
+            except AuthoringSourceBindingError as exc:
+                duration = None
+                if exc.code in CAPTURE_REFUSAL_CODES:
+                    refusals[source_id] = exc.code
             except Exception:  # noqa: BLE001 - an optional probe can never break source capture.
                 duration = None
             if (
@@ -628,6 +692,7 @@ class PathBackedComfyVideoFromFileV1Factory:
             capabilities=capabilities,
             sources=admitted_sources,
             durations=durations,
+            refusals=refusals,
         )
 
 
@@ -662,6 +727,13 @@ class _RuntimeReceipt(AuthoringSourceBindingReceipt):
 
     def _duration_for(self, source_id: str) -> int | None:
         return self._video._duration_for(source_id)
+
+    def _refusal_for(self, source_id: str) -> str | None:
+        return self._video._refusal_for(source_id)
+
+    def _renew_sources(self) -> None:
+        for image in tuple(self._images.values()):
+            image.renew()
 
     def _release_sources(self) -> None:
         self._video.release()
@@ -1025,6 +1097,26 @@ def authoring_source_duration_milliseconds(
     return duration
 
 
+def authoring_source_refusal_code(
+    receipt: AuthoringSourceBindingReceipt | None,
+    source_id: str,
+) -> str | None:
+    """Return only a closed capture refusal code from one live opaque receipt."""
+
+    if (
+        not isinstance(receipt, AuthoringSourceBindingReceipt)
+        or receipt.released
+        or type(source_id) is not str
+        or _IDENTIFIER.fullmatch(source_id) is None
+    ):
+        return None
+    try:
+        code = receipt._refusal_for(source_id)
+    except (AuthoringSourceBindingError, OSError, RuntimeError, TypeError, ValueError):
+        return None
+    return code if type(code) is str and code in CAPTURE_REFUSAL_CODES else None
+
+
 def claim_transferred_authoring_source(
     receipt: AuthoringSourceBindingReceipt,
     source_id: str,
@@ -1125,8 +1217,10 @@ __all__ = [
     "PathBackedComfyVideoFromFileV1Factory",
     "ProcessLocalAuthoringSourceBindingStore",
     "RuntimeVideoCapability",
+    "CAPTURE_REFUSAL_CODES",
     "authoring_source_preview_capability",
     "authoring_source_duration_milliseconds",
+    "authoring_source_refusal_code",
     "capture_process_authoring_sources",
     "claim_exact_authoring_source",
     "claim_process_authoring_sources",

@@ -104,6 +104,60 @@ describe("B-M1605-COPY-01 plain reason tables", () => {
       );
   });
 
+  // After a longer video the tab holds one segment's workflow. A tab that was never saved is the
+  // only copy of the user's own, so each sentence names the way with a file and the way without.
+  it("never tells a reader without a file to close the tab, in every locale", () => {
+    const branches = {
+      en: ["If you have your own workflow as a file", "Without a file, keep"],
+      "zh-TW": [
+        "如果你自己的工作流程有存成檔案",
+        "沒有檔案的話，請保留這個分頁",
+      ],
+      "zh-CN": [
+        "如果你自己的工作流有保存成文件",
+        "没有文件的话，请保留这个标签页",
+      ],
+    } as const;
+    for (const locale of LOCALES)
+      for (const [kind, code] of [
+        ["readiness", "generation_authority_closed"],
+        ["sequence", "generation_authority_closed"],
+        ["planning", "planning_context_from_run"],
+      ] as const)
+        for (const branch of branches[locale])
+          expect(
+            plainReason(locale, kind, code),
+            `${locale} ${kind}`,
+          ).toContain(branch);
+  });
+
+  // A later segment's graph may have no place for the user's media, so the way without a file is a
+  // new tab. Create planned project shows only after Prepare planning context is refused, so a
+  // sentence that names it names that step first.
+  it("sends a reader without a file to a new tab, in every locale", () => {
+    const steps = {
+      en: [
+        "Start H3 App Mode",
+        "Prepare planning context",
+        "Create planned project",
+      ],
+      "zh-TW": ["啟動 H3 App Mode", "準備規劃情境", "建立規劃專案"],
+      "zh-CN": ["启动 H3 App Mode", "准备规划上下文", "创建规划项目"],
+    } as const;
+    for (const locale of LOCALES) {
+      const [appMode, prepare, create] = steps[locale];
+      expect(
+        plainReason(locale, "planning", "planning_context_from_run"),
+      ).toContain(appMode);
+      for (const kind of ["readiness", "sequence"] as const) {
+        const text = plainReason(locale, kind, "generation_authority_closed");
+        expect(text, `${locale} ${kind}`).toContain(appMode);
+        expect(text.indexOf(prepare)).toBeGreaterThan(-1);
+        expect(text.indexOf(create)).toBeGreaterThan(text.indexOf(prepare));
+      }
+    }
+  });
+
   it("falls back to a plain sentence instead of an unknown code", () => {
     for (const locale of LOCALES)
       for (const kind of [

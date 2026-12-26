@@ -48,6 +48,7 @@ from ..core.evidence import (
     Uncertainty,
     UncertaintyKind,
 )
+from ..core.media_host_class import HostClass, running_host_class
 from ..core.normalization import RawContextRequest, normalize_request
 from ..core.perception_execution import (
     AUDIO_PROFILE,
@@ -539,7 +540,8 @@ def execute_perception(
     request: RawContextRequest | None = None,
 ) -> QualifiedPerceptionResult:
     # CRITICAL: unsupported platforms must refuse before probes, media decoding or worker IO.
-    if os.name != "nt":
+    # CRITICAL: qualified on windows-x86_64 only; `os.name` alone admits ARM64 Windows.
+    if os.name != "nt" or running_host_class() is not HostClass.WINDOWS_X86_64:
         raise PerceptionExecutionError("unsupported_platform")
     with _LOCK:
         binding = _BINDING

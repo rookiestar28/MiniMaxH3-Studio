@@ -13,7 +13,7 @@ import {
   initialNlePlanningState,
   initialNleReadinessState,
 } from "../state/nleWorkspaceState";
-import { sidebarStagesAuthority } from "../components/SidebarStages";
+import { forgetClosedEdits, hasUnappliedPrompt } from "./tabKeptEdit";
 import type { ShellRuntime } from "./shellSession";
 import { draftContent } from "./draftContent";
 import { createUnsavedDraftGuard } from "./unsavedDraftGuard";
@@ -208,20 +208,18 @@ export function createProjectPersistenceSession(ctx: ShellRuntime) {
         document.visibilityState === "visible",
     });
   }
-  function reviewedPromptEdited(): boolean {
-    const state = session.workspaceState,
-      draft = session.workspaceDraft;
-    const projection =
-      state.status === "awaiting" ? undefined : state.projection;
-    if (projection === undefined || draft === undefined) return false;
+  // An edit of the reviewed prompt that was not applied, on the tab shown or kept by a hidden one.
+  // A closed tab fires no load, so the kept ones are dropped here, where the answer is used.
+  function unappliedEdit(): boolean {
+    forgetClosedEdits(session.keptEdits, session.readOpenWorkflows?.());
     return (
-      draft.authority === sidebarStagesAuthority(projection) &&
-      draft.promptText !== projection.prompt_text
+      hasUnappliedPrompt(session.workspaceState, session.workspaceDraft) ||
+      session.keptEdits.size > 0
     );
   }
   const guard = createUnsavedDraftGuard({
     content: () => draftContent(planning(), file?.binding().state.title ?? ""),
-    unsavedElsewhere: reviewedPromptEdited,
+    unsavedElsewhere: unappliedEdit,
   });
   async function refreshRetained() {
     const result = await deps.retainedAssetsClient?.send({ intent: "list" });

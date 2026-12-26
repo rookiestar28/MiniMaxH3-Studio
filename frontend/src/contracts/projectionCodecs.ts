@@ -5,6 +5,7 @@ import {
   productShellHostProfileKeys as hostKeys,
   productShellProjectionKeys as rootKeys,
 } from "./generatedSurface";
+import { POSIX_ABSOLUTE_PATH } from "./posixPathPattern";
 
 export type ProductShellBinding = {
   asset_id: string;
@@ -57,8 +58,14 @@ const fieldId = /^h3\.[a-z0-9_.-]{1,191}$/;
 const fingerprint = /^sha256:[0-9a-f]{64}$/;
 const version = /^[0-9]+(?:\.[0-9]+){1,3}(?:[-+][A-Za-z0-9.-]+)?$/;
 const revision = /^[0-9a-f]{40}$/;
-const sensitive =
-  /https?:\/\/[^\s<>"']+|file:\/\/[^\s<>"']+|\b(?:authorization\s*[:=]\s*)?bearer\s+[^\s,;]+|\b(?:authorization|api[_-]?key|apikey|password|s(?:ecret)|token|sig|x-amz-[a-z0-9-]*)\s*[:=]\s*[^\s,;]+|(?:[A-Za-z]:[\\/]|\/(?:home|mnt|tmp|var|Users|private|workspace)\/)[^\s,;]+/i;
+const sensitive = new RegExp(
+  [
+    /https?:\/\/[^\s<>"']+|file:\/\/[^\s<>"']+|\b(?:authorization\s*[:=]\s*)?bearer\s+[^\s,;]+|\b(?:authorization|api[_-]?key|apikey|password|s(?:ecret)|token|sig|x-amz-[a-z0-9-]*)\s*[:=]\s*[^\s,;]+|[A-Za-z]:[\\/][^\s,;]+/
+      .source,
+    POSIX_ABSOLUTE_PATH,
+  ].join("|"),
+  "i",
+);
 
 function object(value: unknown, field: string): Record<string, unknown> {
   if (value === null || typeof value !== "object" || Array.isArray(value)) {

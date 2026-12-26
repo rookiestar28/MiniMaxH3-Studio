@@ -1200,9 +1200,13 @@ def _start_host(
             }
         )
     if enable_h2_canary:
+        canary_ffmpeg = shutil.which("ffmpeg")
+        if canary_ffmpeg is None:
+            raise HostBlockedError("the H2 canary requires the local ffmpeg executable")
         environment.update(
             {
                 "H3_CONTEXT_HOST_H2_CANARY": "1",
+                "H3_CONTEXT_H2_CANARY_FFMPEG": str(Path(canary_ffmpeg).resolve()),
                 "H3_CONTEXT_H2_CANARY_ROOT": str(base_root / "h2-canary"),
             }
         )

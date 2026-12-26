@@ -1,0 +1,10 @@
+{
+  "lease_source_end_frame_max": 1800,
+  "lease_source_start_frame_max": 1799,
+  "max_landmarks": 5400,
+  "max_landmarks_per_asset": 1800,
+  "production_frame_ceiling": 512,
+  "qualified_max_duration_ms_per_segment": 30000,
+  "qualified_max_input_fps": 60,
+  "retained_frame_ceiling": 512
+}

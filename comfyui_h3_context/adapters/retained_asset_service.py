@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import atexit
+import logging
 import re
 import threading
 import time
@@ -26,6 +27,7 @@ from .authoring_source_binding import (
 )
 from .authoring_video_facts import AuthoringVideoFacts
 from .av_reconstruction_media import AVMediaAdapterError, QualifiedAVMediaAdapter
+from .clip_transition_claim import ClipTransitionOutputClaim
 from .comfyui_media_runtime import current_authorized_media_runtime, media_runtime_lease
 from .comfyui_production_workspace import ProductionWorkbenchError, ProductionWorkspaceRegistry
 from .recovery_owner import RecoveryOwner, RecoveryOwnerPort
@@ -143,6 +145,11 @@ class _Cancellation:
         return self._cancelled()
 
 
+_LOGGER = logging.getLogger(__name__)
+#: The store's refusals that mean there is no room left.
+_FULL_CODES = frozenset({"quota_assets", "quota_bytes", "quota_owners"})
+
+
 class RetainedAssetService:
     def __init__(
         self,
@@ -254,6 +261,54 @@ class RetainedAssetService:
                 except BaseException:
                     use.release()
                     raise
+
+    def keep_transition(
+        self,
+        claim: ClipTransitionOutputClaim,
+        *,
+        deadline: float,
+        cancelled: Callable[[], bool] = lambda: False,
+        admitted_owner: RecoveryOwner | None = None,
+    ) -> str:
+        """Keep a placed transition's video while Keep verified media is on.
+
+        Answers ``kept``, ``off``, ``full`` or ``unavailable`` and never raises: the video is in the
+        editor already, so keeping it cannot fail that request.
+        """
+
+        try:
+            with self._lock:
+                store = self._qualified_store(admitted_owner)
+                catalog = store.read()
+                if not catalog.enabled:
+                    return "off"
+                with self._lease():
+                    adapter = self._media_runtime()
+                    if type(adapter) is not QualifiedAVMediaAdapter:
+                        return "unavailable"
+                    source = stage_retention_source(
+                        claim=claim,
+                        owner_id=store.owner_id,
+                        media_adapter=adapter,
+                        scratch_root=adapter._scratch_root,
+                        deadline=deadline,
+                        cancelled=cancelled,
+                    )
+                    try:
+                        store.admit(
+                            source,
+                            expected_revision=catalog.revision,
+                            deadline=deadline,
+                            cancelled=cancelled,
+                        )
+                    finally:
+                        source.release()
+                return "kept"
+        except RetainedAssetError as error:
+            return "full" if error.code in _FULL_CODES else "unavailable"
+        except Exception:
+            _LOGGER.warning("h3.retained_assets.transition_not_kept")
+            return "unavailable"
 
     def adopt_project_source(self, use: RetainedAssetUse, project_id: str) -> None:
         with self._lock:
@@ -439,7 +494,9 @@ class RetainedAssetService:
             with self._lock:
                 self._qualified_store(admitted_owner)
                 check_retention_budget(deadline, cancelled)
-                if not use.source.current():
+                # Both: `current()` sees a use released during the preview, which the borrower
+                # outlives by design, and the borrower reads the working copy the body came from.
+                if not use.source.current() or not borrower.current():
                     raise RetainedAssetError("source_stale")
             return body, facts.embedded_audio.disposition
         except (AuthoringSourceBindingError, AVMediaAdapterError, MediaRuntimeBusy) as error:

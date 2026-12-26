@@ -8,6 +8,7 @@ from typing import Any
 import pytest
 
 from comfyui_h3_context.core.composition_contract import (
+    MAX_LANDMARKS_PER_ASSET,
     PublicCompositionSnapshot,
     decode_public_snapshot,
     public_snapshot_fingerprint,
@@ -22,6 +23,7 @@ from comfyui_h3_context.core.nle_authoring_contract import (
 )
 from comfyui_h3_context.core.timeline_authoring import NleCommand, NleCommandKind
 from comfyui_h3_context.core.timeline_history_v2 import (
+    MAX_HISTORY_BYTES_V2,
     TimelineHistoryStateV2,
     TimelineHistoryV2Error,
     apply_timeline_transaction_v2,
@@ -260,7 +262,7 @@ def test_v2_capacity_refusal_is_atomic_and_v1_schema_is_rejected() -> None:
         apply_timeline_transaction_v2(state, v1)
 
 
-@pytest.mark.parametrize("frame_count", [257, 512])
+@pytest.mark.parametrize("frame_count", [257, 512, 1_800])
 def test_v2_dense_source_landmarks_survive_insert_replay_undo_and_redo(
     frame_count: int,
 ) -> None:
@@ -324,3 +326,70 @@ def test_v2_dense_source_landmarks_survive_insert_replay_undo_and_redo(
     redone, _ = apply_timeline_transaction_v2(undone, transaction(undone, "dense-v2-redo", redo))
     assert redone.authoring.clips == inserted.authoring.clips
     assert len(redone.authoring.assets[0].landmarks) == frame_count
+
+
+def _maximal_pool_history() -> tuple[TimelineHistoryStateV2, dict[str, Any]]:
+    """Three videos at the per-asset bound: the shallowest undo depth the editor can reach."""
+
+    source = fixture_snapshot()
+    primary = source.assets[0].to_wire()
+    assets: list[dict[str, Any]] = []
+    for index in range(3):
+        asset = copy.deepcopy(primary)
+        asset["asset_id"] = f"dense-v2-{index}"
+        asset["source_frame_count"] = MAX_LANDMARKS_PER_ASSET
+        asset["source_sample_count"] = MAX_LANDMARKS_PER_ASSET * 2_000
+        asset["landmarks"] = [
+            {"frame_index": frame, "pts": frame * 512, "dts": frame * 512, "duration_ticks": 512}
+            for frame in range(MAX_LANDMARKS_PER_ASSET)
+        ]
+        assets.append(asset)
+    wire = source.to_wire()
+    wire["assets"] = assets
+    wire["clips"] = []
+    wire["public_fingerprint"] = public_snapshot_fingerprint(wire)
+    snapshot = decode_public_snapshot(wire)
+    authoring = create_nle_authoring_state(
+        project_id=snapshot.project_id,
+        workspace_handle=snapshot.workspace_handle,
+        workspace_revision=snapshot.workspace_revision,
+        timeline_revision=snapshot.timeline_revision,
+        edit_capacity_frames=3_600,
+        assets=snapshot.assets,
+        tracks=snapshot.tracks,
+        clips=(),
+        audio_extension=snapshot.audio_extension,
+        blockers=snapshot.blockers,
+    )
+    return TimelineHistoryStateV2.initialize(authoring), source.clips[0].to_wire()
+
+
+def test_v2_history_at_the_maximal_pool_evicts_by_bytes_oldest_first() -> None:
+    # CRITICAL: a project at the per-asset bound keeps fewer undo steps than a short one, because
+    # the history is bounded by bytes. The state never refuses an edit and never loses the
+    # current timeline; only the oldest entries leave.
+    state, clip_template = _maximal_pool_history()
+    # Eleven entries fit three maximal videos, so twenty edits must evict.
+    edits = 20
+    for index in range(edits):
+        clip = copy.deepcopy(clip_template)
+        clip.update(
+            {
+                "clip_id": f"dense-v2-clip-{index}",
+                "asset_id": f"dense-v2-{index % 3}",
+                "start_frame": index,
+                "duration_frames": 1,
+                "source_start_frame": 0,
+            }
+        )
+        insert = NleCommand(NleCommandKind.INSERT_ASSET_CLIP, {"clip": clip})
+        state, _ = apply_timeline_transaction_v2(
+            state, transaction(state, f"dense-{index}", insert)
+        )
+
+    assert len(state.authoring.clips) == edits
+    assert 1 <= len(state.undo_entries) < edits
+    assert state.undo_entries[-1].sequence == edits
+    sequences = [entry.sequence for entry in state.undo_entries]
+    assert sequences == sorted(sequences) and sequences[0] > 1
+    assert sum(entry.byte_size() for entry in state.undo_entries) <= MAX_HISTORY_BYTES_V2

@@ -312,6 +312,13 @@ class CompositeAuthoringSourceBindingReceipt(AuthoringSourceBindingReceipt):
             return source.duration_milliseconds if source.current() else None
         return None if self._base is None else self._base._duration_for(source_id)
 
+    def _renew_sources(self) -> None:
+        # The Context's stills sit in the base receipt. Read it once: no lock is held here, and
+        # a release clears it.
+        base = self._base
+        if base is not None:
+            base.renew()
+
     def _release_sources(self) -> None:
         if self._owns_base and self._base is not None:
             self._base.release()

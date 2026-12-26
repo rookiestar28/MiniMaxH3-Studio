@@ -17,7 +17,7 @@
   "properties": {
     "schema": {"const": "h3-context-supply-chain/1"},
     "version": {"const": 1},
-    "frontend_lock_package_count": {"const": 156},
+    "frontend_lock_package_count": {"const": 157},
     "license_inventory": {"$ref": "#/$defs/digest_ref"},
     "spdx": {
       "type": "object",

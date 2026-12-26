@@ -239,9 +239,10 @@ def _raise_sites() -> tuple[dict[str, set[str]], set[tuple[str, str, str]]]:
     return literals, dynamic
 
 
-# Thirteen raise sites build their code at run time. Each was read on 2026-12-09: a field name, a
-# forwarded `.code`, a value of the media adapter's status map, or one f-string. None takes text
-# from outside the package. A new run-time site fails this test until it is read and listed here.
+# Fourteen raise sites build their code at run time. Thirteen were read on 2026-12-09: a field name,
+# a forwarded `.code`, a value of the media adapter's status map, or one f-string. The fourteenth,
+# read on 2026-12-22, takes one of two closed reference refusals. None takes text from outside the
+# package. A new run-time site fails this test until it is read and listed here.
 REVIEWED_RUN_TIME_SITES = {
     ("media", "adapters/av_reconstruction_media.py", "AVMediaAdapterError(code)"),
     ("media", "adapters/av_reconstruction_media.py", "AVMediaAdapterError(exc.code)"),
@@ -249,6 +250,15 @@ REVIEWED_RUN_TIME_SITES = {
         "media",
         "adapters/av_reconstruction_media.py",
         'AVMediaAdapterError(f"seam_admission:{exc.args[0]}")',
+    ),
+    # `reference_probe_refusal_code` returns one of two closed codes,
+    # `reference_codec_unsupported` or `reference_container_unsupported`, with no text from
+    # outside. Only the duration probe of a reference video being captured reaches this site, never
+    # an assembly.
+    (
+        "media",
+        "adapters/av_reconstruction_media.py",
+        "AVMediaAdapterError(reference_probe_refusal_code(head))",
     ),
     ("transport", "adapters/av_reconstruction_media.py", "AVTransportError(code)"),
     ("store", "adapters/av_reconstruction_store.py", "AVStoreError(exc.code)"),
@@ -267,7 +277,7 @@ def test_every_raise_site_code_is_allowlisted_or_reviewed() -> None:
         allowed = m26_assembly_failure._ALLOWED[family]
         assert codes <= allowed, sorted(codes - allowed)
         assert allowed - codes <= MAP_VALUE_CODES.get(family, set()), sorted(allowed - codes)
-    # Thirteen call sites, seven distinct source texts.
+    # Fourteen call sites, eight distinct source texts.
     assert {(family, file, text) for family, file, text in dynamic} == REVIEWED_RUN_TIME_SITES
 
 

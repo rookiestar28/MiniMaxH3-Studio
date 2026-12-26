@@ -37,7 +37,7 @@ for (const locale of ["en", "zh-TW", "zh-CN"]) {
       .locator('[data-h3-media-tools-action="download"]')
       .getAttribute("href");
     expect(releasePage).toMatch(
-      /^https:\/\/github\.com\/GyanD\/codexffmpeg\/releases\/tag\/[^/]+$/,
+      /^https:\/\/github\.com\/BtbN\/FFmpeg-Builds\/releases\/tag\/[^/]+$/,
     );
     await expect(panel).toContainText(releasePage!.split("/").at(-1)!);
     const checksum = await card

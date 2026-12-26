@@ -331,9 +331,10 @@ class TimelineHistoryStateV2:
 
 
 def _byte_size(value: Mapping[str, object]) -> int:
-    # CRITICAL: admitted video assets can contain 512 timing landmarks. The generic canonicalizer
-    # caps arrays at 256 items, so using it for storage accounting rejects valid V2 edits before
-    # the explicit byte quota can bound them. Measure the complete strict-JSON wire instead.
+    # CRITICAL: admitted video assets can contain up to MAX_LANDMARKS_PER_ASSET timing landmarks.
+    # The generic canonicalizer caps arrays at 256 items, so using it for storage accounting
+    # rejects valid V2 edits before the explicit byte quota can bound them. Measure the complete
+    # strict-JSON wire instead.
     try:
         encoded = json.dumps(
             value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False

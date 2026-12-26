@@ -543,6 +543,29 @@ describe("one bounded managed-sequence reattach pointer", () => {
     expect(storage.length).toBe(0);
   });
 
+  it("keeps the opening video's fingerprint with the pointer, and only a fingerprint", () => {
+    const storage = memoryStorage();
+    const store = createManagedSequenceReattachStore(storage, () => 1_000);
+    const pointer = {
+      parentSequenceId,
+      readAuthorityFingerprint: fingerprint("2"),
+      expiresAtEpochMs: 10_000,
+    };
+
+    store.replace({ ...pointer, openingSourceFingerprint: fingerprint("9") });
+    expect(store.read()?.openingSourceFingerprint).toBe(fingerprint("9"));
+
+    store.replace(pointer);
+    expect(Object.hasOwn(store.read()!, "openingSourceFingerprint")).toBe(
+      false,
+    );
+
+    expect(
+      store.replace({ ...pointer, openingSourceFingerprint: "clips/mine.mp4" }),
+    ).toBe(false);
+    expect(storage.length).toBe(0);
+  });
+
   it("stores the pointer synchronously before a first queue effect can run", async () => {
     const storage = memoryStorage();
     const store = createManagedSequenceReattachStore(storage, () => 1_000);
@@ -1645,6 +1668,153 @@ describe("managed serial sequence runner", () => {
     expect(startChild).not.toHaveBeenCalled();
   });
 
+  const openingSource = {
+    locator: "clips/mine.mp4",
+    source_identity: {
+      schema: "h3.context.input_geometry.receipt.v3" as const,
+      kind: "video" as const,
+      receipt_handle: `ig_${"r".repeat(40)}`,
+      source_fingerprint: fingerprint("9"),
+    },
+  };
+
+  it.each([
+    { predecessor: fingerprint("9"), accepted: true },
+    { predecessor: null, accepted: false },
+    { predecessor: fingerprint("8"), accepted: false },
+  ])(
+    "prepares segment 1 of a continued video against its fingerprint: $predecessor",
+    async ({ predecessor, accepted }) => {
+      const sent: { action: string; payload: Record<string, unknown> }[] = [];
+      const parentClient = {
+        send: vi.fn(
+          async (
+            _id: string,
+            action: string,
+            payload: Record<string, unknown>,
+          ) => {
+            sent.push({ action, payload });
+            if (action === "authorize_sequence")
+              return mutationResult(0, "authorized");
+            if (action === "start_sequence") return mutationResult(1, "active");
+            if (action === "prepare_sequence_child")
+              return mutationResult(2, "active", {
+                ...execution("segment.1", 2),
+                predecessorTerminalFingerprint: predecessor,
+              });
+            if (action === "fail_prepared_child")
+              return mutationResult(3, "paused_failure");
+            throw new Error(`unexpected ${action}`);
+          },
+        ),
+        read: vi.fn(),
+      };
+      const store = createManagedSequenceReattachStore(
+        memoryStorage(),
+        () => 1_000,
+      );
+      const resolveChild = vi.fn(async () => {
+        throw new Error("stop at the child");
+      });
+      const runner = createManagedSerialSequenceRunner({
+        parentClient,
+        coordinatorClient: { send: vi.fn() },
+        reattachStore: store,
+        startChild: vi.fn(),
+        resolveChild,
+      });
+
+      await expect(
+        runner.start({ ...startIntent, openingSource }),
+      ).rejects.toThrow(
+        accepted ? "stop at the child" : "child_authority_mismatch",
+      );
+
+      expect(resolveChild).toHaveBeenCalledTimes(accepted ? 1 : 0);
+      const payloadOf = (action: string) =>
+        sent.find((call) => call.action === action)!.payload;
+      expect(payloadOf("start_sequence").opening_source).toEqual(openingSource);
+      // The request still names no predecessor: segment 1 has none.
+      expect(
+        payloadOf("prepare_sequence_child").predecessor_terminal_fingerprint,
+      ).toBeNull();
+      expect(store.read()?.openingSourceFingerprint).toBe(fingerprint("9"));
+    },
+  );
+
+  it.each([
+    { stored: fingerprint("9"), answered: fingerprint("9"), accepted: true },
+    { stored: fingerprint("9"), answered: fingerprint("8"), accepted: false },
+    // A run without a video stores no member and names no predecessor, as before.
+    { stored: undefined, answered: null, accepted: true },
+    { stored: undefined, answered: fingerprint("9"), accepted: false },
+  ])(
+    "prepares segment 1 after a reload against the stored $stored, answered $answered",
+    async ({ stored, answered, accepted }) => {
+      const store = createManagedSequenceReattachStore(
+        memoryStorage(),
+        () => 1_000,
+      );
+      store.replace({
+        parentSequenceId,
+        readAuthorityFingerprint: fingerprint("2"),
+        expiresAtEpochMs: 10_000,
+        ...(stored === undefined ? {} : { openingSourceFingerprint: stored }),
+      });
+      const retained = detachedProjection();
+      const waiting: ManagedSequenceProjection = {
+        ...retained,
+        activeSegmentId: null,
+        slots: retained.slots.map((slot) => ({
+          ...slot,
+          state: "pending" as const,
+          eligibleExecutionFingerprint: null,
+          childRunHandle: null,
+          childStateFingerprint: null,
+          graphFingerprint: null,
+          compiledPromptFingerprint: null,
+          canvasWriteFingerprint: null,
+          queuePromptId: null,
+        })),
+      };
+      const parentClient = {
+        send: vi.fn(async (_id: string, action: string) => {
+          if (action === "resume_sequence") return mutationResult(7, "active");
+          if (action === "prepare_sequence_child")
+            return mutationResult(8, "active", {
+              ...execution("segment.1", 8),
+              predecessorTerminalFingerprint: answered,
+            });
+          if (action === "fail_prepared_child")
+            return mutationResult(9, "paused_failure");
+          throw new Error(`unexpected ${action}`);
+        }),
+        read: vi.fn(async () => ({ status: 200, projection: waiting })),
+      };
+      const resolveChild = vi.fn(async () => {
+        throw new Error("stop at the child");
+      });
+      const runner = createManagedSerialSequenceRunner({
+        parentClient: parentClient as never,
+        coordinatorClient: { send: vi.fn() },
+        reattachStore: store,
+        startChild: vi.fn(),
+        resolveChild,
+      });
+
+      await runner.reattach();
+      await expect(
+        runner.resume({
+          activeWorkflowFingerprint: fingerprint("8"),
+          ownedProjectionFingerprint: fingerprint("7"),
+        }),
+      ).rejects.toThrow(
+        accepted ? "stop at the child" : "child_authority_mismatch",
+      );
+      expect(resolveChild).toHaveBeenCalledTimes(accepted ? 1 : 0);
+    },
+  );
+
   it("reattaches read-first to only the exact retained prompt and performs no mutation or queue", async () => {
     const store = createManagedSequenceReattachStore(
       memoryStorage(),
@@ -2446,6 +2616,119 @@ describe("managed ambiguous invocation reporting", () => {
       activeSegmentId: "segment.1",
     });
     expect(rejection).toBe(markFailure);
+  });
+
+  it("marks an invocation unknown once when the coordinator refuses the recorded submission", async () => {
+    // The refusal a later child met when the coordinator judged it by the idle deadline
+    // (`lease_active`, 409). The runner must keep treating a refused submission as ambiguous
+    // ownership: the queue accepted the prompt, so no new child may be scheduled.
+    const refusal = new Error("lease_active");
+    const actions: string[] = [];
+    const parentClient = {
+      read: vi.fn(),
+      send: vi.fn(async (_id: string, action: string) => {
+        actions.push(action);
+        if (action === "authorize_sequence")
+          return mutationResult(0, "authorized");
+        if (action === "start_sequence") return mutationResult(1, "active");
+        if (action === "prepare_sequence_child")
+          return mutationResult(2, "active", execution("segment.1", 2));
+        if (action === "bind_prepared_child")
+          return mutationResult(3, "active", null, {
+            schema: "h3.context.managed_sequence_child_authority.v1",
+            runHandle: `mc_${"e".repeat(40)}`,
+            stateFingerprint: fingerprint("4"),
+            jobId: "job.segment.1",
+            transactionId: "transaction.segment.1",
+          });
+        if (action === "mark_invocation_unknown")
+          return mutationResult(5, "paused_unknown_ownership");
+        throw new Error(`unexpected parent action ${action}`);
+      }),
+    };
+    const coordinatorClient = {
+      send: vi.fn(async (_id: string, action: string) => {
+        if (action === "record_submission") throw refusal;
+        throw new Error(`unexpected coordinator action ${action}`);
+      }),
+    };
+    const workflowAuthority = {};
+    const startChild = vi.fn(
+      async (
+        _inputs: AppModeInputs,
+        options: AppModeStartOptions = {},
+      ): Promise<AppModeStartResult> => {
+        const prepared = preflight(fingerprint("9"));
+        const authority = await options.prepareManaged!(prepared);
+        authority.bindCanvasIdentity?.({
+          workflowAuthority,
+          ownedReference: {
+            nodeIds: ["1"],
+            linkIds: [],
+            anchorNodeId: "1",
+            authoredWidgetNodeIds: [],
+          },
+        });
+        authority.onQueueSubmitted();
+        const result: AppModeStartResult = {
+          queueResult: {
+            prompt_id: "prompt.1",
+            number: 1,
+            nodeErrorClassTypes: Object.freeze([]),
+            nodeErrorTypes: Object.freeze([]),
+          },
+          graphFingerprint: prepared.observation.graph_fingerprint,
+          compiledPromptFingerprint:
+            prepared.observation.compiled_prompt_fingerprint,
+          ownedProjectionFingerprint: fingerprint("9"),
+          ownedNodeIds: ["1"],
+          ownedLinkIds: [],
+          queuePromptId: "prompt.1",
+          route: "existing",
+        };
+        // The coordinator refuses the recorded submission, so this rejects.
+        await authority.onQueueAccepted(result);
+        return result;
+      },
+    );
+    const runner = createManagedSerialSequenceRunner({
+      parentClient,
+      coordinatorClient,
+      reattachStore: createManagedSequenceReattachStore(
+        memoryStorage(),
+        () => 1_000,
+      ),
+      startChild,
+      resolveChild: async () => ({
+        inputs: {
+          task_mode: "t2va",
+          user_intent: "synthetic",
+          duration_milliseconds: 8_000,
+          frame_count: 192,
+        },
+        workflowAuthority,
+        activeWorkflowFingerprint: fingerprint("8"),
+        generationAcceleration: {
+          image_to_video: { mode: "lightning" as const, steps: 6 },
+        },
+        previousOwnedProjectionFingerprint: fingerprint("7"),
+      }),
+    });
+    const rejection: unknown = await runner.start(startIntent).then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+    expect(rejection).toBe(refusal);
+    expect(startChild).toHaveBeenCalledOnce();
+    expect(coordinatorClient.send).toHaveBeenCalledOnce();
+    expect(
+      actions.filter((action) => action === "mark_invocation_unknown"),
+    ).toHaveLength(1);
+    expect(actions).not.toContain("record_submission");
+    expect(runner.snapshot()).toMatchObject({
+      parentState: "paused_unknown_ownership",
+      activeSegmentId: "segment.1",
+    });
   });
 });
 

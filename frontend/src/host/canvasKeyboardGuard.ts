@@ -40,6 +40,30 @@ function data(host: unknown, member: string): unknown {
   return undefined;
 }
 
+type Member =
+  | Readonly<{ kind: "absent" }>
+  | Readonly<{ kind: "opaque" }>
+  | Readonly<{ kind: "data"; own: boolean; value: unknown }>;
+
+// Like data(), but keeps a member that is absent on the whole prototype chain apart
+// from a data member holding undefined and from an accessor ("opaque": never read,
+// never called). A chain that ends in null is the only proof of absence.
+function member(host: unknown, name: string): Member {
+  let current = host;
+  for (let depth = 0; depth < 8; depth += 1) {
+    if (current === null) return { kind: "absent" };
+    if (typeof current !== "object" && typeof current !== "function")
+      return { kind: "opaque" };
+    const descriptor = Reflect.getOwnPropertyDescriptor(current, name);
+    if (descriptor !== undefined)
+      return "value" in descriptor
+        ? { kind: "data", own: depth === 0, value: descriptor.value }
+        : { kind: "opaque" };
+    current = Reflect.getPrototypeOf(current);
+  }
+  return { kind: "opaque" };
+}
+
 function canvasOwner(host: unknown): unknown {
   // CRITICAL: inspect descriptors only; never read app.canvas or call a host getter.
   // Native hosts use canvas data, or (ComfyUI_frontend v1.55.11+) a prototype
@@ -74,6 +98,26 @@ function canvasOwner(host: unknown): unknown {
   return undefined;
 }
 
+// Frontend 1.62 has no _ghostKeyHandler member. Its placement keydown listener is
+// anonymous and exists only while _finishGhostPlacement holds a function (ghostNodeId
+// is set just before). Idle means: the legacy member absent, no placement id, the
+// _ghostPlacementBlocked flag an own boolean (the positive mark of that build), and
+// _finishGhostPlacement an own member that is not a function.
+function idleFrontend162Placement(owner: object, ghostId: unknown): boolean {
+  const flag = member(owner, "_ghostPlacementBlocked");
+  const finish = member(owner, "_finishGhostPlacement");
+  return (
+    member(owner, "_ghostKeyHandler").kind === "absent" &&
+    ghostId === null &&
+    flag.kind === "data" &&
+    flag.own &&
+    typeof flag.value === "boolean" &&
+    finish.kind === "data" &&
+    finish.own &&
+    typeof finish.value !== "function"
+  );
+}
+
 function readShape(host: unknown): Shape | null {
   const owner = canvasOwner(host);
   if (owner === null || typeof owner !== "object") return null;
@@ -81,6 +125,19 @@ function readShape(host: unknown): Shape | null {
   const key = data(owner, "_key_callback");
   const ghost = data(owner, "_ghostKeyHandler");
   const ghostId = data(data(owner, "state"), "ghostNodeId");
+  // CRITICAL: admit a canvas only when every key listener that can reach it during an
+  // editor session is named: _key_callback (document keyup) and either the
+  // _ghostKeyHandler of frontends before 1.62 or, from frontend 1.62, no ghost placement
+  // at all. 1.62 dropped _ghostKeyHandler; its placement keydown listener is anonymous,
+  // so it cannot be suspended and the guard must refuse while a placement runs. Too
+  // loose, and Escape, Delete and Backspace typed in the editor reach the canvas and
+  // delete nodes; too strict, and the editor and crop dialog close on a healthy host.
+  // Do not read the host version, treat an absent member as null, or drop a placement check.
+  const legacyGhost =
+    (ghost === null && ghostId === null) ||
+    (typeof ghost === "function" &&
+      (typeof ghostId === "string" ||
+        (typeof ghostId === "number" && Number.isFinite(ghostId))));
   if (
     typeof document === "undefined" ||
     typeof HTMLCanvasElement === "undefined" ||
@@ -89,12 +146,7 @@ function readShape(host: unknown): Shape | null {
     document.defaultView === null ||
     data(owner, "_events_binded") !== true ||
     typeof key !== "function" ||
-    !(
-      (ghost === null && ghostId === null) ||
-      (typeof ghost === "function" &&
-        (typeof ghostId === "string" ||
-          (typeof ghostId === "number" && Number.isFinite(ghostId))))
-    )
+    !(legacyGhost || idleFrontend162Placement(owner, ghostId))
   )
     return null;
   return {
@@ -103,7 +155,7 @@ function readShape(host: unknown): Shape | null {
     document,
     window: document.defaultView,
     key: key as EventListener,
-    ghost: ghost as EventListener | null,
+    ghost: typeof ghost === "function" ? (ghost as EventListener) : null,
   };
 }
 

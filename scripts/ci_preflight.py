@@ -26,7 +26,9 @@ JOB_BOUNDS = {
     "backend": 120,
     "conformance": 120,
     "frontend": 30,
-    "browser": 90,
+    # IMPORTANT: the browser job must outlast the browser list's own limit (globalTimeout, 110
+    # minutes) and the driver's process limit (115): a job cut first loses the evidence.
+    "browser": 125,
 }
 BROWSER_EVIDENCE_DIR = "frontend/test-results/browser-ci"
 MEDIA_TEST_BOOTSTRAP_COMMAND = (
@@ -40,6 +42,12 @@ FRONTEND_INTERPRETER_COMMAND = (
     "python -m venv .venv\n.venv/bin/python -m pip install --disable-pip-version-check -e ."
 )
 FRONTEND_UNIT_COMMAND = "pnpm --dir frontend run test"
+# IMPORTANT: a pinned image, not `ubuntu-latest`. The alias moved to a new release between two
+# versions of this project and changed the Hosted platform with no change in the repository.
+LINUX_RUNNER = "ubuntu-24.04"
+# Outside the checkout, so that the report is not a new file for the steps after the tests.
+BACKEND_REPORT = '"$RUNNER_TEMP/backend-junit.xml"'
+LINUX_ONLY_COMMAND = f"python scripts/linux_only_tests.py --junit {BACKEND_REPORT}"
 UPLOAD_ARTIFACT_SHA = (
     "cf430e030ddbb5b0abf93d22962f4752f3646cd9"  # pragma: allowlist secret - public action commit
 )
@@ -244,6 +252,20 @@ def _validate_quality_parser(job: dict[str, Any], package_manager: str) -> str:
     return version
 
 
+def _validate_linux_runners(jobs: dict[str, Any]) -> None:
+    labels: list[Any] = []
+    for job in jobs.values():
+        matrix = job.get("strategy", {}).get("matrix", {})
+        labels.append(job["runs-on"])
+        labels.extend(matrix.get("os", []))
+        labels.extend(row.get("os") for row in matrix.get("include", []))
+    if any(
+        isinstance(label, str) and label.startswith("ubuntu") and label != LINUX_RUNNER
+        for label in labels
+    ):
+        raise ValueError("Linux runner is not pinned")
+
+
 def validate_workflow(workflow: dict[str, Any], package_manager: str = "pnpm@11.3.0") -> None:
     """Check bootstrap ordering against the actual jobs, not prose or step names."""
     try:
@@ -251,6 +273,7 @@ def validate_workflow(workflow: dict[str, Any], package_manager: str = "pnpm@11.
         if set(jobs) != set(JOB_BOUNDS):
             raise ValueError("job population")
         upload = validate_browser_upload(jobs)
+        _validate_linux_runners(jobs)
         _validate_quality_consumer(jobs["quality"])
         for name, bound in JOB_BOUNDS.items():
             job = jobs[name]
@@ -370,7 +393,7 @@ def validate_workflow(workflow: dict[str, Any], package_manager: str = "pnpm@11.
                     ]
                     if (
                         len(media) != 1
-                        or jobs[name].get("runs-on") != "ubuntu-latest"
+                        or jobs[name].get("runs-on") != LINUX_RUNNER
                         or steps[media[0]].get("shell") != "bash"
                         or set(steps[media[0]]) - {"name", "run", "shell"}
                         or not python < media[0] < minimum
@@ -385,6 +408,15 @@ def validate_workflow(workflow: dict[str, Any], package_manager: str = "pnpm@11.
                     )
                     if not minimum < partition < consumer:
                         raise ValueError("backend partition must be verified before execution")
+                    linux_only = [
+                        i for i, row in enumerate(steps) if row.get("run") == LINUX_ONLY_COMMAND
+                    ]
+                    if (
+                        len(linux_only) != 1
+                        or set(steps[linux_only[0]]) - {"name", "run"}
+                        or not consumer < linux_only[0]
+                    ):
+                        raise ValueError("Linux-only tests are not required to have run")
         # CRITICAL: each Hosted job is a separate machine. A unit test that starts <root>/.venv
         # needs this job to make it; a local or shared checkout always has one, so only this
         # check catches its absence before a Hosted run fails.
@@ -408,7 +440,7 @@ def validate_workflow(workflow: dict[str, Any], package_manager: str = "pnpm@11.
             len(setup_python) != 1
             or len(interpreter) != 1
             or len(unit) != 1
-            or frontend.get("runs-on") != "ubuntu-latest"
+            or frontend.get("runs-on") != LINUX_RUNNER
             or front_steps[setup_python[0]]["uses"] != backend_python
             or front_steps[setup_python[0]].get("with", {}).get("python-version") != "3.10"
             or set(front_steps[interpreter[0]]) - {"name", "run", "shell"}
@@ -592,7 +624,7 @@ def coverage_command() -> str:
     return (
         "python -m pytest --cov=comfyui_h3_context --cov-report=term-missing "
         + " ".join(f"--ignore={path}" for path in CONFORMANCE_FILES)
-        + " --cov-fail-under=75"
+        + f" --junitxml={BACKEND_REPORT} --cov-fail-under=75"
     )
 
 

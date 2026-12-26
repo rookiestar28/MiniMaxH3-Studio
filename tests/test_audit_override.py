@@ -122,6 +122,24 @@ class AuditOverrideTests(unittest.TestCase):
                 r"Keep the image at \\private-server\share\shot.png",
             )
 
+    def test_a_parent_reference_is_refused_after_white_space_and_after_a_backslash(self) -> None:
+        fingerprint = fingerprint_context_report(make_report())
+        for label, text in (
+            ("start", "../shot"),
+            ("space", "open ../shot"),
+            ("tab", "open\t../shot"),
+            ("line break", "open\n..\\shot"),
+            ("backslash", "dir\\..\\shot"),
+        ):
+            with self.subTest(label):
+                with self.assertRaises(AuditOverrideError) as refused:
+                    build_audit_override(fingerprint, 1, "edit", text)
+                self.assertEqual(refused.exception.code, "unsafe_override")
+        # Dots that end a word are prose, whatever its last letter is.
+        for text in ("wait../then continue", "she waits../then continues"):
+            with self.subTest(text):
+                build_audit_override(fingerprint, 1, "edit", text)
+
     def test_contract_bounds_and_node_surface_fail_closed(self) -> None:
         source = make_report()
         fingerprint = fingerprint_context_report(source)

@@ -18,11 +18,23 @@ export type AuthoringViewState =
       timelineHistoryV2?: TimelineHistoryProjectionV2;
       lastTimelineReceipt?: TimelineReceipt;
       lastTimelineReceiptV2?: TimelineReceiptV2;
+      /**
+       * Present only while a reference video is being converted for this workspace: the request
+       * that asked for the conversion is finished, the job runs on the backend, and the editor
+       * shows its progress. `status` stays `pending`, so no other command can start meanwhile.
+       */
+      preparing?: PreparingReferenceView;
     }>
   | Readonly<{
       status: "error" | "gone";
       projection?: AuthoringProjection;
       reason: string;
+      /**
+       * The closed reason a refused request carried in its body, when it carried a valid one. It
+       * never replaces `reason`, which callers compare; a surface that words the failure passes
+       * `refusal ?? reason`. Absent for `outcome_unknown`, which is not a refusal.
+       */
+      refusal?: string;
       timelineHistory?: TimelineHistoryProjection;
       timelineHistoryV2?: TimelineHistoryProjectionV2;
       lastTimelineReceipt?: TimelineReceipt;
@@ -30,6 +42,15 @@ export type AuthoringViewState =
       /** Present only with `reason: "outcome_unknown"`: the transaction whose reply was lost. */
       outcomeUnknown?: UnknownTimelineOutcome;
     }>;
+
+/** Progress of a reference-video conversion, as the surface shows it. */
+export type PreparingReferenceView = Readonly<{
+  progressBp: number;
+  sourcesDone: number;
+  sourcesTotal: number;
+  /** Cancel was pressed; the job is stopping and the surface says so. */
+  cancelling: boolean;
+}>;
 
 /**
  * Identity of a timeline transaction whose outcome the backend never established, plus the state
@@ -53,6 +74,7 @@ export type AuthoringIntent =
   | Readonly<{ action: "read_projection" }>
   | Readonly<{ action: "read_timeline_history" }>
   | Readonly<{ action: "initialize_timeline_history" }>
+  | Readonly<{ action: "cancel_reference_conversion" }>
   | Readonly<{
       action: "apply_timeline_commands";
       commands: readonly TimelineCommandWire[];

@@ -20,6 +20,10 @@
     "authoring_output_schemas": [
       "governance/contracts/authoring_output_v1.schema.json"
     ],
+    "authoring_reference_conversion_schemas": [
+      "governance/contracts/authoring_reference_conversion_request_v1.schema.json",
+      "governance/contracts/authoring_reference_conversion_status_v1.schema.json"
+    ],
     "authoring_render_schemas": [
       "governance/contracts/authoring_render_job_request_v1.schema.json",
       "governance/contracts/authoring_render_receipt_v1.schema.json"
@@ -106,6 +110,9 @@
     "authoring_output_schemas": [
       "core_public_surface"
     ],
+    "authoring_reference_conversion_schemas": [
+      "core_public_surface"
+    ],
     "authoring_render_schemas": [
       "core_public_surface"
     ],
@@ -122,6 +129,7 @@
     "contract_inventory": [
       "architecture_inventory",
       "authoring_output_schemas",
+      "authoring_reference_conversion_schemas",
       "authoring_render_schemas",
       "build_provenance",
       "canonical_cross_language_vectors",
@@ -174,6 +182,7 @@
       "architecture_fitness",
       "architecture_inventory",
       "authoring_output_schemas",
+      "authoring_reference_conversion_schemas",
       "authoring_render_schemas",
       "build_provenance",
       "canonical_cross_language_vectors",

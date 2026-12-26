@@ -579,6 +579,57 @@ test("playback waits for a lagging native overlay callback without clearing the 
   expect(owners.acquired).toBe(owners.released);
 });
 
+// A clip that runs to the last frame of its file is the ordinary untrimmed clip. The browser
+// promises no video frame callback for every frame, and `ended` cancels a pending one, so playback
+// has to leave such a clip even when the report for its last frame never arrives.
+for (const lastReport of ["arrives", "is lost"]) {
+  test(`playback leaves a clip that ends with its file when the last frame report ${lastReport}`, async ({
+    page,
+  }) => {
+    await decodedWorkspace(page, "smoke");
+    if (lastReport === "is lost")
+      await page.evaluate(() => {
+        const lost: number[] = [];
+        Object.assign(window, { __lostFrameReports: lost });
+        const register = HTMLVideoElement.prototype.requestVideoFrameCallback;
+        HTMLVideoElement.prototype.requestVideoFrameCallback = function (
+          callback,
+        ) {
+          return register.call(this, (now, metadata) => {
+            // The 48-frame source's last frame starts at 47/24 s. Only an element that is playing,
+            // or has just ended, loses it: the pictures of the bin and timeline seek while paused.
+            if (
+              (!this.paused || this.ended) &&
+              metadata.mediaTime > 46.5 / 24
+            ) {
+              lost.push(metadata.mediaTime);
+              return;
+            }
+            callback(now, metadata);
+          });
+        };
+      });
+    const slider = playheadSlider(page);
+    await page.getByRole("button", { name: "Play", exact: true }).click();
+    // The first clip covers frames 0 to 47; nothing but stills and text follows until frame 180.
+    await expect
+      .poll(() => playheadFrame(slider), { timeout: 10_000 })
+      .toBeGreaterThan(72);
+    await expect(page.locator('[data-h3-nle-status="monitor"]')).toHaveText(
+      "Monitor playing.",
+    );
+    if (lastReport === "is lost")
+      // Without this the case would pass for nothing if no report had been withheld.
+      expect(
+        await page.evaluate(
+          () =>
+            (window as unknown as { __lostFrameReports: number[] })
+              .__lostFrameReports.length,
+        ),
+      ).toBeGreaterThan(0);
+  });
+}
+
 for (const shape of ["smoke", "virtualized"]) {
   test(`${shape} composition decodes real media and releases every owner on close`, async ({
     page,

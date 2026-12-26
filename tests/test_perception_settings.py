@@ -16,11 +16,17 @@ from unittest.mock import Mock, patch
 
 from comfyui_h3_context.adapters import perception_host as host
 from comfyui_h3_context.core.errors import ContractValidationError
+from comfyui_h3_context.core.media_host_class import HostClass, running_host_class
 from comfyui_h3_context.core.perception_execution import AUDIO_PROFILE, VISUAL_PROFILE
+from scripts.hc_09_host_seam_test_double import host_folder_paths_module
 
-# IMPORTANT: these methods enter Windows-only guards; portable refusal tests stay active.
+# IMPORTANT: these methods pass the loader's own gate, which admits windows-x86_64 only, and Windows
+# on ARM64 has `os.name == "nt"` too. PerceptionHostClassGateTests covers every refused class on any
+# host.
 windows_perception = unittest.skipUnless(
-    os.name == "nt", "operator perception settings require Windows"
+    os.name == "nt" and running_host_class() is HostClass.WINDOWS_X86_64,
+    "operator perception settings are admitted on windows-x86_64 only; this host is "
+    f"{getattr(running_host_class(), 'value', 'unclassified')}",
 )
 
 
@@ -150,6 +156,47 @@ class PerceptionProfileSubsetTests(unittest.TestCase):
         cancelled.assert_not_called()
         snapshot.assert_not_called()
         worker.assert_not_called()
+
+
+class PerceptionHostClassGateTests(unittest.TestCase):
+    """Qualified on windows-x86_64 only: every other host class is refused at all four gates."""
+
+    def test_every_other_host_class_is_refused_at_all_four_gates(self) -> None:
+        settings = importlib.import_module("comfyui_h3_context.adapters.perception_settings")
+        path = Path(__file__)
+        media = Mock(media_kind="image")
+        refused = (HostClass.WINDOWS_ARM64, HostClass.LINUX_X86_64, HostClass.LINUX_ARM64, None)
+        # Built before `os.name` is patched: it reads the tracked host contract from disk.
+        folder_paths = host_folder_paths_module()
+        for host_class in refused:
+            with self.subTest(host_class=host_class):
+                owner = settings._OperatorSettingsOwner()
+                with (
+                    patch.object(os, "name", "nt"),
+                    # With a host present, only the gate stops configuration before the roots.
+                    patch.dict(sys.modules, {"folder_paths": folder_paths}),
+                    patch.object(host, "running_host_class", return_value=host_class),
+                    patch.object(settings, "running_host_class", return_value=host_class),
+                    patch.object(host, "_snapshot") as snapshot,
+                    patch.object(host, "_run_worker") as worker,
+                    patch.object(settings, "ComfyHostRootPort") as roots,
+                    patch.object(Path, "open") as opened,
+                ):
+                    with self.assertRaisesRegex(
+                        host.PerceptionExecutionError, "^unsupported_platform$"
+                    ):
+                        host.execute_perception(
+                            media, profile_id=VISUAL_PROFILE, local_service_consent=True
+                        )
+                    with self.assertRaisesRegex(
+                        settings.PerceptionSettingsError, "^unsupported_platform$"
+                    ):
+                        settings.load_perception_settings(path, cancelled=lambda: False)
+                    # Status before configuration: the reason must come from its own gate.
+                    self.assertEqual(owner.status()["reason"], "unsupported_platform")
+                    self.assertFalse(owner.ensure_configured())
+                for untouched in (snapshot, worker, roots, opened):
+                    untouched.assert_not_called()
 
 
 class PerceptionSettingsFileTests(unittest.TestCase):

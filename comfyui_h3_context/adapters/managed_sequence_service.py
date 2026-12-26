@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import math
 import re
@@ -31,7 +32,6 @@ from comfyui_h3_context.core.contracts import (
 )
 from comfyui_h3_context.core.managed_sequence import (
     ELIGIBLE_SEGMENT_EXECUTION_CONTINUATION_SCHEMA,
-    MANAGED_SEQUENCE_IDLE_SECONDS,
     MAX_COORDINATOR_RESPONSE_BYTES,
     MAX_PREPARED_CONTEXT_RESPONSE_BYTES,
     CanvasParametersV1,
@@ -71,8 +71,12 @@ from comfyui_h3_context.core.managed_sequence import (
     record_managed_sequence_terminal,
     resume_managed_sequence,
     retry_managed_sequence_segment,
+    settle_cancelled_given_up_child,
+    settleable_unknown_slot,
+    settles_given_up_child,
     start_managed_sequence,
 )
+from comfyui_h3_context.core.production_accumulation import ProductionWorkbenchError
 from comfyui_h3_context.core.production_import import (
     DegradedJoinRecordV1,
     ProductionAutomaticPlanAuthorityV2,
@@ -547,6 +551,43 @@ class AuthorizeManagedSequenceRequestV1:
 
 
 @dataclass(frozen=True, slots=True)
+class OpeningVideoSourceV1:
+    """The video segment 1 continues: a volatile locator and the identity the server issued for it.
+
+    Neither is ever stored in a plan, an authorization or a record; a plan holds the content
+    fingerprint alone.
+    """
+
+    locator: str = field(repr=False)
+    source_identity: InputVideoIdentityReceipt
+
+    def __post_init__(self) -> None:
+        if type(self.locator) is not str or not 1 <= len(self.locator) <= 512:
+            raise ManagedSequenceServiceError("sequence_media_binding_invalid", 422)
+        if type(self.source_identity) is not InputVideoIdentityReceipt:
+            raise ManagedSequenceServiceError("sequence_media_binding_invalid", 422)
+
+    @classmethod
+    def from_wire(cls, value: object) -> OpeningVideoSourceV1:
+        if type(value) is not dict or set(value) != {"locator", "source_identity"}:
+            raise ManagedSequenceServiceError("sequence_media_binding_invalid", 422)
+        try:
+            identity = InputVideoIdentityReceipt.from_wire(value["source_identity"])
+        except GeometryPreflightError as exc:
+            raise ManagedSequenceServiceError("sequence_media_binding_invalid", 422) from exc
+        return cls(cast(str, value["locator"]), identity)
+
+    def to_wire(self) -> dict[str, object]:
+        return {"locator": self.locator, "source_identity": self.source_identity.to_wire()}
+
+    @property
+    def locator_digest(self) -> str:
+        # CRITICAL: canonical text normalizes Unicode. The raw spelling is what reaches the file
+        # system, so a request digest must pin it or another path could replay a Start.
+        return "sha256:" + hashlib.sha256(self.locator.encode("utf-8", "surrogatepass")).hexdigest()
+
+
+@dataclass(frozen=True, slots=True)
 class StartManagedSequenceRequestV1:
     request_id: str
     parent_sequence_id: str
@@ -556,10 +597,17 @@ class StartManagedSequenceRequestV1:
     media_bindings: SequenceMediaBindingSetV1 | SequenceMediaBindingSetV2 | None = field(
         default=None, repr=False
     )
+    #: The video segment 1 continues, sent again at Start so the server can claim it.
+    opening_source: OpeningVideoSourceV1 | None = field(default=None, repr=False)
 
     def __post_init__(self) -> None:
         if self.schema != MANAGED_SEQUENCE_ACTION_SCHEMA:
             raise ManagedSequenceServiceError("start_request_schema", 400)
+        if (
+            self.opening_source is not None
+            and type(self.opening_source) is not OpeningVideoSourceV1
+        ):
+            raise ManagedSequenceServiceError("sequence_media_binding_invalid", 422)
         _request_id(self.request_id)
         _identifier(self.parent_sequence_id, "parent_sequence_id")
         _revision(self.expected_revision)
@@ -580,6 +628,8 @@ class StartManagedSequenceRequestV1:
         }
         if self.media_bindings is not None:
             wire["media_bindings"] = self.media_bindings.to_wire()
+        if self.opening_source is not None:
+            wire["opening_source"] = self.opening_source.to_wire()
         return wire
 
 
@@ -1212,6 +1262,50 @@ _PARENT_ACTION_FIELDS = {
 }
 
 
+def _require_opening_source(
+    entry: _ServiceEntry, source: OpeningVideoSourceV1 | None
+) -> OpeningVideoSourceV1 | None:
+    """The Start request's opening video, checked against the plan's before any receipt is spent."""
+
+    expected = entry.sequence.authorization.opening_source_fingerprint
+    if source is None:
+        if expected is not None:
+            raise ManagedSequenceServiceError("sequence_media_binding_missing", 422)
+        return None
+    if expected is None:
+        raise ManagedSequenceServiceError("sequence_media_binding_invalid", 422)
+    if source.source_identity.source_fingerprint != expected:
+        # Another video than the one the plan was made with.
+        raise ManagedSequenceServiceError("sequence_media_changed", 409)
+    return source
+
+
+#: The identity refusals that say the file is no longer the one that was selected.
+_OPENING_VIDEO_CHANGED_CODES = frozenset(
+    {
+        "input_changed",
+        "geometry_receipt_mismatch",
+        "input_too_large",
+        "input_unsafe",
+        "media_type_rejected",
+    }
+)
+
+
+def _opening_video_refusal(exc: GeometryPreflightError) -> ManagedSequenceServiceError:
+    """The two codes a reference source already answers with: unavailable, or changed."""
+
+    # CRITICAL: "changed" is the closed set. A busy or failing identity service, an expired receipt
+    # and a missing file are cured by a retry or by putting the file back, and calling them a
+    # changed file sends the user after an edit nobody made. A vanished file arrives from the claim
+    # as ``input_changed`` with ``input_unavailable`` as its cause.
+    changed = exc.code in _OPENING_VIDEO_CHANGED_CODES
+    changed = changed and getattr(exc.__cause__, "code", None) != "input_unavailable"
+    return ManagedSequenceServiceError(
+        "sequence_media_changed" if changed else "sequence_media_unavailable", 409
+    )
+
+
 def _decoded_mutation_authority(
     payload: dict[str, object],
     request_id: str,
@@ -1335,6 +1429,8 @@ def decode_managed_sequence_action_json(payload: bytes) -> DecodedManagedSequenc
         fields = _PARENT_ACTION_FIELDS | {"qualification_fingerprint"}
         if binding_start:
             fields = fields | {"media_bindings"}
+        if type(raw) is dict and "opening_source" in raw:
+            fields = fields | {"opening_source"}
         body = _closed_action_payload(raw, fields)
         try:
             # IMPORTANT: the set names its own version. Dispatch on that closed member only, so a
@@ -1357,6 +1453,11 @@ def decode_managed_sequence_action_json(payload: bytes) -> DecodedManagedSequenc
             expected_revision=authority_body["expected_revision"],  # type: ignore[arg-type]
             authorization_fingerprint=authority_body["authorization_fingerprint"],  # type: ignore[arg-type]
             media_bindings=media_bindings,
+            opening_source=(
+                OpeningVideoSourceV1.from_wire(body["opening_source"])
+                if "opening_source" in body
+                else None
+            ),
         )
         return DecodedManagedSequenceActionV1(
             action,
@@ -2514,6 +2615,38 @@ class _ServiceEntry:
     start_resources: _HeldStartResources | None = None
     parent_expires_at_epoch_ms: int | None = None
     media_binding_fingerprint: str | None = None
+    #: The claimed video segment 1 continues, kept while the sequence lives. Its tail is read
+    #: again at every preparation of segment 1.
+    opening_source: OpeningVideoSourceV1 | None = field(default=None, repr=False)
+    # The lowest revision a Cancel may name: every publication from it up to the current revision
+    # was a server-side settlement. Set by `__setattr__`, never passed in.
+    client_revision_floor: int = field(init=False, repr=False, compare=False)
+
+    def __setattr__(self, name: str, value: object) -> None:
+        # CRITICAL: any write of ``sequence`` is a client-mutation publication unless it goes
+        # through `publish_settlement`, and it moves the floor up to the new revision. The default
+        # is deliberately the closed one: a site nobody classified can never widen what a Cancel
+        # may skip. A Cancel may skip only server-side settlement publications; never widen this
+        # to other mutations or to client-mutation publications, or a Cancel from a stale tab
+        # would cancel a state its user never saw.
+        object.__setattr__(self, name, value)
+        if name == "sequence":
+            published = cast(ManagedSequenceV1, value)
+            object.__setattr__(self, "client_revision_floor", published.revision)
+
+    def publish_settlement(self, candidate: ManagedSequenceV1) -> None:
+        """Publish a change the service made on its own: the lease expiry or a child settlement.
+
+        The floor stays where it was, so a client that held a revision before this publication can
+        still Cancel; see `__setattr__` for why every other write closes that door.
+        """
+
+        floor = self.client_revision_floor
+        self.sequence = candidate
+        object.__setattr__(self, "client_revision_floor", floor)
+
+    def holds_revision_a_cancel_may_use(self, revision: int) -> bool:
+        return self.client_revision_floor <= revision <= self.sequence.revision
 
 
 @dataclass(frozen=True, slots=True)
@@ -2530,6 +2663,74 @@ class ManagedSequenceLeaseTransitionService:
         self._child_transition: (
             Callable[[ManagedSequenceV1, ManagedSequenceV1, float], None] | None
         ) = None
+        self._child_holds_host_prompt: Callable[[str], bool] | None = None
+
+    def bind_child_prompt_probe(self, probe: Callable[[str], bool]) -> None:
+        """Bind the child owner's answer to "may the host hold this child's prompt?".
+
+        Optional: without it nothing is settled and every unknown-ownership child stays retained
+        as host-owned, which is the conservative behaviour.
+        """
+
+        if not callable(probe):
+            raise ValueError("managed sequence child prompt probe is invalid")
+        if self._child_holds_host_prompt is not None and self._child_holds_host_prompt is not probe:
+            raise ValueError("managed sequence child prompt probe is already bound")
+        self._child_holds_host_prompt = probe
+
+    def given_up_children(self, sequence: ManagedSequenceV1) -> frozenset[str]:
+        """The active segment when its child owner has given up on the child, else nothing.
+
+        Two parent views qualify for the question: a slot that holds unknown ownership (recorded
+        prompt id or not), and a host-owned slot (submitted, running or verified) of a cancelled
+        parent, whose lease no longer expires. Any other parent is never asked, so a live or
+        paused parent keeps its segment until its own transition publishes the unknown slot.
+
+        CRITICAL: the parent's own view of the prompt id, missing or recorded, is not enough. The
+        coordinator can have recorded the submission before the parent did (an ambiguous parent
+        acknowledgement), and a recorded prompt can still run inside the child's bounded wait.
+        Releasing such a child would drop the only authority able to accept the host's result, so
+        the child owner has the last word, and the answer is "held" whenever it cannot rule the
+        host out.
+        """
+
+        probe = self._child_holds_host_prompt
+        active_id = sequence.active_segment_id
+        if probe is None or active_id is None:
+            return frozenset()
+        slot = next((row for row in sequence.slots if row.segment_id == active_id), None)
+        if slot is None or slot.child_run_handle is None:
+            return frozenset()
+        if not settleable_unknown_slot(slot):
+            # CRITICAL: a host-owned slot of a cancelled parent is asked about only after the
+            # parent's own bounded wait is over. The child owner also answers "not held" as soon as
+            # it has observed the host's terminal, and that is the moment a legitimate terminal
+            # report is on its way to the parent: settling then (on a read, a repeat Cancel or a
+            # replacement authorize) would turn the slot into unknown and the report would be
+            # refused with `invalid_child_transition`, a verified artifact included. Never ask
+            # earlier, and never fold this into the unknown-slot case above, which the parent has
+            # already given up.
+            lease = sequence.lease
+            deadline = (
+                None
+                if lease is None
+                else lease.active_deadline
+                if lease.active_deadline is not None
+                else lease.absolute_deadline
+            )
+            if (
+                sequence.state is not ManagedSequenceStateV1.CANCELLED
+                or slot.state
+                not in {
+                    SequenceSlotStateV1.SUBMITTED,
+                    SequenceSlotStateV1.RUNNING,
+                    SequenceSlotStateV1.ARTIFACT_VERIFIED,
+                }
+                or deadline is None
+                or self._parent._clock() <= deadline
+            ):
+                return frozenset()
+        return frozenset() if probe(slot.child_run_handle) else frozenset({active_id})
 
     def bind_child_transition(
         self,
@@ -2563,6 +2764,24 @@ class ManagedSequenceLeaseTransitionService:
             now=now,
             child_transition=self._child_transition,
         )
+
+    def settle_child(
+        self,
+        before: ManagedSequenceV1,
+        candidate: ManagedSequenceV1,
+        observed: float,
+    ) -> None:
+        """Release the child of a parent transition that gives up a slot its child owner gave up."""
+
+        transition = self._child_transition
+        if transition is None:
+            raise ManagedSequenceServiceError("lease_child_authority_unavailable", 409)
+        try:
+            transition(before, candidate, observed)
+        except ManagedSequenceServiceError:
+            raise
+        except Exception as exc:
+            raise ManagedSequenceServiceError("lease_child_transition_failed", 503) from exc
 
 
 # IMPORTANT: the closed visual recipes as the ordered reference ids a frozen materialization
@@ -2685,6 +2904,9 @@ def build_managed_sequence_authorization(
         segments=tuple(segments),
         asset_choice_fingerprint=asset_choice_fingerprint,
         canvas_parameters=canvas_parameters,
+        # The plan's, never a request's. The row rule and this member agree or the parent is
+        # refused: a joined segment 1 exists exactly with a video to continue.
+        opening_source_fingerprint=authority.proposal.opening_source_fingerprint,
     )
 
 
@@ -2891,6 +3113,35 @@ class ManagedModeQualificationRegistry:
             )
 
 
+class OpeningTailWindow(Protocol):
+    """The last 39 pictures and the sound of the opening video, in the tail store's layout."""
+
+    @property
+    def width(self) -> int: ...
+    @property
+    def height(self) -> int: ...
+    @property
+    def frames(self) -> bytes: ...
+    @property
+    def pcm(self) -> bytes: ...
+    @property
+    def channels(self) -> int: ...
+
+
+class OpeningTailError(RuntimeError):
+    """The opening video's end could not be read; a retry may cure it."""
+
+
+#: Reads the claimed video's last pictures, filling the canvas size when one is given.
+OpeningTailReader = Callable[["OpeningVideoSourceV1", "tuple[int, int] | None"], OpeningTailWindow]
+
+
+class _VideoSourceClaimant(Protocol):
+    """The part of the video claim the service uses: it never reads the file through it."""
+
+    def __call__(self, value: object, *, locator: str) -> InputVideoIdentityReceipt: ...
+
+
 class ManagedSequenceProductionRegistry(Protocol):
     def claim_automatic_plan_authority(
         self,
@@ -2933,6 +3184,7 @@ class ManagedSequenceService:
         | None = None,
         publish_completion: Callable[[object, str, ManagedSequenceV1], None] | None = None,
         continuation: SequenceContinuationRegistry | None = None,
+        read_opening_tail: OpeningTailReader | None = None,
     ) -> None:
         claim = getattr(production_registry, "claim_automatic_plan_authority", None)
         if not callable(claim):
@@ -2958,8 +3210,9 @@ class ManagedSequenceService:
         # The process's one continuation authority (handles and the tail store beside them). It is
         # absent for a service that never joins; a plan with a continuous join then fails closed.
         self._continuation = continuation
+        self._read_opening_tail = read_opening_tail
         self._media_source_claimant = claim_input_geometry_source
-        self._video_source_claimant = claim_input_video_source
+        self._video_source_claimant: _VideoSourceClaimant = claim_input_video_source
         self._stills = build_host_reference_still_store()
         self._sequence_media = RetainedSequenceMediaBindings(clock=clock)
         self._entry: _ServiceEntry | None = None
@@ -3004,6 +3257,37 @@ class ManagedSequenceService:
             raise ManagedSequenceServiceError("request_id_conflict", 409)
         self._ledger.move_to_end(request_id)
         return replace(row.result, replayed=True)
+
+    def _replay_authorize(
+        self, request_id: str, digest: str
+    ) -> ManagedSequenceMutationResultV1 | None:
+        """Replay an authorize answer only while the parent it names is still live.
+
+        CRITICAL: the client derives the authorize request id from the plan alone, so the same
+        plan sends the same id and body again after a Cancel or a finished film. A row whose parent
+        is cancelled, succeeded or already replaced must not be replayed: the replay hands back a
+        dead parent, the Start under it reuses the first Start's id with a fresh qualification and
+        answers `request_id_conflict`, and the panel keeps that dead parent. Such a row is left
+        for the new authorization to replace. A different body under the same id still conflicts
+        in every state (the digest check runs first), and Start, Cancel and every other action
+        keep their replays unchanged; never widen this to them, and never replay a paused parent
+        away: a reloaded page re-adopts its live parent through this very replay.
+        """
+
+        row = self._ledger.get(request_id)
+        if row is None:
+            return None
+        if row.digest != digest:
+            raise ManagedSequenceServiceError("request_id_conflict", 409)
+        entry = self._entry
+        if (
+            entry is None
+            or entry.sequence.authorization.sequence_id != row.result.parent_sequence_id
+            or entry.sequence.state
+            in {ManagedSequenceStateV1.CANCELLED, ManagedSequenceStateV1.SUCCEEDED}
+        ):
+            return None
+        return self._replay(request_id, digest)
 
     def _publish(
         self,
@@ -3146,6 +3430,10 @@ class ManagedSequenceService:
         seconds, remainder = divmod(row.duration_milliseconds, 1000)
         if remainder != 0:
             raise ManagedSequenceServiceError("continuation_shape", 422)
+        lease = entry.sequence.lease
+        if lease is None:
+            # Only a started sequence prepares a slot; never issue a handle without an end.
+            raise ManagedSequenceServiceError("lease_unavailable", 409)
         try:
             if (
                 record_tail
@@ -3165,7 +3453,13 @@ class ManagedSequenceService:
                 height=CONTEXT_CANVAS_HEIGHT,
                 pinned=pinned,
                 record_tail=record_tail,
-                expires_at=self._clock() + MANAGED_SEQUENCE_IDLE_SECONDS,
+                # CRITICAL: the Finish node redeems the capture handle at the very end of the
+                # generation, so a handle that lives as long as the sequence's idle lease loses
+                # every result of a slow machine, on every retry. The end of its slot is what
+                # retires a handle early (`_retire_continuation_slots`), not a short clock.
+                expires_at=lease.absolute_deadline,
+                # A joined segment 1 pins the video's tail, kept under ordinal 0.
+                opening=pinned and row.ordinal == 1,
             )
         except SequenceContinuationError as exc:
             status = 503 if exc.code == "handle_capacity" else 409
@@ -3240,13 +3534,17 @@ class ManagedSequenceService:
         parent_sequence_id: str,
         authorization_fingerprint: str,
         expected_revision: int,
+        *,
+        cancel_skips_settlements: bool = False,
     ) -> _ServiceEntry:
         entry = self._entry
         if entry is None or entry.sequence.authorization.sequence_id != parent_sequence_id:
             raise ManagedSequenceServiceError("parent_sequence_unavailable", 404)
         if entry.sequence.authorization.fingerprint != authorization_fingerprint:
             raise ManagedSequenceServiceError("authorization_drift", 409)
-        if entry.sequence.revision != expected_revision:
+        if entry.sequence.revision != expected_revision and not (
+            cancel_skips_settlements and entry.holds_revision_a_cancel_may_use(expected_revision)
+        ):
             raise ManagedSequenceServiceError("stale_parent", 409)
         return entry
 
@@ -3255,7 +3553,9 @@ class ManagedSequenceService:
         status = 422 if exc.code.startswith("invalid_") else 409
         return ManagedSequenceServiceError(exc.code, status)
 
-    def _expire_before_mutation(self, entry: _ServiceEntry) -> None:
+    def _expire_before_mutation(
+        self, entry: _ServiceEntry, *, continue_past_published_expiry: bool = False
+    ) -> None:
         if entry.sequence.lease is None:
             return
         observed = self._clock()
@@ -3264,6 +3564,7 @@ class ManagedSequenceService:
                 entry.sequence,
                 expected_revision=entry.sequence.revision,
                 now=observed,
+                given_up_children=self._lease_transition_owner.given_up_children(entry.sequence),
             )
         except ManagedSequenceError as exc:
             if exc.code == "lease_active":
@@ -3279,6 +3580,13 @@ class ManagedSequenceService:
             expected_revision=entry.sequence.revision,
             now=observed,
         )
+        if continue_past_published_expiry:
+            # CRITICAL: only a Cancel may continue past the expiry it has just published, and only
+            # because a Cancel has no host effect (it stops and releases). The published pause moved
+            # the revision, and a client holds the revision from before it; refusing here left that
+            # client stale for good, so a Cancel past the active deadline never worked from the
+            # panel until the user pressed Reconnect. Every other mutation keeps `lease_expired`.
+            return
         raise ManagedSequenceServiceError("lease_expired", 409)
 
     @staticmethod
@@ -3387,8 +3695,15 @@ class ManagedSequenceService:
                 authority.parent_sequence_id,
                 authority.authorization_fingerprint,
                 authority.expected_revision,
+                # CRITICAL: a Cancel alone may name a revision that only server-side settlements
+                # (the lease expiry, a retained child's settlement) have moved past. The panel's
+                # runner never sees those publications, so refusing it left every later Cancel
+                # stale until Reconnect. Never widen this to another action.
+                cancel_skips_settlements=action == "cancel_sequence",
             )
-            self._expire_before_mutation(entry)
+            self._expire_before_mutation(
+                entry, continue_past_published_expiry=action == "cancel_sequence"
+            )
             try:
                 candidate = transition(entry.sequence)
             except ManagedSequenceError as exc:
@@ -3408,6 +3723,11 @@ class ManagedSequenceService:
                 request_id=authority.request_id,
                 candidate=candidate,
             )
+            if settles_given_up_child(entry.sequence, candidate):
+                # CRITICAL: release the child before the parent publishes that it holds none, as
+                # the lease expiry does. A slot whose child owner gave up on it is never released
+                # as host-owned and never given a result; only the parent's resources are released.
+                self._lease_transition_owner.settle_child(entry.sequence, candidate, self._clock())
             if (
                 candidate.state is ManagedSequenceStateV1.SUCCEEDED
                 and type(entry.source_authority) is ProductionAutomaticPlanAuthorityV2
@@ -3521,6 +3841,15 @@ class ManagedSequenceService:
         sequence = entry.sequence
         # CRITICAL: CANCELLED stops future work, not an already submitted child's ownership.
         # Replacing this sole entry before terminal/cleanup loses the only parent read authority.
+        # A slot that holds unknown ownership, recorded prompt or not, is settled by Cancel or by
+        # the lease expiry once its child owner has given up on it (its child is released and
+        # `active_segment_id` is cleared). It keeps the state, because no result is known, so it
+        # must not keep the parent from retiring.
+        # CRITICAL: an unknown slot of any prompt passes this predicate only through the other
+        # conjuncts below: no active segment and released reservations, which only a settlement
+        # produces. Never accept an unknown slot here on its own: an unknown slot that still holds
+        # its active segment is host-owned, and retiring it would drop the only authority able to
+        # accept the host's result (a test pins it).
         return (
             sequence.state in {ManagedSequenceStateV1.CANCELLED, ManagedSequenceStateV1.SUCCEEDED}
             and sequence.active_segment_id is None
@@ -3533,6 +3862,7 @@ class ManagedSequenceService:
                     SequenceSlotStateV1.INTERRUPTED,
                     SequenceSlotStateV1.CANCELLED,
                 }
+                or settleable_unknown_slot(row)
                 for row in sequence.slots
             )
             and entry.held_materialization is None
@@ -3542,6 +3872,94 @@ class ManagedSequenceService:
             and (sequence.ledger_reservation is None or sequence.ledger_reservation.released)
             and (sequence.artifact_reservation is None or sequence.artifact_reservation.released)
         )
+
+    def _settle_retained_child_locked(
+        self,
+        entry: _ServiceEntry,
+        given_up: frozenset[str] | None,
+    ) -> bool:
+        """Finish a Cancel that kept a host-owned child, if its owner has given up on it. Locked.
+
+        Returns whether the parent was settled. Never raises: the callers are a read and a
+        replacement, and neither may fail because a settlement is not possible yet; the parent
+        stays exactly as it was and the next ask tries again.
+
+        CRITICAL: the caller holds ``self._lock``, so the child owner is reached in the parent ->
+        child order that Cancel and the lease expiry already use. ``workspace_holds_live_parent``
+        can never run this: Production calls it under its own lock, which sits after the child
+        owner's lock in the process-wide order, and it must not take this lock either.
+        """
+
+        sequence = entry.sequence
+        if (
+            sequence.state is not ManagedSequenceStateV1.CANCELLED
+            or sequence.active_segment_id is None
+        ):
+            return False
+        if given_up is None:
+            given_up = self._lease_transition_owner.given_up_children(sequence)
+        try:
+            candidate = settle_cancelled_given_up_child(
+                sequence,
+                expected_revision=sequence.revision,
+                given_up_children=given_up,
+            )
+        except ManagedSequenceError:
+            return False
+        if candidate is sequence:
+            return False
+        try:
+            self._lease_transition_owner.settle_child(sequence, candidate, self._clock())
+            ledger = candidate.ledger_reservation
+            artifact = candidate.artifact_reservation
+            if (
+                ledger is not None
+                and artifact is not None
+                and ledger.released
+                and artifact.released
+                and entry.start_resources is not None
+            ):
+                try:
+                    entry.start_resources.release_once()
+                except Exception as exc:
+                    raise ManagedSequenceServiceError("start_resource_release_failed", 503) from exc
+        except ManagedSequenceServiceError:
+            return False
+        entry.publish_settlement(candidate)
+        self._retire_continuation_slots(candidate)
+        return True
+
+    def _reask_retained_child(
+        self,
+        parent_sequence_id: str,
+        read_authority_fingerprint: str,
+    ) -> None:
+        """Ask the child owner again for a cancelled parent that kept a host-owned child.
+
+        CRITICAL: the child owner answers FIRST and this lock comes second. Production and the
+        coordinator take their locks in that order, and a parent that took its own lock before
+        asking would invert it. Only the one parent state that can change is looked at, from a
+        snapshot, so a read of any other parent stays a pure read: no clock, no prune, no child
+        owner, no ledger.
+        """
+
+        snapshot = self._entry
+        if snapshot is None:
+            return
+        sequence = snapshot.sequence
+        if (
+            sequence.authorization.sequence_id != parent_sequence_id
+            or snapshot.read_authority_fingerprint != read_authority_fingerprint
+            or sequence.state is not ManagedSequenceStateV1.CANCELLED
+            or sequence.active_segment_id is None
+        ):
+            return
+        given_up = self._lease_transition_owner.given_up_children(sequence)
+        if not given_up:
+            return
+        with self._lock:
+            if self._entry is snapshot and snapshot.sequence is sequence:
+                self._settle_retained_child_locked(snapshot, given_up)
 
     def workspace_holds_live_parent(self, handle: str) -> bool:
         """Whether this service's parent still depends on the Production workspace ``handle``.
@@ -3572,17 +3990,25 @@ class ManagedSequenceService:
             raise ManagedSequenceServiceError("authorization_request_type", 400)
         digest = self._request_digest("authorize_sequence", request.to_wire())
         with self._lock:
-            replay = self._replay(request.request_id, digest)
+            replay = self._replay_authorize(request.request_id, digest)
             if replay is not None:
                 return replay
             if self._entry is not None and not self._can_retire(self._entry):
+                # A cancelled parent that kept a host-owned child may now be settled: ask
+                # the child owner again before refusing the replacement.
+                self._settle_retained_child_locked(self._entry, None)
+            if self._entry is not None and not self._can_retire(self._entry):
                 raise ManagedSequenceServiceError("active_sequence_capacity", 503)
-            source = self._production_registry.claim_automatic_plan_authority(
-                request.workspace_handle,
-                expected_workspace_revision=request.expected_workspace_revision,
-                expected_workspace_fingerprint=request.expected_workspace_fingerprint,
-                expected_plan_fingerprint=request.expected_plan_fingerprint,
-            )
+            try:
+                source = self._production_registry.claim_automatic_plan_authority(
+                    request.workspace_handle,
+                    expected_workspace_revision=request.expected_workspace_revision,
+                    expected_workspace_fingerprint=request.expected_workspace_fingerprint,
+                    expected_plan_fingerprint=request.expected_plan_fingerprint,
+                )
+            except ProductionWorkbenchError as exc:
+                # The route answers anything else as a 500 that names nothing.
+                raise ManagedSequenceServiceError(exc.code, exc.status) from exc
             parent_id = self._new_parent_id()
             authorization = self._authorization_builder(
                 source,
@@ -3643,6 +4069,11 @@ class ManagedSequenceService:
                 raise ManagedSequenceServiceError("request_capacity", 503)
             previous_ledger = self._ledger
             retained = previous_ledger.copy()
+            # CRITICAL: a row still under this id here has the same digest and a parent that is
+            # not live (`_replay_authorize` proved both): it is replaced, not added. Left in,
+            # the eviction loop below counts it and `_publish` overwrites it in place, so the
+            # new row would keep the old row's age instead of being the newest.
+            retained.pop(request.request_id, None)
             while len(retained) + required_rows > MAX_MANAGED_SEQUENCE_MUTATION_ROWS:
                 retained.popitem(last=False)
             self._ledger = retained
@@ -3862,6 +4293,18 @@ class ManagedSequenceService:
             raise ManagedSequenceServiceError(code, 409) from exc
         return bindings
 
+    def _claim_opening_video(self, source: OpeningVideoSourceV1) -> None:
+        """Claim the video's one-shot receipt, so the file is proved before anything is reserved."""
+
+        try:
+            claimed = self._video_source_claimant(
+                source.source_identity.to_wire(), locator=source.locator
+            )
+        except GeometryPreflightError as exc:
+            raise _opening_video_refusal(exc) from exc
+        if claimed != source.source_identity:
+            raise ManagedSequenceServiceError("sequence_media_binding_invalid", 422)
+
     @contextmanager
     def _hold_start_media(
         self,
@@ -3899,6 +4342,8 @@ class ManagedSequenceService:
             # CRITICAL: canonical text normalizes Unicode; the private binding digest also
             # pins raw locator spelling so a different filesystem path cannot replay Start.
             start_wire["media_binding_fingerprint"] = request.media_bindings.fingerprint
+        if request.opening_source is not None:
+            start_wire["opening_source_locator_digest"] = request.opening_source.locator_digest
         digest = self._request_digest("start_sequence", start_wire)
         guard: AbstractContextManager[None] = nullcontext()
         if is_producer_qualification(qualification):
@@ -3914,9 +4359,12 @@ class ManagedSequenceService:
                 request.authorization_fingerprint,
                 request.expected_revision,
             )
+            opening_source = _require_opening_source(entry, request.opening_source)
             # CRITICAL: readiness certifies the recipe, not the canvas files. Claim the complete
             # concrete binding set before run reservations/publication; refusal stays retryable.
             media_bindings = self._validate_start_media(entry, request.media_bindings)
+            if opening_source is not None:
+                self._claim_opening_video(opening_source)
             try:
                 candidate = start_managed_sequence(
                     entry.sequence,
@@ -4012,6 +4460,7 @@ class ManagedSequenceService:
                         entry.media_binding_fingerprint = (
                             None if media_bindings is None else media_bindings.fingerprint
                         )
+                        entry.opening_source = opening_source
                         entry.parent_expires_at_epoch_ms = parent_expires_at_epoch_ms
                         entry.sequence = candidate
                 except Exception:
@@ -4030,6 +4479,7 @@ class ManagedSequenceService:
         if type(request) is not PrepareManagedSequenceChildRequestV1:
             raise ManagedSequenceServiceError("prepare_request_type", 400)
         digest = self._request_digest("prepare_sequence_child", request.to_wire())
+        opening_tail = self._opening_tail_for(request, digest)
         with self._lock:
             replay = self._replay(request.request_id, digest)
             if replay is not None:
@@ -4114,6 +4564,8 @@ class ManagedSequenceService:
                     request_id=request.request_id,
                     degraded_join_reason=degraded,
                 )
+                if opening_tail is not None:
+                    self._commit_opening_tail(entry, opening_tail)
                 # CRITICAL: handles are issued after the pure transition and before anything is
                 # published, so a refusal (no live predecessor tail, an oversize tail, a full
                 # registry) leaves the sequence exactly as it was and spends no generation.
@@ -4153,6 +4605,71 @@ class ManagedSequenceService:
             entry.sequence = prepared.sequence
             entry.held_materialization = held
             return result
+
+    def _opening_tail_for(
+        self, request: PrepareManagedSequenceChildRequestV1, digest: str
+    ) -> OpeningTailWindow | None:
+        """The pictures to pin segment 1 on, or ``None`` when this prepare pins no video.
+
+        They are read at every prepare of that segment, so a retry never meets an expired tail and
+        the join to the user's video never degrades to a cut. A replay reads nothing again.
+        """
+
+        # CRITICAL: hashing and decoding take seconds, so they run outside the service lock. What
+        # is checked here is checked again under the lock before anything is committed: a sequence
+        # that moved meanwhile refuses the request's revision.
+        with self._lock:
+            if self._replay(request.request_id, digest) is not None:
+                return None
+            entry = self._current(
+                request.parent_sequence_id,
+                request.authorization_fingerprint,
+                request.expected_revision,
+            )
+            self._expire_before_mutation(entry)
+            first = entry.sequence.authorization.segments[0]
+            if request.segment_id != first.segment_id or first.join_policy != JOIN_CONTINUATION_V1:
+                return None
+            if entry.held_materialization is not None:
+                raise ManagedSequenceServiceError("materialization_claim_active", 409)
+            source = entry.opening_source
+            canvas = entry.sequence.authorization.canvas_parameters
+        reader = self._read_opening_tail
+        if reader is None or self._continuation is None:
+            raise ManagedSequenceServiceError("continuation_unavailable", 503)
+        if source is None:
+            raise ManagedSequenceServiceError("sequence_media_unavailable", 409)
+        size = None
+        if canvas is not None and canvas.width is not None and canvas.height is not None:
+            size = (canvas.width, canvas.height)
+        try:
+            return reader(source, size)
+        except GeometryPreflightError as exc:
+            raise _opening_video_refusal(exc) from exc
+        except OpeningTailError as exc:
+            raise ManagedSequenceServiceError("sequence_media_unavailable", 409) from exc
+
+    def _commit_opening_tail(self, entry: _ServiceEntry, window: OpeningTailWindow) -> None:
+        """Keep the video's end as tail 0 of this sequence, where segment 1's handle reads it."""
+
+        registry = self._continuation
+        if registry is None:
+            raise ManagedSequenceServiceError("continuation_unavailable", 503)
+        sequence_id = entry.sequence.authorization.sequence_id
+        try:
+            # IMPORTANT: an earlier sequence's tails go first. The first handle would release
+            # them, but it is issued after this commit, which could meet a full store.
+            registry.store.release_other_sequences(sequence_id)
+            registry.store.commit_opening(
+                sequence_id=sequence_id,
+                frames=window.frames,
+                pcm=window.pcm,
+                width=window.width,
+                height=window.height,
+                channels=window.channels,
+            )
+        except SequenceContinuationError as exc:
+            raise ManagedSequenceServiceError(exc.code, 409, exc.reason) from exc
 
     def _prepared_context(
         self,
@@ -4665,6 +5182,9 @@ class ManagedSequenceService:
             self._publish(authority.request_id, digest, result)
             entry.held_materialization = None
             entry.sequence = candidate
+            # CRITICAL: a failed prepare ends its slot here, not in `_apply_transition`; its handles
+            # were issued at prepare and would stay usable until the sequence's deadline.
+            self._retire_continuation_slots(candidate)
             return result
 
     def fail_bound_child(
@@ -4956,9 +5476,15 @@ class ManagedSequenceService:
             "cancel_sequence",
             authority,
             authority.to_wire(),
+            # CRITICAL: `_current` has already proved, under the lock this transition runs in, that
+            # the client's revision is this entry's. When a Cancel past the active deadline has
+            # published the expiry first, the sequence is one revision on and the Cancel is rebased
+            # on it deliberately (`_expire_before_mutation`). Comparing the client's older revision
+            # again here would refuse that Cancel as stale and leave the panel stuck.
             lambda sequence: cancel_managed_sequence(
                 sequence,
-                expected_revision=authority.expected_revision,
+                expected_revision=sequence.revision,
+                given_up_children=self._lease_transition_owner.given_up_children(sequence),
             ),
             release_prepared=True,
         )
@@ -4985,6 +5511,9 @@ class ManagedSequenceService:
                     entry.sequence,
                     expected_revision=expected_revision,
                     now=observed,
+                    given_up_children=self._lease_transition_owner.given_up_children(
+                        entry.sequence
+                    ),
                 )
             except ManagedSequenceError as exc:
                 raise self._translate(exc) from exc
@@ -5048,7 +5577,11 @@ class ManagedSequenceService:
                 # the callback succeeds loses retry authority or ambiguous host ownership.
                 entry.bound_child_binding = None
                 entry.bound_child_cleanup_completed = False
-            entry.sequence = candidate
+            # The expiry is the service's own publication (the clock, not a client's request).
+            entry.publish_settlement(candidate)
+            # CRITICAL: this ends slots without passing `_apply_transition`, so it retires their
+            # handles itself. Without it a late Finish of an expired attempt is still accepted.
+            self._retire_continuation_slots(candidate)
             return self._result(entry)
 
     def _expire_pending_lease_transaction(
@@ -5099,6 +5632,10 @@ class ManagedSequenceService:
             _fingerprint(if_none_match, "if_none_match")
         # IMPORTANT: this path intentionally does not call clock, prune, Production, ManagedRun or
         # the mutation replay ledger. Polling must be a side-effect-free current projection read.
+        # The one exception is a cancelled parent that kept a host-owned child: the panel
+        # stops polling such a parent, so the read it makes after Cancel and on every reopen is
+        # what lets the settlement happen without a restart (`_reask_retained_child`).
+        self._reask_retained_child(parent_sequence_id, read_authority_fingerprint)
         with self._lock:
             entry = self._entry
             if entry is None or entry.sequence.authorization.sequence_id != parent_sequence_id:
@@ -5227,6 +5764,8 @@ def build_managed_sequence_service(
 ) -> ManagedSequenceService:
     """Build one parent service over the process's existing Production and child owners."""
 
+    from .opening_video_media import read_opening_tail
+
     materialize = getattr(production_registry, "materialize_automatic_plan_segment", None)
     bind_child = getattr(coordinator, "bind_managed_sequence_child", None)
     reserve = getattr(coordinator, "reserve_managed_sequence_resources", None)
@@ -5336,8 +5875,15 @@ def build_managed_sequence_service(
             Callable[[object, str, ManagedSequenceV1], None], publish_completion
         ),
         continuation=continuation,
+        read_opening_tail=read_opening_tail,
     )
     service._lease_transition_owner.bind_child_transition(transition_child_impl)
+    # Optional seam: a coordinator that cannot answer leaves every unknown-ownership child retained.
+    child_holds_host_prompt = getattr(coordinator, "managed_child_holds_host_prompt", None)
+    if callable(child_holds_host_prompt):
+        service._lease_transition_owner.bind_child_prompt_probe(
+            cast(Callable[[str], bool], child_holds_host_prompt)
+        )
     bind_lease_transition_impl(service._lease_transition_owner.apply_pending)
     # Production withholds selection and manual edits while this parent is live; only the parent
     # service can say so (the coordinator's own probe is false between children).

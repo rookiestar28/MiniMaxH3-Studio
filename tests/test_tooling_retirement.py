@@ -273,6 +273,40 @@ class ClassificationMentionTests(unittest.TestCase):
         self.assertEqual(readers[stem], {relative})
 
 
+class PerFileBudgetTests(unittest.TestCase):
+    """The per-file budget of the reader index, probed at its edges in a scratch root."""
+
+    MIB = 1024 * 1024
+
+    def _index_of(self, size: int) -> dict[str, set[str]]:
+        # The sizes are literal on purpose: a test that read the constant could never notice the
+        # constant moving. The file lives in a scratch root, never in the work tree.
+        relative = "scripts/sidebar_like_bundle.py"
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            target = root / relative
+            target.parent.mkdir(parents=True)
+            head = b"sidebar_reader_token\n"
+            target.write_bytes(head + b"#" * (size - len(head)))
+            self.assertEqual(target.stat().st_size, size)
+            index: dict[str, set[str]] = TOOL._reader_index(root, (relative,))
+            return index
+
+    def test_a_file_just_over_four_mib_is_indexed(self) -> None:
+        # The generated sidebar bundle passed 4 MiB with the 1.5.0 merges and the census began to
+        # refuse it, which failed seven policy tests on dev itself.
+        index = self._index_of(4 * self.MIB + 1)
+        self.assertEqual(index["sidebar_reader_token"], {"scripts/sidebar_like_bundle.py"})
+
+    def test_a_file_of_exactly_eight_mib_is_indexed(self) -> None:
+        index = self._index_of(8 * self.MIB)
+        self.assertEqual(index["sidebar_reader_token"], {"scripts/sidebar_like_bundle.py"})
+
+    def test_a_file_just_over_eight_mib_is_refused_by_the_per_file_budget(self) -> None:
+        with self.assertRaisesRegex(TOOL.ToolingRetirementError, "per-file budget"):
+            self._index_of(8 * self.MIB + 1)
+
+
 class RecoveryHistoryTests(unittest.TestCase):
     def test_missing_addition_history_fails_closed(self) -> None:
         with git_history() as root:

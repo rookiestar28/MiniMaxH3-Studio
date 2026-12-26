@@ -625,7 +625,10 @@ def run_assisted_draft(
         if auditor is not None
         else (
             lambda plan, document: audit_prompt_fidelity(
-                plan, document, allowance=guarantee.requested_allowance
+                plan,
+                document,
+                allowance=guarantee.requested_allowance,
+                authored_text=template.text,
             )
         )
     )

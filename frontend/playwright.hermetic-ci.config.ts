@@ -17,5 +17,7 @@ export default defineConfig({
   retries: 0,
   // Retain only classified server events in the driver's sanitized report.
   webServer: { ...base.webServer, stdout: "pipe" },
-  globalTimeout: 80 * 60 * 1_000,
+  // The list needs about 78 minutes on the hosted Linux runner. The driver's process limit
+  // (scripts/browser_ci.py) and the CI job's limit must stay above this one, in that order.
+  globalTimeout: 110 * 60 * 1_000,
 });

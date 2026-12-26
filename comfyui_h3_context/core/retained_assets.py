@@ -7,7 +7,6 @@ from dataclasses import dataclass
 from typing import cast
 
 from .av_reconstruction import qualified_av_limits
-from .composition_contract import MAX_LANDMARKS_PER_ASSET
 from .durable_workspace_state import (
     MAX_OWNER_REVISION,
     DurableStateError,
@@ -20,6 +19,10 @@ RETAINED_CATALOG_SCHEMA = "h3.context.retained_asset_catalog.v1"
 RETAINED_MEDIA_PROFILE = "h3.authoring.video_source_facts.v2"
 MAX_CATALOG_BYTES = 32 * 1024
 MAX_RETAINED_ASSET_BYTES = 64 * 1024 * 1024
+# CRITICAL: retained assets hold only Production outputs, which are at most 512 frames. This is its
+# own bound, not the editor's per-asset timing-row bound: tying it to that one would widen the
+# retained catalog's decoders and its client mirror whenever the editor's bound moves.
+MAX_RETAINED_FRAMES = 512
 MAX_OWNER_ASSETS = 16
 MAX_GLOBAL_ASSETS = 64
 MAX_PROJECT_REFERENCES = 8
@@ -134,7 +137,7 @@ class RetainedAsset:
         _integer(self.byte_length, 1, MAX_RETAINED_ASSET_BYTES)
         _integer(self.width, 1, limits.max_width)
         _integer(self.height, 1, limits.max_height)
-        _integer(self.frame_count, 1, MAX_LANDMARKS_PER_ASSET)
+        _integer(self.frame_count, 1, MAX_RETAINED_FRAMES)
         _integer(self.duration_ms, 1, limits.max_duration_ms_per_segment)
         _integer(self.created_at_ms, 1, 9_999_999_999_999)
         if (
@@ -185,7 +188,7 @@ def decode_asset(value: object) -> RetainedAsset:
         profile,
         _integer(row["width"], 1, qualified_av_limits().max_width),
         _integer(row["height"], 1, qualified_av_limits().max_height),
-        _integer(row["frame_count"], 1, MAX_LANDMARKS_PER_ASSET),
+        _integer(row["frame_count"], 1, MAX_RETAINED_FRAMES),
         _integer(row["duration_ms"], 1, qualified_av_limits().max_duration_ms_per_segment),
         _identifier(row["facts_fingerprint"], _SHA256, "asset_invalid"),
         _integer(row["created_at_ms"], 1, 9_999_999_999_999),

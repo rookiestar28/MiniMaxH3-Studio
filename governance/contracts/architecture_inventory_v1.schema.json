@@ -167,7 +167,7 @@
         "members": {
           "type": "array",
           "minItems": 2,
-          "maxItems": 64,
+          "maxItems": 128,
           "items": { "$ref": "#/$defs/module_name" }
         },
         "closes_through": {

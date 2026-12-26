@@ -43,7 +43,7 @@ def _build_registry(
 ) -> AuthoringOutputRegistry | None:
     """The qualified output registry on the binding's pair, or `None` when it does not qualify."""
 
-    if sys.platform != "win32":
+    if sys.platform not in {"win32", "linux"}:
         return None
     store = None
     preview = None

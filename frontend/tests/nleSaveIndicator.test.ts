@@ -77,7 +77,11 @@ function footerSentence(authoring: AuthoringViewState, locale: Locale) {
                 ? text.timeline.outcomeUnknownReadFailed
                 : text.timeline.outcomeUnknownReading
               : authoring.status === "error" || authoring.status === "gone"
-                ? plainReason(locale, "editFailed", authoring.reason)
+                ? plainReason(
+                    locale,
+                    "editFailed",
+                    authoring.refusal ?? authoring.reason,
+                  )
                 : history?.rejection
                   ? plainReason(locale, "editRejected", history.rejection.code)
                   : snapshot

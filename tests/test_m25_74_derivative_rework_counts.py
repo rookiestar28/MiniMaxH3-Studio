@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import subprocess  # noqa: S404 -- fixed argv, caller-supplied authorized executable, no shell
 import time
 from collections import Counter
@@ -170,6 +171,19 @@ def counts(monkeypatch: pytest.MonkeyPatch) -> _Counts:
             admission_module.windows_open_read_pin,
         ),
     )
+    if os.name == "posix":
+        # A POSIX executable is hashed by its own pin, never through the read pin above.
+        from comfyui_h3_context.adapters import posix_exec_pin
+
+        monkeypatch.setattr(
+            posix_exec_pin,
+            "_admit",
+            _counting(
+                value,
+                lambda path, *_a, **_k: f"executable.{Path(path).stem}",
+                posix_exec_pin._admit,
+            ),
+        )
     for method, key in (
         ("generate_video_proxy", "generate.video_proxy"),
         ("generate_video_audio_preview", "generate.audio_preview"),

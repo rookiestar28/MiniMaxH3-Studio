@@ -38,7 +38,11 @@ def process_control() -> Any:
     return SimpleNamespace(deadline=time.monotonic() + 30, is_cancelled=lambda: False)
 
 
-@pytest.mark.skipif(sys.platform != "win32", reason="Windows-only render enforcement")
+@pytest.mark.skipif(
+    sys.platform != "win32",
+    reason="Windows denies the write; on Linux it is detected, see "
+    "test_posix_render_job::test_an_input_changed_during_the_run_fails_it",
+)
 def test_stage_input_pin_denies_write_delete_and_releases_after_failure(tmp_path: Path) -> None:
     store = stores().RenderOutputStore(tmp_path)
     try:
@@ -63,7 +67,11 @@ def test_stage_input_pin_denies_write_delete_and_releases_after_failure(tmp_path
         store.close()
 
 
-@pytest.mark.skipif(sys.platform != "win32", reason="Windows-only render enforcement")
+@pytest.mark.skipif(
+    sys.platform != "win32",
+    reason="Linux never calls this function, see "
+    "test_posix_render_job::test_an_input_that_cannot_be_admitted_never_reaches_the_tool",
+)
 def test_stage_input_pin_rejects_replaced_bytes_and_foreign_paths(tmp_path: Path) -> None:
     store = stores().RenderOutputStore(tmp_path)
     try:
@@ -79,11 +87,15 @@ def test_stage_input_pin_rejects_replaced_bytes_and_foreign_paths(tmp_path: Path
         store.close()
 
 
-@pytest.mark.skipif(sys.platform != "win32", reason="Windows-only render enforcement")
 def test_executor_failed_child_releases_inputs_without_publishing(
-    tmp_path: Path, image_bound: Any
+    tmp_path: Path, tmp_path_factory: pytest.TempPathFactory, image_bound: Any
 ) -> None:
-    from test_m25_authoring_render_process import Control, command_pin, processes
+    from test_m25_authoring_render_process import (
+        Control,
+        command_pin,
+        process_session,
+        processes,
+    )
     from test_m25_render_job_leases import acquire
 
     bound = image_bound[5]
@@ -97,7 +109,8 @@ def test_executor_failed_child_releases_inputs_without_publishing(
         )
         # The pinned non-renderer is a deliberate negative executable boundary, never
         # qualification evidence. Its failed child must release input pins and job slots.
-        with command_pin(control) as renderer, processes().WindowsRenderProcessSession() as session:
+        shells = tmp_path_factory.mktemp("job-shell")
+        with command_pin(control, shells) as renderer, process_session() as session:
             with pytest.raises(processes().RenderProcessError, match="process_failed"):
                 executors().run_prepared_render(
                     plan=bound.plan,

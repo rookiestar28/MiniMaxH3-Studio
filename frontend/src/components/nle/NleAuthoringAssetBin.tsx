@@ -3,6 +3,7 @@ import {
   useEffect,
   useLayoutEffect,
   useMemo,
+  useId,
   useRef,
   useState,
   type ReactNode,
@@ -28,6 +29,7 @@ import {
 } from "../../host/nleLeaseScheduler";
 import type { AuthoringIntent } from "../../state/authoringViewState";
 import type { Locale } from "../../i18n/catalog";
+import { plainReason } from "../plainReasons";
 import { buildNleAuthoringAssetManifest } from "../../runtime/nleAuthoringAssetManifest";
 import { admitTimelineInsert } from "../../runtime/nleTimelineGesture";
 import {
@@ -38,6 +40,7 @@ import {
   virtualMediaRange,
   type MediaFilter,
   type MediaSort,
+  type NleUnusableSourceEntry,
 } from "./nleMediaBinModel";
 import {
   NleAssetMenu,
@@ -285,6 +288,52 @@ function dispatchAssetCommand(
   return Object.freeze({ status: "dispatched", promise, draft });
 }
 
+const NO_UNUSABLE_SOURCES: readonly NleUnusableSourceEntry[] = Object.freeze(
+  [],
+);
+
+/**
+ * One source the editor cannot use (, D17a): the bin's own card look, the plain sentence for
+ * its closed reason, and nothing to press. IMPORTANT: this card must stay a non-interactive group.
+ * It is deliberately not a button, not draggable and given none of the card handlers: the source
+ * was refused, so no timeline command can be built from it, and a control here would let a
+ * refused file be placed. It shows only the kind word, the position and the sentence, never the
+ * reason code, a file name, a path or a hash: the wire carries none of them for a refused source.
+ */
+function UnusableSourceCard({
+  locale,
+  entry,
+}: {
+  locale: Locale;
+  entry: NleUnusableSourceEntry;
+}) {
+  const text = nleCopy(locale).assets;
+  const nameId = useId();
+  const reasonId = useId();
+  const kindWord = text.unusableKind[entry.kind];
+  const ordinal = String(entry.ordinal).padStart(2, "0");
+  return (
+    <li data-h3-nle-source-unusable={`${entry.kind}-${ordinal}`}>
+      <div
+        className="h3-nle-media-unusable"
+        role="group"
+        aria-disabled="true"
+        tabIndex={0}
+        aria-labelledby={nameId}
+        aria-describedby={reasonId}
+      >
+        <span className="h3-nle-media-art">{kindWord}</span>
+        <strong id={nameId}>
+          {fill(text.unusableName, { kind: kindWord, ordinal })}
+        </strong>
+        <span id={reasonId} className="h3-nle-thumbnail-status">
+          {plainReason(locale, "sourceNotSelectable", entry.reason)}
+        </span>
+      </div>
+    </li>
+  );
+}
+
 /** V2 builds its asset manifest from the accepted authoring state and uses the V2 asset lease. */
 export function NleAuthoringAssetBin({
   locale,
@@ -299,6 +348,7 @@ export function NleAuthoringAssetBin({
   lead,
   currentFrame,
   binInsert,
+  unusableSources = NO_UNUSABLE_SOURCES,
   onIntent,
 }: {
   locale: Locale;
@@ -314,10 +364,13 @@ export function NleAuthoringAssetBin({
   >;
   lead?: ReactNode;
   binInsert?: NleBinInsertChannel;
+  /** Sources the projection marks not usable, listed after the cards (D17a); default none. */
+  unusableSources?: readonly NleUnusableSourceEntry[];
   currentFrame(): number;
   onIntent(intent: AuthoringIntent): Promise<void>;
 }) {
   const text = nleCopy(locale).assets;
+  const unusableHeadingId = useId();
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<MediaFilter>("all");
   const [sort, setSort] = useState<MediaSort>("ordinal_asc");
@@ -389,6 +442,18 @@ export function NleAuthoringAssetBin({
         cardTemplate: text.card,
       }),
     [projected, query, filter, sort, addedAssetIds, text.card],
+  );
+  // D17a: the same search and filter that narrow the cards narrow the entries. Search text or the
+  // "added" filter shows none (an unusable source has no name to match and was never added); the
+  // "video" and "image" filters keep the entries of that kind.
+  const shownUnusable = useMemo(
+    () =>
+      query.trim() !== "" || filter === "added"
+        ? NO_UNUSABLE_SOURCES
+        : unusableSources.filter(
+            (entry) => filter === "all" || entry.kind === filter,
+          ),
+    [unusableSources, query, filter],
   );
   const [menuTarget, setMenuTarget] = useState<TimelineMenuTarget | null>(null);
   const range = virtualMediaRange({
@@ -824,6 +889,34 @@ export function NleAuthoringAssetBin({
           })}
         </ul>
         <div aria-hidden="true" style={{ height: range.bottomSpacerPx }} />
+        {shownUnusable.length === 0 ? null : (
+          <>
+            <h4
+              id={unusableHeadingId}
+              className="h3-nle-media-unusable-heading"
+              data-h3-nle-unusable-heading=""
+            >
+              {text.unusableHeading}
+            </h4>
+            {/* Not virtualized: the reference registry holds at most a dozen sources, so this
+                list is short, and it sits outside the spacers that assume the card row height. */}
+            <ul
+              className={`h3-nle-media-grid h3-nle-media-unusable-list ${view === "list" ? "h3-nle-media-list" : ""}`}
+              aria-labelledby={unusableHeadingId}
+              style={{
+                gridTemplateColumns: `repeat(${range.columns}, minmax(0, 1fr))`,
+              }}
+            >
+              {shownUnusable.map((entry) => (
+                <UnusableSourceCard
+                  key={entry.sourceId}
+                  locale={locale}
+                  entry={entry}
+                />
+              ))}
+            </ul>
+          </>
+        )}
         <span hidden data-h3-nle-cache-revision={cacheRevision} />
       </div>
       {/* IMPORTANT: V2 cards must retain the accepted card menu. Omitting it makes range edits

@@ -24,11 +24,15 @@ import {
   decodeManagedSequenceProjection,
 } from "../src/host/managedSequenceClient";
 
+import type { OpeningSourceSelection } from "../src/host/inputGeometry";
+
 export type ManagedSequenceHarnessSnapshot = Readonly<{
   queueCalls: number;
   actions: readonly string[];
   /** What the parent was authorized with: the value every child must run on, as a backend would echo it. */
   authorizedAcceleration: ManagedGenerationAcceleration;
+  /** The video a Start named, or null for a film that continues none. */
+  openingSource: unknown;
   runner: ReturnType<
     ReturnType<typeof createManagedSerialSequenceRunner>["snapshot"]
   >;
@@ -37,6 +41,7 @@ export type ManagedSequenceHarnessSnapshot = Readonly<{
 export type ManagedSequenceHarness = Readonly<{
   snapshot(): ManagedSequenceHarnessSnapshot;
   sendTerminalPair(promptId: string): Promise<void>;
+  sendFailure(promptId: string): Promise<void>;
   detach(): Promise<void>;
 }>;
 
@@ -82,6 +87,10 @@ export function createManagedSequenceHarnessEngine(
   let childState = fingerprint("1");
   let detached = false;
   let queueCalls = 0;
+  // The running child's segment once a journey has failed it, until it is retried.
+  let failedSegment: string | null = null;
+  // The video a Start named, as the parent was authorized with it.
+  let openingSource: unknown = null;
   // like the backend, the engine fixes the acceleration at authorize and echoes exactly it.
   let authorizedAcceleration: ManagedGenerationAcceleration = {
     image_to_video: { mode: "standard", steps: 20 },
@@ -114,6 +123,12 @@ export function createManagedSequenceHarnessEngine(
   const parentClient: ManagedParentClient = {
     async send(_requestId, action, payload) {
       actions.push(`parent:${action}`);
+      openingSource = payload.opening_source ?? openingSource;
+      if (action === "retry_segment") {
+        failedSegment = null;
+        revision += 1;
+        return mutation("active");
+      }
       if (action === "authorize_sequence") {
         authorizedAcceleration =
           payload.generation_acceleration as ManagedGenerationAcceleration;
@@ -140,8 +155,13 @@ export function createManagedSequenceHarnessEngine(
             slotRevision: revision,
             attemptEpoch: 1,
             materializationReceiptFingerprint: fingerprint("3"),
+            // As the server does: segment 1 of a film that continues a video names no predecessor,
+            // and the answer names that video in its place.
             predecessorTerminalFingerprint:
-              payload.predecessor_terminal_fingerprint as string | null,
+              activeSegment === "segment.1" && openingSource !== null
+                ? (openingSource as OpeningSourceSelection).source_identity
+                    .source_fingerprint
+                : (payload.predecessor_terminal_fingerprint as string | null),
             requestId: `prepare.${activeSegment}`,
             jobCount: 1,
             fingerprint: fingerprint("4"),
@@ -167,6 +187,11 @@ export function createManagedSequenceHarnessEngine(
       if (action === "record_running" || action === "record_artifact") {
         revision += 1;
         return mutation(detached ? "paused_client_absent" : "active");
+      }
+      if (action === "record_terminal" && payload.kind === "error") {
+        failedSegment = activeSegment;
+        revision += 1;
+        return mutation("paused_failure");
       }
       if (action === "record_terminal") {
         completedSegments.add(activeSegment);
@@ -207,9 +232,11 @@ export function createManagedSequenceHarnessEngine(
         state:
           completedSegments.size === 2
             ? "succeeded"
-            : detached
-              ? "paused_client_absent"
-              : "active",
+            : failedSegment !== null
+              ? "paused_failure"
+              : detached
+                ? "paused_client_absent"
+                : "active",
         revision,
         etag: fingerprint("a"),
         lease: {
@@ -229,9 +256,11 @@ export function createManagedSequenceHarnessEngine(
           ordinal: index + 1,
           state: completedSegments.has(segmentId)
             ? "succeeded"
-            : segmentId === activeSegment
-              ? "submitted"
-              : "pending",
+            : segmentId === failedSegment
+              ? "failed"
+              : segmentId === activeSegment
+                ? "submitted"
+                : "pending",
           attempt_epoch: 1,
           eligible_execution_fingerprint: fingerprint("4"),
           child_run_handle:
@@ -297,6 +326,10 @@ export function createManagedSequenceHarnessEngine(
           true,
           terminalSeen.has(childNumber),
         );
+      }
+      if (action === "record_terminal" && payload.kind === "error") {
+        childState = fingerprint("c");
+        return coordinatorResult("failed", false, true);
       }
       if (action === "record_terminal") {
         terminalSeen.add(childNumber);
@@ -458,8 +491,12 @@ export function createManagedSequenceHarnessEngine(
         queueCalls,
         actions: Object.freeze([...actions]),
         authorizedAcceleration,
+        openingSource,
         runner: runner.snapshot(),
       }),
+    async sendFailure(promptId: string) {
+      await runner.recordTerminal({ promptId, kind: "error" });
+    },
     async sendTerminalPair(promptId: string) {
       await runner.recordTerminal({ promptId, kind: "success" });
       await runner.recordArtifact({

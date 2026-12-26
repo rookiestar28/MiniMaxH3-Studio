@@ -66,6 +66,16 @@ class OwnedImageSource:
                 raise AuthoringSourceBindingError("source_stale")
             return self._pixels
 
+    def renew(self) -> None:
+        """The workspace that holds this copy was used: give it a full lifetime again."""
+
+        with self._pool._lock:
+            # IMPORTANT: prune first. An expired copy is not revived, and only a use renews:
+            # a copy nobody uses must still leave the bounded pool by itself.
+            self._pool._prune_locked()
+            if self._pixels is not None:
+                self._expires = self._pool._clock() + self._pool._ttl_seconds
+
     def release(self) -> None:
         with self._pool._lock:
             self._pool._release_locked(self)

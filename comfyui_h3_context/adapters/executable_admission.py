@@ -14,10 +14,18 @@ ComfyUI, or defend against administrator or kernel compromise. The Windows handl
 and delete sharing while allowing read/execute; it is not an exclusive lock. Admission rejects
 multiple hard links and reparse points, and rechecks volume serial, file index, size and nanosecond
 mtime through the file identity reported by Python's Windows stat implementation.
+
+POSIX media files: `windows_open_read_pin` also serves non-Windows hosts for the staged media
+files an authoring probe reads (not for executables, which `posix_exec_pin` pins). POSIX has no
+share-mode denial, so there the pin detects a replacement or an in-place change through the
+callers' identity re-checks (device, inode, size, nanosecond mtime) and the link count, but it
+does not exclude a writer. The staged copies live in the adapter's private directory (mode 0700,
+owned by the process user), and the threat model above already excludes a same-user attacker.
 """
 
 from __future__ import annotations
 
+import errno
 import hashlib
 import os
 import stat
@@ -48,9 +56,64 @@ class ExecutableAdmissionError(RuntimeError):
         super().__init__(code)
 
 
-def windows_open_read_pin(path: Path) -> int:
-    """Open an existing regular file without write/delete sharing."""
+def _posix_open_read_pin(path: Path) -> int:
+    """Open one regular media file read-only for a POSIX integrity pin and return its descriptor.
 
+    The caller has already validated the directories and the leaf and re-checks the file
+    identity before, during and after its read. This function refuses anything that is not one
+    regular file with a single link, closes the descriptor on every refusal, and never returns a
+    descriptor it has not checked.
+    """
+
+    # INTEGRITY: this pin detects a replacement or an in-place change, but it cannot exclude a
+    # writer, because POSIX has no share-mode denial. Do not "strengthen" it with an advisory
+    # lock (`flock`, `lockf`): advisory locks bind only cooperating processes and would suggest an
+    # exclusion that does not exist. Keep the three refusals below instead:
+    # - `O_NOFOLLOW`: without it a leaf swapped for a symlink is read through to another file.
+    # - `O_NONBLOCK`: without it opening a FIFO that replaced the leaf blocks the worker forever;
+    #   the regular-file check below then refuses it. It has no effect on a regular file.
+    # - `st_nlink == 1`: a second hard link lets another path rewrite the bytes being read.
+    flags = (
+        os.O_RDONLY
+        | getattr(os, "O_NOFOLLOW")  # noqa: B009
+        | getattr(os, "O_CLOEXEC")  # noqa: B009
+        | getattr(os, "O_NONBLOCK")  # noqa: B009
+    )
+    from .posix_exec_pin import PosixPinError
+
+    try:
+        descriptor = os.open(path, flags)
+    except OSError as exc:
+        # Translate only ELOOP (a symlink leaf), as `posix_exec_pin` does; any other open
+        # failure keeps its errno for the caller.
+        if exc.errno == errno.ELOOP:
+            raise PosixPinError("not_regular") from exc
+        raise
+    try:
+        opened = os.fstat(descriptor)
+        if not stat.S_ISREG(opened.st_mode):
+            raise PosixPinError("not_regular")
+        if opened.st_nlink != 1:
+            raise PosixPinError("multiple_links")
+    except BaseException:
+        os.close(descriptor)
+        raise
+    return descriptor
+
+
+def windows_open_read_pin(path: Path) -> int:
+    """Open an existing regular file for an integrity pin: Windows without write/delete sharing.
+
+    CRITICAL: the name is historical and the function is cross-platform. On POSIX it returns a
+    read-only descriptor that detects but does not exclude writers (`_posix_open_read_pin`). Do
+    not rename it or split the callers: a file whose bytes are part of the renderer qualification
+    evidence imports this name, so a rename would invalidate that evidence. Do not route an
+    executable here on POSIX: `pin_exact_executable` returns through `posix_exec_pin` before it
+    reaches this function there.
+    """
+
+    if os.name == "posix":
+        return _posix_open_read_pin(path)
     if os.name != "nt":
         raise OSError("Windows pin unavailable")
     import ctypes

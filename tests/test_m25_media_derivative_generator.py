@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import os
 import struct
 import time
 import zlib
@@ -35,6 +36,7 @@ from comfyui_h3_context.adapters.media_subprocess import (
     SubprocessMediaRunner,
     create_output_lease,
 )
+from comfyui_h3_context.core.media_host_class import HostClass, running_host_class
 
 
 def _png_rgb(payload: bytearray) -> tuple[int, int, bytes]:
@@ -145,15 +147,27 @@ def test_generator_profile_identity_binds_exact_capability_and_is_stable() -> No
     capability = qualified_authoring_derivative_binary_capability()
     generator = AuthoringDerivativeGenerator.for_images()
 
-    assert capability.build_version == "2026-02-26-git-6695528af6"
-    assert (
-        capability.ffmpeg_sha256
-        == "abf5e1652dfdd3f8d7cfbb4900a4b590b7e8d192876164b7b7e9efaebe26d67f"  # noqa: E501  # pragma: allowlist secret
-    )
-    assert (
-        capability.ffprobe_sha256
-        == "fb81e32ea05d77049291d9cffb0ec2677cfbe5e1ce2021bbcb9eb5abdc6ac576"  # noqa: E501  # pragma: allowlist secret
-    )
+    # Each host class admits its own pinned pair. Every row is written out on purpose:
+    # reading them from the pin table would let a wrong pin pass this test.
+    if running_host_class() is HostClass.WINDOWS_ARM64:
+        build_version = "autobuild-2026-11-30-12-45"
+        ffmpeg_sha256 = "8c120809b48d85842bcb3cefbe830d5f31c9b3adadf5364098d4082ef4d796f4"  # noqa: E501  # pragma: allowlist secret
+        ffprobe_sha256 = "b149f494bdac50453240bef693a8bfba45cc94d75603b54c0df4735eb8291c8a"  # noqa: E501  # pragma: allowlist secret
+    elif os.name == "nt":
+        build_version = "autobuild-2026-11-30-12-45"
+        ffmpeg_sha256 = "c093e1393774bb68b78c03fd719e63f5832aa2cbf3908889a45ab7336858095e"  # noqa: E501  # pragma: allowlist secret
+        ffprobe_sha256 = "a12a8fb843b78c80d9e431c550fcddedde6af5f022944e2b580c408153fa4059"  # noqa: E501  # pragma: allowlist secret
+    elif running_host_class() is HostClass.LINUX_ARM64:
+        build_version = "autobuild-2026-11-30-12-45"
+        ffmpeg_sha256 = "7516fb98c569f5d3a606f2048ee3b6f6ef33e1abeaa359378038e54c5fffc394"  # noqa: E501  # pragma: allowlist secret
+        ffprobe_sha256 = "05eeb62a1e32dd51d95073e7c81767f2cce2705ea4c5c8a9d693aaf608f4e68a"  # noqa: E501  # pragma: allowlist secret
+    else:
+        build_version = "autobuild-2026-11-30-12-45"
+        ffmpeg_sha256 = "080f4ec79a5f2a28e59cbacb4be1319dbefb7cf31fd5656418a9429c1b553e51"  # noqa: E501  # pragma: allowlist secret
+        ffprobe_sha256 = "06c42aceb3540ac7d536c1e8ce865259e3f39df211c6acb53c48606ef54fdea2"  # noqa: E501  # pragma: allowlist secret
+    assert capability.build_version == build_version
+    assert capability.ffmpeg_sha256 == ffmpeg_sha256
+    assert capability.ffprobe_sha256 == ffprobe_sha256
     assert capability.operations == (
         "full_source_pts_video_proxy",
         "source_frame_rgb24_thumbnail",

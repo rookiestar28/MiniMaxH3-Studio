@@ -4,13 +4,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from ..core.av_reconstruction import qualified_ffmpeg_capability
-from .media_runtime_resolution import MANAGED_PROFILE_COMPONENT
+from ..core.media_host_class import HostClass
+from ..core.media_tool_pins import MediaToolPin, media_tool_pin
 
-RELEASE_TAG = "2026-02-26-git-6695528af6"
-RELEASE_PAGE_URL = f"https://github.com/GyanD/codexffmpeg/releases/tag/{RELEASE_TAG}"
-SOURCE_LABEL = "Gyan.dev FFmpeg full build"
-LICENSE_NAME = "GPL-3.0-or-later"
+# The release tag, the archive facts and the executable digests live in `core.media_tool_pins`, one
+# row per host class; this module only shapes a row for the setup card and the recovery code.
 
 
 @dataclass(frozen=True, slots=True)
@@ -32,21 +30,23 @@ class MediaRuntimePin:
     retained: tuple[RuntimeMember, ...]
 
 
-def media_runtime_pin() -> MediaRuntimePin:
-    capability = qualified_ffmpeg_capability()
+def _member(row: MediaToolPin, published_name: str, executable: bool) -> RuntimeMember:
+    digest = ""
+    if executable:
+        leaf = published_name.rsplit("/", 1)[-1]
+        digest = (row.ffmpeg_sha256 if leaf == row.ffmpeg_name else row.ffprobe_sha256).casefold()
+    return RuntimeMember(published_name, digest, executable)
+
+
+def media_runtime_pin(host: HostClass | None = None) -> MediaRuntimePin:
+    row = media_tool_pin(host)
     return MediaRuntimePin(
-        MANAGED_PROFILE_COMPONENT,
-        RELEASE_PAGE_URL,
-        SOURCE_LABEL,
-        LICENSE_NAME,
-        f"ffmpeg-{RELEASE_TAG}-full_build.zip",
-        246_558_061,
-        "ad18ecdedfca6d51c28cf12f2c96287c"  # pragma: allowlist secret
-        "e1150686578b75bff2efcd06ff34bb30",  # pragma: allowlist secret
-        (
-            RuntimeMember("bin/ffmpeg.exe", capability.ffmpeg_sha256.casefold(), True),
-            RuntimeMember("bin/ffprobe.exe", capability.ffprobe_sha256.casefold(), True),
-            RuntimeMember("LICENSE.txt", "", False),
-            RuntimeMember("README.txt", "", False),
-        ),
+        row.profile_component,
+        row.release_page_url,
+        row.source_label,
+        row.license_expression,
+        row.archive_filename,
+        row.archive_bytes,
+        row.archive_sha256,
+        tuple(_member(row, name, executable) for name, executable in row.retained_members),
     )

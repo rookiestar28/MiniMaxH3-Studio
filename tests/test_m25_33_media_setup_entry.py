@@ -11,6 +11,7 @@ from types import SimpleNamespace
 from typing import cast
 
 import pytest
+from host_class_fixture import answering_host_class
 
 from comfyui_h3_context.adapters import comfyui_media_runtime_setup as setup
 from comfyui_h3_context.adapters import media_runtime_leftovers as leftovers
@@ -26,6 +27,8 @@ from comfyui_h3_context.adapters.media_runtime_resolution import (
     SourceKind,
     private_layout,
 )
+from comfyui_h3_context.core.media_host_class import HostClass
+from comfyui_h3_context.core.media_tool_pins import media_tool_pin
 
 REPO = Path(__file__).resolve().parents[1]
 FIXTURE = REPO / "frontend/tests/fixtures/media_runtime_wire_v4.json"
@@ -92,6 +95,7 @@ def wire_fixture() -> dict[str, object]:
     }
 
 
+@answering_host_class(HostClass.WINDOWS_X86_64)
 def test_wire_fixture_is_the_servers_own_output() -> None:
     assert json.loads(FIXTURE.read_text(encoding="utf-8")) == wire_fixture()
 
@@ -101,7 +105,8 @@ def park(root: Path, *, tree: str = "retired") -> tuple[MediaRuntimePrivateLayou
     job = layout.media_runtime / "staging" / JOB
     tools = job / tree / "bin"
     tools.mkdir(parents=True)
-    (tools / "ffmpeg.exe").write_bytes(b"old tool")
+    # The running row's name: a POSIX manifest names `ffmpeg`, so `ffmpeg.exe` is not a member.
+    (tools / media_tool_pin().ffmpeg_name).write_bytes(b"old tool")
     return layout, job
 
 
@@ -135,7 +140,7 @@ def test_reclaim_is_refused_off_windows_and_leaves_leftovers_untouched(tmp_path:
     with pytest.raises(leftovers.RecoveryError, match="unsupported_platform"):
         leftovers.reclaim_parked_runtimes(layout, manifest, pin=admitted)
     assert sorted(p.relative_to(tmp_path).as_posix() for p in tmp_path.rglob("*")) == before
-    assert (job / "retired/bin/ffmpeg.exe").read_bytes() == b"old tool"
+    assert (job / "retired/bin" / media_tool_pin().ffmpeg_name).read_bytes() == b"old tool"
 
 
 @windows_only

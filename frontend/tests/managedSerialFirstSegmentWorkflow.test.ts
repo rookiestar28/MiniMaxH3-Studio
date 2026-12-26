@@ -201,6 +201,12 @@ function harness(host: Host, hooks: Hooks = {}) {
         authoredWidgetNodeIds: [],
       },
     });
+    // The real controller observes its queue callable just before the host gets the prompt.
+    options.onQueueSeamObserved?.({
+      registrationCount: 1,
+    } as unknown as Parameters<
+      NonNullable<typeof options.onQueueSeamObserved>
+    >[0]);
     queueAuthority.onQueueSubmitted();
     const started: AppModeStartResult = {
       queueResult: {
@@ -405,5 +411,20 @@ describe("a sequence's first segment stays on the workflow where Generate was pr
     expect(run.prepares()).toBe(1);
     expect(run.written).toEqual([tabB]);
     expect(run.serial.managedSerialSequenceSnapshot().holdReason).toBeNull();
+  });
+
+  // what a Start needs to know to put the user's workflow back the next time.
+  it("tells the Start as a child's prompt is about to be queued", async () => {
+    const tabA = {};
+    const run = harness({ active: tabA });
+    const onChildQueued = vi.fn();
+
+    await run.serial.startManagedSerialSequence(intent, {
+      ...run.bindingsFor(tabA),
+      onChildQueued,
+    });
+
+    expect(run.written).toEqual([tabA]);
+    expect(onChildQueued).toHaveBeenCalledOnce();
   });
 });

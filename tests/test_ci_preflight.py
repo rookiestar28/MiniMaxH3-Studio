@@ -96,6 +96,47 @@ def test_backend_media_tool_bootstrap_cannot_be_bypassed(defect: str) -> None:
         ci_preflight.validate_workflow(workflow)
 
 
+@pytest.mark.parametrize(
+    "defect", ("missing", "before_tests", "conditional", "swallowed", "shell", "other_report")
+)
+def test_backend_linux_only_check_cannot_be_bypassed(defect: str) -> None:
+    workflow: dict[str, Any] = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())
+    steps = workflow["jobs"]["backend"]["steps"]
+    check = next(row for row in steps if row.get("run") == ci_preflight.LINUX_ONLY_COMMAND)
+    if defect == "missing":
+        steps.remove(check)
+    elif defect == "before_tests":
+        steps.remove(check)
+        tests = next(
+            i for i, row in enumerate(steps) if row.get("run") == ci_preflight.coverage_command()
+        )
+        steps.insert(tests, check)
+    elif defect == "conditional":
+        check["if"] = "false"
+    elif defect == "swallowed":
+        check["run"] += " || true"
+    elif defect == "shell":
+        check["shell"] = "pwsh"
+    else:
+        check["run"] = check["run"].replace("backend-junit", "other")
+    with pytest.raises(ValueError, match="bootstrap"):
+        ci_preflight.validate_workflow(workflow)
+
+
+@pytest.mark.parametrize("job", ("import-smoke", "quality", "conformance", "browser"))
+def test_an_unpinned_linux_runner_is_refused(job: str) -> None:
+    workflow: dict[str, Any] = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())
+    selected = workflow["jobs"][job]
+    if job == "import-smoke":
+        selected["strategy"]["matrix"]["os"][0] = "ubuntu-latest"
+    elif job == "browser":
+        selected["strategy"]["matrix"]["include"][0]["os"] = "ubuntu-latest"
+    else:
+        selected["runs-on"] = "ubuntu-latest"
+    with pytest.raises(ValueError, match="Linux runner is not pinned"):
+        ci_preflight.validate_workflow(workflow)
+
+
 def consumer_workflow() -> dict[str, Any]:
     """A valid synthetic extension also makes missing-check mutations meaningful before wiring."""
     workflow: dict[str, Any] = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())
@@ -692,7 +733,7 @@ def test_frontend_job_prepares_the_interpreter_its_unit_tests_start() -> None:
         i for i, row in enumerate(steps) if row.get("run") == ci_preflight.FRONTEND_UNIT_COMMAND
     )
     assert python < interpreter < unit
-    assert workflow["jobs"]["frontend"]["runs-on"] == "ubuntu-latest"
+    assert workflow["jobs"]["frontend"]["runs-on"] == ci_preflight.LINUX_RUNNER
     # The unit test that needs it starts exactly this interpreter, so the two change together.
     source = (ROOT / "frontend/tests/cjkTitleFonts.test.ts").read_text(encoding="utf-8")
     assert '".venv"' in source and '"bin/python"' in source and "spawnSync(python" in source

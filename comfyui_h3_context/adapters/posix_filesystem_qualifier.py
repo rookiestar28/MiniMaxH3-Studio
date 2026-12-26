@@ -16,9 +16,122 @@ from typing import Literal
 from uuid import uuid4
 
 from ..core.linux_fs_policy import MountInfo, StorageTiers, parse_mountinfo, storage_tiers
+from ..core.safe_paths import ensure_directory
 
 _ST_RDONLY = 1
 _ST_NOEXEC = 8
+
+_ACL_ATTRIBUTE = "system.posix_acl_access"
+_PASSWD_FILE = Path("/etc/passwd")
+_GROUP_FILE = Path("/etc/group")
+
+
+def _is_local(table: Path, name: str, number: int) -> bool:
+    """Whether the account file itself, not a directory service, names this entry."""
+    wanted = (name, str(number))
+    for line in table.read_text(encoding="utf-8", errors="surrogateescape").splitlines():
+        fields = line.split(":")
+        if len(fields) > 2 and (fields[0], fields[2]) == wanted:
+            return True
+    return False
+
+
+@lru_cache(maxsize=4)
+def _own_private_group(uid: int) -> int | None:
+    """The id of the group that is this user's alone, or None.
+
+    A lookup that fails raises, so it is not remembered; the caller reads it as not private.
+    """
+    if sys.platform != "linux":
+        return None
+    import grp
+    import pwd
+
+    account = pwd.getpwuid(uid)
+    group = grp.getgrgid(account.pw_gid)
+    if (
+        group.gr_name != account.pw_name
+        or any(member != account.pw_name for member in group.gr_mem)
+        # A directory service need not list its accounts, so only a local pair can be counted.
+        or not _is_local(_PASSWD_FILE, account.pw_name, uid)
+        or not _is_local(_GROUP_FILE, group.gr_name, account.pw_gid)
+        or any(
+            other.pw_gid == account.pw_gid and other.pw_name != account.pw_name
+            for other in pwd.getpwall()
+        )
+    ):
+        return None
+    return account.pw_gid
+
+
+def group_write_is_private(fd: int, entry: os.stat_result) -> bool:
+    """Whether the group write bit of this held directory reaches no one but its owner.
+
+    IMPORTANT: every condition has to hold, and anything that cannot be read is a no. A wrong yes
+    lets another account replace what the extension stores under this directory.
+    """
+    if sys.platform != "linux":
+        return False
+    uid = os.geteuid()
+    if uid == 0 or entry.st_uid != uid:
+        return False
+    try:
+        if entry.st_gid != _own_private_group(uid):
+            return False
+    except (KeyError, OSError, ValueError):
+        return False
+    try:
+        # An access list can name another account, and the group bits then only hold its mask.
+        os.getxattr(fd, _ACL_ATTRIBUTE)
+    except OSError as error:
+        return error.errno == errno.ENODATA
+    return False
+
+
+def shared_write_bits(fd: int, entry: os.stat_result) -> int:
+    """The write bits of a held directory that reach someone besides its owner."""
+    bits = entry.st_mode & (stat.S_IWGRP | stat.S_IWOTH)
+    if bits & stat.S_IWGRP and group_write_is_private(fd, entry):
+        bits &= ~stat.S_IWGRP
+    return bits
+
+
+def secure_private_directory(directory: Path, *, create: bool, keep_reading: bool = False) -> None:
+    """Keep a directory of our own at 0700. Best effort: it refuses nothing, the checks do.
+
+    With ``create`` a missing one is made. An existing one only loses rights, and only when it is
+    this user's and no one else can write it: what another account could write may hold its files,
+    so such a directory stays as it is and stays refused.
+
+    A private group is not enough for a directory a storage lease writes into: the lease refuses
+    any group write, so that directory has to be closed here.
+
+    With ``keep_reading`` only the group and other write bits go, under the same conditions, and a
+    missing directory is made without group write: that is for a folder other programs read.
+    """
+    if sys.platform != "linux":
+        return
+    # Function-local: the storage operations module imports this one.
+    from .posix_storage_ops import open_directory_chain
+
+    with suppress(OSError, ValueError):
+        if create:
+            ensure_directory(directory.parent)
+            with suppress(FileExistsError):
+                os.mkdir(directory, 0o755 if keep_reading else 0o700)
+        with open_directory_chain(directory) as chain:
+            entry = os.fstat(chain[-1])
+            mode = stat.S_IMODE(entry.st_mode)
+            if keep_reading:
+                wanted = mode & ~(stat.S_IWGRP | stat.S_IWOTH)
+            else:
+                wanted = 0o700 if mode & stat.S_IRWXU == stat.S_IRWXU else mode
+            if (
+                entry.st_uid == os.geteuid()
+                and wanted != mode
+                and not shared_write_bits(chain[-1], entry)
+            ):
+                os.fchmod(chain[-1], wanted)
 
 
 def require_trusted_storage_chain(
@@ -29,16 +142,15 @@ def require_trusted_storage_chain(
         raise OSError(errno.ENOTSUP, "Linux storage qualification unavailable")
     uid = os.geteuid()
     entries = tuple(os.fstat(fd) for fd in chain)
-    shared_write = stat.S_IWGRP | stat.S_IWOTH
     # A shared non-sticky ancestor lets another user replace the checked child.
-    for parent, child in zip(entries[:-1], entries[1:], strict=True):
+    for fd, parent, child in zip(chain[:-1], entries[:-1], entries[1:], strict=True):
         if parent.st_uid not in {0, uid} or (
-            parent.st_mode & shared_write
+            shared_write_bits(fd, parent)
             and (not parent.st_mode & stat.S_ISVTX or child.st_uid != uid)
         ):
             raise OSError(errno.EPERM, "untrusted storage directory ancestor")
     existing = entries[-1]
-    if (existing.st_uid != uid or existing.st_mode & shared_write) and not (
+    if (existing.st_uid != uid or shared_write_bits(chain[-1], existing)) and not (
         allow_sticky_leaf and existing.st_uid in {0, uid} and existing.st_mode & stat.S_ISVTX
     ):
         raise OSError(errno.EPERM, "untrusted storage directory")
@@ -83,7 +195,7 @@ class FilesystemQualification:
 def _load_fstatfs() -> Callable[[int], int]:
     if (
         sys.platform != "linux"
-        or platform.machine().lower() not in {"x86_64", "amd64"}
+        or platform.machine().lower() not in {"x86_64", "amd64", "aarch64", "arm64"}
         or not os.confstr("CS_GNU_LIBC_VERSION")
     ):
         raise OSError(errno.ENOTSUP, "unsupported Linux statfs ABI")
@@ -96,7 +208,8 @@ def _load_fstatfs() -> Callable[[int], int]:
     fstatfs.restype = ctypes.c_int
 
     def read(fd: int) -> int:
-        # Linux glibc x64 puts f_type in the first word. Leave room for the full struct.
+        # Both 64-bit glibc ABIs here (x86_64 and the generic aarch64 layout) put f_type in
+        # the first word. Leave room for the full struct.
         buffer = (ctypes.c_long * 128)()
         if fstatfs(fd, ctypes.byref(buffer)) != 0:
             raise OSError(ctypes.get_errno(), "fstatfs failed")

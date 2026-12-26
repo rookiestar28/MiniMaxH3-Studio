@@ -359,6 +359,8 @@ export const HOST_FETCH_POLICY: Readonly<Record<string, HostFetchRule>> =
     "/h3-context/v1/media-runtime": long(105_000),
     // production_authoring_import_service: 30 s, plus an activation of 60 s outside it.
     "/h3-context/v1/production/authoring-import": long(105_000),
+    // The transition: one deadline of 75 s holds for a whole call, the longest being `begin`.
+    "/h3-context/v1/authoring/clip-transition": long(90_000),
     // REQUEST_DEADLINE_SECONDS = 60 in each route's adapter.
     "/h3-context/v1/production/media-preview": long(EDGE_BUDGET_MS),
     "/h3-context/v1/authoring/media-preview": long(EDGE_BUDGET_MS),
@@ -366,6 +368,13 @@ export const HOST_FETCH_POLICY: Readonly<Record<string, HostFetchRule>> =
     "/h3-context/retained-assets/preview": long(EDGE_BUDGET_MS),
     "/h3-context/project-document": long(EDGE_BUDGET_MS),
     "/h3-context/project-recovery": long(EDGE_BUDGET_MS),
+    // A user's opening video is read inside the request, and the first use after a server start
+    // runs the media activation there too (60 s). The server's receipt for the video is one-shot,
+    // so giving up early spends it for nothing.
+    // Planning: activation 60 s, identity 15 s, facts 20 s.
+    "/h3-context/v1/production/planning/action": long(110_000),
+    // Prepare of segment 1: activation 60 s, identity 15 s, tail window 30 s.
+    "/h3-context/v1/managed-sequences": long(120_000),
     // comfyui_authoring_media_leases: a 60 s deadline from handler start.
     "/h3-context/v1/authoring/media-source-leases": long(EDGE_BUDGET_MS),
     "/h3-context/v1/authoring/media-source-leases/open": long(EDGE_BUDGET_MS),
@@ -376,8 +385,15 @@ export const HOST_FETCH_POLICY: Readonly<Record<string, HostFetchRule>> =
     "/h3-context/v1/authoring/render": hostDefault,
     "/h3-context/v1/authoring/render/{handle}": hostDefault,
     "/h3-context/v1/authoring/render/{handle}/cancel": hostDefault,
-    // ComfyUI's own route.
+    // The conversion job family answers from memory: create validates and queues, status and
+    // cancel read the job. The conversion itself runs outside every request.
+    "/h3-context/v1/authoring/reference-conversion": hostDefault,
+    "/h3-context/v1/authoring/reference-conversion/{handle}": hostDefault,
+    "/h3-context/v1/authoring/reference-conversion/{handle}/cancel":
+      hostDefault,
+    // ComfyUI's own routes.
     "/history/{id}": hostDefault,
+    "/queue": hostDefault,
     // Server bound at most 45 s.
     "/h3-context/v1/authoring/action": hostDefault,
     "/h3-context/v1/authoring/output-capability": hostDefault,
@@ -385,12 +401,10 @@ export const HOST_FETCH_POLICY: Readonly<Record<string, HostFetchRule>> =
     "/h3-context/v1/duration/resolve": hostDefault,
     "/h3-context/v1/generation/profile": hostDefault,
     "/h3-context/v1/input/geometry": hostDefault,
-    "/h3-context/v1/managed-sequences": hostDefault,
     "/h3-context/v1/managed-sequences/{id}": hostDefault,
     "/h3-context/v1/perception/status": hostDefault,
     "/h3-context/v1/production/action": hostDefault,
     "/h3-context/v1/production/film-download": hostDefault,
-    "/h3-context/v1/production/planning/action": hostDefault,
     "/h3-context/v1/provider/settings": hostDefault,
     "/h3-context/v1/sidebar/action": hostDefault,
     "/h3-context/workspace-state": hostDefault,

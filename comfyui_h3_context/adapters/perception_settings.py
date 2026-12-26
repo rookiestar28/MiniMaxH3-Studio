@@ -14,6 +14,7 @@ from pathlib import Path, PureWindowsPath
 from typing import Any, cast
 
 from ..core.errors import ContractValidationError
+from ..core.media_host_class import HostClass, running_host_class
 from ..core.perception_execution import AUDIO_PROFILE, PROFILE_MODELS, VISUAL_PROFILE
 from ..core.private_storage_layout import private_file_path
 from . import perception_host as host
@@ -133,7 +134,8 @@ def _non_finite(_value: str) -> None:
 def load_perception_settings(
     path: Path, *, cancelled: Callable[[], bool]
 ) -> PerceptionHostSettings:
-    if os.name != "nt":
+    # CRITICAL: qualified on windows-x86_64 only; `os.name` alone admits ARM64 Windows.
+    if os.name != "nt" or running_host_class() is not HostClass.WINDOWS_X86_64:
         raise PerceptionSettingsError("unsupported_platform")
     if type(path) is not type(Path()) or not callable(cancelled):
         raise PerceptionSettingsError("settings_invalid")
@@ -231,7 +233,8 @@ class _OperatorSettingsOwner:
             if self._attempted:
                 with host._LOCK:
                     return self._binding is not None and host._is_current(self._binding)
-            if os.name != "nt":
+            # CRITICAL: qualified on windows-x86_64 only; `os.name` alone admits ARM64 Windows.
+            if os.name != "nt" or running_host_class() is not HostClass.WINDOWS_X86_64:
                 self._attempted = True
                 self._reason = "unsupported_platform"
                 return False
@@ -284,7 +287,8 @@ class _OperatorSettingsOwner:
 
     def status(self) -> dict[str, object]:
         with self._lock, host._LOCK:
-            if os.name != "nt":
+            # CRITICAL: qualified on windows-x86_64 only; `os.name` alone admits ARM64 Windows.
+            if os.name != "nt" or running_host_class() is not HostClass.WINDOWS_X86_64:
                 reason = "unsupported_platform"
             elif host._BINDING is not None:
                 binding = host._BINDING

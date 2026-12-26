@@ -317,6 +317,10 @@ describe("the refusal codes a continuous plan can meet", () => {
     ],
     ["authorize_sequence", {}, "continuation_unavailable"],
     ["prepare_sequence_child", {}, "continuation_unavailable"],
+    ["prepare_sequence_child", {}, "sequence_media_changed"],
+    ["prepare_sequence_child", {}, "sequence_media_unavailable"],
+    ["start_sequence", { opening_source: {} }, "sequence_media_changed"],
+    ["start_sequence", { opening_source: {} }, "sequence_media_unavailable"],
   ] as const)("passes %s's own code %j %s", async (action, payload, code) => {
     expect(await refusalCode(action, payload, { error: code })).toBe(code);
   });

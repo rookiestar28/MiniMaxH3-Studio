@@ -156,6 +156,11 @@ def test_decorated_graph_separates_coverage_and_holds_before_temporal_operations
             plan=bound.plan, sources=sources, stage=stage, control=process_control()
         )
         graph = build_render_graph(plan=bound.plan, prepared=prepared).filter_graph
+        # The reference picture's chain begins with its input and holds it by a loop of its own.
+        # It is taken out, so that the first loop left has to be the title's.
+        picture = "]format=rgba,loop=loop=-1:size=1:start=0,"
+        assert graph.count(picture) == 1
+        graph = graph.replace(picture, "]format=rgba,")
         hold = graph.index("loop=loop=-1:size=1:start=0")
         correction = graph.index(
             "alphamerge,setparams=alpha_mode=premultiplied,format=gbrap,unpremultiply=inplace=1"
@@ -308,3 +313,51 @@ def test_decorations_survive_project_and_fresh_recovery_undo_redo() -> None:
         ),
     )
     assert next(clip for clip in redone.authoring.clips if clip.text is not None) == expected
+
+
+def test_prepared_media_and_fonts_are_named_as_the_caller_locates_them(
+    tmp_path: Path, image_bound: Any
+) -> None:
+    from test_m25_render_job_leases import acquire
+    from test_m25_render_planner import _snapshot_wire
+
+    from comfyui_h3_context.adapters.authoring_render_graph import build_render_graph
+    from comfyui_h3_context.adapters.authoring_render_source import prepare_bound_render_plan
+    from comfyui_h3_context.core.composition_contract import public_snapshot_fingerprint
+
+    original = image_bound[5]
+    wire = original._issued_snapshot.to_wire()
+    template = _snapshot_wire()
+    wire["assets"].append(template["assets"][3])
+    wire["tracks"].append(template["tracks"][3])
+    title = template["clips"][3]
+    title.update(start_frame=0, duration_frames=4)
+    wire["clips"].append(title)
+    wire["public_fingerprint"] = public_snapshot_fingerprint(wire)
+    bound = prepare_bound_render_plan(original._history, decode_public_snapshot(wire), lambda: True)
+    sources = acquire(bound)
+    store = stores().RenderOutputStore(tmp_path)
+    try:
+        stage = store.begin("render-" + "d" * 32, "sha256:" + "d" * 64)
+        prepared = executors().prepare_render_assets(
+            plan=bound.plan, sources=sources, stage=stage, control=process_control()
+        )
+        plain = build_render_graph(plan=bound.plan, prepared=prepared)
+        located = build_render_graph(
+            plan=bound.plan, prepared=prepared, locate=lambda path: "/held/" + path.name
+        )
+        assert prepared.media and prepared.texts
+        media = {row.path.name for row in prepared.media}
+        assert not media.intersection(located.arguments)
+        assert {"/held/" + name for name in media} <= set(located.arguments)
+        assert [value.removeprefix("/held/") for value in located.arguments] == list(
+            plain.arguments
+        )
+        font = prepared.texts[0].font_path.name
+        assert f"drawtext=fontfile=/held/{font}:textfile=" in located.filter_graph
+        # Title lines keep their own names: the tool opens them in the job directory.
+        assert "textfile=/held/" not in located.filter_graph
+        assert located.filter_graph.replace("/held/", "") == plain.filter_graph
+    finally:
+        sources.release()
+        store.close()

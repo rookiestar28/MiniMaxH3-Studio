@@ -639,6 +639,63 @@ describe("M25-16 corrective F1: unknown transaction outcome", () => {
     });
   });
 
+  it("keeps the reason of a refused request on a terminal state as well", async () => {
+    const send = vi
+      .fn()
+      .mockRejectedValueOnce(
+        new AuthoringClientError("workspace_gone", 410, "authoring_gone"),
+      );
+    const { controller, session } = unknownSubject(send);
+
+    await controller.runAuthoringIntent({
+      action: "apply_timeline_commands",
+      commands,
+    });
+
+    expect(session.authoringState).toEqual({
+      status: "gone",
+      reason: "workspace_gone",
+      refusal: "authoring_gone",
+    });
+  });
+
+  it("treats a refused transaction as not applied whether or not its body named a reason", async () => {
+    // A refusal means the request was not applied, so no reconciliation read follows, with a
+    // valid reason, an unknown one or none at all.
+    for (const refusal of ["timed_out", "refusal_unclassified", undefined]) {
+      const send = vi
+        .fn()
+        .mockRejectedValueOnce(
+          new AuthoringClientError("action_rejected", 422, refusal),
+        );
+      const { controller, session, accepted, projection, rendered } =
+        unknownSubject(send);
+
+      await controller.runAuthoringIntent({
+        action: "apply_timeline_commands",
+        commands,
+      });
+
+      expect(send, String(refusal)).toHaveBeenCalledTimes(1);
+      expect(session.authoringState).toMatchObject({
+        status: "error",
+        projection,
+        reason: "action_rejected",
+        timelineHistory: accepted,
+      });
+      // The reason rides beside `reason`, never instead of it, and is absent when none arrived.
+      if (refusal === undefined)
+        expect(session.authoringState).not.toHaveProperty("refusal");
+      else expect(session.authoringState).toMatchObject({ refusal });
+      expect(
+        rendered.some(
+          (state) =>
+            state.status === "error" && state.reason === "outcome_unknown",
+        ),
+      ).toBe(false);
+    }
+  });
+
   it("does not adopt a reconciliation read that lands after the unknown state was replaced", async () => {
     let resolveRead!: (value: unknown) => void;
     const send = vi

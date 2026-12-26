@@ -135,6 +135,31 @@ describe("decodeSidebarWorkspaceProjection", () => {
     }
   });
 
+  // The backend sends these for a dialogue line with no language tag or no bound speaker.
+  it.each([
+    ["a line without a language", ["fidelity.dialogue.language_missing"]],
+    ["an unbound speaker", ["fidelity.dialogue.speaker_unbound"]],
+    [
+      "both",
+      [
+        "fidelity.dialogue.language_missing",
+        "fidelity.dialogue.speaker_unbound",
+      ],
+    ],
+  ])("keeps a Context whose guide readiness names %s", (_label, reasons) => {
+    const guide_conformance = {
+      schema: "h3.context.guide_conformance.v2",
+      readiness: "incomplete",
+      reasons,
+    };
+    expect(
+      decodeSidebarWorkspaceProjection({
+        ...validSidebarWorkspace,
+        guide_conformance,
+      }).guide_conformance,
+    ).toEqual(guide_conformance);
+  });
+
   it("accepts well-formed resource provenance without exact version pinning", () => {
     const changed = {
       ...validSidebarWorkspace,

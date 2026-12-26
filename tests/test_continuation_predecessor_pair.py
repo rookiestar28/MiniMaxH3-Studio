@@ -18,7 +18,7 @@ from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
-from typing import cast
+from typing import Any, cast
 
 import pytest
 from test_generation_sequence import _fp, _segment, _spec, _workspace
@@ -595,3 +595,28 @@ def test_no_request_route_or_wire_member_carries_the_option() -> None:
             if is_member or is_wire_key:
                 offenders.append(path.relative_to(_PACKAGE).as_posix())
     assert offenders == []
+
+
+def _continuing_a_video(
+    *rows: tuple[str, str, str | None],
+) -> ProductionAutomaticPlanAuthorityV2:
+    authority = _proposal(*rows)
+    cast(Any, authority.proposal).opening_source_fingerprint = "sha256:" + "7" * 64
+    return authority
+
+
+def test_the_guard_accepts_a_joined_first_segment_only_without_an_edge() -> None:
+    # Segment 1 continues the user's video, not a segment of the workspace.
+    _, cut_manifests = _cut_chain()
+    assert _edges_match(
+        _continuing_a_video(
+            ("segment.1", JOIN_CONTINUATION_V1, None), ("segment.2", JOIN_CUT, None)
+        ),
+        cut_manifests,
+    )
+    assert not _edges_match(
+        _continuing_a_video(
+            ("segment.1", JOIN_CONTINUATION_V1, "segment.2"), ("segment.2", JOIN_CUT, None)
+        ),
+        cut_manifests,
+    )

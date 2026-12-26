@@ -6,13 +6,17 @@ import hashlib
 import logging
 import math
 import secrets
+import threading
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
 from enum import Enum
 from pathlib import Path
 from typing import TYPE_CHECKING, NoReturn, SupportsIndex, cast
 
+from ..core.authoring_reference_conversion_protocol import ConversionSourceError
 from ..core.canonical import canonical_fingerprint
 from ..core.composition_contract import (
     PublicAsset,
@@ -61,7 +65,8 @@ from .authoring_source_binding import (
 if TYPE_CHECKING:
     from .authoring_generated_source import GeneratedAuthoringVideoSource
     from .authoring_video_facts import AuthoringVideoFacts
-    from .av_reconstruction_media import QualifiedAVMediaAdapter
+    from .av_reconstruction_media import QualifiedAVMediaAdapter, ReferenceInputWhitelists
+    from .media_subprocess import CancellationProbe
     from .retained_asset_use import RetainedVideoSource
 
 _LOGGER = logging.getLogger(__name__)
@@ -72,6 +77,166 @@ _CLAIM_PROBE_SECONDS = 30.0
 _PREPARATION_BUDGET_SECONDS = 45.0
 # The only probe refusals a converted copy can cure.
 _CONVERTIBLE_FACTS_CODES = frozenset({"video_facts_unsupported", "video_facts_unavailable"})
+
+
+def _reference_size_or_length_code(path: Path | None) -> str:
+    """Name a `resource_limit` refusal: a file over the copy cap, else a clip over the bound."""
+
+    from .av_reconstruction_media import _PREVIEW_MAX_SOURCE_BYTES
+
+    try:
+        if path is not None and path.stat().st_size > _PREVIEW_MAX_SOURCE_BYTES:
+            return "reference_copy_too_large"
+    except OSError:
+        pass
+    return "reference_too_long"
+
+
+def _reference_input_whitelists() -> ReferenceInputWhitelists:
+    """The conversion's own input whitelists (D8); the qualified capability is never widened."""
+
+    from ..core.authoring_reference_input import (
+        REFERENCE_INPUT_AUDIO_DECODERS,
+        REFERENCE_INPUT_DEMUXERS,
+        REFERENCE_INPUT_VIDEO_DECODERS,
+    )
+    from .av_reconstruction_media import ReferenceInputWhitelists
+
+    return ReferenceInputWhitelists(
+        demuxers=REFERENCE_INPUT_DEMUXERS,
+        video_decoders=REFERENCE_INPUT_VIDEO_DECODERS,
+        audio_decoders=REFERENCE_INPUT_AUDIO_DECODERS,
+    )
+
+
+def _reference_refusal_code(path: Path | None, code: str, head: bytes = b"") -> str | None:
+    """The closed reference refusal a probe refusal code names, or `None` to keep the code."""
+
+    if code == "resource_limit":
+        return _reference_size_or_length_code(path)
+    if code == "media_process_failed":
+        # The probe runs under the reference input whitelists; the one shared function names the
+        # cause, so capture and this claim never disagree about the same file.
+        from ..core.authoring_reference_input import reference_probe_refusal_code
+
+        return reference_probe_refusal_code(head)
+    return None
+
+
+def _refuse_reference_over_the_bound(probe_payload: bytes) -> int | None:
+    """Refuse a clip over the per-asset bound from the probe answer, before any conversion.
+
+    CRITICAL: this reads the frame list the converter's own probe already produced, so the early
+    refusal costs no extra process. A clip over the bound would otherwise be converted for
+    seconds and then refused by the facts parser with the same answer. A payload this cannot read
+    is left to the conversion, which keeps its own refusal. It returns the clip's span in
+    milliseconds, the divisor of the conversion job's progress, or `None` when it is unknown.
+    """
+
+    import json
+    from fractions import Fraction
+
+    from ..core.av_reconstruction import qualified_av_limits
+    from ..core.composition_contract import MAX_LANDMARKS_PER_ASSET
+
+    try:
+        document = json.loads(probe_payload)
+        video = next(row for row in document["streams"] if row["codec_type"] == "video")
+        numerator, denominator = (int(part) for part in str(video["time_base"]).split("/"))
+        rows = [
+            row
+            for row in document["frames"]
+            if row.get("media_type") == "video" and row.get("stream_index") == video["index"]
+        ]
+        if len(rows) > MAX_LANDMARKS_PER_ASSET:
+            raise AuthoringSourceBindingError("reference_too_long")
+        if rows:
+            first = min(int(row["pts"]) for row in rows)
+            last = max(int(row["pts"]) + int(row["duration"]) for row in rows)
+            span_ms = Fraction(last - first) * numerator * 1000 / denominator
+            if span_ms > qualified_av_limits().max_duration_ms_per_segment:
+                raise AuthoringSourceBindingError("reference_too_long")
+            return math.ceil(span_ms)
+    except (KeyError, StopIteration, TypeError, ValueError, ZeroDivisionError):
+        return None
+    return None
+
+
+@dataclass(frozen=True, slots=True)
+class ReferenceConversionRun:
+    """The conversion job's hooks: the only way a claim may start an FFmpeg conversion.
+
+    CRITICAL: outside `reference_conversion_run` a source that needs conversion is refused with
+    `reference_conversion_required` and no conversion process starts. A request that converted
+    inline would hold the host's 60 s fetch window for a clip that takes minutes (three sources,
+    1080p60, 4K); the job exists so that no request waits for FFmpeg. Never default `run` to a
+    value that converts: the request path must keep refusing.
+    """
+
+    cancellation: CancellationProbe
+    # Progress of the source being converted, in basis points (0..10000).
+    report: Callable[[int], None]
+
+
+_CONVERSION_RUN: ContextVar[ReferenceConversionRun | None] = ContextVar(
+    "h3_reference_conversion_run", default=None
+)
+
+
+@contextmanager
+def reference_conversion_run(run: ReferenceConversionRun) -> Iterator[None]:
+    """Let claims made inside this block convert a refused reference video, with these hooks."""
+
+    token = _CONVERSION_RUN.set(run)
+    try:
+        yield
+    finally:
+        _CONVERSION_RUN.reset(token)
+
+
+_PROGRESS_POLL_SECONDS = 0.5
+_PROGRESS_TAIL_BYTES = 4096
+
+
+def _watch_conversion_progress(
+    path: Path, span_ms: int | None, run: ReferenceConversionRun, stop: threading.Event
+) -> None:
+    """Report the conversion's progress until `stop`; a failed read or report ends the watch."""
+
+    if span_ms is None:
+        return
+    last = -1
+    while not stop.wait(_PROGRESS_POLL_SECONDS):
+        value = _read_progress_basis_points(path, span_ms)
+        if value is None or value <= last:
+            continue
+        last = value
+        try:
+            run.report(value)
+        except Exception:  # noqa: BLE001 - a reporting failure must never fail the conversion
+            return
+
+
+def _read_progress_basis_points(path: Path, span_ms: int) -> int | None:
+    """The newest `out_time_us` of an FFmpeg `-progress` file against the clip span, or `None`."""
+
+    try:
+        with path.open("rb") as handle:
+            size = handle.seek(0, 2)
+            handle.seek(max(0, size - _PROGRESS_TAIL_BYTES))
+            tail = handle.read(_PROGRESS_TAIL_BYTES).decode("ascii", "replace")
+    except OSError:
+        return None
+    value: int | None = None
+    for line in tail.splitlines():
+        name, _, text = line.partition("=")
+        if name == "out_time_us" and text.strip().isdecimal():
+            value = int(text)
+    if value is None or span_ms <= 0:
+        return None
+    # IMPORTANT: 10,000 is reported only by the job after the copy is attached; a running
+    # conversion never reads as finished, so a late write cannot show a full bar early.
+    return max(0, min(9_999, value * 10_000 // (span_ms * 1_000)))
 
 
 class SourceOrigin(str, Enum):
@@ -283,7 +448,7 @@ def _reference_video_facts(
     adapter: QualifiedAVMediaAdapter,
     deadline: float,
 ) -> AuthoringVideoFacts:
-    """Probe the source's media; convert a refused MP4 into a private copy, once per source."""
+    """Probe the source's media; convert a refused reference video into a private copy, once."""
 
     from .authoring_video_facts import AuthoringVideoFactsError, probe_authoring_video_facts
 
@@ -298,14 +463,29 @@ def _reference_video_facts(
         except AuthoringVideoFactsError as refusal:
             if time.monotonic() >= deadline:
                 raise AuthoringSourceBindingError("source_timeout") from None
-            if (
-                source.original_fingerprint is not None
-                or refusal.code not in _CONVERTIBLE_FACTS_CODES
-                or path.suffix.lower() != ".mp4"
-            ):
+            if source.original_fingerprint is not None:
                 raise
-            facts = _convert_reference_video(source, adapter, deadline)
+            # IMPORTANT: `media_process_failed` is not refused here any more. The qualified probe
+            # cannot read Matroska or WebM, nor a codec beyond its own list; the conversion's
+            # probe reads the wider reference input and names the refusal (codec or container).
+            # CRITICAL: the facts parser answers `resource_limit` for a clip over the bound AND
+            # for a file with more than the two admitted streams (a phone clip with a timecode or
+            # metadata track), so the code alone cannot say "too long". Only a file over the copy
+            # cap is refused here; any other `resource_limit` goes to the conversion, whose own
+            # probe and early check tell a long clip (refused before converting) from a clip
+            # that merely carries extra streams (converted to the two admitted ones).
+            if refusal.code == "resource_limit":
+                if _reference_size_or_length_code(path) == "reference_copy_too_large":
+                    raise AuthoringSourceBindingError("reference_copy_too_large") from None
+            # IMPORTANT: admission is decided by what the probe reads, never by the file name; a
+            # misnamed file and a `.mov` take the same road. Only a convertible refusal converts.
+            elif refusal.code not in _CONVERTIBLE_FACTS_CODES | {"media_process_failed"}:
+                raise
+            run = _CONVERSION_RUN.get()
+            facts = _convert_reference_video(source, adapter, deadline, run)
             if facts is None:
+                if run is not None and not run.cancellation.is_cancelled():
+                    raise AuthoringSourceBindingError("reference_conversion_failed") from None
                 raise
             return facts
     finally:
@@ -316,17 +496,25 @@ def _convert_reference_video(
     source: _PathBackedAuthoringVideoSource,
     adapter: QualifiedAVMediaAdapter,
     deadline: float,
+    run: ReferenceConversionRun | None,
 ) -> AuthoringVideoFacts | None:
     """Attach a converted private copy and return its facts; `None` keeps the first refusal.
 
     The original is only read. The conversion's input is a private copy hashed while it was taken,
-    so the attached output derives from exactly the hashed bytes.
+    so the attached output derives from exactly the hashed bytes. Without a `run` the clip is
+    probed and its early refusals apply, then `reference_conversion_required` ends the call
+    before any conversion process starts.
     """
 
     from .authoring_video_facts import probe_authoring_video_facts
     from .av_reconstruction_media import (
         _PREVIEW_MAX_SOURCE_BYTES,
+        AVMediaAdapterError,
         _read_regular_media_body,
+        hdr_or_wide_gamut_source,
+        oversize_source,
+        square_pixel_source,
+        standard_definition_source,
         unspecified_colour_fields,
     )
     from .media_subprocess import OwnedOutputLease, create_output_lease
@@ -348,19 +536,57 @@ def _convert_reference_video(
             min(source._maximum_bytes, _PREVIEW_MAX_SOURCE_BYTES),
             deadline=deadline,
         )
+        from ..core.authoring_reference_input import REFERENCE_SNIFF_BYTES
+
+        head = bytes(body[:REFERENCE_SNIFF_BYTES])
         try:
             _write_new_file(staged.path, bytes(body))
         finally:
             body.clear()
-        payload = adapter.probe_authoring_video_source(
-            source_path=staged.path, deadline=deadline
-        ).probe_payload
-        adapter.normalize_generated_authoring_source(
-            source_path=staged.path,
-            output=output,
-            deadline=deadline,
-            unspecified_colour=unspecified_colour_fields(payload),
+        reference_input = _reference_input_whitelists()
+        try:
+            payload = adapter.probe_authoring_video_source(
+                source_path=staged.path, deadline=deadline, reference_input=reference_input
+            ).probe_payload
+        except AVMediaAdapterError as exc:
+            closed = _reference_refusal_code(original_path, exc.code, head)
+            if closed is not None:
+                raise AuthoringSourceBindingError(closed) from None
+            raise
+        span_ms = _refuse_reference_over_the_bound(payload)
+        # IMPORTANT: before the `run is None` answer and before any process starts, so a clip the
+        # copy could only reproduce with wrong colour is refused the same way in both paths.
+        if hdr_or_wide_gamut_source(payload):
+            raise AuthoringSourceBindingError("reference_colour_unsupported")
+        if run is None:
+            raise AuthoringSourceBindingError("reference_conversion_required")
+        progress = create_output_lease(adapter._scratch_root, suffix=".progress")
+        leases.append(progress)
+        stop = threading.Event()
+        watcher = threading.Thread(
+            target=_watch_conversion_progress,
+            args=(progress.path, span_ms, run, stop),
+            name="h3-reference-progress",
+            daemon=True,
         )
+        watcher.start()
+        try:
+            adapter.normalize_generated_authoring_source(
+                source_path=staged.path,
+                output=output,
+                deadline=deadline,
+                cancellation=run.cancellation,
+                unspecified_colour=unspecified_colour_fields(payload),
+                progress=progress,
+                reference_input=reference_input,
+                standard_definition=standard_definition_source(payload),
+                downscale=oversize_source(payload),
+                square_pixels=square_pixel_source(payload),
+            )
+        finally:
+            # The watcher is this call's own thread: it is stopped and joined here, never left.
+            stop.set()
+            watcher.join(timeout=5.0)
         facts = probe_authoring_video_facts(output.path, adapter, deadline)
         if not source.current() or not source.attach_converted(
             _ConvertedReferenceMedia(output, original_fingerprint=original)
@@ -374,8 +600,14 @@ def _convert_reference_video(
         if time.monotonic() >= deadline:
             raise AuthoringSourceBindingError("source_timeout") from None
         code = getattr(exc, "code", "conversion_unavailable")
+        if code in {"cancelled", "cancellation_failed"}:
+            return None
         if code == "preview_busy":
             raise AuthoringSourceBindingError("adapter_unavailable") from None
+        if code == "resource_limit":
+            # The converter refuses a copy that would pass the private-copy cap: the clip needs a
+            # smaller or shorter source, which is a closed answer of its own.
+            raise AuthoringSourceBindingError("reference_copy_too_large") from None
         _LOGGER.warning("reference video conversion failed: code=%s", code)
         return None
     finally:
@@ -472,7 +704,7 @@ def claim_render_source(
         duration_ms = (
             (last.pts + last.duration_ticks) * time_base.num * 1000 + time_base.den - 1
         ) // time_base.den
-        # CRITICAL: path-backed and generated videos share the admitted 512 timing rows.
+        # CRITICAL: path-backed and generated videos share the admitted per-asset timing rows.
         # A generic 256-row hash rejects the former before preview/render can claim it.
         profile_fp = composition_contract_fingerprint(
             {
@@ -786,6 +1018,60 @@ def prepare_bound_render_plan(
     bound = BoundAuthoringRenderPlan(plan, history, workspace_is_current, snapshot)
     bound.confirm_currentness(deadline=deadline)
     return bound
+
+
+def admitted_reference_source_ids(projection: Mapping[str, object]) -> tuple[str, ...]:
+    """The video and image sources an initialization claims, in the projection's order."""
+
+    reference = projection["reference"]
+    if not isinstance(reference, Mapping) or not isinstance(reference["sources"], list):
+        raise AuthoringSourceBindingError("initialization_projection_invalid")
+    ids: list[str] = []
+    for row in reference["sources"]:
+        if not isinstance(row, Mapping):
+            raise AuthoringSourceBindingError("initialization_projection_invalid")
+        if row["admitted"] is True and row["kind"] != "audio":
+            ids.append(str(row["source_id"]))
+    return tuple(ids)
+
+
+class RenderSourceConversionDriver:
+    """What the conversion job asks of the render source: which sources, and one conversion.
+
+    IMPORTANT: the job registry receives this object instead of importing this module. The
+    composition root builds it, so the registry module stays out of the import cycle that every
+    composed component already forms with the root; an import from here would add the registry to
+    that cycle, whose size the architecture inventory caps.
+    """
+
+    def __init__(
+        self,
+        claim: Callable[..., object] | None = None,
+    ) -> None:
+        self._claim = claim
+
+    def source_ids(self, projection: Mapping[str, object]) -> tuple[str, ...]:
+        return admitted_reference_source_ids(projection)
+
+    def convert(
+        self,
+        receipt: AuthoringSourceBindingReceipt,
+        source_id: str,
+        *,
+        cancellation: CancellationProbe,
+        report: Callable[[int], None],
+        deadline: float,
+    ) -> None:
+        claim = self._claim if self._claim is not None else claim_render_source
+        try:
+            with reference_conversion_run(
+                ReferenceConversionRun(cancellation=cancellation, report=report)
+            ):
+                claim(receipt, source_id, deadline=deadline)
+        except AuthoringSourceBindingError as exc:
+            # The job module cannot import the binding module (see the class note), so it
+            # receives the refusal under a type of its own.
+            raise ConversionSourceError(exc.code) from exc
 
 
 def prepare_authoring_history(

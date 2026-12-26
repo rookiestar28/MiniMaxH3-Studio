@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import errno
 import importlib
 import math
+import subprocess
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -40,7 +42,10 @@ def test_protocol_refuses_unknown_keys_and_oversized_arguments() -> None:
     module = importlib.import_module("comfyui_h3_context.adapters.posix_job_supervisor")
     limits_module = importlib.import_module("comfyui_h3_context.adapters.posix_containment")
     config = dict(
-        schema="posix-tool-job/1",
+        schema="posix-tool-job/2",
+        descriptors=[],
+        environment={},
+        cwd="/",
         argv=["tool"],
         limits=limits_module.JobLimits().to_config(),
         execution=dict(mode="fd_verified", identity=[0, 1, 1, 0, 0]),
@@ -73,7 +78,10 @@ def test_config_rejects_nonfinite_float_subclasses_independently_of_comparison_r
             return True
 
     config: dict[str, Any] = dict(
-        schema="posix-tool-job/1",
+        schema="posix-tool-job/2",
+        descriptors=[],
+        environment={},
+        cwd="/",
         argv=["tool"],
         limits=limits.to_config(),
         execution=dict(mode="fd_verified", identity=[1, 2, 3, 4, 5]),
@@ -223,12 +231,10 @@ def test_config_pipe_refuses_deadline_and_nonprogress_without_writing(
     monkeypatch.setattr(module, "time", SimpleNamespace(monotonic=lambda: next(times)))
     selected: list[float] = []
 
-    def ready(
-        readers: list[int], writers: list[int], errors: list[int], timeout: float
-    ) -> tuple[list[int], list[int], list[int]]:
-        assert (readers, writers, errors) == ([], [write_fd], [])
+    def ready(fds: tuple[int, ...], timeout: float, *, write: bool = False) -> list[int]:
+        assert (fds, write) == ((write_fd,), True)
         selected.append(timeout)
-        return [], ([] if failure == "not-ready" else writers), []
+        return [] if failure == "not-ready" else list(fds)
 
     writes: list[int] = []
 
@@ -241,7 +247,7 @@ def test_config_pipe_refuses_deadline_and_nonprogress_without_writing(
             writes.append(fd)
             return -1 if failure == "negative-write" else 0
 
-    monkeypatch.setattr(module, "select", SimpleNamespace(select=ready))
+    monkeypatch.setattr(module, "wait_ready", ready)
     monkeypatch.setattr(module, "os", Writes())
     try:
         expected = (
@@ -282,10 +288,11 @@ def test_wait_maps_distinct_usage_fields_and_caches_typed_result(
     try:
         process.wait(timeout=3)
         payload = dict(
-            schema="posix-tool-job/1",
+            schema="posix-tool-job/2",
             reason="tool_exited",
             exit_code=23,
             cleanup_succeeded=cleanup,
+            limits_verified=False,
             usage=dict(cpu_seconds=1.25, max_rss_kib=2345.5),
         )
         os.write(write_fd, json.dumps(payload).encode("ascii"))
@@ -354,9 +361,39 @@ def test_capability_refuses_each_missing_native_primitive_without_probing(
 
     monkeypatch.setattr(module, "Path", forbidden)
     monkeypatch.setattr(module, "pin_system_helper", forbidden)
+    consulted: list[str] = []
+
+    def refused_fallback() -> bool:
+        consulted.append(missing)
+        return False
+
+    # A missing wrapper is not refused by itself: the direct kernel call is tried first.
+    monkeypatch.setattr(module, "pidfd_fallback_probe", refused_fallback)
     result = module.probe_containment()
     assert result.mode == "unavailable"
     assert result.reason == "native_primitives_unavailable"
+    assert consulted == ([missing] if missing.startswith("pidfd") else [])
+
+
+@pytest.mark.parametrize("missing", ["pidfd_open", "pidfd_send_signal"])
+def test_capability_goes_on_when_the_direct_call_stands_in_for_a_missing_wrapper(
+    monkeypatch: pytest.MonkeyPatch, missing: str
+) -> None:
+    from types import SimpleNamespace
+
+    module = importlib.import_module("comfyui_h3_context.adapters.posix_containment")
+    monkeypatch.setattr(module, "_PROBE", None)
+    monkeypatch.setattr(module, "sys", SimpleNamespace(platform="linux"))
+    primitives: dict[str, object] = dict(fork=object(), geteuid=lambda: 1234)
+    if missing != "pidfd_open":
+        primitives["pidfd_open"] = object()
+    monkeypatch.setattr(module, "os", SimpleNamespace(**primitives))
+    signal = {} if missing == "pidfd_send_signal" else dict(pidfd_send_signal=object())
+    monkeypatch.setattr(module, "signal", SimpleNamespace(**signal))
+    monkeypatch.setattr(module, "pidfd_fallback_probe", lambda: True)
+    monkeypatch.setattr(module, "Path", lambda name: SimpleNamespace(exists=lambda: False))
+    result = module.probe_containment()
+    assert (result.mode, result.reason) == ("supervisor", "user_manager_unavailable")
 
 
 @pytest.mark.parametrize(
@@ -451,7 +488,10 @@ def test_config_accepts_exact_protocol_and_numeric_endpoints() -> None:
     supervisor = importlib.import_module("comfyui_h3_context.adapters.posix_job_supervisor")
     containment = importlib.import_module("comfyui_h3_context.adapters.posix_containment")
     base = dict(
-        schema="posix-tool-job/1",
+        schema="posix-tool-job/2",
+        descriptors=[],
+        environment={},
+        cwd="/",
         argv=["tool"],
         limits=containment.JobLimits().to_config(),
         execution=dict(mode="fd_verified", identity=[11, 22, 33, 44, 55]),
@@ -461,7 +501,7 @@ def test_config_accepts_exact_protocol_and_numeric_endpoints() -> None:
         changed = copy.deepcopy(base)
         changed["execution"]["mode"] = mode
         cases.append(changed)
-    for argv in (["a"], ["a"] * 256, ["a" * 8192]):
+    for argv in (["a"], ["a"] * 4096, ["a" * 8192]):
         changed = copy.deepcopy(base)
         changed["argv"] = argv
         cases.append(changed)
@@ -489,7 +529,10 @@ def test_config_rejects_each_invalid_field_with_its_closed_diagnostic() -> None:
     supervisor = importlib.import_module("comfyui_h3_context.adapters.posix_job_supervisor")
     containment = importlib.import_module("comfyui_h3_context.adapters.posix_containment")
     base = dict(
-        schema="posix-tool-job/1",
+        schema="posix-tool-job/2",
+        descriptors=[],
+        environment={},
+        cwd="/",
         argv=["tool"],
         limits=containment.JobLimits().to_config(),
         execution=dict(mode="fd_verified", identity=[11, 22, 33, 44, 55]),
@@ -533,7 +576,7 @@ def test_config_rejects_each_invalid_field_with_its_closed_diagnostic() -> None:
                 "invalid_execution_identity",
             )
         )
-    for argv in ((), None, [], ["a"] * 257, [""], ["a" * 8193], ["a\0b"], [1], ["tool", False]):
+    for argv in ((), None, [], ["a"] * 4097, [""], ["a" * 8193], ["a\0b"], [1], ["tool", False]):
         cases.append(({**base, "argv": argv}, "invalid_job_argv"))
     limits: object
     for limits in (None, [], {}, {**base["limits"], "extra": 1}):
@@ -589,11 +632,31 @@ def test_native_job_operations_refuse_other_platforms_before_os_access(
         if operation == "write":
             module._write_config(-1, b"config")
         elif operation == "spawn":
-            job.spawn(SimpleNamespace(), ("unopened-tool",))
+            job.spawn(
+                SimpleNamespace(), ("unopened-tool",), descriptors=(), environment={}, cwd="/"
+            )
         elif operation == "wait":
             job.wait(timeout=0)
         else:
             job.close()
+
+
+@pytest.mark.parametrize("write", [False, True])
+def test_waiting_refuses_other_platforms_before_polling(
+    monkeypatch: pytest.MonkeyPatch, write: bool
+) -> None:
+    from types import SimpleNamespace
+
+    module = importlib.import_module("comfyui_h3_context.adapters.posix_job_supervisor")
+    monkeypatch.setattr(module, "sys", SimpleNamespace(platform="win32"))
+
+    class NoPoller:
+        def __getattr__(self, name: str) -> object:
+            pytest.fail("unsupported platform reached a native wait: " + name)
+
+    monkeypatch.setattr(module, "select", NoPoller())
+    with pytest.raises(RuntimeError, match="^native_supervisor_unavailable$"):
+        module.wait_ready((-1,), 0, write=write)
 
 
 @pytest.mark.parametrize(
@@ -631,7 +694,7 @@ def test_supervisor_native_operations_refuse_other_platforms_before_os_access(
         elif operation == "cleanup":
             module._cleanup({}, {}, {})
         elif operation == "tool":
-            module._tool_child(-1, 0, {})
+            module._tool_child(-1, 0, {}, -1)
         else:
             module.supervise(-1, -1, -1, -1)
 
@@ -647,10 +710,11 @@ def test_status_consumer_rejects_independently_invalid_fields() -> None:
         pytest.skip("native status pipe")
     module = importlib.import_module("comfyui_h3_context.adapters.posix_containment")
     base: dict[str, Any] = dict(
-        schema="posix-tool-job/1",
+        schema="posix-tool-job/2",
         reason="tool_exited",
         exit_code=0,
         cleanup_succeeded=True,
+        limits_verified=False,
         usage=dict(cpu_seconds=1.25, max_rss_kib=2345.5),
     )
     cases: list[object] = [
@@ -665,6 +729,8 @@ def test_status_consumer_rejects_independently_invalid_fields() -> None:
     ]
     for cleanup in (None, 0, 1, "true"):
         cases.append({**base, "cleanup_succeeded": cleanup})
+    for verified in (None, 0, 1, "true"):
+        cases.append({**base, "limits_verified": verified})
     for exit_code in (True, False, 1.0, "0"):
         cases.append({**base, "exit_code": exit_code})
     usage: object
@@ -712,7 +778,10 @@ def test_config_reader_enforces_exact_encoded_byte_limit(tmp_path: Path, size: i
     supervisor = importlib.import_module("comfyui_h3_context.adapters.posix_job_supervisor")
     containment = importlib.import_module("comfyui_h3_context.adapters.posix_containment")
     value = dict(
-        schema="posix-tool-job/1",
+        schema="posix-tool-job/2",
+        descriptors=[],
+        environment={},
+        cwd="/",
         argv=["tool"],
         limits=containment.JobLimits().to_config(),
         execution=dict(mode="fd_verified", identity=[11, 22, 33, 44, 55]),
@@ -772,10 +841,11 @@ def test_status_pipe_enforces_exact_encoded_byte_limit(size: int) -> None:
 
     module = importlib.import_module("comfyui_h3_context.adapters.posix_containment")
     value = dict(
-        schema="posix-tool-job/1",
+        schema="posix-tool-job/2",
         reason="tool_exited",
         exit_code=0,
         cleanup_succeeded=True,
+        limits_verified=False,
         usage=dict(cpu_seconds=1.25, max_rss_kib=2345.5),
     )
     encoded = json.dumps(value).encode("ascii")
@@ -861,7 +931,10 @@ def test_config_reader_sets_actual_nonblocking_flags_and_respects_readiness(
     supervisor = importlib.import_module("comfyui_h3_context.adapters.posix_job_supervisor")
     limits = importlib.import_module("comfyui_h3_context.adapters.posix_containment").JobLimits()
     value = dict(
-        schema="posix-tool-job/1",
+        schema="posix-tool-job/2",
+        descriptors=[],
+        environment={},
+        cwd="/",
         argv=["tool"],
         limits=limits.to_config(),
         execution=dict(mode="fd_verified", identity=[11, 22, 33, 44, 55]),
@@ -880,17 +953,15 @@ def test_config_reader_sets_actual_nonblocking_flags_and_respects_readiness(
         clock_reads += 1
         return 10.0 if clock_reads == 1 else 12.75
 
-    def ready(
-        readers: list[int], writers: list[int], errors: list[int], timeout: float
-    ) -> tuple[list[int], list[int], list[int]]:
+    def ready(fds: tuple[int, ...], timeout: float, *, write: bool = False) -> list[int]:
         nonlocal selections
-        assert readers == [reader, lifeline] and writers == errors == []
+        assert fds == (reader, lifeline) and not write
         assert not os.get_blocking(reader) and not os.get_blocking(lifeline)
         assert timeout == 0.25
         selections += 1
         assert selections <= 3, "startup reader did not finish its finite input"
         allowed[:] = [lifeline if selections == 1 else reader]
-        return list(allowed), [], []
+        return list(allowed)
 
     class Reads:
         def __getattr__(self, name: str) -> object:
@@ -901,7 +972,7 @@ def test_config_reader_sets_actual_nonblocking_flags_and_respects_readiness(
             return os.read(fd, size)
 
     monkeypatch.setattr(supervisor, "os", Reads())
-    monkeypatch.setattr(supervisor, "select", SimpleNamespace(select=ready))
+    monkeypatch.setattr(supervisor, "wait_ready", ready)
     monkeypatch.setattr(supervisor, "time", SimpleNamespace(monotonic=now))
     try:
         assert supervisor._read_config(reader, lifeline) == value
@@ -929,10 +1000,11 @@ def test_status_wait_respects_actual_pipe_flags_and_the_requested_deadline(
     budget = 12 if omitted else 2
     reader, writer = os.pipe()
     value = dict(
-        schema="posix-tool-job/1",
+        schema="posix-tool-job/2",
         reason="tool_exited",
         exit_code=0,
         cleanup_succeeded=True,
+        limits_verified=False,
         usage=dict(cpu_seconds=0, max_rss_kib=0),
     )
     os.write(writer, json.dumps(value).encode())
@@ -946,19 +1018,17 @@ def test_status_wait_respects_actual_pipe_flags_and_the_requested_deadline(
         assert reads < 15, "status wait ignored its requested deadline"
         return 10.0 if reads == 1 else 10.0 + budget - (0 if expired else 0.05)
 
-    def ready(
-        readers: list[int], writers: list[int], errors: list[int], timeout: float
-    ) -> tuple[list[int], list[int], list[int]]:
+    def ready(fds: tuple[int, ...], timeout: float, *, write: bool = False) -> list[int]:
         assert not expired, "status wait attempted I/O at its expired deadline"
-        assert readers == [reader] and writers == errors == []
+        assert fds == (reader,) and not write
         assert not os.get_blocking(reader)
         assert timeout == pytest.approx(0.05)
-        return readers, [], []
+        return list(fds)
 
     job.process = SimpleNamespace(returncode=0, wait=lambda *, timeout: waits.append(timeout))
     job._status = reader
     monkeypatch.setattr(module, "time", SimpleNamespace(monotonic=now))
-    monkeypatch.setattr(module, "select", SimpleNamespace(select=ready))
+    monkeypatch.setattr(module, "wait_ready", ready)
     try:
         if expired:
             with pytest.raises(TimeoutError, match="^job_status_deadline$"):
@@ -1256,7 +1326,10 @@ def test_config_reader_limits_consumption_across_short_reads(
     supervisor = importlib.import_module("comfyui_h3_context.adapters.posix_job_supervisor")
     containment = importlib.import_module("comfyui_h3_context.adapters.posix_containment")
     config = dict(
-        schema="posix-tool-job/1",
+        schema="posix-tool-job/2",
+        descriptors=[],
+        environment={},
+        cwd="/",
         argv=["unused-tool"],
         limits=containment.JobLimits().to_config(),
         execution=dict(mode="fd_verified", identity=[0, 1, 1, 0, 0]),
@@ -1317,10 +1390,11 @@ def test_status_reader_keeps_one_sentinel_budget_across_real_partial_pipe_reads(
         pytest.skip("native selectable status pipe")
     module = importlib.import_module("comfyui_h3_context.adapters.posix_containment")
     value = dict(
-        schema="posix-tool-job/1",
+        schema="posix-tool-job/2",
         reason="tool_exited",
         exit_code=0,
         cleanup_succeeded=True,
+        limits_verified=False,
         usage=dict(cpu_seconds=0, max_rss_kib=0),
     )
     encoded = json.dumps(value, separators=(",", ":")).encode("ascii")
@@ -1399,3 +1473,227 @@ def test_open_job_omitted_preference_is_auto_and_closes_the_exact_yielded_owner(
             assert actual is owner
     assert calls == [(limits, "auto")] and calls[0][0] is limits
     assert closed == [True]
+
+
+def _job_config() -> dict[str, Any]:
+    limits = importlib.import_module("comfyui_h3_context.adapters.posix_containment").JobLimits()
+    return dict(
+        schema="posix-tool-job/2",
+        argv=["tool"],
+        limits=limits.to_config(),
+        execution=dict(mode="fd_verified", identity=[0, 1, 1, 0, 0]),
+        descriptors=[],
+        environment={},
+        cwd="/",
+    )
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "reason"),
+    (
+        ("descriptors", None, "invalid_job_descriptors"),
+        ("descriptors", (3,), "invalid_job_descriptors"),
+        ("descriptors", [2], "invalid_job_descriptors"),
+        ("descriptors", [True], "invalid_job_descriptors"),
+        ("descriptors", [5, 5], "invalid_job_descriptors"),
+        ("descriptors", [2**20], "invalid_job_descriptors"),
+        ("descriptors", list(range(3, 3 + 1025)), "invalid_job_descriptors"),
+        ("environment", None, "invalid_job_environment"),
+        ("environment", {"": "x"}, "invalid_job_environment"),
+        ("environment", {"A=B": "x"}, "invalid_job_environment"),
+        ("environment", {"A": 1}, "invalid_job_environment"),
+        ("environment", {"A": "x\0y"}, "invalid_job_environment"),
+        ("cwd", None, "invalid_job_directory"),
+        ("cwd", "", "invalid_job_directory"),
+        ("cwd", "relative/dir", "invalid_job_directory"),
+        ("cwd", "/a\0b", "invalid_job_directory"),
+    ),
+)
+def test_config_refuses_an_unusable_tool_context(field: str, value: object, reason: str) -> None:
+    module = importlib.import_module("comfyui_h3_context.adapters.posix_job_supervisor")
+    with pytest.raises(ValueError, match="^" + reason + "$"):
+        module.validate_config({**_job_config(), field: value})
+
+
+@pytest.mark.parametrize("field", ["descriptors", "environment", "cwd"])
+def test_config_has_no_inherit_default_for_the_tool_context(field: str) -> None:
+    module = importlib.import_module("comfyui_h3_context.adapters.posix_job_supervisor")
+    config = _job_config()
+    del config[field]
+    with pytest.raises(ValueError, match="^invalid_job_config$"):
+        module.validate_config(config)
+
+
+def test_peak_committed_bytes_prefers_the_scope_peak() -> None:
+    module = importlib.import_module("comfyui_h3_context.adapters.posix_containment")
+    bare = module.JobStats("supervisor", "tool_exited", 0, True, 1.0, 2048.0)
+    scoped = module.JobStats("cgroup_scope", "tool_exited", 0, True, 1.0, 2048.0, 12345, 1)
+    assert bare.peak_committed_bytes == 2048 * 1024 and bare.limits_verified is False
+    assert scoped.peak_committed_bytes == 12345
+
+
+@pytest.mark.parametrize("raised", ["timeout", "other"])
+def test_a_close_that_times_out_raises_a_built_in_error(
+    monkeypatch: pytest.MonkeyPatch, raised: str
+) -> None:
+    module = importlib.import_module("comfyui_h3_context.adapters.posix_containment")
+    failure: Exception = (
+        subprocess.TimeoutExpired(("synthetic-tool",), 2) if raised == "timeout" else ValueError()
+    )
+
+    def release(_job: object) -> None:
+        raise failure
+
+    monkeypatch.setattr(module.PosixJob, "_release_owner", release)
+    job = object.__new__(module.PosixJob)
+    with pytest.raises(TimeoutError if raised == "timeout" else ValueError) as caught:
+        job.close()
+    if raised == "timeout":
+        assert caught.value.__cause__ is failure
+        assert "synthetic-tool" not in str(caught.value)
+    else:
+        assert caught.value is failure
+
+
+def _linux_supervisor(monkeypatch: pytest.MonkeyPatch, machine: str) -> Any:
+    from types import SimpleNamespace
+
+    module = importlib.import_module("comfyui_h3_context.adapters.posix_job_supervisor")
+    monkeypatch.setattr(module, "sys", SimpleNamespace(platform="linux"))
+    monkeypatch.setattr(
+        module,
+        "os",
+        SimpleNamespace(
+            uname=lambda: SimpleNamespace(machine=machine),
+            getpid=lambda: 41,
+            close=lambda descriptor: None,
+            strerror=lambda code: "kernel",
+        ),
+    )
+    monkeypatch.setattr(module, "signal", SimpleNamespace())
+    return module
+
+
+def test_the_pidfd_helpers_use_the_callers_wrappers_first(monkeypatch: pytest.MonkeyPatch) -> None:
+    from types import SimpleNamespace
+
+    module = _linux_supervisor(monkeypatch, "x86_64")
+    monkeypatch.setattr(module, "_pidfd_call", lambda *arguments: pytest.fail("direct call"))
+    sent: list[tuple[int, int]] = []
+    native = SimpleNamespace(
+        pidfd_open=lambda pid: pid + 1,
+        pidfd_send_signal=lambda descriptor, number: sent.append((descriptor, number)),
+    )
+    assert module.pidfd_open(5, native) == 6
+    module.pidfd_send_signal(6, 9, native)
+    assert sent == [(6, 9)]
+
+
+def test_the_pidfd_helpers_call_the_kernel_where_the_wrappers_are_missing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    module = _linux_supervisor(monkeypatch, "aarch64")
+    calls: list[tuple[int, tuple[object, ...]]] = []
+
+    def direct(number: int, argtypes: tuple[object, ...], *arguments: object) -> int:
+        assert len(argtypes) == len(arguments)
+        calls.append((number, arguments))
+        return 77
+
+    monkeypatch.setattr(module, "_pidfd_call", direct)
+    assert module.pidfd_open(5, object()) == 77
+    module.pidfd_send_signal(77, 9, object())
+    assert calls == [(434, (5, 0)), (424, (77, 9, None, 0))]
+    assert module.pidfd_fallback_probe() is True
+    assert calls[2:] == [(434, (41, 0)), (424, (77, 0, None, 0))]
+
+
+@pytest.mark.parametrize("code", [errno.ENOSYS, errno.EPERM, errno.EINVAL])
+def test_a_refused_direct_call_reads_unavailable(
+    monkeypatch: pytest.MonkeyPatch, code: int
+) -> None:
+    module = _linux_supervisor(monkeypatch, "x86_64")
+
+    def refused(*arguments: object) -> int:
+        raise OSError(code, "kernel")
+
+    monkeypatch.setattr(module, "_pidfd_call", refused)
+    assert module.pidfd_fallback_probe() is False
+
+
+def test_the_direct_call_is_refused_on_an_unlisted_machine(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    module = _linux_supervisor(monkeypatch, "riscv64")
+    with pytest.raises(OSError) as caught:
+        module.pidfd_open(5, object())
+    assert caught.value.errno == errno.ENOSYS
+    assert module.pidfd_fallback_probe() is False
+
+
+def _sealing(present: bool, seals: list[tuple[int, int]]) -> tuple[Any, Any]:
+    """A fake ``os`` and ``fcntl`` pair, with or without the whole set of sealed-memory names."""
+    from types import SimpleNamespace
+
+    def command(descriptor: int, number: int, argument: int = 0) -> int:
+        seals.append((number, argument))
+        return 0 if number == 1033 else 15
+
+    system = SimpleNamespace(memfd_create=lambda name, flags: 100 + flags)
+    commands = SimpleNamespace(fcntl=command)
+    if present:
+        system.MFD_CLOEXEC, system.MFD_ALLOW_SEALING = 1, 2
+        names = ("F_ADD_SEALS", "F_GET_SEALS", "F_SEAL_SEAL", "F_SEAL_SHRINK", "F_SEAL_GROW")
+        for name, value in zip((*names, "F_SEAL_WRITE"), (1033, 1034, 1, 2, 4, 8), strict=True):
+            setattr(commands, name, value)
+    return system, commands
+
+
+def test_the_interpreters_own_names_make_the_sealed_file_without_libc(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    module = _linux_supervisor(monkeypatch, "x86_64")
+    monkeypatch.setattr(module, "libc_memfd_create", lambda: pytest.fail("libc call"))
+    system, commands = _sealing(True, [])
+    assert module.create_sealable_memfd("probe", system, commands) == 103
+    assert module.sealed_memfd_usable(system, commands) is True
+    assert module.required_seals(commands) == 15
+
+
+@pytest.mark.parametrize("missing", ["memfd_create", "MFD_ALLOW_SEALING", "F_ADD_SEALS"])
+def test_libc_makes_and_proves_the_sealed_file_where_a_name_is_missing(
+    monkeypatch: pytest.MonkeyPatch, missing: str
+) -> None:
+    module = _linux_supervisor(monkeypatch, "x86_64")
+    module.os.write = lambda descriptor, data: len(data)
+    created: list[tuple[str, int]] = []
+
+    def create(name: str, flags: int) -> int:
+        created.append((name, flags))
+        return 7
+
+    monkeypatch.setattr(module, "libc_memfd_create", lambda: create)
+    seals: list[tuple[int, int]] = []
+    system, commands = _sealing(True, seals)
+    delattr(commands if missing.startswith("F_") else system, missing)
+    assert module.sealed_memfd_usable(system, commands) is True
+    assert created == [("h3-seal-probe", 3)]
+    assert seals == [(1033, 15), (1034, 0)]
+
+
+@pytest.mark.parametrize("answer", ["no-function", "refused", "seals-not-held"])
+def test_a_sealed_file_that_cannot_be_proven_reads_unavailable(
+    monkeypatch: pytest.MonkeyPatch, answer: str
+) -> None:
+    module = _linux_supervisor(monkeypatch, "aarch64")
+    module.os.write = lambda descriptor, data: len(data)
+    system, commands = _sealing(False, [])
+
+    def refused(name: str, flags: int) -> int:
+        raise OSError(errno.ENOSYS, "kernel")
+
+    creator = {"no-function": None, "refused": refused, "seals-not-held": lambda *arguments: 7}
+    monkeypatch.setattr(module, "libc_memfd_create", lambda: creator[answer])
+    if answer == "seals-not-held":
+        commands.fcntl = lambda descriptor, number, argument=0: 0
+    assert module.sealed_memfd_usable(system, commands) is False

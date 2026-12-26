@@ -9,8 +9,12 @@
 
 import type { ManagedReadiness } from "../contracts/managedQualificationCodec";
 import {
+  cleanReferenceSubject,
+  CONTINUOUS_TASK_MODES,
   DEFAULT_SEGMENT_JOINS,
+  PLANNING_SOURCE_MISMATCH,
   planningSelectors,
+  referenceSubjectToSend,
   type PlanningProjection,
   type SegmentJoins,
   type SegmentationPolicy,
@@ -18,10 +22,15 @@ import {
 import { AUTOMATIC_MODEL_FILES } from "../host/modelFileSettings";
 import { GENERATION_STEPS_DEFAULT } from "../host/generationSteps";
 import {
+  readOpeningVideo,
+  readOpeningVideoFile,
+} from "../host/openingVideoSource";
+import {
   pauseUnlessAborted,
   queueReferenceStill,
 } from "../host/referenceStillPorts";
 import { REFERENCE_STILL_SAVE_NODE } from "../host/referenceStillRunner";
+import { contextMadeByRun } from "../state/contextOrigin";
 import {
   clampTargetSeconds,
   initialNlePlanningState,
@@ -64,6 +73,9 @@ export function createNleWorkspacePlanning(core: NlePlanningSessionCore) {
     contextProjection,
   } = core;
   let planningAbort: AbortController | undefined;
+  // The replay after Create planned project; it spans several steps, so a destroy between two of
+  // them has no step to abort.
+  let replaying: AbortController | undefined;
   const referenceRoute = createNleReferenceRoute({
     probe: (input) => deps.appModeController.referenceRoute(input),
     readSettings: () => ({
@@ -98,6 +110,12 @@ export function createNleWorkspacePlanning(core: NlePlanningSessionCore) {
       : undefined;
   }
 
+  function refusalCode(error: unknown): unknown {
+    return error !== null && typeof error === "object" && "code" in error
+      ? error.code
+      : undefined;
+  }
+
   function planningIdentity() {
     const production = productionProjection();
     const context = contextProjection();
@@ -122,11 +140,40 @@ export function createNleWorkspacePlanning(core: NlePlanningSessionCore) {
         script: planning.script,
         storyboardRows: planning.storyboardRows,
         segmentJoins: planning.segmentJoins ?? DEFAULT_SEGMENT_JOINS,
+        referenceSubject: planning.referenceSubject ?? "",
+        // CRITICAL: the picture choice is one of the user's own inputs, like the joins, and must
+        // survive every reset. Left to the initial state it would turn back on at the next target,
+        // policy or joins edit, and the film would make a still the user had declined.
+        referencePicture: planning.referencePicture ?? true,
+        openingVideo: planning.openingVideo ?? "",
+        // With the id go the file it was chosen with and an unanswered "choose again": dropping
+        // either would let an edit of another input clear the refusal.
+        openingVideoFile: planning.openingVideoFile ?? "",
+        openingVideoChooseAgain: planning.openingVideoChooseAgain ?? false,
         continuationUnavailable: planning.continuationUnavailable ?? null,
         ...edit,
       }),
       readiness: initialNleReadinessState,
     });
+  }
+
+  /**
+   * What a plan returns to when an input of its proposal changes after the proposal was made: the
+   * proposal and its approval are spent, the admitted storyboard stays, and the user proposes again.
+   * A reviewed row edit and the reference subject use this one invalidation. An imported plan keeps
+   * the Production segments it imported, as a join change does; only the planning view returns.
+   */
+  function proposalInvalidated(
+    planning: NlePlanningState,
+  ): Partial<NlePlanningState> {
+    return {
+      status:
+        planning.status === "prepared" || planning.status === "idle"
+          ? planning.status
+          : "prepared",
+      plan: null,
+      cutBoundaries: Object.freeze([]),
+    };
   }
 
   function nleSetTargetSeconds(value: number): void {
@@ -157,6 +204,34 @@ export function createNleWorkspacePlanning(core: NlePlanningSessionCore) {
   }
 
   /**
+   * Whether a text-only film makes a reference picture first. The proposal is the only place the
+   * choice is read, so a change asks for a new prepare and no plan made under the other value can
+   * be imported.
+   */
+  function nleSetReferencePicture(referencePicture: boolean): void {
+    const planning = state().planning;
+    if (referencePicture === (planning.referencePicture ?? true)) return;
+    resetPlanning(planning, { referencePicture });
+  }
+
+  /** The video the film continues. The plan binds its content, so a change asks for a new prepare. */
+  function nleSetOpeningVideo(openingVideo: string): void {
+    const planning = state().planning;
+    // After a refusal the same entry is a new choice: it names the file the node holds now.
+    if (
+      openingVideo === (planning.openingVideo ?? "") &&
+      !planning.openingVideoChooseAgain
+    )
+      return;
+    resetPlanning(planning, {
+      openingVideo,
+      openingVideoFile:
+        openingVideo === "" ? "" : readOpeningVideoFile(deps.app, openingVideo),
+      openingVideoChooseAgain: false,
+    });
+  }
+
+  /**
    * The continuation fact of a readiness report. Unavailable disables the continuous setting and
    * sets the next prepare to cuts; available enables it again but never changes the selection, so
    * a user who chose cuts keeps cuts.
@@ -173,6 +248,29 @@ export function createNleWorkspacePlanning(core: NlePlanningSessionCore) {
           ? (planning.segmentJoins ?? DEFAULT_SEGMENT_JOINS)
           : "cuts",
       }),
+    });
+  }
+
+  /**
+   * The user's line about the subject of the reference picture. The field keeps what was typed,
+   * cleaned; a change of what would be SENT (the trimmed text, or its absence) spends the proposal
+   * made with the old text, because its picture was made for that text. A trailing space typed on
+   * the way to the next word changes nothing that is sent, so it does not.
+   */
+  function nleSetReferenceSubject(value: string): void {
+    const planning = state().planning;
+    const subject = cleanReferenceSubject(value);
+    if (subject === (planning.referenceSubject ?? "")) return;
+    const changed =
+      referenceSubjectToSend(subject) !==
+      referenceSubjectToSend(planning.referenceSubject);
+    patch({
+      planning: Object.freeze({
+        ...planning,
+        referenceSubject: subject,
+        ...(changed ? proposalInvalidated(planning) : {}),
+      }),
+      ...(changed ? { readiness: initialNleReadinessState } : {}),
     });
   }
 
@@ -231,10 +329,31 @@ export function createNleWorkspacePlanning(core: NlePlanningSessionCore) {
     }
   }
 
+  /**
+   * GUARD: each segment of a longer video runs its own workflow, and its Context replaces
+   * the visible one. Nothing is planned or made from it: the prompt and the length would be one
+   * segment's, with nothing on screen to say so. The user's own workflow, run again, is the way on.
+   */
+  function refusedContextFromRun(): boolean {
+    if (
+      !contextMadeByRun(contextProjection(), core.ctx.session?.segmentPromptIds)
+    )
+      return false;
+    patch({
+      planning: Object.freeze({
+        ...state().planning,
+        status: "error",
+        error: "planning_context_from_run",
+      }),
+    });
+    return true;
+  }
+
   /** `prepare_context`: bind the whole-video target/policy to the exact Context and Production identities. */
   async function nlePrepareContext(): Promise<void> {
     const identity = planningIdentity();
     if (identity === undefined) return;
+    if (refusedContextFromRun()) return;
     const { production, context } = identity;
     const planning = state().planning;
     const expectedPlanningRevision =
@@ -242,8 +361,28 @@ export function createNleWorkspacePlanning(core: NlePlanningSessionCore) {
         ? planning.projection.planning_revision
         : 0;
     const segmentJoins = planning.segmentJoins ?? DEFAULT_SEGMENT_JOINS;
-    const prepare = (revision: number, signal: AbortSignal) =>
-      deps.productionPlanningClient.send(
+    // CRITICAL: the choice is kept while the control is off (cuts, or another mode), and then it
+    // is not sent: the server refuses a video for a plan that may not join.
+    const openingNode =
+      segmentJoins === "continuous" &&
+      CONTINUOUS_TASK_MODES.includes(context.task_mode)
+        ? (planning.openingVideo ?? "")
+        : "";
+    // Held until the user chooses again: preparing without the video would make another film.
+    if (openingNode !== "" && planning.openingVideoChooseAgain) return;
+    const prepare = async (revision: number, signal: AbortSignal) => {
+      // A receipt is one-shot, so every attempt reads the video again.
+      const openingSource =
+        openingNode === ""
+          ? undefined
+          : await readOpeningVideo(
+              deps.app,
+              openingNode,
+              (request) =>
+                deps.inputVideoIdentityClient!.observe(request, signal),
+              planning.openingVideoFile ?? "",
+            );
+      return deps.productionPlanningClient.send(
         nextRequestId("plan.prepare"),
         "prepare_context",
         {
@@ -260,9 +399,13 @@ export function createNleWorkspacePlanning(core: NlePlanningSessionCore) {
           ...(segmentJoins === DEFAULT_SEGMENT_JOINS
             ? {}
             : { segment_joins: segmentJoins }),
+          ...(openingSource === undefined
+            ? {}
+            : { opening_source: openingSource }),
         },
         signal,
       );
+    };
     await planningStep(
       "preparing",
       async (signal) => {
@@ -279,17 +422,24 @@ export function createNleWorkspacePlanning(core: NlePlanningSessionCore) {
             if (
               expectedPlanningRevision === 0 ||
               signal.aborted ||
-              refusalStatus(error) !== 409
+              refusalStatus(error) !== 409 ||
+              refusalCode(error) !== undefined
             )
               throw error;
             return await prepare(0, signal);
           }
         } catch (error) {
-          // GUARD: refusals carry no body, so the step that was refused is the only evidence of
-          // why. Prepare answers 422 for exactly one reason: the Context itself cannot be planned
-          // as a whole video. The generic 422 sentence tells the user to review storyboard rows,
-          // which do not exist yet at this step.
-          if (refusalStatus(error) !== 422) throw error;
+          // A project that holds an imported plan admits no other Prepare. Preparing again would
+          // be refused again, so this shows the notice that offers a new project.
+          if (refusalCode(error) === PLANNING_SOURCE_MISMATCH)
+            throw planRefusedByMembers();
+          // GUARD: other refusals carry no body, so the step that was refused is the only evidence
+          // of why. Prepare answers 422 for exactly one reason: the Context itself cannot be
+          // planned as a whole video. The generic 422 sentence tells the user to review storyboard
+          // rows, which do not exist yet at this step. A refused video names itself and keeps its
+          // name.
+          if (refusalStatus(error) !== 422 || refusalCode(error) !== undefined)
+            throw error;
           throw Object.assign(new Error("context cannot be planned"), {
             code: "planning_source_unsupported",
             status: 422,
@@ -313,6 +463,13 @@ export function createNleWorkspacePlanning(core: NlePlanningSessionCore) {
         cutBoundaries: Object.freeze([]),
       }),
     );
+    if (state().planning.error === "opening_video_changed")
+      patch({
+        planning: Object.freeze({
+          ...state().planning,
+          openingVideoChooseAgain: true,
+        }),
+      });
     patch({ readiness: initialNleReadinessState });
   }
 
@@ -333,12 +490,7 @@ export function createNleWorkspacePlanning(core: NlePlanningSessionCore) {
           rows.map((row) => Object.freeze({ ...row })),
         ),
         // Editing the reviewed rows invalidates any previous admission/proposal.
-        status:
-          planning.status === "prepared" || planning.status === "idle"
-            ? planning.status
-            : "prepared",
-        plan: null,
-        cutBoundaries: Object.freeze([]),
+        ...proposalInvalidated(planning),
         // Rows are the answer to a refused generated storyboard; its guidance is then spent.
         error:
           planning.error === "planning_storyboard_unavailable"
@@ -370,6 +522,13 @@ export function createNleWorkspacePlanning(core: NlePlanningSessionCore) {
   async function nleAdmitStoryboard(
     source: "canonical_optimized_prompt" | "user_reviewed_typed_rows",
   ): Promise<void> {
+    await admitStoryboardFrom(source, state().planning.storyboardRows);
+  }
+
+  async function admitStoryboardFrom(
+    source: "canonical_optimized_prompt" | "user_reviewed_typed_rows",
+    reviewedRows: readonly StoryboardShotDraft[],
+  ): Promise<void> {
     const planning = state().planning;
     const production = productionProjection();
     if (
@@ -380,7 +539,7 @@ export function createNleWorkspacePlanning(core: NlePlanningSessionCore) {
       return;
     const projection = planning.projection;
     const userReviewed = source === "user_reviewed_typed_rows";
-    if (userReviewed && planning.storyboardRows.length === 0) return;
+    if (userReviewed && reviewedRows.length === 0) return;
     await planningStep(
       "admitting",
       async (signal) => {
@@ -392,7 +551,7 @@ export function createNleWorkspacePlanning(core: NlePlanningSessionCore) {
               ...planningSelectors(projection),
               source_kind: source,
               typed_rows: userReviewed
-                ? typedRowsForAdmission(planning.storyboardRows)
+                ? typedRowsForAdmission(reviewedRows)
                 : [],
               user_reviewed: userReviewed,
             },
@@ -411,7 +570,7 @@ export function createNleWorkspacePlanning(core: NlePlanningSessionCore) {
         }
       },
       (value) => {
-        admittedTypedRows = userReviewed ? planning.storyboardRows : null;
+        admittedTypedRows = userReviewed ? reviewedRows : null;
         return {
           status: "admitted",
           projection:
@@ -458,6 +617,12 @@ export function createNleWorkspacePlanning(core: NlePlanningSessionCore) {
       continuationUnavailable: planning.continuationUnavailable ?? null,
       // The Context the plan was prepared from; its mode is the mode of the plan's segments.
       taskMode: contextProjection()?.task_mode ?? "",
+      subjectText: planning.referenceSubject,
+      // IMPORTANT: a film that continues a video takes its look from it, so a text film makes no
+      // picture and probes nothing; the server refuses the two together.
+      referencePicture:
+        projection.opening_source === undefined &&
+        (planning.referencePicture ?? true),
     });
     let held = false;
     await planningStep(
@@ -567,6 +732,49 @@ export function createNleWorkspacePlanning(core: NlePlanningSessionCore) {
     if (joined) await proposeWith([...current, milliseconds]);
   }
 
+  /** The refusal of a plan for a project that holds members, as the import answers it. */
+  function planRefusedByMembers(): Error {
+    return Object.assign(new Error("plan needs an empty project"), {
+      code: "planning_requires_empty_project",
+      status: 409,
+    });
+  }
+
+  /**
+   * Whether the project holds a member the server's import would refuse: the retained member
+   * attempts of the project's accumulation, read once, and true only when one of them is
+   * committed.
+   *
+   * GUARD: refuse only on a committed attempt. The server refuses an import exactly when the
+   * project has members, and a listed attempt is `committed` only when it comes from those
+   * members, so this can never refuse a plan the server would accept. Do not widen it to a
+   * non-null `workspace`, to an attempt's status, or to `segments.length`: a project that holds
+   * only an imported plan has segments and no members, and the server accepts there the import of
+   * a plan that was prepared before the first import (a new Prepare there is refused). Everything
+   * else, an unreadable or refused read included, answers false, because the server stays the
+   * authority and then costs the one picture it cost before. The read lists only the latest
+   * attempts, so a member hidden behind a newer failed attempt is not seen here.
+   */
+  async function projectHoldsAMember(
+    production: ProductionProjection,
+    signal: AbortSignal,
+  ): Promise<boolean> {
+    try {
+      const read = await deps.productionActions.readAccumulated(
+        nextRequestId("plan.read_members"),
+        {
+          workspaceHandle: production.workspaceHandle,
+          workspaceId: production.workspaceId,
+        },
+        signal,
+      );
+      return read.attempts.some((attempt) => attempt.committed);
+    } catch (error) {
+      if (signal.aborted) throw error;
+      return false;
+    }
+  }
+
   /**
    * `import_plan`: explicit `Approve and import to Production`. A plan whose reference picture is
    * still pending makes that one picture first, and it is the only queue call this makes; any
@@ -607,6 +815,10 @@ export function createNleWorkspacePlanning(core: NlePlanningSessionCore) {
       "importing",
       async (signal) => {
         if (proposal.execution?.card?.state === "pending") {
+          // The picture is one GPU run for a plan that a project holding members always refuses,
+          // so that refusal is raised before the picture, not after it.
+          if (await projectHoldsAMember(production, signal))
+            throw planRefusedByMembers();
           // IMPORTANT: the film runs on its card, so the card is made before the plan is imported;
           // the adoption is one new revision of the proposal, and that revision is what imports.
           const made = await referenceRoute.makeStill(projection, signal);
@@ -642,10 +854,7 @@ export function createNleWorkspacePlanning(core: NlePlanningSessionCore) {
             "status" in error &&
             error.status === 409
           )
-            throw Object.assign(new Error("plan needs an empty project"), {
-              code: "planning_requires_empty_project",
-              status: 409,
-            });
+            throw planRefusedByMembers();
           throw error;
         }
       },
@@ -678,6 +887,7 @@ export function createNleWorkspacePlanning(core: NlePlanningSessionCore) {
       contextProjection() === undefined
     )
       return;
+    if (refusedContextFromRun()) return;
     actions.startNewProductionProject();
     await actions.runProductionIntent({
       action: "create_workspace_from_context",
@@ -689,12 +899,75 @@ export function createNleWorkspacePlanning(core: NlePlanningSessionCore) {
         after.workspaceId === before.workspaceId)
     )
       return;
+    // Read before the reset drops them: what the refused proposal was made from.
+    const replay = replayInputsOf(planning);
     resetPlanning(planning, {});
+    if (replay !== undefined) await replayPlanInNewProject(replay);
+  }
+
+  /**
+   * What the proposal on screen was made from: the reviewed rows the server last admitted (null
+   * for the generated storyboard) and the boundaries the user switched to cuts. Nothing but a
+   * proposal that was admitted has anything to replay.
+   */
+  function replayInputsOf(planning: NlePlanningState) {
+    const projection = planning.projection;
+    if (
+      projection === null ||
+      projection.proposal === null ||
+      projection.admission_id === null
+    )
+      return undefined;
+    return {
+      rows: admittedTypedRows,
+      cutBoundaries: planning.cutBoundaries ?? [],
+    };
+  }
+
+  /**
+   * CRITICAL: plan the same inputs again in the project that was just made, so the user lands on a
+   * proposal and presses Approve once. It runs against that new, empty project only, and only
+   * after its handle or id changed: a proposal never applies to a project that holds members. The
+   * ids are new on purpose (the prepared context, the admission and the proposal are minted per
+   * prepare, and the server keeps no way to rebind them), so it never reuses one from the
+   * refused plan; the content is the same because the inputs are. Each step is the ordinary one,
+   * with its own guards and its own error, and a step that fails or is overtaken (an edit, the
+   * view being destroyed) ends the replay there without a retry.
+   */
+  async function replayPlanInNewProject(
+    replay: NonNullable<ReturnType<typeof replayInputsOf>>,
+  ): Promise<void> {
+    const abort = new AbortController();
+    replaying = abort;
+    const settledAs = (status: NlePlanningState["status"]) =>
+      !abort.signal.aborted && state().planning.status === status;
+    try {
+      await nlePrepareContext();
+      if (!settledAs("prepared")) return;
+      await admitStoryboardFrom(
+        replay.rows === null
+          ? "canonical_optimized_prompt"
+          : "user_reviewed_typed_rows",
+        replay.rows ?? [],
+      );
+      if (!settledAs("admitted")) return;
+      await proposeWith(replay.cutBoundaries);
+    } finally {
+      if (replaying === abort) replaying = undefined;
+    }
   }
 
   /** View destroy: an in-flight planning step must not adopt into a destroyed view. */
   function abortAtViewDestroy(): void {
     planningAbort?.abort();
+    replaying?.abort();
+    // A running reference conversion stops polling and is cancelled with the view that showed
+    // it. Guard: every view destroy must reach this call, so it never sits behind an early
+    // return or a condition on another in-flight step (the import abort returns early when no
+    // import runs). Skipped, a conversion keeps polling and cancelling for a destroyed view.
+    // It touches only the conversion's own closure and `session.stopReferenceConversion`, never
+    // the import or planning state, so its order against the other aborts is immaterial.
+    core.ctx.session.stopReferenceConversion?.();
   }
 
   return {
@@ -705,11 +978,14 @@ export function createNleWorkspacePlanning(core: NlePlanningSessionCore) {
     nleOpenStoryboardReview,
     nlePrepareContext,
     nlePropose,
+    nleSetOpeningVideo,
+    nleSetReferencePicture,
     nleSetSegmentJoins,
     nleSetSegmentationPolicy,
     nleSetStoryboardRows,
     nleSetTargetSeconds,
     nleSetPlanningScript,
+    nleSetReferenceSubject,
     nleSwitchJoinBoundary,
     abortAtViewDestroy,
   };

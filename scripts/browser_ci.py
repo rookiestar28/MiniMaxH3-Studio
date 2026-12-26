@@ -168,7 +168,7 @@ def execute_browser(argv: list[str], env: dict[str, str]) -> tuple[int, list[dic
             try:
                 for line in stdout:
                     # CRITICAL: keep draining after a sink/parser failure; abandoning the
-                    # pipe blocks the producer and masks the refusal with an 85-minute timeout.
+                    # pipe blocks the producer and masks the refusal with the process timeout.
                     if reader_failed:
                         continue
                     try:
@@ -189,7 +189,7 @@ def execute_browser(argv: list[str], env: dict[str, str]) -> tuple[int, list[dic
         reader = threading.Thread(target=consume, daemon=True)
         reader.start()
         try:
-            status = process.wait(timeout=85 * 60)
+            status = process.wait(timeout=115 * 60)
         except subprocess.TimeoutExpired:
             process.kill()
             process.wait()

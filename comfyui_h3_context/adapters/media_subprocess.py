@@ -29,7 +29,12 @@ from comfyui_h3_context.core.safe_paths import _logical_path, _native_io_path
 MEDIA_PROCESS_SCHEMA = "h3.media.process.v1"
 OUTPUT_LEASE_SCHEMA = "h3.media.output_lease.v1"
 _TOOLS = frozenset({"ffprobe", "ffmpeg"})
-_MAX_ARG_COUNT = 256
+# A join takes up to 64 segments and repeats three whitelists before each: 8 arguments per input,
+# 512 in all, plus a fixed part of fewer than 128.
+_MAX_ARG_COUNT = 640
+# IMPORTANT: today's join keeps its whole filter graph in one argument, about 100 characters per
+# segment, so it builds up to 35 segments. A longer video has at most 15 (MAX_PRODUCTION_SEGMENTS,
+# MAX_MANAGED_SEQUENCE_SEGMENTS). Whoever raises the 15 must raise this limit first.
 _MAX_ARG_LENGTH = 4096
 _SUFFIX = re.compile(r"\.[A-Za-z0-9][A-Za-z0-9._-]{0,31}\Z")
 _LEASE_TOKEN = object()
@@ -180,6 +185,29 @@ class OwnedOutputLease:
             except (OSError, RuntimeError, ValueError, MediaProcessError):
                 return "error", 0
             return ("overflow", size) if size > limit else ("ok", size)
+
+    def adopt_artifact(self, source: OwnedOutputLease, *, expected_bytes: int) -> None:
+        """Move ``source``'s verified artifact into this lease, which must still be empty.
+
+        Both leases stay releasable. ``expected_bytes`` is the size the caller accepted.
+        """
+
+        if not isinstance(source, OwnedOutputLease) or source is self:
+            raise MediaProcessError("an artifact is adopted from another output lease")
+        with self._lock, source._lock:
+            if self._released or source._released:
+                raise MediaProcessError("output lease has already been released")
+            self._validate_container()
+            source._validate_container()
+            target, origin = _io(self.path), _io(source.path)
+            if target.is_symlink() or _has_reparse_point(self.path) or target.exists():
+                raise MediaProcessError("an artifact is adopted only into an empty output path")
+            if origin.is_symlink() or _has_reparse_point(source.path) or not origin.is_file():
+                raise MediaProcessError("refusing to adopt an indirect or missing artifact")
+            os.replace(origin, target)
+            if target.stat().st_size != expected_bytes:
+                target.unlink()
+                raise MediaProcessError("the adopted artifact is not the accepted one")
 
     def release(self) -> None:
         """Delete only the verified owned artifact/directory; repeated release is harmless."""
@@ -517,6 +545,30 @@ class ProcessCapture:
         }
 
 
+def _tool_environment() -> dict[str, str]:
+    """The only environment a media tool receives."""
+    # CRITICAL: closed on purpose. Never start from ``os.environ``: the server's variables
+    # (credentials, proxy settings, library paths, FFREPORT) must not reach a tool. Add a name only
+    # together with the failing tool run that needs it. The Windows names are the render backend's
+    # (``authoring_render_process``); Linux uses the render jobs' own builder.
+    temporary = tempfile.gettempdir()
+    if os.name != "nt":
+        # Imported here: that module is bound into the Linux renderer qualification and Linux-only.
+        from .posix_containment import tool_environment
+
+        return tool_environment(Path(temporary))
+    system_root = os.environ.get("SystemRoot", "")
+    if not system_root:
+        raise OSError("SystemRoot is not set")
+    return {
+        "SystemRoot": system_root,
+        "WINDIR": system_root,
+        "TEMP": temporary,
+        "TMP": temporary,
+        "AV_LOG_FORCE_NOCOLOR": "1",
+    }
+
+
 def _windows_system_executable(filename: str) -> str | None:
     """Resolve one fixed Windows system executable without consulting ambient PATH."""
 
@@ -567,12 +619,14 @@ def _terminate_process(process: subprocess.Popen[bytes], *, force: bool = False)
             taskkill = _windows_system_executable("taskkill.exe")
             if taskkill is None:
                 return False
+            system_root = os.environ.get("SystemRoot", "")
             result = subprocess.run(  # noqa: S603
                 [taskkill, "/PID", str(process.pid), "/T", "/F"],
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
                 shell=False,
+                env={"SystemRoot": system_root, "WINDIR": system_root},
                 check=False,
                 timeout=2.0,
             )
@@ -674,6 +728,7 @@ class SubprocessMediaRunner:
                     status = ProcessStatus.CANCELLATION_FAILED
             if status is ProcessStatus.FAILED:
                 try:
+                    environment = _tool_environment()
                     if os.name == "nt":
                         # CRITICAL: a new process group is required for Windows tree ownership.
                         process = subprocess.Popen(  # noqa: S603
@@ -682,6 +737,7 @@ class SubprocessMediaRunner:
                             stdout=subprocess.PIPE,
                             stderr=subprocess.PIPE,
                             shell=False,
+                            env=environment,
                             start_new_session=False,
                             creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0),
                         )
@@ -707,6 +763,7 @@ class SubprocessMediaRunner:
                                 stdout=subprocess.PIPE,
                                 stderr=subprocess.PIPE,
                                 shell=False,
+                                env=environment,
                                 start_new_session=True,
                                 close_fds=True,
                                 pass_fds=() if pin is None else (pin.fd,),
@@ -726,6 +783,7 @@ class SubprocessMediaRunner:
                                 stdout=subprocess.PIPE,
                                 stderr=subprocess.PIPE,
                                 shell=False,
+                                env=environment,
                                 start_new_session=True,
                                 close_fds=True,
                                 pass_fds=(pin.fd,),

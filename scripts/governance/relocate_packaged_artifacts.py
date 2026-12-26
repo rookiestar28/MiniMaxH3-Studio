@@ -83,8 +83,9 @@ MOVED_DISPOSITIONS = ("movable", "retain pending retirement review")
 #: Readership classes that must never move. Both are proofs of a reader inside the shipped product.
 READING_CLASSES = ("runtime_read", "frontend_source_read")
 
-# The legacy qualification remains packaged when the live loader selects the newer envelope.
-# CRITICAL: retain this exact authority, never any same-named or merely tooling-read file.
+# The legacy qualification remains packaged when the live loader selects a newer envelope. Version 1
+# stays; version 2 left the package with the version 3 contract and lives in history.
+# CRITICAL: retain these exact authorities, never any same-named or merely tooling-read file.
 COMPATIBILITY_RETENTION = {
     f"{PACKAGE_ROOT}/authoring_renderer_qualification_v1.json": (
         30_932,
@@ -223,7 +224,7 @@ def _bundle_inputs() -> frozenset[str]:
 
 
 def compatibility_retained(path: str, *, readership: object, disposition: object) -> bool:
-    """Validate the sole immutable compatibility retention independently of reader credit."""
+    """Validate an immutable compatibility retention independently of reader credit."""
 
     authority = COMPATIBILITY_RETENTION.get(path)
     if authority is None:

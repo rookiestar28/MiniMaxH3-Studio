@@ -23,6 +23,9 @@ and draft recovery. Project format version 1 remains in use, but editing or rend
 requires version 1.4.5 or later. Versions 1.4.0 and 1.4.1 open the project and keep the text, but
 refuse to edit or render those titles.
 
+A project or saved draft that holds a video of more than 512 frames, or more than 2,048 frames
+across its videos, requires version 1.5.0 or later. 1.4.9 and earlier refuse it.
+
 ## Save And Open
 
 **Save project** uses the browser's native save picker when available. **File written** means
@@ -30,6 +33,13 @@ the write and close completed for the captured revision. Edits made afterward re
 The browser asks before you leave or reload the page while there are edits that would be lost.
 **Download project** is also available. Browsers without the native picker use this fallback
 automatically. **Download prepared** does not confirm that the browser wrote a file to disk.
+
+After **New project**, the **Project title** field keeps the previous project's name until you
+change it, and saving uses that name.
+
+If you import outputs with **Import selected to editor** before you have opened an editor, a
+project saved afterwards does not list the original reference files of its segments. Your edit
+and the generated clips are saved.
 
 **Open project** creates a new editable project. It does not replace your ComfyUI workflow or
 submit a Context, generation or render. **Previous project** returns to the previous in-memory
@@ -50,6 +60,22 @@ for the missing media row, then **Relink media**. Relinking checks the current
 bytes and complete supported timing profile before creating a fresh source binding. It does not
 generate video or start a preview. A changed or incompatible copy is refused. Retained media is
 optional; Save and Open remain usable when recovery storage is disabled.
+
+In a project you opened, relink missing media before you add a Production output or a generated
+transition. After that, **Relink media** is refused until you save the project and open it again.
+
+A transition generated between two clips is a video like any other: the file keeps its clip and
+its place on the timeline, not the video. It has no row in Production, so there is no **Retain
+output** step. With **Keep verified media** on, which needs the media tools on Windows x64 or Linux
+(x86-64 or ARM64), its video is kept as soon as it is made, and the editor says whether that
+worked; after a restart, relink it as above. With the setting off, or
+when keeping failed, the video does not come back after a restart and that clip has no media.
+
+Preview and the final render come back only when every video of the project has been linked
+again. A video of your own that you loaded through a Context cannot be kept, so a project that
+uses one, such as a transition between two of your own videos, cannot be previewed or rendered
+after it is opened again. A still image cannot be linked again either, so the same holds for a
+project that uses one.
 
 Cancelling a relink request cannot prove that the server did not already commit it. An
 outcome-unknown message requires reopening the saved file as a new project before continuing.
@@ -73,7 +99,7 @@ Save/Open remains available.
 On a qualified Linux host, use **Keep recovery metadata** in Settings and **Save draft recovery**
 under **Project file** in Production. Saving and restoring editable Production drafts works from
 that page. **Keep verified media** can enable the retained-media catalog, and adding verified
-generated clips to it requires the Windows media tools.
+generated clips to it requires the media tools on Windows x64 or Linux (x86-64 or ARM64).
 
 Opening a project or reloading the page writes no recovery record until you edit something.
 

@@ -1,3 +1,284 @@
+# Release 1.5.0
+
+Linux support for the media tools and the Clip editor, generated transitions between two clips,
+longer videos that can start from a video of your own, and repairs to longer videos and the Clip
+editor.
+
+## Platforms
+
+Only the platforms named here and in the README are supported.
+
+- **Linux (x86-64).** The media tools, the Clip editor, Production import,
+  longer-video assembly, the final render and the output preview work on Linux with media tools you supply.
+  The README names the exact build and how the extension checks it.
+- **Linux (ARM64).** The same on 64-bit ARM Linux. It was tested on one ARM64 machine without a
+  graphics card: setting up the media tools, Production import, putting two clips on the editor's
+  timeline, the final render with its preview and download, getting your work back after a ComfyUI
+  restart, and joining the segments of a longer video from clips made earlier on another computer.
+  Making videos was tested on a second ARM64 Linux computer with a graphics card, using an earlier
+  build of this version, not the final one. No longer video has been generated on ARM64 Linux.
+
+**Windows (ARM64).** The media tools, the Clip editor and longer-video assembly are offered on
+Windows on ARM, and the final render was tested there on a hosted ARM64 virtual machine without a
+graphics card. ComfyUI itself has not been run on a Windows on ARM computer for this release. Local
+perception is not available there yet. If you use local perception with 1.4.9 there, under an
+emulated x64 Python, stay on 1.4.9.
+
+## Longer videos
+
+- A longer video can go on from the end of a video you already have: pick it with a **Load Video**
+  node, then choose it under **Start from a video**. The film holds the new part only; your own video
+  is not in it.
+- **Assemble sequence** no longer refuses some finished segments, which left the film unjoined.
+- Longer videos saved with PyAV 19.1, the library ComfyUI writes video with, are joined again.
+  Before, **Assemble sequence** failed on their segments.
+- A longer video no longer pauses after fifteen minutes. **Cancel sequence** now frees ComfyUI,
+  including a paused sequence whose last segment was recorded before its report was lost.
+- A film assembled in **Original size (24 fps)** now keeps its segments' pictures as they are
+  instead of encoding them a second time, so it is ready sooner and loses nothing in the join. The
+  sound is still cut and encoded once. If the segments cannot be joined that way, the film is
+  encoded as before.
+- A refused **Generate approved sequence** no longer leaves the sequence panel stuck until you
+  reload the page.
+- A continuous longer video can be made on a slow machine: a segment that takes longer than 15
+  minutes is no longer refused when it finishes. A prepared segment that has to wait more than 15
+  minutes in ComfyUI's queue is still refused when it starts.
+- A longer video can now carry two kinds of node you add on the model path into every segment, in
+  their canvas order and up to four in all: a further **Load LoRA** node (model only) and the
+  MiniMax H3 sigma shift (**ModelSamplingMiniMaxH3**). This works in every task mode. A node it
+  cannot use is named, and nothing is generated. When a segment cannot start, the sequence panel
+  says why.
+- In Text to Video longer videos you choose whether a reference picture is made, and you can
+  describe its subject, so that the picture does not take the framing of the first shot.
+- Longer-video planning keeps your proposal when it first asks for an empty project.
+- A project into which you imported a plan no longer keeps asking you to prepare it again; where the
+  plan cannot be generated again, the Production page offers a new project.
+- Generating from a plan whose film was already finished made every segment again and then failed.
+  After a finished run, **Check readiness** and **Generate approved sequence** now stay off;
+  [Generating again](README.md#generating-again) says how to make the film once more. After a
+  cancelled run, you can generate again from the same plan; before, that failed until you reloaded
+  the page.
+- With frames, references or your own video, **Generate approved sequence** now puts your workflow
+  back on the canvas before it starts.
+- After a longer video, one Run of the workflow left in your tab no longer counts as your own:
+  planning from it is refused until you run your workflow again.
+
+## Clip editor
+
+- A video that carries a display rotation, as phones often write for portrait clips, is prepared
+  in the background and imported upright.
+- When the Clip editor refuses an action, it now says why.
+- A video you relink in a project you opened can now be previewed and rendered. Before, it could
+  be neither.
+- Relinking a video while the editor was still importing another no longer leaves that editor busy,
+  refusing every later action.
+- Reference videos in MP4, MOV, WebM and Matroska containers with H.264 or VP9 video load into the
+  editor. A clip it cannot read directly is prepared in the background, with a progress figure and a
+  **Cancel** button. A reference video may now have up to 1,800 frames and last up to 30 seconds
+  (before: 512 frames). The original file and the prepared copy are each limited to 64 MiB.
+- A source the editor cannot use is listed in the media bin under **Cannot be used**, with the
+  reason.
+- The Clip editor now accepts videos whose sound timing is uneven, has a gap or starts late, and
+  videos whose picture starts late.
+- HDR (PQ or HLG) and BT.2020 reference videos are refused with a message, instead of being
+  converted with shifted colour. Convert such a video to an ordinary SDR video first.
+- The editor takes longer references than a generation does: H3 still takes reference videos of 2 to
+  15 seconds, at most three and 15 seconds in total.
+- Exporting a film no longer fails when a clip with sound has a frame rate such as 25 or 50.
+- The Clip editor can generate a transition between two clips that touch on the **Main** track:
+  select the second one and use **Generated transition** in the **Inspector**. It needs ComfyUI
+  0.34.0 or later. See
+  [Generate a transition between two clips](README.md#generate-a-transition-between-two-clips).
+- If a request for a new transition is refused, an earlier one that is still being generated, or is
+  waiting to be placed, is kept, and the editor says that the new one was not started.
+- The full editor and the image crop dialog open on ComfyUI frontend 1.62, and editor keys stay off
+  the canvas. Older frontends behave as before.
+- A film that shows the same full-HD picture more than once, or several large pictures, no longer
+  fails in the final render.
+- Playback in the Clip editor no longer gets stuck when a video clip plays to the end of its
+  file. Before, the picture could stay on one frame while still showing as playing: now and then,
+  and every time with some videos below 24 fps.
+- In the Clip editor, preview and the final render no longer fail 15 minutes after the Context run
+  while you are still editing, when that run had a picture, such as a first frame or a reference
+  picture.
+
+## Interface
+
+- In Traditional and Simplified Chinese, notes, field titles and section titles are shown in larger
+  or bolder type, so that they are easier to read.
+- A Context with dialogue in the prompt text without a language tag (`<d>...</d>` without
+  `[Language]`), or with typed dialogue that has no speaker or whose language `auto` cannot tell,
+  now appears in the sidebar. Before, the sidebar dropped it without a message.
+- A rewrite by **Optimize prompt** or **Refine prompt** that keeps your typed line in a less
+  common language, such as Thai or Dutch, can now be accepted. Before, it was refused.
+- Several messages no longer ask for a step that the page refuses or that would lose your assembled
+  film; after a refused segment they say to retry that segment.
+- When the media tools are unavailable, the **Media tools** card now says why.
+
+## Compatibility
+
+- On current ComfyUI, switching between open workflow tabs kept the previous tab's Context and
+  Production project on screen, and an action could use them with the canvas of the tab you had
+  switched to. A tab switch now resets the Context page, and the Production page shows that tab's
+  own project. An edit of the reviewed prompt that you have not applied is kept while you look at
+  another open tab, and is there when you return, unless that tab's workflow has changed or App Mode
+  was still running when you left. Opening a
+  new tab or another workflow file, or going to a tab for the first time since the page was loaded,
+  still drops it: apply the edit first. The Clip editor holds one project for the whole page, so
+  after a switch it still shows the project it was opened with. An assisted request that is still
+  running, or an assisted answer you have not applied, is dropped when you switch tabs.
+- Prompts that the extension queues carry a well-formed workflow, so other extensions no longer
+  fail on them.
+- File paths written the Linux way are now filtered like Windows drive paths, on every system: a
+  preview shows `[REDACTED]` in their place, and **H3 Context Audit Override** refuses a reason or
+  prompt text that holds one. It also refuses a parent-folder reference written after a space.
+- On Linux, group write access to the ComfyUI folder, or to a folder above it, is accepted only when
+  that group is yours alone. `ffmpeg`, `ffprobe` and every folder above them must not be writable by
+  a group or by others at all. The README gives the details.
+- On Linux, the folder `__h3_context` in ComfyUI's user folder is now readable only by the account
+  that runs ComfyUI. A backup, a sync tool or another account needs that account or root to read
+  it, and opening it again with `chmod` lasts only until the next start.
+- Scratch files left behind by a ComfyUI process that was killed are removed, and a process that is
+  still running is never touched.
+- The media tools the extension runs (FFmpeg and FFprobe) receive only the environment variables
+  they need, not the ComfyUI server's whole environment.
+- A reference video without colour information and below 720 lines is now read as BT.601, the way
+  the browser plays it. 1.4.9 read such an MP4 as BT.709, so the same workflow can show its colours
+  slightly differently.
+
+## Upgrade and limits
+
+Replace the complete package, restart ComfyUI and refresh the browser.
+
+**On Windows x64, set up new media tools after the update.** This release uses the BtbN FFmpeg-Builds
+`win64` GPL build `autobuild-2026-11-30-12-45` (FFmpeg 8.1.3) and refuses the gyan.dev
+`2026-02-26-git-6695528af6` build that 1.4.9 used, also a copy that an earlier version set up for you.
+The reason is security: the old build lacks fixes for out-of-bounds memory access in FFmpeg's MP4
+reader and H.264 decoder, and the new build holds them. In **Settings → Media tools**, choose **Open
+download page**, download and extract the new archive, then choose its **bin** folder with **Use
+folder**. Until then, the actions that need the media tools are unavailable. With the new build,
+colours decoded from imported video can differ from 1.4.9 by up to 2 of 256 levels; in our tests they
+are identical to those on Linux x86-64.
+
+A longer-video plan that starts from a video of your own is refused by 1.4.9 and earlier; a plan
+that does not use this is not affected by it.
+A project or saved draft that holds a video of more than 512 frames, or more than 2,048 frames
+across its videos, requires version 1.5.0 or later. 1.4.9 and earlier refuse it.
+
+Before 1.5.0, a longer video left out an added LoRA or a different model loader and said nothing.
+Some added nodes are now carried (see Longer videos). A node that cannot be carried, such as
+another model loader, is named and the video does not start, so a canvas that worked before can
+now be refused. Remove the node, bypass it, or connect its source directly, then generate again.
+
+## Known issues
+
+- Some security fixes made in FFmpeg are in no release build yet, so none of the supported media
+  tool builds has them, on Windows or Linux. Do not import video files from sources you do not trust.
+- A longer video that starts from your video holds the new part only. Only about the last 1.6
+  seconds of your video are used, picture and sound. A different shape is cropped to your canvas,
+  and a video without sound is continued from its picture alone. Speech at the very start can lose
+  its first word.
+- App Mode remembers your chosen frames and references by node number. After preparing the canvas,
+  loading another workflow or switching to another workflow tab, choose them again before you prepare
+  again, or another file can be used without a message.
+- After a longer video, the film's tab holds only its last segment's workflow. If you reload the
+  page, it can no longer tell that workflow from yours: planning from the last segment's prompt and
+  length is not refused, and nothing says so. Before you plan another film, open your saved or
+  exported workflow, or use **Start H3 App Mode** in a new workflow tab.
+- The direction of travel may not carry across a designed cut. It was seen once, in a 60-second
+  film.
+- The Clip editor takes at most 3 videos per project, counting Context reference videos and
+  generated transitions, so a film of more than three segments cannot be edited or rendered there.
+  Use **Download film** to keep a longer film.
+- Colour can drift over a long film. The change can be slight and recover in a later segment, or
+  the picture can turn clearly warmer and darker partway through and stay that way.
+- A speaker's voice can change over a longer video. A later segment hears only the last 1.6
+  seconds of the segment before, so a voice is carried on only when the same person is speaking
+  there. In a film of about a minute with speech, a voice came to differ from the opening after
+  about 40 seconds, and the pronunciation got worse. No way to prevent it is known.
+- A project at the largest reference-video limits (three videos of 1,800 frames) keeps 11 undo
+  steps instead of 40.
+- After **New project**, the **Project title** field keeps the previous project's name until you
+  change it, and saving uses that name.
+- If the Production page is already open when a Context run finishes, it can stay on its preparing
+  line with no button to start; switch to the Context page and back to Production.
+- Path filtering knows drive paths, the usual Linux system and user folders, and model, media and
+  text files anywhere. A path to another folder of your own is not filtered when it has no such
+  file name, is more than 32 folders deep, or is written directly after a Chinese, Japanese or
+  Korean character, so check text before you share it.
+- With an older workflow template that has no fast generation switch, the step count shown before
+  a run can differ from what runs: the run uses the template's own steps.
+- On Windows on ARM, local perception is unavailable for now. The final render there was tested on a
+  hosted ARM64 virtual machine without a graphics card; ComfyUI itself has not been run on a Windows
+  on ARM computer for this release. A Windows on ARM computer that runs an emulated x64 Python 3.10
+  or 3.11 used to be treated as an ordinary Windows x86-64 machine; it no longer is.
+  If you used local perception on such a computer with 1.4.9, keep 1.4.9 for it. Otherwise
+  download the Windows ARM64 media tools that the Media tools card names; the x64 ones you used
+  with 1.4.9 are refused.
+- On Linux, a media tool that is rewritten in place within one file-system timestamp tick of its
+  last change is refused.
+- If ComfyUI is closed, or the disk fills, just as the final renderer is being set up, an empty
+  folder can stay behind that keeps the final render unavailable after every later start. The editor
+  says **Final render unavailable on this host.** and the ComfyUI log says
+  `render capability unavailable`. To recover, free disk space, stop ComfyUI and open
+  `__h3_context/media-runtime/scratch` in ComfyUI's user folder (or the folder you named in
+  `H3_CONTEXT_AUTHORIZED_MEDIA_SCRATCH_ROOT`). On Linux, use the account that runs ComfyUI, or
+  `sudo`. Remove a folder named `h3-render-` and 32 characters only if it is empty, or holds nothing
+  but an empty `owner.json`. Then start ComfyUI.
+- A reference video that has to be converted holds the editor back until the conversion ends. If
+  you cancel it, the editor does not load, and opening the editor again starts the conversion again.
+  A video that cannot be converted within ten minutes (fifteen for all of them together) keeps the
+  editor from loading on every try. No control takes one video out of the editor: to load it without
+  that video, take the video out of your workflow and run the Context again.
+- When a reference video is converted for the editor, only its first audio track is kept.
+- A very dense edit, with many overlays, transitions and titles at once, can be refused when you
+  render it. No file is written and nothing is lost.
+- On a slow ARM64 computer, a video with very many title lines may reach the final render's time
+  limit.
+- A Production output that has no colour primaries or transfer tag is refused when you add it to the
+  Clip editor.
+- In a project you opened, relink missing media before you add a Production output or a
+  generated transition. After that,
+  **Relink media** is refused until you save the project and open it again.
+- If you import outputs with **Import selected to editor** before you have opened an editor, a
+  project saved afterwards does not list the original reference files of its segments. Your edit
+  and the generated clips are saved.
+- **Start H3 App Mode** and a longer-video run write a workflow into your current tab and leave it
+  there. With ComfyUI's **Auto Save** on, it can be saved over your workflow file: turn Auto Save
+  off first and keep it off until you have closed that tab without saving (**Close anyway** if
+  ComfyUI asks). App Mode can also start in a new empty tab.
+- A project that uses a still image, or a video that has no kept copy, cannot be previewed or
+  rendered after it is opened again. A video of your own loaded through a Context cannot be kept,
+  so this includes a transition between two of your videos. Render the film before you close the
+  project.
+- A longer video can be retried only once, and not at all after you have left it with
+  **Continue current segment while I leave** and resumed it.
+- If you stop a segment of a longer video with ComfyUI's own interrupt, there is no retry for it.
+  Choose **Cancel sequence** and start again; the finished segments are then made again.
+- On Linux, an emulated processor is recognised only with kernel 6.1 or newer, and was checked with
+  one version of one emulator (qemu). Rosetta for Linux, and an ARM64 environment emulated on an
+  x86-64 computer, were not tested.
+- Video generation uses the graphics driver, CUDA and PyTorch already installed for ComfyUI. H3
+  Context does not install, pin or check them: make sure ComfyUI itself can generate on your
+  computer first.
+- Under WSL, keep ComfyUI's user directory on the Linux file system, for example in your home
+  folder. On a Windows drive mounted in WSL the extension cannot register a finished video; the
+  video itself stays in ComfyUI's output folder.
+- **Undo** takes a generated transition off the timeline, but its video stays in the editor's media
+  list and still counts toward the three-video limit. When the list is full, you cannot generate
+  another transition in that project: choose **Redo** to put it back, or add the video from the
+  list. For a new one, render what you need, close the editor, choose **Release workspace** and
+  start a new editor project.
+- A generated transition between two clips that differ a great deal, such as two videos of your
+  own with very different content or a fast whip pan, can join with a visible jump. A first try
+  that does not connect is generated a second time; if the move still does not connect well, the
+  editor says so, and **Undo** removes the transition.
+- **Optimize prompt** and **Refine prompt** can change dialogue that you typed into the prompt
+  text. Compare the lines before you accept a rewrite.
+- A generated transition joins two clips on the **Main** track only. In a few rare layouts, such as
+  more than 32 clips after the cut or a dissolve on a locked track just after it, it is refused
+  before anything is generated.
+
 # Release 1.4.9
 
 A patch release with fixes for access over a local network, long requests, longer videos and

@@ -1,0 +1,140 @@
+{
+  "accepted": [
+    {
+      "label": "flat file",
+      "name": "style.safetensors"
+    },
+    {
+      "label": "backslash subfolder",
+      "name": "video\\style.safetensors"
+    },
+    {
+      "label": "forward-slash subfolder",
+      "name": "video/style.safetensors"
+    },
+    {
+      "label": "Chinese folder and file",
+      "name": "\u98a8\u683c\\\u89d2\u8272.safetensors"
+    },
+    {
+      "label": "composed accent (NFC)",
+      "name": "caf\u00e9.safetensors"
+    },
+    {
+      "label": "a dot inside a segment",
+      "name": "v1.5/style.v2.safetensors"
+    },
+    {
+      "label": "the longest name, 4,096 UTF-16 units",
+      "name": {
+        "count": 4084,
+        "head": "",
+        "tail": ".safetensors",
+        "unit": "a"
+      }
+    },
+    {
+      "label": "2,048 astral characters, 4,096 UTF-16 units",
+      "name": {
+        "count": 2048,
+        "head": "",
+        "tail": "",
+        "unit": "\ud83d\ude00"
+      }
+    }
+  ],
+  "note": "A name is a string, or head + unit * count + tail. UTF-16 length is the browser's.",
+  "refused": [
+    {
+      "label": "empty",
+      "name": ""
+    },
+    {
+      "label": "4,097 UTF-16 units",
+      "name": {
+        "count": 4085,
+        "head": "",
+        "tail": ".safetensors",
+        "unit": "a"
+      }
+    },
+    {
+      "label": "2,049 astral characters, 4,098 UTF-16 units",
+      "name": {
+        "count": 2049,
+        "head": "",
+        "tail": "",
+        "unit": "\ud83d\ude00"
+      }
+    },
+    {
+      "label": "control character",
+      "name": "a\u0001b.safetensors"
+    },
+    {
+      "label": "line feed",
+      "name": "a\nb.safetensors"
+    },
+    {
+      "label": "tab",
+      "name": "a\tb.safetensors"
+    },
+    {
+      "label": "delete character",
+      "name": "a\u007fb.safetensors"
+    },
+    {
+      "label": "NUL",
+      "name": "a\u0000b.safetensors"
+    },
+    {
+      "label": "leading slash",
+      "name": "/style.safetensors"
+    },
+    {
+      "label": "leading backslash",
+      "name": "\\style.safetensors"
+    },
+    {
+      "label": "URL scheme",
+      "name": "https://host/style.safetensors"
+    },
+    {
+      "label": "drive letter",
+      "name": "C:\\style.safetensors"
+    },
+    {
+      "label": "dot segment",
+      "name": "a/./style.safetensors"
+    },
+    {
+      "label": "dot-dot segment",
+      "name": "a\\..\\style.safetensors"
+    },
+    {
+      "label": "empty segment",
+      "name": "a//style.safetensors"
+    },
+    {
+      "label": "trailing separator",
+      "name": "a/"
+    },
+    {
+      "label": "colon inside a segment",
+      "name": "a/b:c.safetensors"
+    },
+    {
+      "label": "lone high surrogate",
+      "name": "a\ud800b.safetensors"
+    },
+    {
+      "label": "lone low surrogate",
+      "name": "a\udc00b.safetensors"
+    },
+    {
+      "label": "not normalization form C (e plus combining acute)",
+      "name": "cafe\u0301.safetensors"
+    }
+  ],
+  "schema": "h3.context.test.canvas_model_patch_names.v1"
+}

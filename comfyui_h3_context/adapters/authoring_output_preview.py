@@ -13,7 +13,7 @@ from contextlib import ExitStack
 from dataclasses import replace
 from fractions import Fraction
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 if TYPE_CHECKING:
     from _thread import LockType
@@ -39,7 +39,12 @@ from .segment_artifact_store import (
 _LIMITS = RenderJobLimits(
     deadline_ms=60_000,
     child_memory_bytes=256 * 1024 * 1024,
-    child_cpu_seconds=60,
+    # CRITICAL: one CPU budget for the whole preview job: every tool's time is taken off it, so it
+    # is not a per-process figure. A long ordinary preview used 54 of 60 CPU seconds on a 6-core
+    # ARM64 machine (22 on x86-64), so a slower machine would render the film and refuse its
+    # preview. Do not lower it to the x86-64 figure; the 60 s wall deadline above still bounds a
+    # runaway.
+    child_cpu_seconds=120,
     max_staging_bytes=528 * 1024 * 1024,
     max_output_bytes=PREVIEW_MAX_BYTES,
     retained_output_bytes=256 * 1024 * 1024,
@@ -143,7 +148,7 @@ class NativeOutputPreview:
         _store: RenderOutputStore
 
     def __init__(self, *, root: Path, renderer_path: Path, probe_path: Path) -> None:
-        if sys.platform != "win32" or not all(
+        if sys.platform not in {"win32", "linux"} or not all(
             isinstance(path, Path) for path in (root, renderer_path, probe_path)
         ):
             raise OutputProtocolError("preview_unavailable")
@@ -182,23 +187,43 @@ class NativeOutputPreview:
             source = stage.write_input(body, suffix=".mp4")
             with ExitStack() as scope:
                 scope.enter_context(_validated_directories(source.parent))
-                # CRITICAL: deny source write/delete through encode and all independent probes.
-                # The copied input must remain the exact verified parent, not a reopened pathname.
-                descriptor = _windows_open_existing_file(source)
-                scope.callback(os.close, descriptor)
-                digest = hashlib.sha256()
-                total = 0
-                while block := os.read(descriptor, 1024 * 1024):
-                    check()
-                    total += len(block)
-                    if total > OUTPUT_MAX_BYTES:
+                if sys.platform == "linux":
+                    from .posix_render_job import hold_stage_inputs
+
+                    # Detection, never exclusion: the copy is hashed now and compared again, with
+                    # its name, when this scope closes.
+                    held = scope.enter_context(
+                        hold_stage_inputs(
+                            source.parent,
+                            {source.name},
+                            {source: parent.output_fingerprint},
+                            passed={source},
+                            sealed=(),
+                            control=control,
+                            maximum_bytes=OUTPUT_MAX_BYTES,
+                        )
+                    )
+                    operand = held.locate(source)
+                else:
+                    operand = str(source)
+                    # CRITICAL: deny source write/delete through encode and all independent probes.
+                    # The copied input must remain the exact verified parent, not a reopened
+                    # pathname.
+                    descriptor = _windows_open_existing_file(source)
+                    scope.callback(os.close, descriptor)
+                    digest = hashlib.sha256()
+                    total = 0
+                    while block := os.read(descriptor, 1024 * 1024):
+                        check()
+                        total += len(block)
+                        if total > OUTPUT_MAX_BYTES:
+                            raise OutputProtocolError("preview_unavailable")
+                        digest.update(block)
+                    if (
+                        total != len(body)
+                        or "sha256:" + digest.hexdigest() != parent.output_fingerprint
+                    ):
                         raise OutputProtocolError("preview_unavailable")
-                    digest.update(block)
-                if (
-                    total != len(body)
-                    or "sha256:" + digest.hexdigest() != parent.output_fingerprint
-                ):
-                    raise OutputProtocolError("preview_unavailable")
                 renderer = scope.enter_context(
                     pin_render_executable(
                         self._renderer_path, identity.renderer_fingerprint, control=control
@@ -209,7 +234,15 @@ class NativeOutputPreview:
                         self._probe_path, identity.probe_fingerprint, control=control
                     )
                 )
-                session = scope.enter_context(WindowsRenderProcessSession(limits=_LIMITS))
+                # Read at call time: the class of the running platform, one interface.
+                session_type = WindowsRenderProcessSession
+                if sys.platform == "linux":
+                    from .posix_render_job import PosixRenderProcessSession
+
+                    session_type = cast(
+                        "type[WindowsRenderProcessSession]", PosixRenderProcessSession
+                    )
+                session = scope.enter_context(session_type(limits=_LIMITS))
                 arguments = (
                     "-nostdin",
                     "-v",
@@ -232,7 +265,7 @@ class NativeOutputPreview:
                     "-use_absolute_path",
                     "0",
                     "-i",
-                    str(source),
+                    operand,
                     "-map",
                     "0:v:0",
                     "-vf",
@@ -274,14 +307,27 @@ class NativeOutputPreview:
                     "mp4",
                     str(stage.output_path),
                 )
-                result = session.run(
-                    renderer,
-                    arguments,
-                    cwd=source.parent,
-                    control=control,
-                    maximum_stdout=65536,
-                    check_staging=stage.check_budget,
-                )
+                if sys.platform == "linux":
+                    from .posix_render_job import run_held
+
+                    result = run_held(
+                        session,
+                        renderer,
+                        arguments,
+                        cwd=source.parent,
+                        control=control,
+                        check_staging=stage.check_budget,
+                        descriptors=held.descriptors,
+                    )
+                else:
+                    result = session.run(
+                        renderer,
+                        arguments,
+                        cwd=source.parent,
+                        control=control,
+                        maximum_stdout=65536,
+                        check_staging=stage.check_budget,
+                    )
                 if (
                     result.exit_code
                     or result.diagnostic_bytes

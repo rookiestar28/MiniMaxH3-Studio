@@ -608,7 +608,10 @@ export function assertLayoutMeasurement(
   expect(header.titleText, diagnostic).toBe("MiniMax H3 Studio");
   expect(header.titleFontFamily, diagnostic).toContain("system-ui");
   expect(header.titleFontSize, diagnostic).toBe("14px");
-  expect(header.titleFontWeight, diagnostic).toBe("600");
+  // Changed assertion (OWNER-537): Chinese section titles are 700; Latin stays at 600.
+  expect(header.titleFontWeight, diagnostic).toBe(
+    cell.locale === "en" ? "600" : "700",
+  );
   // Changed assertion (REPLY-2175 F9; planner ruling on READY-I1008, 2026-12-14): the
   // version renders without a `v`; anchored at both ends.
   expect(header.versionText, diagnostic).toMatch(/^\d+\.\d+\.\d+$/);

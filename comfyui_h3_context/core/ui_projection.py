@@ -16,6 +16,7 @@ from .canonical import canonical_fingerprint, fingerprint_context_report
 from .context_reporting import ContextReport, ValidationStatus
 from .contracts import ValidationSeverity
 from .errors import ReportLifecycleError
+from .posix_paths import POSIX_ABSOLUTE_PATH
 from .validation_lifecycle import ValidatedReportEnvelope
 
 UI_PROJECTION_SCHEMA = "h3.context.ui.projection.v1"
@@ -30,7 +31,7 @@ _REDACTION = re.compile(
     r"|(?i:\b(?:authorization\s*[:=]\s*)?bearer\s+[^\s,;]+)"
     r"|(?i:\b(?:authorization|bearer|api[_-]?key|apikey|password|secret|token|sig|"
     r"x-amz-[a-z0-9-]*)\s*[:=]\s*[^\s,;]+)"
-    r"|(?i:(?:[A-Za-z]:[\\/]|/(?:home|mnt|tmp|var|Users|private|workspace)/)[^\s,;]+)"
+    r"|(?i:[A-Za-z]:[\\/][^\s,;]+|" + POSIX_ABSOLUTE_PATH + r")"
 )
 
 

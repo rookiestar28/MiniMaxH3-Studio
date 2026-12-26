@@ -142,6 +142,9 @@ def test_a_digest_mismatch_at_read_is_refused_and_the_entry_is_forgotten() -> No
         store.read("sequence.1", 1)
     with _refused("continuation_tail_unavailable"):
         store.read("sequence.1", 1)
+    # Its size goes with it: a forgotten tail answers no question about itself.
+    with _refused("continuation_tail_unavailable"):
+        store.geometry("sequence.1", 1)
     assert store.stats()["entries"] == 0
 
 

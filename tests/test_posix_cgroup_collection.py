@@ -45,10 +45,11 @@ def test_collected_scope_errors_require_bounded_identity_proof(
     job.process = SimpleNamespace(returncode=0, wait=lambda **kwargs: None)
     payload = json.dumps(
         dict(
-            schema="posix-tool-job/1",
+            schema="posix-tool-job/2",
             reason="tool_exited",
             exit_code=0,
             cleanup_succeeded=True,
+            limits_verified=False,
             usage=dict(cpu_seconds=0.1, max_rss_kib=1),
         )
     ).encode()
@@ -162,7 +163,7 @@ def test_collected_scope_errors_require_bounded_identity_proof(
     monkeypatch.setattr(
         module, "_close_descriptors", lambda fds: [module.os.close(fd) for fd in fds]
     )
-    monkeypatch.setattr(module, "select", SimpleNamespace(select=lambda *args: ([10001], [], [])))
+    monkeypatch.setattr(module, "wait_ready", lambda *args, **kwargs: [10001])
     monkeypatch.setattr(module, "time", SimpleNamespace(monotonic=lambda: clock[0], sleep=sleep))
     monkeypatch.setattr(module, "pin_system_helper", helper)
     monkeypatch.setattr(

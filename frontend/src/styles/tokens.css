@@ -3060,7 +3060,7 @@
     system-ui, "Noto Sans TC", "Noto Sans SC", "Microsoft JhengHei",
     "Microsoft YaHei", sans-serif;
   --h3-t-page: 600 17px/1.41 var(--h3-font);
-  --h3-t-title: 600 14px/1.57 var(--h3-font);
+  --h3-t-title: 700 14px/1.57 var(--h3-font);
   --h3-t-body: 400 13px/1.54 var(--h3-font);
   --h3-t-val: 500 12px/1.5 var(--h3-font);
   --h3-t-meta: 400 12px/1.5 var(--h3-font);
@@ -5552,6 +5552,31 @@
 .h3c label.h3-project-recovery-toggle {
   color: var(--h3-text-body);
   font: var(--h3-t-val);
+}
+/* IMPORTANT (OWNER-536, OWNER-537): in Chinese the notes, the field titles and the plan card's
+   title are 13px, because Han text reads small at 12px; the title token above is 700 for the
+   section titles. A field title is never smaller than the note under it. Values in fields and
+   Settings' labels keep their size. The card's title is a <small>: without a size of its own the
+   browser draws it at "smaller", under the type floor, which the floor test cannot see because
+   it reads declared sizes only. */
+.h3c .h3-seg-card [data-h3-nle-status="planning-opening-segment"] > small {
+  font: var(--h3-t-meta);
+}
+.h3c .h3-hint:lang(zh),
+.h3c .h3-app-mode-form label > span.h3-hint:lang(zh),
+.h3c .h3-field-row > span:lang(zh),
+.h3c .h3-app-mode-form label > span:lang(zh),
+.h3c .h3-audit-editor .h3-prompt-view-head label:lang(zh),
+.h3c .h3-plan-field > span:lang(zh),
+.h3c label.h3-project-recovery-toggle:lang(zh) {
+  font-size: 13px;
+}
+.h3c
+  .h3-seg-card
+  [data-h3-nle-status="planning-opening-segment"]
+  > small:lang(zh) {
+  font: var(--h3-t-val);
+  font-size: 13px;
 }
 /* Board 07 alone draws its row labels in the primary ink. */
 .h3c .h3s-p label,

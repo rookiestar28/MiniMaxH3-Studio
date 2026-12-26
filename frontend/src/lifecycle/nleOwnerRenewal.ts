@@ -44,6 +44,18 @@ export function createNleOwnerRenewal(
     productionReads.set(`${productionHandle}\u0000${productionId}`, Date.now());
   }
 
+  // When this renewal last touched a handle, or saw it touched; undefined when not known.
+  function lastProductionRead(
+    productionHandle: string,
+    productionId: string,
+  ): number | undefined {
+    return productionReads.get(`${productionHandle}\u0000${productionId}`);
+  }
+
+  function lastEditorRead(editorHandle: string): number | undefined {
+    return editorReads.get(editorHandle);
+  }
+
   function stop(): void {
     epoch += 1;
     if (timer !== undefined) clearTimeout(timer);
@@ -149,5 +161,11 @@ export function createNleOwnerRenewal(
     timer = setTimeout(() => void tick(capturedEpoch, nextKey), delay);
   }
 
-  return { sync, stop, noteProductionExchange };
+  return {
+    sync,
+    stop,
+    noteProductionExchange,
+    lastProductionRead,
+    lastEditorRead,
+  };
 }

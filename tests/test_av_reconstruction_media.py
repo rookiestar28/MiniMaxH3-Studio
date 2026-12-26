@@ -12,17 +12,26 @@ import sys
 import tempfile
 import threading
 from array import array
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import replace
 from fractions import Fraction
 from pathlib import Path
-from typing import Any, cast
+from types import SimpleNamespace
+from typing import Any, BinaryIO, cast
 
 import pytest
 from media_pin_fixture import semantic_media_pin
 from test_av_reconstruction import _plan_kwargs
+from test_film_packet_join import (
+    FTYP,
+    PARAMETER_SETS,
+    _box,
+    _movie,
+    _track,
+    build_native_plan,
+)
 
 import comfyui_h3_context.adapters.av_reconstruction_media as media_module
 from comfyui_h3_context.adapters.av_reconstruction_media import (
@@ -30,7 +39,14 @@ from comfyui_h3_context.adapters.av_reconstruction_media import (
     M26DerivedMediaLease,
     QualifiedAVMediaAdapter,
 )
+from comfyui_h3_context.adapters.av_reconstruction_pipeline import execute_av_reconstruction
+from comfyui_h3_context.adapters.av_reconstruction_store import (
+    AVStoreInspectionStatus,
+    AVStorePolicy,
+    PrivateAVReconstructionStore,
+)
 from comfyui_h3_context.adapters.av_reconstruction_transport import AVTransportError
+from comfyui_h3_context.adapters.film_packet_join import FILM_COPY_REFUSALS
 from comfyui_h3_context.adapters.media_subprocess import (
     MediaProcessInvocation,
     OwnedOutputLease,
@@ -45,6 +61,7 @@ from comfyui_h3_context.core.av_reconstruction import (
     AVRational,
     AVReconstructionApproval,
     AVReconstructionPlan,
+    AVReconstructionReceipt,
     approve_av_reconstruction_plan,
     build_av_reconstruction_plan,
     native_av_target_profile,
@@ -52,6 +69,7 @@ from comfyui_h3_context.core.av_reconstruction import (
     qualified_av_target_profile,
     qualified_ffmpeg_capability,
 )
+from comfyui_h3_context.core.errors import MediaProcessError
 from comfyui_h3_context.core.segment_artifacts import SegmentArtifactReceipt
 
 
@@ -300,6 +318,7 @@ def _probe_payload(
     discontinuous_audio: bool = False,
     initial_padding: int | None = 0,
     trailing_padding: int | None = None,
+    seek_preroll: int | None = None,
     audio_frame_side_data: bool = False,
     video_frame_side_data_type: str | None = "H.26[45] User Data Unregistered SEI message",
     width: int = 512,
@@ -387,6 +406,8 @@ def _probe_payload(
         streams[1]["initial_padding"] = initial_padding
     if trailing_padding is not None:
         streams[1]["trailing_padding"] = trailing_padding
+    if seek_preroll is not None:
+        streams[1]["seek_preroll"] = seek_preroll
     if missing_audio:
         streams = streams[:1]
         audio_frames = []
@@ -606,8 +627,8 @@ def test_windows_read_pin_still_allows_exact_executable_spawn() -> None:
         (_probe_payload(sample_format="s16"), "inspection_invalid"),
         (_probe_payload(discontinuous_audio=True), "inspection_invalid"),
         (_probe_payload(start_seconds=-1), "inspection_invalid"),
-        (_probe_payload(initial_padding=1024), "inspection_invalid"),
-        (_probe_payload(trailing_padding=1024), "inspection_invalid"),
+        (_probe_payload(initial_padding=1023), "inspection_invalid"),
+        (_probe_payload(initial_padding=1024, trailing_padding=1024), "inspection_invalid"),
         (_probe_payload(audio_frame_side_data=True), "inspection_invalid"),
         (
             _probe_payload(video_frame_side_data_type="Mastering display metadata"),
@@ -760,6 +781,56 @@ def test_declared_durations_beyond_millisecond_rounding_fail_closed(
         )
 
 
+def _restated_millisecond_video_probe(video_duration: str) -> bytes:
+    """A 170-frame (7 s continuation segment) probe on host SaveVideo's 1/12288 video time base.
+
+    MP4 writes the video edit list in the movie timescale (1/1000 s), and ffprobe restates it in the
+    track's time base: a 7083 ms edit list becomes 87,036 ticks, printed as 7.083008 s, while the
+    decoded timeline is 170/24 = 7.083333 s.
+    """
+
+    value = cast(
+        dict[str, Any],
+        json.loads(
+            _probe_payload(
+                sample_rate=32_000,
+                frame_rate=24,
+                video_frame_count=170,
+                seconds=7,
+                video_duration=video_duration,
+                audio_duration="7.000000",
+                format_duration=video_duration,
+            )
+        ),
+    )
+    cast(list[dict[str, Any]], value["streams"])[0]["time_base"] = "1/12288"
+    for frame in cast(list[dict[str, Any]], value["frames"]):
+        if frame["media_type"] == "video":
+            frame["best_effort_timestamp"] = frame["best_effort_timestamp"] // 3_750 * 512
+            frame["duration"] = 512
+    return json.dumps(value, separators=(",", ":")).encode("utf-8")
+
+
+def test_millisecond_edit_list_restated_in_the_video_time_base_is_admitted(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    descriptor = _inspect_probe(monkeypatch, _restated_millisecond_video_probe("7.083008"))
+
+    # The decoded timeline stays the authority; the restated declaration is only cross-checked.
+    assert descriptor.video is not None
+    assert descriptor.video.decoded_frame_count == 170
+    assert descriptor.audio is not None
+    assert descriptor.audio.decoded_sample_count == 224_000
+
+
+def test_video_declaration_off_every_whole_millisecond_fails_closed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # 7.0831 s is 1.2 ticks of 1/12288 from 7.083 s and 2.9 ticks from the decoded 170/24 s.
+    with pytest.raises(AVMediaAdapterError, match="inspection_invalid"):
+        _inspect_probe(monkeypatch, _restated_millisecond_video_probe("7.083100"))
+
+
 @pytest.mark.parametrize("missing_audio", (False, True))
 def test_audio_absence_and_nonzero_timestamps_are_explicit_facts(
     monkeypatch: pytest.MonkeyPatch,
@@ -788,6 +859,59 @@ def test_audio_absence_and_nonzero_timestamps_are_explicit_facts(
         else:
             assert descriptor.audio is not None
             assert descriptor.audio.start_time == AVRational(1, 1)
+
+
+@pytest.mark.parametrize("trailing_padding", (None, 0))
+@pytest.mark.parametrize("seek_preroll", (None, 0))
+def test_one_reported_aac_priming_frame_leaves_the_sample_accounting_unchanged(
+    monkeypatch: pytest.MonkeyPatch,
+    trailing_padding: int | None,
+    seek_preroll: int | None,
+) -> None:
+    primed = _inspect_probe(
+        monkeypatch,
+        _probe_payload(
+            initial_padding=1024, trailing_padding=trailing_padding, seek_preroll=seek_preroll
+        ),
+    )
+    zero = _inspect_probe(monkeypatch, _probe_payload(initial_padding=0))
+    absent = _inspect_probe(monkeypatch, _probe_payload(initial_padding=None))
+
+    assert primed.audio is not None
+    assert primed.audio == zero.audio == absent.audio
+    assert primed.audio.start_time == AVRational(0, 1)
+    assert primed.audio.decoded_sample_count == 48_000
+    assert primed.audio.end_time == AVRational(1, 1)
+
+
+@pytest.mark.parametrize(
+    "probe_payload",
+    (
+        _probe_payload(initial_padding=1025),
+        _probe_payload(initial_padding=2048),
+        _probe_payload(initial_padding=-1),
+        _probe_payload(initial_padding=1024, trailing_padding=1),
+        _probe_payload(initial_padding=1024, seek_preroll=1),
+        _probe_payload(seek_preroll=1024),
+        _probe_payload(initial_padding=1024, audio_codec="pcm_s16le"),
+    ),
+)
+def test_other_audio_padding_stays_refused(
+    monkeypatch: pytest.MonkeyPatch,
+    probe_payload: bytes,
+) -> None:
+    with pytest.raises(AVMediaAdapterError, match="inspection_invalid"):
+        _inspect_probe(monkeypatch, probe_payload)
+
+
+def test_reported_aac_priming_is_refused_away_from_a_zero_start(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    twin = _inspect_probe(monkeypatch, _probe_payload(start_seconds=1))
+    assert twin.audio is not None and twin.audio.start_time == AVRational(1, 1)
+
+    with pytest.raises(AVMediaAdapterError, match="inspection_invalid"):
+        _inspect_probe(monkeypatch, _probe_payload(start_seconds=1, initial_padding=1024))
 
 
 def test_duplicate_probe_member_fails_closed(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -3160,6 +3284,474 @@ def test_native_graphs_use_only_declared_filters_and_legacy_additions_are_pinned
         lease.release()
 
 
+def _input_guards(argv: tuple[str, ...]) -> list[dict[str, str]]:
+    """For each input, the whitelists given since the previous one.
+
+    FFmpeg applies each of these options to the next input only, so a whitelist given once
+    leaves every later input unrestricted.
+    """
+
+    guards: list[dict[str, str]] = []
+    pending: dict[str, str] = {}
+    for index, value in enumerate(argv):
+        if value in ("-protocol_whitelist", "-format_whitelist", "-codec_whitelist"):
+            pending[value] = argv[index + 1]
+        elif value == "-i":
+            guards.append(pending)
+            pending = {}
+    return guards
+
+
+def test_every_input_of_the_join_command_carries_its_whitelists(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    adapter, _invocations = _adapter(tmp_path, monkeypatch, probe_payload=b"{}")
+    outputs = tmp_path / "outputs"
+    outputs.mkdir()
+    lease = create_output_lease(outputs, suffix=".mp4")
+    try:
+        invocation = adapter._aggregate_invocation(
+            tuple(tmp_path / f"{index}.media" for index in range(3)),
+            lease,
+            1 << 20,
+            expected_frames=144,
+            expected_samples=192_000,
+            segment_frames=(48, 48, 48),
+            segment_samples=(64_000, 64_000, 64_000),
+            target_profile=native_av_target_profile(864, 480),
+        )
+    finally:
+        lease.release()
+
+    assert (
+        _input_guards(invocation.argv)
+        == [
+            {
+                "-protocol_whitelist": "file",
+                "-format_whitelist": "mov",
+                "-codec_whitelist": "h264,aac",
+            }
+        ]
+        * 3
+    )
+
+
+def test_both_inputs_of_the_silence_transform_carry_its_whitelists(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    adapter, _invocations = _adapter(tmp_path, monkeypatch, probe_payload=b"{}")
+    outputs = tmp_path / "outputs"
+    outputs.mkdir()
+    lease = create_output_lease(outputs, suffix=".mp4")
+    plan, _approval = _executable_plan(b"synthetic-private-segment", missing_audio=True)
+    try:
+        invocation = adapter._transform_invocation(
+            plan.segments[0], tmp_path / "a.media", lease, tmp_path / "silence.wav", 1 << 20
+        )
+    finally:
+        lease.release()
+
+    capability = qualified_ffmpeg_capability()
+    expected = {
+        "-protocol_whitelist": "file",
+        "-format_whitelist": ",".join(capability.demuxers),
+        "-codec_whitelist": ",".join((*capability.video_decoders, *capability.audio_decoders)),
+    }
+    assert _input_guards(invocation.argv) == [expected, expected]
+
+
+#: A native target whose height the probe fixture reports.
+_NATIVE_JOIN_TARGET = native_av_target_profile(864, 512)
+
+
+class _NativeJoin:
+    """A two-segment native plan over a scripted runner; each segment is one second.
+
+    A failed copy releases its output leases, as ``SubprocessMediaRunner`` does.
+    """
+
+    def __init__(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        root: Path,
+        *,
+        parameter_sets: tuple[bytes, bytes] = (PARAMETER_SETS, PARAMETER_SETS),
+        movies: bool = True,
+        copy_status: ProcessStatus = ProcessStatus.SUCCEEDED,
+        copy_seconds: int = 2,
+    ) -> None:
+        _stub_media_pins(monkeypatch)
+        ffmpeg = (root / "ffmpeg.exe").resolve()
+        ffprobe = (root / "ffprobe.exe").resolve()
+        ffmpeg.write_bytes(b"synthetic ffmpeg")
+        ffprobe.write_bytes(b"synthetic ffprobe")
+        self.ffmpeg_runs: list[str] = []
+        self.launches = 0
+        self.lists: list[str] = []
+        self.invocations: list[MediaProcessInvocation] = []
+        written: dict[str, str] = {}
+
+        def fake_run(
+            _self: SubprocessMediaRunner,
+            invocation: MediaProcessInvocation,
+            cancellation: object = None,
+        ) -> ProcessCapture:
+            del cancellation
+            self.launches += 1
+            if invocation.tool == "ffmpeg":
+                kind = "copy" if "-safe" in invocation.argv else "encode"
+                self.ffmpeg_runs.append(kind)
+                self.invocations.append(invocation)
+                if kind == "copy":
+                    listing = invocation.argv[invocation.argv.index("-safe") + 3]
+                    self.lists.append(Path(listing).read_text(encoding="ascii"))
+                    if copy_status is not ProcessStatus.SUCCEEDED:
+                        for lease in invocation.output_leases:
+                            lease.release()
+                        return ProcessCapture(status=copy_status, exit_code=1)
+                for lease in invocation.output_leases:
+                    lease.path.write_bytes(f"{kind} film".encode())
+                    written[str(lease.path)] = kind
+                return ProcessCapture(
+                    status=ProcessStatus.SUCCEEDED, exit_code=0, artifacts=invocation.output_leases
+                )
+            kind = next((written[item] for item in invocation.argv if item in written), "segment")
+            seconds = {"segment": 1, "copy": copy_seconds, "encode": 2}[kind]
+            duration = f"{seconds}.000000"
+            payload = _probe_payload(
+                width=864,
+                sample_rate=32_000,
+                frame_rate=24,
+                seconds=seconds,
+                video_frame_count=24 * seconds,
+                format_duration=duration,
+                video_duration=duration,
+                audio_duration=duration,
+            )
+            return ProcessCapture(status=ProcessStatus.SUCCEEDED, stdout=payload, exit_code=0)
+
+        monkeypatch.setattr(SubprocessMediaRunner, "run", fake_run)
+        now = [250]
+        self.adapter = QualifiedAVMediaAdapter(
+            ffmpeg_path=ffmpeg,
+            ffprobe_path=ffprobe,
+            scratch_root=(root / "scratch").resolve(),
+            clock_ms=lambda: now[0],
+        )
+        self.payloads = tuple(
+            FTYP + _box(b"mdat", bytes([index])) + _movie(_track(parameter_sets=value))
+            if movies
+            else f"synthetic-private-segment-{index}".encode()
+            for index, value in enumerate(parameter_sets)
+        )
+        self.plan, self.approval = self._plan()
+        self.launches = 0
+        now[0] = 400
+        self.output_root = root / "outputs"
+        self.output_root.mkdir()
+        self.output = create_output_lease(self.output_root, suffix=".mp4")
+
+    def _plan(self) -> tuple[AVReconstructionPlan, AVReconstructionApproval]:
+        derived = tuple(_fp(f"derived-{index}".encode()) for index in range(2))
+        descriptors = tuple(
+            self.adapter.inspect_payload(
+                segment_id=f"segment.native.{index}",
+                artifact_receipt_fingerprint=receipt,
+                artifact_output_fingerprint=_fp(payload),
+                payload=payload,
+            )
+            for index, (receipt, payload) in enumerate(zip(derived, self.payloads, strict=True))
+        )
+        return build_native_plan(descriptors, derived, _NATIVE_JOIN_TARGET)
+
+    def execute(
+        self,
+        *,
+        sources: tuple[object, ...] | None = None,
+        cancellation: _MutableCancellation | None = None,
+    ) -> None:
+        self.adapter.execute_plan(
+            plan=self.plan,
+            approval=self.approval,
+            input_payloads=tuple(
+                (segment.segment_id, cast(Any, source))
+                for segment, source in zip(
+                    self.plan.segments, self.payloads if sources is None else sources, strict=True
+                )
+            ),
+            aggregate_output=self.output,
+            derived_outputs=(),
+            cancellation=cancellation,
+        )
+
+    def leftovers(self) -> list[str]:
+        """Lease directories besides the caller's output."""
+
+        kept = self.output.directory.name
+        return sorted(item.name for item in self.output_root.iterdir() if item.name != kept) + [
+            item.name for item in (self.output_root.parent / "scratch").iterdir()
+        ]
+
+
+def _join_log(caplog: pytest.LogCaptureFixture) -> list[str]:
+    return [item.getMessage() for item in caplog.records if item.name == media_module.__name__]
+
+
+def test_a_native_film_copies_its_pictures_once_and_logs_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    case = _NativeJoin(monkeypatch, tmp_path)
+
+    case.execute()
+
+    assert case.ffmpeg_runs == ["copy"]
+    assert case.output.path.read_bytes() == b"copy film"
+    copy = case.invocations[0]
+    assert copy.format_whitelist == ("concat", "mov")
+    assert copy.codec_whitelist == ("h264", "aac")
+    assert copy.output_leases[0] is not case.output
+    assert case.lists[0].count("file ../h3-media-") == 2
+    assert case.lists[0].count("duration 1.000000\n") == 2
+    assert _join_log(caplog) == []
+    assert case.leftovers() == []
+    case.output.release()
+
+
+@pytest.mark.parametrize(
+    ("failure", "reason"),
+    (("command", "copy_failed"), ("output", "copy_refused"), ("move", "copy_not_moved")),
+)
+def test_a_copy_that_fails_is_followed_by_one_encode(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    failure: str,
+    reason: str,
+) -> None:
+    case = _NativeJoin(
+        monkeypatch,
+        tmp_path,
+        copy_status=ProcessStatus.FAILED if failure == "command" else ProcessStatus.SUCCEEDED,
+        copy_seconds=1 if failure == "output" else 2,
+    )
+    if failure == "move":
+
+        def refused_move(*_args: object, **_kwargs: object) -> None:
+            raise MediaProcessError("synthetic refused move")
+
+        monkeypatch.setattr(OwnedOutputLease, "adopt_artifact", refused_move)
+
+    case.execute()
+
+    assert case.ffmpeg_runs == ["copy", "encode"]
+    assert case.output.path.read_bytes() == b"encode film"
+    (message,) = _join_log(caplog)
+    assert reason in message and reason in FILM_COPY_REFUSALS
+    assert str(tmp_path) not in message and "h3-media-" not in message
+    assert case.leftovers() == []
+    case.output.release()
+
+
+@pytest.mark.parametrize(
+    ("movies", "parameter_sets", "reason"),
+    (
+        (True, (PARAMETER_SETS, PARAMETER_SETS + b"\x00"), "parameter_sets_differ"),
+        (False, (PARAMETER_SETS, PARAMETER_SETS), "parameter_sets_unreadable"),
+    ),
+)
+def test_segments_that_cannot_share_a_track_are_encoded_without_trying_the_copy(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    movies: bool,
+    parameter_sets: tuple[bytes, bytes],
+    reason: str,
+) -> None:
+    case = _NativeJoin(monkeypatch, tmp_path, movies=movies, parameter_sets=parameter_sets)
+
+    case.execute()
+
+    assert case.ffmpeg_runs == ["encode"]
+    assert reason in _join_log(caplog)[0]
+    assert case.leftovers() == []
+    case.output.release()
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows sharing semantics")
+def test_a_copy_that_another_program_holds_open_is_followed_by_one_encode(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    case = _NativeJoin(monkeypatch, tmp_path)
+    held: list[BinaryIO] = []
+    accepted = media_module._assert_exact_output
+    build_encode = QualifiedAVMediaAdapter._aggregate_invocation
+
+    def hold_after_accepting(*args: Any, **kwargs: Any) -> None:
+        accepted(*args, **kwargs)
+        if not held:
+            # On Windows this handle allows neither renaming nor deleting the file.
+            held.append(case.invocations[0].output_leases[0].path.open("rb"))
+
+    def let_go_then_build(adapter: QualifiedAVMediaAdapter, *args: Any, **kwargs: Any) -> Any:
+        held[0].close()
+        return build_encode(adapter, *args, **kwargs)
+
+    monkeypatch.setattr(media_module, "_assert_exact_output", hold_after_accepting)
+    monkeypatch.setattr(QualifiedAVMediaAdapter, "_aggregate_invocation", let_go_then_build)
+
+    case.execute()
+
+    assert case.ffmpeg_runs == ["copy", "encode"]
+    assert case.output.path.read_bytes() == b"encode film"
+    (message,) = _join_log(caplog)
+    assert "copy_not_moved" in message
+    assert case.leftovers() == []
+    case.output.release()
+
+
+@pytest.mark.parametrize("change", ("same-length", "longer"))
+def test_a_list_that_changed_after_it_was_written_is_never_read(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    change: str,
+) -> None:
+    case = _NativeJoin(monkeypatch, tmp_path)
+    from comfyui_h3_context.adapters.segment_artifact_store import _write_new_file as write
+
+    def write_then_change(path: Path, payload: bytes) -> None:
+        write(path, payload)
+        if path.suffix == ".ffconcat":
+            changed = payload.replace(b"duration 1.000000", b"duration 9.000000", 1)
+            path.write_bytes(changed if change == "same-length" else payload + b"file x\n")
+
+    monkeypatch.setattr(media_module, "_write_new_file", write_then_change)
+
+    case.execute()
+
+    assert case.ffmpeg_runs == ["encode"]
+    (message,) = _join_log(caplog)
+    assert "copy_failed" in message
+    assert case.leftovers() == []
+    case.output.release()
+
+
+@pytest.mark.parametrize("moment", ("during-the-copy", "after-its-probe"))
+def test_a_cancelled_copy_ends_cancelled_and_never_falls_back(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    moment: str,
+) -> None:
+    cancellation = _MutableCancellation()
+    case = _NativeJoin(
+        monkeypatch,
+        tmp_path,
+        copy_status=(
+            ProcessStatus.CANCELLED if moment == "during-the-copy" else ProcessStatus.SUCCEEDED
+        ),
+    )
+    if moment == "after-its-probe":
+        accepted = media_module._assert_exact_output
+
+        def cancel_after_accepting(*args: Any, **kwargs: Any) -> None:
+            accepted(*args, **kwargs)
+            cancellation.cancelled = True
+
+        monkeypatch.setattr(media_module, "_assert_exact_output", cancel_after_accepting)
+    moves: list[OwnedOutputLease] = []
+    adopt = OwnedOutputLease.adopt_artifact
+
+    def recording(
+        lease: OwnedOutputLease, source: OwnedOutputLease, *, expected_bytes: int
+    ) -> None:
+        moves.append(source)
+        adopt(lease, source, expected_bytes=expected_bytes)
+
+    monkeypatch.setattr(OwnedOutputLease, "adopt_artifact", recording)
+
+    with pytest.raises(AVMediaAdapterError, match="cancelled"):
+        case.execute(cancellation=cancellation)
+
+    assert case.ffmpeg_runs == ["copy"]
+    # A later cancellation point ends the run the same way, so only this shows that the check
+    # stands before the move: a cancelled film must never reach the final output.
+    assert moves == []
+    assert _join_log(caplog) == []
+    assert case.output.released
+    assert list(case.output_root.iterdir()) == []
+
+
+def test_the_budget_of_a_native_plan_counts_the_copy_and_the_encode_that_may_follow(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from comfyui_h3_context.core.av_reconstruction import execution_budget_ms
+
+    # The worst successful run: the copy is refused after its probe, then the encode runs.
+    case = _NativeJoin(monkeypatch, tmp_path, copy_seconds=1)
+    sources = tuple(_ReplaySource(payload) for payload in case.payloads)
+
+    case.execute(sources=sources)
+
+    steps = case.launches + sum(source.stream_calls for source in sources)
+    assert steps == 8
+    assert execution_budget_ms(case.plan) == steps * qualified_av_limits().process_timeout_ms
+    case.output.release()
+
+
+def test_join_commands_build_at_the_sizes_they_promise(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The copy takes 64 inputs. Today's join keeps its whole graph in one argument, so it builds
+    # up to 35 segments; a longer video has at most 15.
+    adapter, _invocations = _adapter(tmp_path, monkeypatch, probe_payload=b"{}")
+    outputs = tmp_path / "outputs"
+    outputs.mkdir()
+    lease = create_output_lease(outputs, suffix=".mp4")
+    # Every input path is 200 characters, as the assertion below demands: the anchor
+    # is one character on POSIX and three on Windows, so the folder name makes up the difference.
+    directory = Path(tmp_path.anchor) / ("d" * (183 - len(tmp_path.anchor)))
+    paths = tuple(directory / f"segment-{index:02}.media" for index in range(64))
+    target = native_av_target_profile(864, 480)
+    try:
+        copy = adapter._film_copy_invocation(
+            paths,
+            directory / "list.ffconcat",
+            lease,
+            1 << 30,
+            segment_samples=(480_000,) * 64,
+            target=target,
+        )
+        encode = adapter._aggregate_invocation(
+            paths[:35],
+            lease,
+            1 << 30,
+            expected_frames=120 * 35,
+            expected_samples=160_000 * 35,
+            segment_frames=(120,) * 35,
+            segment_samples=(160_000,) * 35,
+            target_profile=target,
+        )
+        direct = SimpleNamespace(
+            segment_ids=("segment",) * 35,
+            crossfade_count=0,
+            total_output_frames=30 * 35,
+            total_output_samples=48_000 * 35,
+            segment_emitted_frames=(30,) * 35,
+            segment_emitted_samples=(48_000,) * 35,
+        )
+        seam = adapter._seam_aggregate_invocation(
+            paths[:35], lease, 1 << 30, seam_plan=cast(Any, direct)
+        )
+    finally:
+        lease.release()
+
+    assert len(str(paths[0])) >= 200
+    assert copy.argv.count("-i") == 65 and encode.argv.count("-i") == seam.argv.count("-i") == 35
+    for invocation in (copy, encode, seam):
+        assert len(subprocess.list2cmdline(invocation.argv)) < 32_767
+
+
 def _all_transform_plan(count: int) -> AVReconstructionPlan:
     """A plan of ``count`` segments that each need a video transform (24 fps into 30 fps)."""
 
@@ -3370,3 +3962,93 @@ def test_seamed_route_runs_no_more_steps_than_the_execution_budget(
         assert steps == 2 * count + 2 * transforms + 2
         assert steps * qualified_av_limits().process_timeout_ms <= execution_budget_ms(plan)
         aggregate.release()
+
+
+# A film's copy of its pictures lies in the store's transaction folder. Where another program holds
+# that file, the store must still clean the folder up, or it closes itself for every later film.
+def _films_in_a_store(
+    case: _NativeJoin, root: Path
+) -> tuple[PrivateAVReconstructionStore, Callable[[str], AVReconstructionReceipt]]:
+    store = PrivateAVReconstructionStore(
+        root / "store",
+        policy=AVStorePolicy(
+            max_member_bytes=1024 * 1024,
+            max_total_bytes=4 * 1024 * 1024,
+            max_transactions=3,
+            max_members_per_transaction=65,
+            max_recovery_entries=256,
+            max_concurrent_writes=1,
+            transaction_ttl_ms=86_400_000,
+        ),
+        clock_ms=lambda: 400,
+    )
+
+    def film(transaction_id: str) -> AVReconstructionReceipt:
+        return execute_av_reconstruction(
+            store=store,
+            adapter=case.adapter,
+            transaction_id=transaction_id,
+            plan=case.plan,
+            approval=case.approval,
+            input_payloads=tuple(
+                (segment.segment_id, payload)
+                for segment, payload in zip(case.plan.segments, case.payloads, strict=True)
+            ),
+            clock_ms=lambda: 400,
+        )
+
+    return store, film
+
+
+def _hold_the_copy(monkeypatch: pytest.MonkeyPatch, *, releases: int) -> list[int]:
+    """Refuse the move of the copy, and its first ``releases`` releases."""
+
+    release = OwnedOutputLease.release
+    refused: list[int] = []
+
+    def refused_move(*_args: object, **_kwargs: object) -> None:
+        raise MediaProcessError("synthetic refused move")
+
+    def held(lease: OwnedOutputLease) -> None:
+        in_the_store = lease.root.parent.name == "staging"
+        if in_the_store and lease.path.name == "artifact.mp4" and len(refused) < releases:
+            refused.append(1)
+            raise MediaProcessError("synthetic held staging file")
+        release(lease)
+
+    monkeypatch.setattr(OwnedOutputLease, "adopt_artifact", refused_move)
+    monkeypatch.setattr(OwnedOutputLease, "release", held)
+    return refused
+
+
+def test_a_copy_held_once_leaves_the_film_and_the_store(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    case = _NativeJoin(monkeypatch, tmp_path)
+    store, film = _films_in_a_store(case, tmp_path)
+    refused = _hold_the_copy(monkeypatch, releases=1)
+
+    receipt = film("transaction.film.1")
+
+    assert refused == [1]
+    assert case.ffmpeg_runs == ["copy", "encode"]
+    assert store.inspect(receipt).status is AVStoreInspectionStatus.COMPLETE
+    film("transaction.film.2")
+    case.output.release()
+
+
+def test_a_copy_held_until_the_film_ends_fails_that_film_only(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    case = _NativeJoin(monkeypatch, tmp_path)
+    _store, film = _films_in_a_store(case, tmp_path)
+    refused = _hold_the_copy(monkeypatch, releases=2)
+
+    # The join cannot delete its copy, so this film fails.
+    with pytest.raises(AVMediaAdapterError, match="cleanup_failed"):
+        film("transaction.film.1")
+
+    assert refused == [1, 1]
+    # The holder has let go by the time the store cleans up, so the next film is made.
+    film("transaction.film.2")
+    case.output.release()

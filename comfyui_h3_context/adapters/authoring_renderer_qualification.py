@@ -17,6 +17,7 @@ from typing import Any, Final
 from ..core.authoring_render_jobs import RenderJobLimits
 from ..core.canonical import canonical_fingerprint
 from ..core.composition_contract import NLE_OPERATION_IDS
+from ..core.media_host_class import HostClass, running_host_class
 from ..core.render_planner import (
     RENDER_PRIMITIVE_IDS,
     RENDERER_QUALIFICATION_ROW_IDS,
@@ -29,10 +30,10 @@ from .authoring_render_service import RenderExecutionIdentity, RenderServiceErro
 # CRITICAL: reissue each changed Source/Public subject by executing its actual corpus;
 # Source admission alone cannot qualify the redacted renderer's implementation bytes.
 _ACCEPTED_EVIDENCE: Final[str | None] = (
-    "sha256:426dd986e4ebcf33c62df01577d6ec315768fb7956575176ba8005f0fa8f6b42"
+    "sha256:e3749493f7c5448c1b02f8324f9c4d903b72b9dccb7e26e95cc2c06aab235f4e"
 )
 _PACKAGE = Path(__file__).resolve().parents[1]
-_EVIDENCE = _PACKAGE / "contracts" / "authoring_renderer_qualification_v2.json"
+_EVIDENCE = _PACKAGE / "contracts" / "authoring_renderer_qualification_v3.json"
 _IMPLEMENTATION_PATHS: Final = (
     "core/canonical.py",
     "core/composition_contract.py",
@@ -71,13 +72,37 @@ _IMPLEMENTATION_PATHS: Final = (
     "adapters/posix_storage_ops.py",
     "adapters/segment_artifact_store.py",
 )
+# The renderer code that runs only on Linux. It is bound by the Linux profile and by no other.
+_LINUX_IMPLEMENTATION_PATHS: Final = (
+    "adapters/posix_render_job.py",
+    "adapters/posix_containment.py",
+    "adapters/posix_exec_pin.py",
+    "adapters/posix_job_supervisor.py",
+)
+# CRITICAL: a profile is the shared list plus its own operating system's files. So a shared edit
+# revokes every profile, and a Linux-only edit leaves the Windows profile valid. A Linux branch
+# written into a shared file breaks the second half.
+_PROFILE_PATHS: Final = {
+    HostClass.WINDOWS_X86_64: _IMPLEMENTATION_PATHS,
+    # The same files as the x86-64 Windows class: ARM64 adds no renderer file, so only the
+    # contract's key keeps one class off the other's subject. A class without an issued profile
+    # stays refused; this row issues nothing.
+    HostClass.WINDOWS_ARM64: _IMPLEMENTATION_PATHS,
+    HostClass.LINUX_X86_64: (*_IMPLEMENTATION_PATHS, *_LINUX_IMPLEMENTATION_PATHS),
+    # The same files as the x86-64 Linux class: a Linux-only edit revokes both. A class without an
+    # issued profile in the contract stays refused; this row issues nothing.
+    HostClass.LINUX_ARM64: (*_IMPLEMENTATION_PATHS, *_LINUX_IMPLEMENTATION_PATHS),
+}
+_PROFILE_SCHEMA: Final = "h3.authoring.native_renderer_qualification.v3"
+# What the packaged contract may hold: four host classes with a `source` and a `public` subject
+# each, so eight subjects of at most 65,536 bytes (the share the assembler enforces).
+_CONTRACT_BYTES: Final = 524_288
 
 
-def renderer_implementation_fingerprints() -> dict[str, str]:
-    """Exact owned implementation subject, independent of checkout newline convention."""
+def _fingerprints(paths: tuple[str, ...]) -> dict[str, str]:
     result: dict[str, str] = {}
     try:
-        for relative in _IMPLEMENTATION_PATHS:
+        for relative in paths:
             with (_PACKAGE / relative).open("rb") as stream:
                 body = stream.read(2 * 1024 * 1024 + 1)
             if len(body) > 2 * 1024 * 1024:
@@ -87,6 +112,21 @@ def renderer_implementation_fingerprints() -> dict[str, str]:
     except OSError:
         raise RenderServiceError("runtime_unavailable") from None
     return result
+
+
+def renderer_implementation_fingerprints() -> dict[str, str]:
+    """Exact owned implementation subject, independent of checkout newline convention."""
+    return _fingerprints(_IMPLEMENTATION_PATHS)
+
+
+def profile_implementation_fingerprints(host: HostClass) -> dict[str, str]:
+    """The subject one platform profile binds: the shared files and that platform's own."""
+    paths = _PROFILE_PATHS.get(host)
+    # A class without a row is refused in this module's closed way, not with a `KeyError` out of
+    # the table that no caller handles.
+    if paths is None:
+        raise RenderServiceError("runtime_unavailable")
+    return _fingerprints(paths)
 
 
 _COMPLETE_REPORT_FIELDS: Final = frozenset(
@@ -124,48 +164,40 @@ def _pairs(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     return result
 
 
-def _report_identity(
-    report: Any, implementation: dict[str, str], *, complete: bool
-) -> RenderExecutionIdentity:
-    if type(report) is not dict:
+def _report_identity(report: Any, implementation: dict[str, str]) -> RenderExecutionIdentity:
+    if type(report) is not dict or set(report) != _COMPLETE_REPORT_FIELDS:
         raise ValueError
-    if complete:
-        if set(report) != _COMPLETE_REPORT_FIELDS:
-            raise ValueError
-        maps = {
-            "runtime": 2,
-            "runtime_boundary": 4,
-            "source_rows": 11,
-            # Keep all49 prior cases plus four wipes at zero/quarter-turn rotation;
-            # accepting the old count would omit the new primitive's spatial evidence.
-            "raster_rows": 57,
-            "title_rendering": 7,
-        }
-        if any(
-            type(report[key]) is not dict or len(report[key]) != size for key, size in maps.items()
-        ):
-            raise ValueError
-        if (
-            type(report["native_service_rows"]) is not list
-            or len(report["native_service_rows"]) != 8
-            or type(report["generated_source_rows"]) is not list
-            or len(report["generated_source_rows"]) != 1
-            or any(
-                type(report[key]) is not str
-                for key in ("native_service_mode", "tabbed_text_layout")
-            )
-            or type(report["implementation"]) is not dict
-            or set(report["implementation"]) != set(implementation)
-            or any(
-                type(value) is not str or _DIGEST.fullmatch(value) is None
-                for value in report["implementation"].values()
-            )
-            or any(
-                type(report[key]) is not dict
-                for key in ("commands", "primitives", "qualification_rows")
-            )
-        ):
-            raise ValueError
+    maps = {
+        "runtime": 2,
+        "runtime_boundary": 4,
+        "source_rows": 11,
+        # Keep all49 prior cases plus four wipes at zero/quarter-turn rotation;
+        # accepting the old count would omit the new primitive's spatial evidence.
+        "raster_rows": 57,
+        "title_rendering": 7,
+    }
+    if any(type(report[key]) is not dict or len(report[key]) != size for key, size in maps.items()):
+        raise ValueError
+    if (
+        type(report["native_service_rows"]) is not list
+        or len(report["native_service_rows"]) != 8
+        or type(report["generated_source_rows"]) is not list
+        or len(report["generated_source_rows"]) != 1
+        or any(
+            type(report[key]) is not str for key in ("native_service_mode", "tabbed_text_layout")
+        )
+        or type(report["implementation"]) is not dict
+        or set(report["implementation"]) != set(implementation)
+        or any(
+            type(value) is not str or _DIGEST.fullmatch(value) is None
+            for value in report["implementation"].values()
+        )
+        or any(
+            type(report[key]) is not dict
+            for key in ("commands", "primitives", "qualification_rows")
+        )
+    ):
+        raise ValueError
     if (
         report["schema"] != "h3.authoring.native_renderer_qualification.v1"
         or report["limits"] != asdict(RenderJobLimits())
@@ -184,20 +216,7 @@ def _report_identity(
     )
 
 
-def _select_identity(document: Any) -> RenderExecutionIdentity:
-    implementation = renderer_implementation_fingerprints()
-    if type(document) is not dict:
-        raise ValueError
-    if document.get("schema") == "h3.authoring.native_renderer_qualification.v1":
-        if document["implementation"] != implementation:
-            raise ValueError
-        return _report_identity(document, implementation, complete=False)
-    if (
-        set(document) != {"schema", "subjects"}
-        or document["schema"] != "h3.authoring.native_renderer_qualification.v2"
-    ):
-        raise ValueError
-    subjects = document["subjects"]
+def _matching_subject(subjects: Any, implementation: dict[str, str]) -> RenderExecutionIdentity:
     if (
         type(subjects) is not dict
         or not 1 <= len(subjects) <= 2
@@ -206,7 +225,7 @@ def _select_identity(document: Any) -> RenderExecutionIdentity:
         raise ValueError
     matches: list[RenderExecutionIdentity] = []
     for report in subjects.values():
-        identity = _report_identity(report, implementation, complete=True)
+        identity = _report_identity(report, implementation)
         if report["implementation"] == implementation:
             matches.append(identity)
     # CRITICAL: match one whole executed subject; unioning individual file hashes would qualify
@@ -216,22 +235,52 @@ def _select_identity(document: Any) -> RenderExecutionIdentity:
     return matches[0]
 
 
+def _select_profile_identity(document: Any, host: HostClass | None) -> RenderExecutionIdentity:
+    """Version 3: the running host class's profile, then the one subject that matches it whole.
+
+    A host outside the closed set, or one whose profile was never issued, gets no identity and
+    no other platform's.
+    """
+    if (
+        type(document) is not dict
+        or set(document) != {"schema", "profiles"}
+        or document["schema"] != _PROFILE_SCHEMA
+    ):
+        raise ValueError
+    profiles = document["profiles"]
+    if type(profiles) is not dict or not set(profiles) <= {key.value for key in _PROFILE_PATHS}:
+        raise ValueError
+    if host is None:
+        raise ValueError
+    profile = profiles.get(host.value)
+    if type(profile) is not dict or set(profile) != {"subjects"}:
+        raise ValueError
+    return _matching_subject(profile["subjects"], profile_implementation_fingerprints(host))
+
+
+def _read_contract(path: Path) -> Any:
+    """One bounded read of a contract document; a repeated key or a longer file is refused."""
+    with path.open("rb") as stream:
+        body = stream.read(_CONTRACT_BYTES + 1)
+    if len(body) > _CONTRACT_BYTES:
+        raise ValueError
+    return json.loads(body, object_pairs_hook=_pairs)
+
+
 def load_renderer_qualification() -> RenderExecutionIdentity:
     """Return identity only for exact packaged evidence and the still-matching implementation."""
     accepted_evidence = _ACCEPTED_EVIDENCE
     if accepted_evidence is None:
         raise RenderServiceError("runtime_unavailable")
     try:
-        with _EVIDENCE.open("rb") as stream:
-            body = stream.read(65_537)
-        if len(body) > 65_536:
-            raise ValueError
-        report = json.loads(body, object_pairs_hook=_pairs)
+        document = _read_contract(_EVIDENCE)
         # CRITICAL: check the reviewed evidence digest before trusting any report field.
         # A freshly re-signed, incomplete or forged report must not grant runtime capability.
-        if canonical_fingerprint(report) != accepted_evidence:
+        if canonical_fingerprint(document) != accepted_evidence:
             raise ValueError
-        return _select_identity(report)
+        # CRITICAL: only the profile contract is read. A fallback to an earlier schema would admit
+        # a host on evidence that names no host class.
+        return _select_profile_identity(document, running_host_class())
     # CRITICAL: font authority refusals must revoke capability through this closed boundary;
     # allowing the typed runtime exception to escape exposes a different failure to callers.
     except (OSError, ValueError, TypeError, KeyError, RecursionError, AuthoringFontError):

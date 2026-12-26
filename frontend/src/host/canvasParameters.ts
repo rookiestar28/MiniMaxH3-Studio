@@ -9,6 +9,7 @@
  * caller decides what that means for its route.
  */
 import { APP_MODE_ARTIFACT_PREFIX_ROOT } from "./appModeContract";
+import type { ModelPatch } from "./canvasModelPatchesWire";
 import { MAX_SEGMENT_SEED_INDEX, segmentSeed } from "./segmentSeed";
 import { scopesOf, type Scope } from "./templateAcceleration";
 import {
@@ -37,6 +38,10 @@ export type CanvasParameters = Readonly<{
   weight_dtype?: string;
   clip_device?: string;
   ref_image_size?: string;
+  /** The nodes the user added to the model path, in canvas order. Present with the next member. */
+  model_patches?: readonly ModelPatch[];
+  /** How many leading patches the canvas's scheduler also passes through (0 to the list length). */
+  scheduler_patches?: number;
 }>;
 
 type Values = {
@@ -57,7 +62,7 @@ export type CanvasReading = Readonly<{
   problems: readonly CanvasProblem[];
 }>;
 
-const MAX_DEPTH = 8;
+export const MAX_DEPTH = 8;
 const UNLINKED = "(unlinked)";
 
 const WIDGETS: Readonly<Record<string, readonly string[]>> = Object.freeze({
@@ -67,6 +72,8 @@ const WIDGETS: Readonly<Record<string, readonly string[]>> = Object.freeze({
   ResolutionSelector: ["aspect_ratio", "megapixels", "multiple"],
   ImageScaleToTotalPixels: ["upscale_method", "megapixels", "resolution_steps"],
   UNETLoader: ["unet_name", "weight_dtype"],
+  LoraLoaderModelOnly: ["lora_name", "strength_model"],
+  MiniMaxH3SigmaShift: ["shift_video", "shift_audio"],
   CLIPLoader: ["clip_name", "type", "device"],
   MiniMaxH3ImageToVideo: ["prompt", "width", "height", "length"],
   MiniMaxH3ReferenceToVideo: [
@@ -79,11 +86,11 @@ const WIDGETS: Readonly<Record<string, readonly string[]>> = Object.freeze({
 });
 
 /** A node together with the scope that holds it and, inside a subgraph, its instance. */
-type Place = Readonly<{ scope: Scope; node: Json; parent?: Place }>;
+export type Place = Readonly<{ scope: Scope; node: Json; parent?: Place }>;
 
-type Produced = Readonly<{ kind: "source"; place: Place; slot: number }>;
+export type Produced = Readonly<{ kind: "source"; place: Place; slot: number }>;
 
-type Resolved =
+export type Resolved =
   | Readonly<{ kind: "widget"; place: Place; name: string }>
   // `at` is the outermost input the link enters by: what a write of the value has to disconnect.
   | (Produced & Readonly<{ at: Readonly<{ place: Place; name: string }> }>);
@@ -93,12 +100,12 @@ export type CanvasSlot = Readonly<{ node: Json; name: string; index: number }>;
 
 type Slots = Partial<Record<keyof CanvasParameters, CanvasSlot[]>>;
 
-type Graph = Readonly<{
+export type Graph = Readonly<{
   root: Scope;
   definitions: ReadonlyMap<string, Scope>;
 }>;
 
-function graphOf(workflow: Json): Graph {
+export function graphOf(workflow: Json): Graph {
   const [root, ...nested] = scopesOf(workflow);
   return {
     root: root!,
@@ -108,16 +115,19 @@ function graphOf(workflow: Json): Graph {
   };
 }
 
-const boundaryId = (scope: Scope, side: "inputNode" | "outputNode"): string => {
+export const boundaryId = (
+  scope: Scope,
+  side: "inputNode" | "outputNode",
+): string => {
   const port = scope.definition?.[side];
   if (isRecord(port) && port.id !== undefined) return String(port.id);
   return side === "inputNode" ? "-10" : "-20";
 };
 
-const inputsOf = (node: Json): Json[] =>
+export const inputsOf = (node: Json): Json[] =>
   Array.isArray(node.inputs) ? node.inputs.filter(isRecord) : [];
 
-const definitionInputs = (scope: Scope): Json[] =>
+export const definitionInputs = (scope: Scope): Json[] =>
   Array.isArray(scope.definition?.inputs)
     ? (scope.definition.inputs as unknown[]).filter(isRecord)
     : [];
@@ -158,7 +168,7 @@ function producer(
  * CRITICAL: a link from the subgraph boundary overrides the inner node's own widget. Reading the inner
  * widget there returns the template's stale value instead of what the run uses.
  */
-function resolve(
+export function resolve(
   graph: Graph,
   place: Place,
   name: string,
@@ -203,7 +213,7 @@ function slotOn(graph: Graph, place: Place, name: string): CanvasSlot {
 }
 
 /** The widget's stored value; the named copy first, as the frontend restores it. */
-function readSlot(slot: CanvasSlot): unknown {
+export function readSlot(slot: CanvasSlot): unknown {
   const named = slot.node.widgets_values_named;
   if (isRecord(named) && Object.hasOwn(named, slot.name))
     return named[slot.name];
@@ -214,7 +224,7 @@ function readSlot(slot: CanvasSlot): unknown {
 }
 
 /** The widget that gives `name` on `place` its value, or the node type that makes it unreadable. */
-function slotOf(
+export function slotOf(
   graph: Graph,
   place: Place,
   name: string,
@@ -228,7 +238,7 @@ function slotOf(
     : { blockedBy: type };
 }
 
-function findAnchors(graph: Graph): Place[] {
+export function findAnchors(graph: Graph): Place[] {
   const anchorTypes = Object.values(FAMILY_ANCHOR);
   const found: Place[] = [];
   const visit = (scope: Scope, parent: Place | undefined, depth: number) => {
@@ -246,7 +256,7 @@ function findAnchors(graph: Graph): Place[] {
 }
 
 /** Every sampler the anchor's latent reaches, however many nodes sit between them. */
-function samplersOf(
+export function samplersOf(
   graph: Graph,
   anchor: Place,
 ): Readonly<{ known: Place[]; foreign: string[] }> {
@@ -627,6 +637,12 @@ export function isManagedSegmentGraph(workflow: Json): boolean {
   );
 }
 
+/** A later segment of a video that starts on a frame: a text graph by itself, queued by this product. */
+export const isFrameChildGraph = (
+  reading: CanvasReading,
+  canvas: Json,
+): boolean => reading.family === "t2v" && isManagedSegmentGraph(canvas);
+
 /** Scale values the template holds on a node that drives nothing, which a user's graph may copy. */
 function templateScaleValues(workflow: Json): Values[] {
   const graph = graphOf(workflow);
@@ -685,9 +701,8 @@ export function userCanvasParameters(
   } else allow("megapixels", DEFAULT_SELECTOR_MEGAPIXELS);
 
   if (
-    reading.family === "t2v" &&
     sources.frameParentTemplate !== undefined &&
-    isManagedSegmentGraph(sources.canvas)
+    isFrameChildGraph(reading, sources.canvas)
   ) {
     const parent =
       readCanvasParameters(sources.frameParentTemplate, "image_to_video")

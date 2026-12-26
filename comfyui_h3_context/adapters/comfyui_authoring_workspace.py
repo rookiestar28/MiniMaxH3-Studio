@@ -36,14 +36,17 @@ import threading
 import time
 from collections import OrderedDict
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, cast
 
 from ..core import length
 from ..core.authoring_media import CreateLeaseRequest
 from ..core.authoring_preview_protocol import AuthoringPreviewRequest
+from ..core.authoring_reference_conversion_protocol import CONVERSION_LISTED_SOURCE_CODES
+from ..core.av_reconstruction import qualified_av_limits
 from ..core.canonical import canonical_fingerprint
-from ..core.composition_contract import PublicCompositionSnapshot
+from ..core.clip_transition import ClipTransitionError
+from ..core.composition_contract import PublicAsset, PublicCompositionSnapshot
 from ..core.contracts import MediaKind
 from ..core.durable_workspace_state import RecordIdentityMap, StateRecord, decode_record
 from ..core.errors import ContractValidationError
@@ -52,6 +55,7 @@ from ..core.nle_authoring_contract import (
     NLE_AUTHORING_SCHEMA,
     NLE_OPERATION_PROFILE_ID,
     TIMELINE_TRANSACTION_SCHEMA_V2,
+    NleAuthoringState,
     materialize_render_snapshot,
 )
 from ..core.production_authoring_import import (
@@ -90,6 +94,7 @@ from ..core.reference_set_authoring import (
 from ..core.reference_set_authoring import (
     apply_command as apply_reference_command,
 )
+from ..core.segment_artifacts import SegmentArtifactReceipt
 from ..core.temporal_profile import build_temporal_profile
 from ..core.timeline_authoring import (
     AddClip,
@@ -98,6 +103,7 @@ from ..core.timeline_authoring import (
     MergeClips,
     MoveClip,
     MoveGroup,
+    NleCommand,
     RemoveClip,
     SelectClips,
     SetEnvelope,
@@ -158,6 +164,7 @@ from .authoring_source_binding import (
     authoring_source_preview_capability,
     claim_transferred_authoring_source,
 )
+from .clip_transition_claim import ClipTransitionOutputClaim, EditorLife
 from .comfyui_route_seam import (
     RoutePolicy,
     RouteResult,
@@ -170,6 +177,7 @@ from .comfyui_sidebar_workspace import (
     claim_sidebar_authoring_workspace,
 )
 from .composition_root import AUTHORING_WORKSPACE, component
+from .segment_artifact_store import PrivateSegmentArtifactStore
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -589,6 +597,16 @@ class _AuthoringEntry:
     production_owner: tuple[str, str] | None = field(default=None, repr=False)
     project_created: bool = field(default=False, repr=False)
     document_reference_json: str | None = field(default=None, repr=False)
+    #: Ends with the editor and is carried through every replacement of this entry.
+    life: EditorLife = field(default_factory=EditorLife, repr=False)
+    # CRITICAL: transitions are not ``imported_outputs``. Those are keyed by the Production
+    # workspace handle and ``ensure_from_production`` compares every key with it, so a
+    # transition there would make the next open start an empty editor.
+    transition_outputs: dict[str, _TransitionOutput] = field(default_factory=dict, repr=False)
+    # CRITICAL: sources the editor can never use, with their code. `not_admissible` alone is not
+    # enough: adding a source clears its mark there, and the next initialization would claim the
+    # file again and take the whole editor away. Every field-by-field copy of an entry carries it.
+    refused_sources: dict[str, str] = field(default_factory=dict, repr=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -615,6 +633,65 @@ class _ImportedOutput:
     segment_id: str
     claim: ProductionAuthoringOutputClaim = field(repr=False, compare=False)
     source: GeneratedAuthoringVideoSource = field(repr=False, compare=False)
+
+
+@dataclass(frozen=True, slots=True, repr=False)
+class _TransitionOutput:
+    asset_id: str
+    claim: ClipTransitionOutputClaim = field(repr=False, compare=False)
+    source: GeneratedAuthoringVideoSource = field(repr=False, compare=False)
+
+
+@dataclass(frozen=True, slots=True, repr=False)
+class TransitionView:
+    """What a clip transition reads of one editor at one moment."""
+
+    state: NleAuthoringState
+    reference: ReferenceSetState
+    binding: AuthoringSourceBindingReceipt | None
+    prepared: PreparedAuthoringHistory
+    life: EditorLife
+
+
+@dataclass(frozen=True, slots=True, repr=False)
+class TransitionAdmission:
+    """A transition's video in the editor: placed as ``clip_id``, or only listed, for ``reason``."""
+
+    asset_id: str
+    clip_id: str | None
+    reason: str | None
+    claim: ClipTransitionOutputClaim
+
+
+#: ``(state with the new video, the sources before it, asset id, clip id)`` to the commands that
+#: place it, or the closed reason it is not placed.
+TransitionPlacer = Callable[
+    [NleAuthoringState, PreparedAuthoringHistory, str, str], "tuple[NleCommand, ...] | str"
+]
+#: An edit that lands while the video is admitted starts the admission over, this often at most.
+_TRANSITION_ATTEMPTS = 3
+
+
+def _placement_transaction(
+    history: TimelineHistoryStateV2, operation_id: str, commands: tuple[NleCommand, ...]
+) -> dict[str, object]:
+    """One transaction, so that one undo takes the whole placement back."""
+
+    authoring = history.authoring
+    return {
+        "schema": TIMELINE_TRANSACTION_SCHEMA_V2,
+        "authoring_schema": NLE_AUTHORING_SCHEMA,
+        "profile_id": NLE_AUTHORING_PROFILE_ID,
+        "operation_profile_id": NLE_OPERATION_PROFILE_ID,
+        "request_id": operation_id,
+        "transaction_id": operation_id,
+        "workspace_handle": authoring.workspace_handle,
+        "expected_workspace_revision": authoring.workspace_revision,
+        "expected_timeline_revision": authoring.timeline_revision,
+        "expected_timeline_fingerprint": authoring.timeline_fingerprint,
+        "expected_authoring_fingerprint": authoring.authoring_fingerprint,
+        "commands": [command.to_wire() for command in commands],
+    }
 
 
 @dataclass(frozen=True, slots=True, repr=False)
@@ -681,8 +758,9 @@ class AuthoringMediaPreviewClaim:
         cancellation: object | None = None,
     ) -> tuple[bytearray, str]:
         from .authoring_source_binding import execute_transferred_authoring_preview
+        from .retained_asset_use import RetainedVideoSource
 
-        return execute_transferred_authoring_preview(
+        body, disposition = execute_transferred_authoring_preview(
             self._source,
             adapter,
             source_start_frame=self.source_start_frame,
@@ -691,6 +769,30 @@ class AuthoringMediaPreviewClaim:
             deadline=deadline,
             cancellation=cancellation,
         )
+        # CRITICAL: a relinked video's `current()` reads identity only, so the content behind this
+        # body is proven here. Not in `media_preview_is_current`: the route calls that on the event
+        # loop under the registry lock, where hashing two files stalls every request.
+        if type(self._source) is RetainedVideoSource:
+            proven = False
+            try:
+                proven = self._source.verify_artifact()
+            finally:
+                if not proven:
+                    body.clear()
+            if not proven:
+                raise AuthoringSourceBindingError("source_stale")
+        return body, disposition
+
+
+def _clearly_over_the_reference_bound(duration_milliseconds: int | None) -> bool:
+    """Whether a captured duration is over the claim's reference bound by over one 24 fps frame."""
+
+    if duration_milliseconds is None:
+        return False
+    # IMPORTANT: capture reads the container's duration, which can include audio padding, so a
+    # duration at the edge is left to the claim, which measures the video frames.
+    over = duration_milliseconds - qualified_av_limits().max_duration_ms_per_segment
+    return over * 24 > 1000
 
 
 def _seed_reference_state(
@@ -723,10 +825,22 @@ def _seed_reference_state(
             # one-owner media receipt. Admit no original media without that exact binding.
             not_admissible[row.asset_id] = "source_not_bound"
             continue
+        if row.refusal is not None:
+            # IMPORTANT: capture already named why the editor cannot offer this video, so the
+            # closed code reaches the editor instead of the generic missing-duration answer. The
+            # source is never added: it has no duration, and `initialize` never claims it.
+            not_admissible[row.asset_id] = _publishable_code(row.refusal)
+            continue
+        if row.kind is MediaKind.VIDEO and _clearly_over_the_reference_bound(
+            row.duration_milliseconds
+        ):
+            # The claim would refuse it at initialization; listing it now spares the job.
+            not_admissible[row.asset_id] = "reference_too_long"
+            continue
         try:
             state, _receipt = apply_reference_command(state, AddSource(state.revision, source))
         except ContractValidationError as exc:
-            not_admissible[row.asset_id] = str(exc).split(":", 1)[0]
+            not_admissible[row.asset_id] = _publishable_code(str(exc).split(":", 1)[0])
             continue
         if row.kind is MediaKind.AUDIO and row.paired_video_id is not None:
             pairings.append((row.paired_video_id, row.asset_id))
@@ -738,7 +852,7 @@ def _seed_reference_state(
                 state, IncludeSoundtrack(state.revision, video_id, audio_id)
             )
         except ContractValidationError as exc:
-            not_admissible[audio_id] = str(exc).split(":", 1)[0]
+            not_admissible[audio_id] = _publishable_code(str(exc).split(":", 1)[0])
     return universe, not_admissible, state
 
 
@@ -920,6 +1034,8 @@ class AuthoringWorkspaceRegistry:
         ]
         for handle in expired:
             entry = self._entries.pop(handle, None)
+            if entry is not None:
+                entry.life.end()
             self._notify_editor_recovery(handle)
             recoverable_empty = False
             if entry is not None and entry.project_created:
@@ -944,6 +1060,7 @@ class AuthoringWorkspaceRegistry:
                     and entry.timeline == initial_timeline
                     and entry.clip_counter == 0
                     and not entry.imported_outputs
+                    and not entry.transition_outputs
                     and entry.importing is None
                     and entry.initializing is None
                     and (
@@ -985,6 +1102,10 @@ class AuthoringWorkspaceRegistry:
             if handle in self._tombstones:
                 raise AuthoringWorkbenchError(410, "workspace_gone")
             raise AuthoringWorkbenchError(404, "workspace_unavailable")
+        # IMPORTANT: every request finds its workspace here. A still's copy has its own short
+        # clock, so without this it dies 900 s after the Context run while the editor is in use.
+        if entry.source_binding is not None:
+            entry.source_binding.renew()
         return entry
 
     def ensure_from_production(
@@ -1026,6 +1147,8 @@ class AuthoringWorkspaceRegistry:
                             if target.production_owner != owner:
                                 raise AuthoringWorkbenchError(409, "associated_editor_mismatch")
                             target.touched_at = now
+                            if target.source_binding is not None:
+                                target.source_binding.renew()
                             self._entries.move_to_end(anchor.target_handle)
                             return AuthoringDispatchResult(
                                 200, self._projection(anchor.target_handle, target)
@@ -1046,6 +1169,8 @@ class AuthoringWorkspaceRegistry:
                         ):
                             preferred.production_owner = owner
                             preferred.touched_at = now
+                            if preferred.source_binding is not None:
+                                preferred.source_binding.renew()
                             anchor.target_handle = preferred_authoring_handle
                             self._entries.move_to_end(preferred_authoring_handle)
                             return AuthoringDispatchResult(
@@ -1265,6 +1390,302 @@ class AuthoringWorkspaceRegistry:
             prepared.discard()
             raise AuthoringSourceBindingError("source_stale")
         return prepared
+
+    def _catalogued(
+        self,
+        reference: ReferenceSetState,
+        history: TimelineHistoryState | TimelineHistoryStateV2,
+        prepared: PreparedAuthoringHistory,
+        binding: AuthoringSourceBindingReceipt,
+        batch: tuple[AdmittedSourceInput, ...],
+        public_assets: tuple[PublicAsset, ...],
+        *,
+        source_timeline_revision: int,
+        place: Callable[
+            [TimelineHistoryState | TimelineHistoryStateV2],
+            TimelineHistoryState | TimelineHistoryStateV2,
+        ]
+        | None = None,
+    ) -> tuple[
+        ReferenceSetState,
+        TimelineHistoryState | TimelineHistoryStateV2,
+        PreparedAuthoringHistory,
+    ]:
+        """The reference set, history and render sources with new videos in them, unpublished."""
+
+        candidate_reference = apply_video_source_batch(reference, batch)
+        candidate_history = (
+            refresh_authoring_asset_catalog_v2(history, public_assets)
+            if isinstance(history, TimelineHistoryStateV2)
+            else refresh_timeline_asset_catalog(history, public_assets)
+        )
+        if place is not None:
+            candidate_history = place(candidate_history)
+        candidate_prepared = self._prepared_with_catalog(
+            prepared,
+            binding,
+            candidate_history,
+            source_reference_revision=candidate_reference.revision,
+            source_timeline_revision=source_timeline_revision,
+        )
+        return candidate_reference, candidate_history, candidate_prepared
+
+    @staticmethod
+    def _with_video_row(
+        document_reference_json: str | None, row: AdmittedSourceInput
+    ) -> str | None:
+        """A project editor's saved source list with one more video, its missing rows kept."""
+
+        if document_reference_json is None:
+            return None
+        from ..core.project_document import project_bytes
+
+        portable = json.loads(document_reference_json)
+        portable["sources"].append(
+            {
+                "source_id": row.source_id,
+                "kind": row.kind.value,
+                "duration_milliseconds": row.duration_milliseconds,
+            }
+        )
+        return project_bytes(portable).decode()
+
+    def _unchanged_since_capture(
+        self,
+        handle: str,
+        entry: _AuthoringEntry,
+        token: object,
+        reference: ReferenceSetState,
+        timeline: TimelineState,
+        history: TimelineHistoryState | TimelineHistoryStateV2,
+        prepared: PreparedAuthoringHistory,
+        binding: AuthoringSourceBindingReceipt | None,
+    ) -> bool:
+        current = self._entries.get(handle)
+        return (
+            current is entry
+            and current.importing is token
+            and current.reference is reference
+            and current.timeline is timeline
+            and self._owns_history(current, history)
+            and current.initialized_sources is prepared
+            and current.source_binding is binding
+        )
+
+    def _transition_entry(self, handle: str) -> _AuthoringEntry:
+        """The editor of a transition action, under the lock, with the import's error names."""
+
+        try:
+            entry = self._entry(handle)
+        except AuthoringWorkbenchError:
+            raise AuthoringWorkbenchError(410, "authoring_gone") from None
+        if entry.timeline_history_v2 is None or entry.initialized_sources is None:
+            raise AuthoringWorkbenchError(422, "render_sources_unavailable")
+        if entry.initializing is not None or entry.importing is not None:
+            raise AuthoringWorkbenchError(423, "workspace_busy")
+        return entry
+
+    def transition_view(self, workspace_handle: str) -> TransitionView:
+        """What a clip transition reads of the editor. Reads no media."""
+
+        with self._lock:
+            now = self._clock()
+            self._prune(now)
+            entry = self._transition_entry(workspace_handle)
+            entry.touched_at = now
+            self._entries.move_to_end(workspace_handle)
+            history = entry.timeline_history_v2
+            prepared = entry.initialized_sources
+            if history is None or prepared is None:  # pragma: no cover - held by the line above
+                raise AuthoringWorkbenchError(500, "internal_invariant")
+            return TransitionView(
+                history.authoring, entry.reference, entry.source_binding, prepared, entry.life
+            )
+
+    def admit_transition_output(
+        self,
+        workspace_handle: str,
+        *,
+        operation_id: str,
+        receipt: SegmentArtifactReceipt,
+        store: PrivateSegmentArtifactStore,
+        media_adapter: QualifiedAVMediaAdapter,
+        place: TransitionPlacer,
+        deadline: float,
+        cancelled: Callable[[], bool] = lambda: False,
+    ) -> TransitionAdmission:
+        """Admit a transition's video as a source and, when ``place`` answers commands, place it.
+
+        Nothing is published when it raises. The transition's own refusals are
+        ``ClipTransitionError``: they never pass the authoring route and are not its vocabulary.
+        A source failure stays an ``AuthoringSourceBindingError`` for the caller to name.
+        """
+
+        self._require_import_deadline(deadline, cancelled)
+        token = object()
+        with self._lock:
+            self._prune(self._clock())
+            entry = self._transition_entry(workspace_handle)
+            entry.importing = token
+        source: GeneratedAuthoringVideoSource | None = None
+        composite: CompositeAuthoringSourceBindingReceipt | None = None
+        prepared: PreparedAuthoringHistory | None = None
+        committed = False
+        try:
+            claim = ClipTransitionOutputClaim(receipt, store, entry.life)
+            asset_id = "generated." + secrets.token_hex(16)
+            try:
+                source = stage_generated_authoring_source(
+                    receipt=receipt,
+                    store=store,
+                    media_adapter=media_adapter,
+                    scratch_root=media_adapter._scratch_root,
+                    production_is_current=claim.current,
+                    deadline=deadline,
+                    cancelled=cancelled,
+                )
+            except AuthoringSourceBindingError as exc:
+                if exc.code in {"timed_out", "cancelled", "source_stale"}:
+                    raise
+                # The video is not one the editor can admit: other extents, or not readable.
+                # Only this step says so: a failure over another source is not the video's.
+                raise ClipTransitionError("transition_output_refused") from None
+            # CRITICAL: the generation graph always writes the finished sound
+            # (clipTransitionGraph.ts, CreateVideo) and the placement mutes or fades that track.
+            # A video without a bound track would be refused later as placement_unavailable, which
+            # hides the fault, or, between two sounding clips at unit gain, be placed silent and
+            # noticed only at the final render.
+            if source.facts.embedded_audio.disposition != "present_bound":
+                raise ClipTransitionError("transition_output_refused")
+            admitted = AdmittedSourceInput(
+                source_id=asset_id,
+                kind=MediaKind.VIDEO,
+                fingerprint=canonical_fingerprint(
+                    {
+                        "schema": GENERATED_AUTHORING_SOURCE_SCHEMA,
+                        "clip_transition_operation": operation_id,
+                    }
+                ),
+                duration_milliseconds=source.duration_milliseconds,
+            )
+            public_assets = (source.public_asset(asset_id),)
+            for _ in range(_TRANSITION_ATTEMPTS):
+                self._require_import_deadline(deadline, cancelled)
+                with self._lock:
+                    current = self._entries.get(workspace_handle)
+                    if current is None or current.life is not entry.life:
+                        raise AuthoringWorkbenchError(410, "authoring_gone")
+                    if current is not entry:
+                        # A relink replaced the entry of the same editor: nothing is kept, and the
+                        # page asks again.
+                        raise AuthoringWorkbenchError(423, "workspace_busy")
+                    reference, timeline = entry.reference, entry.timeline
+                    history = entry.timeline_history_v2
+                    sources = entry.initialized_sources
+                    binding = entry.source_binding
+                if history is None or sources is None:  # pragma: no cover - never taken away
+                    raise AuthoringWorkbenchError(500, "internal_invariant")
+                composite = CompositeAuthoringSourceBindingReceipt(binding, {asset_id: source})
+                clip_id = "transition-" + secrets.token_hex(8)
+                outcome: dict[str, str] = {}
+
+                def placed(
+                    candidate: TimelineHistoryState | TimelineHistoryStateV2,
+                    sources: PreparedAuthoringHistory = sources,
+                    clip_id: str = clip_id,
+                    outcome: dict[str, str] = outcome,
+                ) -> TimelineHistoryState | TimelineHistoryStateV2:
+                    if not isinstance(candidate, TimelineHistoryStateV2):
+                        raise AuthoringWorkbenchError(500, "internal_invariant")
+                    answer = place(candidate.authoring, sources, asset_id, clip_id)
+                    if isinstance(answer, str):
+                        outcome["reason"] = answer
+                        return candidate
+                    try:
+                        updated, _ = apply_timeline_transaction_v2(
+                            candidate, _placement_transaction(candidate, operation_id, answer)
+                        )
+                    except ContractValidationError:
+                        outcome["reason"] = "placement_unavailable"
+                        return candidate
+                    outcome["clip_id"] = clip_id
+                    return updated
+
+                candidate_reference, candidate_history, prepared = self._catalogued(
+                    reference,
+                    history,
+                    sources,
+                    composite,
+                    (admitted,),
+                    public_assets,
+                    source_timeline_revision=timeline.revision,
+                    place=placed,
+                )
+                if not isinstance(candidate_history, TimelineHistoryStateV2):
+                    raise AuthoringWorkbenchError(500, "internal_invariant")
+                with self._lock:
+                    self._prune(self._clock())
+                    if not self._unchanged_since_capture(
+                        workspace_handle,
+                        entry,
+                        token,
+                        reference,
+                        timeline,
+                        history,
+                        sources,
+                        binding,
+                    ):
+                        # The user edited meanwhile: the unpublished candidate is dropped, its
+                        # composite is not released (that would release the staged video).
+                        prepared.discard()
+                        prepared = composite = None
+                        continue
+                    universe = OrderedDict(entry.universe)
+                    universe[asset_id] = admitted
+                    candidate = replace(
+                        entry,
+                        universe=universe,
+                        reference=candidate_reference,
+                        source_binding=composite,
+                        timeline_history_v2=candidate_history,
+                        initialized_sources=prepared,
+                        document_reference_json=self._with_video_row(
+                            entry.document_reference_json, admitted
+                        ),
+                        transition_outputs={
+                            **entry.transition_outputs,
+                            asset_id: _TransitionOutput(asset_id, claim, source),
+                        },
+                        importing=None,
+                        touched_at=self._clock(),
+                    )
+                    composite.activate()
+                    # CRITICAL: as in the import, only the table swap follows the activation.
+                    self._entries[workspace_handle] = candidate
+                    self._entries.move_to_end(workspace_handle)
+                    committed = True
+                    self._notify_editor_recovery(workspace_handle)
+                sources.discard()
+                return TransitionAdmission(
+                    asset_id, outcome.get("clip_id"), outcome.get("reason"), claim
+                )
+            raise AuthoringWorkbenchError(423, "workspace_busy")
+        except ContractValidationError as exc:
+            code = str(exc).split(":", 1)[0]
+            if code.startswith("capacity_") or code == "resource_limit":
+                raise ClipTransitionError("transition_source_limit") from None
+            raise AuthoringWorkbenchError(500, "internal_invariant") from None
+        finally:
+            if not committed:
+                if prepared is not None:
+                    prepared.discard()
+                if composite is not None:
+                    composite.release()
+                elif source is not None:
+                    source.release()
+                with self._lock:
+                    if entry.importing is token:
+                        entry.importing = None
 
     def import_production_outputs(
         self,
@@ -1511,21 +1932,17 @@ class AuthoringWorkspaceRegistry:
                     candidate_imported[(claim.workspace_handle, claim.output_handle)] = (
                         _ImportedOutput(asset_id, claim.segment_id, claim, source)
                     )
-                candidate_reference = apply_video_source_batch(captured_reference, tuple(batch))
                 public_assets = tuple(
                     source.public_asset(asset_id)
                     for source, asset_id in zip(additions, asset_ids, strict=True)
                 )
-                candidate_history = (
-                    refresh_authoring_asset_catalog_v2(captured_history, public_assets)
-                    if isinstance(captured_history, TimelineHistoryStateV2)
-                    else refresh_timeline_asset_catalog(captured_history, public_assets)
-                )
-                candidate_prepared = self._prepared_with_catalog(
+                candidate_reference, candidate_history, candidate_prepared = self._catalogued(
+                    captured_reference,
+                    captured_history,
                     captured_prepared,
                     composite,
-                    candidate_history,
-                    source_reference_revision=candidate_reference.revision,
+                    tuple(batch),
+                    public_assets,
                     source_timeline_revision=captured_timeline.revision,
                 )
             else:
@@ -1564,6 +1981,10 @@ class AuthoringWorkspaceRegistry:
                     # the next ensure reject the live editor and strands existing user edits.
                     production_owner=entry.production_owner,
                     project_created=entry.project_created,
+                    # A transition's video stays claimed by this editor across the swap.
+                    life=entry.life,
+                    transition_outputs=dict(entry.transition_outputs),
+                    refused_sources=dict(entry.refused_sources),
                 )
             else:
                 # CRITICAL: an already-imported request is a no-op on workspace authority. Keep
@@ -1689,17 +2110,19 @@ class AuthoringWorkspaceRegistry:
 
             with self._lock:
                 self._prune(self._clock())
-                current = self._entries.get(request.authoring_workspace_handle)
                 if (
-                    current is not entry
-                    or current.importing is not token
-                    or current.reference is not captured_reference
-                    or current.timeline is not captured_timeline
-                    or not self._owns_history(current, captured_history)
-                    or current.initialized_sources is not captured_prepared
-                    or current.source_binding is not captured_binding
-                    or current.lineage_token is None
-                    or any(claim.lineage_token is not current.lineage_token for claim in claims)
+                    not self._unchanged_since_capture(
+                        request.authoring_workspace_handle,
+                        entry,
+                        token,
+                        captured_reference,
+                        captured_timeline,
+                        captured_history,
+                        captured_prepared,
+                        captured_binding,
+                    )
+                    or entry.lineage_token is None
+                    or any(claim.lineage_token is not entry.lineage_token for claim in claims)
                 ):
                     raise AuthoringWorkbenchError(409, "authoring_stale")
                 replay = self._import_ledger.get(request.request_id)
@@ -2027,6 +2450,72 @@ class AuthoringWorkspaceRegistry:
                 if entry.initializing is token:
                     entry.initializing = None
 
+    def reference_conversion_inputs(
+        self, workspace_handle: str
+    ) -> tuple[dict[str, object], AuthoringSourceBindingReceipt]:
+        """The projection and the exact binding a conversion job works on, read under the lock.
+
+        CRITICAL: this only reads. The job converts outside the registry lock and attaches each
+        copy to a source of this binding, so an initialization that follows finds the copies and
+        still wins its compare-and-bind against a release or a reference edit.
+        """
+
+        with self._lock:
+            self._prune(self._clock())
+            entry = self._entry(workspace_handle)
+            binding = entry.source_binding
+            if binding is None or binding.released:
+                raise AuthoringWorkbenchError(409, "source_not_bound")
+            return self._projection(workspace_handle, entry), binding
+
+    def refuse_reference_source(
+        self,
+        workspace_handle: str,
+        receipt: AuthoringSourceBindingReceipt,
+        source_id: str,
+        code: str,
+    ) -> bool:
+        """Take a reference the conversion job can never use out of the set and list it.
+
+        `False` changes nothing, and the job fails as it did before: the editor moved on (another
+        binding, a release, an initialization or a history), the source left the set, or a clip
+        already uses it.
+        """
+
+        with self._lock:
+            self._prune(self._clock())
+            entry = self._entries.get(workspace_handle)
+            # CRITICAL: only before the first history. A history owns its clips and its asset
+            # manifest; a source removed behind it would leave both naming a file that is gone.
+            if (
+                entry is None
+                or entry.source_binding is not receipt
+                or receipt.released
+                or entry.initializing is not None
+                or entry.timeline_history is not None
+                or entry.timeline_history_v2 is not None
+                or entry.reference.entry(source_id) is None
+            ):
+                return False
+            if any(clip.asset_id == source_id for clip in entry.timeline.clips):
+                return False
+            try:
+                # A video's included soundtrack returns to the standalone pool. It always fits:
+                # the total audio ceiling of this editor equals the standalone one.
+                reference, _receipt = apply_reference_command(
+                    entry.reference, RemoveSource(entry.reference.revision, source_id)
+                )
+            except ContractValidationError:
+                return False
+            # IMPORTANT: not the `remove_source` action. That one also drops the row from a saved
+            # project's document, and a file the editor cannot use today stays part of the project.
+            entry.reference = reference
+            published = _publishable_code(code)
+            entry.not_admissible[source_id] = published
+            entry.refused_sources[source_id] = published
+            self._notify_editor_recovery(workspace_handle)
+            return True
+
     def admit_media_derivative(
         self,
         request: CreateLeaseRequest,
@@ -2167,6 +2656,11 @@ class AuthoringWorkspaceRegistry:
                     source_binding=source_binding,
                     timeline_history=None,
                     lineage_token=seed.lineage_token,
+                    refused_sources={
+                        source_id: code
+                        for source_id, code in not_admissible.items()
+                        if code in CONVERSION_LISTED_SOURCE_CODES
+                    },
                 )
                 projection = self._projection(handle, entry)
             except Exception:
@@ -2184,6 +2678,8 @@ class AuthoringWorkspaceRegistry:
             entry_or_none = self._entries.pop(handle, None)
             if entry_or_none is None and handle not in self._tombstones:
                 raise AuthoringWorkbenchError(404, "workspace_unavailable")
+            if entry_or_none is not None:
+                entry_or_none.life.end()
             if entry_or_none is not None and entry_or_none.source_binding is not None:
                 entry_or_none.source_binding.release()
             if entry_or_none is not None and entry_or_none.timeline_history is not None:
@@ -2286,6 +2782,8 @@ class AuthoringWorkspaceRegistry:
             source = entry.universe.get(source_id)
             if source is None:
                 raise AuthoringWorkbenchError(422, "unknown_source")
+            if source_id in entry.refused_sources:
+                raise AuthoringWorkbenchError(422, entry.refused_sources[source_id])
             if (
                 entry.project_created
                 and entry.source_binding is None
@@ -2494,8 +2992,214 @@ _ROUTE_POLICY = RoutePolicy(
 )
 
 
+#: The body of a typed refusal: one schema id and one code of the closed vocabulary below.
+REFUSAL_SCHEMA = "h3.context.authoring_workbench.refusal.v1"
+#: The one code every value outside the vocabulary becomes.
+REFUSAL_FALLBACK_CODE = "refusal_unclassified"
+
+# CRITICAL: the vocabulary below is the only set of codes this route publishes, in a refusal body,
+# in its log line and as a source's "not admissible" reason. Several sites build a code from an
+# exception (`str(exc).split(":", 1)[0]`, `getattr(exc, "code", ...)`, a forwarded `.code`); a
+# contract-validation message can begin with a path or a user-supplied fragment, so a code that is
+# not a member must never reach a response or a log. `classify_refusal` is the single gate. A new
+# `AuthoringWorkbenchError` literal is added to a part here, and the completeness tests that read
+# this module and its producers by `ast` fail until it is.
+#: Literal codes of this module's own refusals, plus the two it maps (`production_gone`,
+#: `authoring_gone`) and the default of a failed initialization.
+_ROUTE_REFUSAL_CODES: frozenset[str] = frozenset(
+    {
+        "associated_editor_gone",
+        "associated_editor_mismatch",
+        "authoring_gone",
+        "authoring_profile_mismatch",
+        "authoring_stale",
+        "cancelled",
+        "capacity",
+        "context_unavailable",
+        "dirty_recovery_protected",
+        "initialization_currentness_conflict",
+        "initialization_revision_conflict",
+        "initialization_unavailable",
+        "internal_invariant",
+        "lineage_mismatch",
+        "preview_authority_mismatch",
+        "preview_clip_unknown",
+        "preview_request_invalid",
+        "preview_source_too_long",
+        "preview_source_unsupported",
+        "preview_stale",
+        "production_gone",
+        "production_owner_mismatch",
+        "render_snapshot_unavailable",
+        "render_sources_unavailable",
+        "request_invalid",
+        "request_replay_mismatch",
+        "source_not_bound",
+        "source_stale",
+        "timed_out",
+        "timeline_history_already_bound",
+        "timeline_history_profile_mismatch",
+        "timeline_history_unavailable",
+        "timeline_initialization_busy",
+        "timeline_request_mismatch",
+        "timeline_snapshot_invalid",
+        "unknown_source",
+        "unsupported_profile",
+        "workspace_busy",
+        "workspace_capacity",
+        "workspace_gone",
+        "workspace_unavailable",
+    }
+)
+
+#: Codes of the Production registry's refusals that can reach this route
+#: (`authoring_anchor_for_project` and `claim_authoring_output_batch`).
+_PRODUCTION_REFUSAL_CODES: frozenset[str] = frozenset(
+    {
+        "accepted_authority_mismatch",
+        "artifact_not_ready",
+        "authoring_seed_unavailable",
+        "destination_mismatch",
+        "lineage_mismatch",
+        "output_unknown",
+        "output_unsupported",
+        "production_request_invalid",
+        "production_stale",
+        "workspace_gone",
+        "workspace_unavailable",
+    }
+)
+
+#: Codes of `AuthoringSourceBindingError`, the exact-binding failures.
+_SOURCE_BINDING_REFUSAL_CODES: frozenset[str] = frozenset(
+    {
+        "adapter_unavailable",
+        "audio_editing_deferred",
+        "cancelled",
+        "font_glyph_unsupported",
+        "font_manifest_changed",
+        "generation_exhausted",
+        "generation_mismatch",
+        "image_capacity",
+        "image_copy_busy",
+        "image_runtime_unavailable",
+        "initialization_projection_invalid",
+        "invalid_receipt",
+        "receipt_released",
+        "reference_codec_unsupported",
+        "reference_colour_unsupported",
+        "reference_container_unsupported",
+        "reference_conversion_failed",
+        "reference_conversion_required",
+        "reference_copy_too_large",
+        "reference_too_long",
+        "registry_mismatch",
+        "source_cancelled",
+        "source_capture_busy",
+        "source_count_exceeded",
+        "source_deadline_invalid",
+        "source_facts_mismatch",
+        "source_id_invalid",
+        "source_mismatch",
+        "source_not_bound",
+        "source_not_found",
+        "source_origin_unregistered",
+        "source_release_failed",
+        "source_replaced",
+        "source_stale",
+        "source_timeout",
+        "source_unavailable",
+        "source_unsupported",
+        "store_closed",
+        "timed_out",
+    }
+)
+
+#: Codes of `AuthoringVideoFactsError`, which the source binding forwards.
+_VIDEO_FACTS_REFUSAL_CODES: frozenset[str] = frozenset(
+    {
+        "preview_deadline",
+        "resource_limit",
+        "video_facts_invalid",
+        "video_facts_unavailable",
+        "video_facts_unsupported",
+    }
+)
+
+#: Codes of the reference-set commands. They are also the reasons a project source is listed as
+#: not admissible, so they stay published as they were.
+_REFERENCE_SET_REFUSAL_CODES: frozenset[str] = frozenset(
+    {
+        "audio_already_bound",
+        "availability_producer_conflict",
+        "capacity_aggregate",
+        "capacity_audio_total",
+        "capacity_image",
+        "capacity_paired_audio",
+        "capacity_standalone_audio",
+        "capacity_video",
+        "duplicate_fact",
+        "duplicate_source",
+        "facts_bounds",
+        "integer_bounds",
+        "invalid_availability",
+        "invalid_capacity",
+        "invalid_command",
+        "invalid_facts",
+        "invalid_fingerprint",
+        "invalid_identifier",
+        "invalid_integer",
+        "invalid_intent",
+        "invalid_kind",
+        "invalid_state",
+        "kind_duration",
+        "kind_mismatch",
+        "legacy_prefix_bounds",
+        "missing_duration",
+        "relation_incomplete",
+        "reorder_bounds",
+        "revision_bounds",
+        "soundtrack_already_included",
+        "stale_availability",
+        "stale_revision",
+        "timed_duration",
+        "unknown_audio",
+        "unknown_source",
+        "unknown_video",
+    }
+)
+
+#: Every code a refusal of this route may publish, including the fallback itself.
+REFUSAL_CODES: frozenset[str] = frozenset(
+    {REFUSAL_FALLBACK_CODE}
+    | _ROUTE_REFUSAL_CODES
+    | _PRODUCTION_REFUSAL_CODES
+    | _SOURCE_BINDING_REFUSAL_CODES
+    | _VIDEO_FACTS_REFUSAL_CODES
+    | _REFERENCE_SET_REFUSAL_CODES
+)
+
+
+def _publishable_code(code: object) -> str:
+    """A member of the vocabulary as it is, anything else the fixed fallback."""
+
+    return code if type(code) is str and code in REFUSAL_CODES else REFUSAL_FALLBACK_CODE
+
+
+def classify_refusal(status: object, code: object) -> str:
+    """The only place a code becomes publishable: a member of the closed set, or the fallback.
+
+    A status that is not an error status (an integer from 400 to 599) is not a refusal this
+    route answers, so it classifies to the fallback whatever the code.
+    """
+
+    if type(status) is not int or not 400 <= status <= 599:
+        return REFUSAL_FALLBACK_CODE
+    return _publishable_code(code)
+
+
 def _refusal_body(_status: int, _reason: str) -> None:
-    """This route has always answered every seam-level refusal with a bodiless response."""
+    """The seam's own refusals (403, 413, 415, 400, 500 and a full worker pool) stay bodiless."""
 
     return None
 
@@ -2505,23 +3209,34 @@ def _refuse(error: BaseException) -> RouteResult:
     projection = getattr(error, "projection", None)
     # CRITICAL: a projection rides along only on a 409 conflict, because that is the one refusal the
     # client must reconcile against. Widening this to every status would publish workspace state on
-    # refusals that deliberately answer with nothing at all.
+    # refusals that answer with a code only. The code-only body below is not workspace state; it is
+    # one member of the closed vocabulary, never built from the exception's own text: answering
+    # `error.code` or `str(error)` unclassified puts a path or a user-supplied fragment into a
+    # response, because a contract-validation message can begin with one.
     if status == 409 and projection is not None:
         return RouteResult(409, projection)
-    return RouteResult(status if isinstance(status, int) else 400)
+    answered = status if isinstance(status, int) else 400
+    if answered == 409 or not isinstance(error, AuthoringWorkbenchError):
+        return RouteResult(answered)
+    return RouteResult(
+        answered,
+        {"schema": REFUSAL_SCHEMA, "code": classify_refusal(answered, error.code)},
+        (("Cache-Control", "no-store"),),
+    )
 
 
 def _log_refusal(action: dict[str, object], refusal: AuthoringWorkbenchError) -> None:
-    """One content-free line per refusal: the route answers most of them with no body."""
+    """One content-free line per refusal: a 409 answers a projection or nothing, the rest a code."""
 
     name = action.get("action")
-    # SECURITY: only a name from the closed action set and closed codes are logged; a request's own
-    # text, a path or a file name never is.
+    # SECURITY: only a name from the closed action set and a code of the closed vocabulary are
+    # logged; a request's own text, a path or a file name never is, even when a code was built from
+    # an exception message.
     _LOGGER.log(
         logging.INFO if refusal.status == 409 else logging.WARNING,
         "authoring action refused: action=%s code=%s status=%d",
         name if type(name) is str and name in _ACTIONS else "unknown",
-        refusal.code,
+        classify_refusal(refusal.status, refusal.code),
         refusal.status,
     )
 
@@ -2574,9 +3289,13 @@ __all__ = [
     "MAX_AUTHORING_TOMBSTONES",
     "MAX_AUTHORING_PREVIEW_CLIP_FRAMES",
     "MAX_AUTHORING_WORKSPACES",
+    "REFUSAL_CODES",
+    "REFUSAL_FALLBACK_CODE",
+    "REFUSAL_SCHEMA",
     "admit_authoring_media_preview",
     "authoring_media_preview_is_current",
     "bind_authoring_timeline_history_snapshot",
+    "classify_refusal",
     "decode_authoring_action_json",
     "dispatch_authoring_action",
     "ensure_authoring_route_registered",

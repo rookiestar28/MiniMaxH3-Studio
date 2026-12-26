@@ -172,10 +172,13 @@ class _Scenario:
         assert self.child.production.workspace_handle not in self.production._entries
         assert self.resource.bound_child_run_handle is None
 
-    def replace_cancelled_parent(self) -> None:
+    def replace_cancelled_parent(self, *, already_cancelled: bool = False) -> None:
         retired = self.entry
-        assert self.entry.sequence.slots[0].state is SequenceSlotStateV1.ELIGIBLE
-        self.service.cancel(self.authority("cancel.original"))
+        if already_cancelled:
+            assert self.entry.sequence.slots[0].state is SequenceSlotStateV1.CANCELLED
+        else:
+            assert self.entry.sequence.slots[0].state is SequenceSlotStateV1.ELIGIBLE
+            self.service.cancel(self.authority("cancel.original"))
         assert self.entry.sequence.state is ManagedSequenceStateV1.CANCELLED
         old_parent = self.authorized.parent_sequence_id
         self.authorized = self.service.authorize(
@@ -304,11 +307,18 @@ def test_real_refusal_cleanup_then_publication_failure_recovers_once(
             scenario.authorized.parent_sequence_id, scenario.now
         )
     else:
-        with pytest.raises(service_module.ManagedSequenceServiceError, match="lease_expired"):
-            scenario.service.cancel(scenario.authority("cancel.expired"))
+        # A Cancel past the active deadline publishes the expiry and cancels in the same call (it
+        # has no host effect), so the revision the client held before the expiry is accepted once.
+        # This used to answer `lease_expired` and leave the client on a stale revision.
+        revision_before = scenario.entry.sequence.revision
+        cancelled = scenario.service.cancel(scenario.authority("cancel.expired"))
+        assert cancelled.state is ManagedSequenceStateV1.CANCELLED
+        # Both transitions were published in that call: the expiry that reset the bound child, and
+        # the Cancel.
+        assert cancelled.revision == revision_before + 2
     assert removals == 1
     scenario.assert_removed()
-    scenario.replace_cancelled_parent()
+    scenario.replace_cancelled_parent(already_cancelled=recovery == "mutation")
 
 
 def test_lost_expiry_acknowledgement_does_not_repeat_real_cleanup(

@@ -7,7 +7,8 @@ import importlib
 import json
 import sys
 import time
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -201,10 +202,39 @@ def test_silent_output_must_not_carry_audio_envelopes() -> None:
         parse(values)
 
 
-@pytest.mark.skipif(sys.platform != "win32", reason="Windows-only private file enforcement")
+@contextmanager
+def _extraction(
+    monkeypatch: pytest.MonkeyPatch, shells: pytest.TempPathFactory, answer: Any
+) -> Iterator[tuple[object, Any]]:
+    """A probe and a session that answer as told. Linux admits only its own two types."""
+    if sys.platform == "win32":
+
+        class SyntheticExtractionSession:
+            def run(self, *_args: object, **_kwargs: object) -> Any:
+                return answer()
+
+        yield object(), SyntheticExtractionSession()
+        return
+    from test_m25_authoring_render_process import (
+        Control,
+        command_pin,
+        posix_module,
+        process_session,
+    )
+
+    session_type = posix_module().PosixRenderProcessSession
+    monkeypatch.setattr(session_type, "run", lambda *_args, **_kwargs: answer())
+    with command_pin(Control(), shells.mktemp("probe")) as probe, process_session() as session:
+        yield probe, session
+
+
+@pytest.mark.skipif(sys.platform not in {"win32", "linux"}, reason="no render enforcement backend")
 @pytest.mark.parametrize("fault", ["none", "diagnostic", "exit", "not_mp4", "active"])
 def test_private_extraction_pins_file_and_refuses_partial_process_results(
-    tmp_path: Path, fault: str
+    tmp_path: Path,
+    tmp_path_factory: pytest.TempPathFactory,
+    monkeypatch: pytest.MonkeyPatch,
+    fault: str,
 ) -> None:
     body = b"\x00\x00\x00 ftypisom\x00\x00\x02\x00isomiso2avc1mp41" + b"synthetic-not-real-media"
     path = tmp_path / "output.mp4"
@@ -216,33 +246,36 @@ def test_private_extraction_pins_file_and_refuses_partial_process_results(
     responses = iter(values.values())
     calls: list[bool] = []
 
-    class SyntheticExtractionSession:
-        def run(self, *_args: object, **_kwargs: object) -> Any:
-            calls.append(True)
+    def answer() -> Any:
+        calls.append(True)
+        if sys.platform == "win32":
+            # Windows denies a write while the output is held. Linux detects it instead, see
+            # test_posix_render_job::test_an_output_replaced_while_it_is_measured_is_refused.
             with pytest.raises(PermissionError):
                 path.write_bytes(b"replacement")
-            return SimpleNamespace(
-                stdout=next(responses),
-                exit_code=int(fault == "exit"),
-                diagnostic_bytes=int(fault == "diagnostic"),
-                active_processes=int(fault == "active"),
-                limits_verified=True,
-            )
+        return SimpleNamespace(
+            stdout=next(responses),
+            exit_code=int(fault == "exit"),
+            diagnostic_bytes=int(fault == "diagnostic"),
+            active_processes=int(fault == "active"),
+            limits_verified=True,
+        )
 
     control = SimpleNamespace(deadline=time.monotonic() + 10, is_cancelled=lambda: False)
-    if fault == "none":
-        observed = probe_module().measure_render_output(
-            path=path, probe=object(), session=SyntheticExtractionSession(), control=control
-        )
-        assert observed.output_fingerprint == "sha256:" + hashlib.sha256(body).hexdigest()
-        assert len(calls) == 13
-        assert path.read_bytes() == body
-    else:
-        with pytest.raises(probe_module().RenderProbeError):
-            probe_module().measure_render_output(
-                path=path, probe=object(), session=SyntheticExtractionSession(), control=control
+    with _extraction(monkeypatch, tmp_path_factory, answer) as (probe, session):
+        if fault == "none":
+            observed = probe_module().measure_render_output(
+                path=path, probe=probe, session=session, control=control
             )
-        assert len(calls) == (0 if fault == "not_mp4" else 1)
+            assert observed.output_fingerprint == "sha256:" + hashlib.sha256(body).hexdigest()
+            assert len(calls) == 13
+            assert path.read_bytes() == body
+        else:
+            with pytest.raises(probe_module().RenderProbeError):
+                probe_module().measure_render_output(
+                    path=path, probe=probe, session=session, control=control
+                )
+            assert len(calls) == (0 if fault == "not_mp4" else 1)
     # Closing extraction releases only its own denial handle, including every failure path.
     path.write_bytes(b"after-extraction")
 

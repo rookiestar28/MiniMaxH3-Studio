@@ -97,6 +97,12 @@ export function NleSequencePanel({
         actions={actions}
         startable={actions.sequenceStartable()}
       />
+      {state.sequence.ui === "finished" &&
+      state.planning.projection?.opening_source !== undefined ? (
+        <p className="h3-nle-note" data-h3-nle-status="sequence-opening-video">
+          {text.sequence.openingVideoNotInFilm}
+        </p>
+      ) : null}
       {productionProjection !== undefined ? (
         <ol
           className="h3-nle-slots"

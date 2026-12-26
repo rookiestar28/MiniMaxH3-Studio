@@ -49,6 +49,10 @@ export type CopyTable = Readonly<{
 
 export const UNEXPORTED_COPY_TABLES: readonly CopyTable[] = [
   { file: "src/components/nle/nleCopy.ts", identifier: "copy" },
+  {
+    file: "src/components/nle/clipTransitionCopy.ts",
+    identifier: "clipTransitionCopy",
+  },
   { file: "src/components/nle/NleInspectorTabs.tsx", identifier: "COPY" },
   { file: "src/components/nle/NleTextStyleControls.tsx", identifier: "COPY" },
   { file: "src/components/authoringOutputCopy.ts", identifier: "outputCopy" },
@@ -73,6 +77,10 @@ export const UNEXPORTED_COPY_TABLES: readonly CopyTable[] = [
   },
   { file: "src/components/WorkspaceStateSection.tsx", identifier: "COPY" },
   { file: "src/components/productionStateLabels.ts", identifier: "LABELS" },
+  {
+    file: "src/components/refusalReasonGroups.ts",
+    identifier: "REFUSAL_GROUP_COPY",
+  },
 ];
 
 /**

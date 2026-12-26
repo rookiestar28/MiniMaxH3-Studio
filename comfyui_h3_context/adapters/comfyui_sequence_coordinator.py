@@ -47,6 +47,7 @@ from ..core.generation_sequence import (
 )
 from ..core.managed_generation_publication import compose_completed_managed_generation
 from ..core.managed_run import (
+    HOST_MAY_HOLD_THE_PROMPT,
     ManagedRun,
     ManagedRunError,
     ManagedRunState,
@@ -61,6 +62,7 @@ from ..core.managed_sequence import (
     ManagedSequenceStateV1,
     ManagedSequenceV1,
     SequenceSlotStateV1,
+    settles_given_up_child,
 )
 from ..core.production_import import ProductionAutomaticPlanAuthorityV2
 from ..core.production_membership import ProductionMemberAttemptV1
@@ -301,6 +303,17 @@ def _safe_error_category(code: str) -> str:
     return "unsupported_failure"
 
 
+#: The run states in which the host has reported the prompt's end and the result is known. A run in
+#: `terminal_unknown_ownership` is deliberately absent: nothing settles that uncertainty.
+_SETTLED_RUN_TERMINALS = frozenset(
+    {
+        ManagedRunState.TERMINAL_SUCCEEDED,
+        ManagedRunState.TERMINAL_FAILED,
+        ManagedRunState.TERMINAL_CANCELLED,
+    }
+)
+
+
 class SequenceCoordinatorError(ValueError):
     """A closed content-free coordinator failure."""
 
@@ -377,9 +390,10 @@ def _managed_dependency_edges_match(
     CRITICAL: the original guard refused every edge, which was right while no managed plan could
     have one. A continuous join is the one edge the plan lists, so the guard is narrowed to exactly
     that and not loosened to "some edge": a segment the proposal marks as a cut carries no edge, a
-    continuation segment carries exactly one edge to the segment immediately before it, and that
-    edge names the predecessor the proposal retained. An extra, missing, non-adjacent or unlisted
-    edge makes the whole plan foreign, so a workspace edited after authorization is refused.
+    continuation segment after the first carries exactly one edge to the segment immediately before
+    it, and that edge names the predecessor the proposal retained; a continuation segment 1, which
+    continues the user's video, carries none. An extra, missing, non-adjacent or unlisted edge makes
+    the whole plan foreign, so a workspace edited after authorization is refused.
     """
 
     segments = authority.proposal.segments
@@ -391,7 +405,14 @@ def _managed_dependency_edges_match(
         edges = manifest.dependency_segment_ids
         if segment.join_policy == JOIN_CONTINUATION_V1:
             before = segments[index - 1].segment_id if index > 0 else None
-            if before is None or edges != (before,) or segment.predecessor_segment_id != before:
+            # Segment 1 is joined to the user's video, not to a segment, so it has no edge, and
+            # only a proposal that names that video may join it. An absent name refuses.
+            if before is None and (
+                getattr(authority.proposal, "opening_source_fingerprint", None) is None
+            ):
+                return False
+            expected = () if before is None else (before,)
+            if edges != expected or segment.predecessor_segment_id != before:
                 return False
         elif edges:
             return False
@@ -1007,6 +1028,12 @@ class _ManagedStartResourceState:
     pre_submit_cleaned_child_run_handle: str | None = None
     expiry_pending: bool = False
     expiry_transition_complete: bool = False
+    #: Whether any child of this parent has had its prompt submission recorded here. From then on
+    #: the parent lease no longer applies the idle deadline, so this owner must not apply it either.
+    first_submission_recorded: bool = False
+    #: The clock value at which the parent last answered that this lease had not expired. It keeps
+    #: one dispatch from re-marking an expiry the parent just refused.
+    lease_confirmed_at: float | None = None
     original_authority: ProductionAutomaticPlanAuthorityV2 | None = None
     original_handle: str | None = None
     completed_children: dict[str, _CompletedManagedChild] = field(default_factory=dict)
@@ -1388,6 +1415,81 @@ class SequenceCoordinatorRegistry:
                 return True
         return False
 
+    @staticmethod
+    def _submitted_child_deadline(
+        entry: _RunEntry,
+        resource: _ManagedStartResourceState,
+    ) -> float:
+        """The instant a submitted child's bounded wait ends: its own timeout plus the grace.
+
+        CRITICAL: one definition for the lease expiry in `_prune` and for the settlement probe.
+        Two copies drift, and a probe that ends the wait earlier than the lease owner releases a
+        child the lease owner still treats as live.
+        """
+
+        submitted_at = entry.submitted_at
+        if submitted_at is None:
+            raise RuntimeError("managed child deadline asked before its submission")
+        return min(
+            resource.expires_at,
+            submitted_at
+            + (entry.observation.timeout_ms / 1000.0)
+            + MANAGED_SEQUENCE_RECONCILIATION_GRACE_SECONDS,
+        )
+
+    def managed_child_holds_host_prompt(self, run_handle: str) -> bool:
+        """Whether the host may still hold this child's prompt, by the child owner's own records.
+
+        ``True`` means "keep the child": the parent keeps its retained active segment. ``False``
+        means the child owner has nothing left the product can accept, for one of three reasons:
+        no prompt was ever recorded, the host's terminal was observed (the child is cleaned up by
+        proof), or the child's own bounded wait is over (its authority is ended through the same
+        detach lease the product already uses, then dropped).
+
+        CRITICAL: answer ``True`` whenever the child owner cannot rule the host out. The parent
+        settles a paused child as "release the parent's resources" only on a ``False`` answer; a
+        wrong ``False`` releases the only authority able to accept a result the host may still
+        produce, before the bounded wait that exists to give it a chance. The check mirrors the
+        release decision's own predicate (state, prompt id) and adds the coordinator's own
+        submission record, which can lead the aggregate by one acknowledgement. A run
+        that reached ``terminal_unknown_ownership`` is never settled by an observation: only the
+        deadline ends it. A child this owner holds no row for is answered ``True``.
+        """
+
+        now = self._clock()
+        try:
+            run: ManagedRun | None = self._managed.read(run_handle)
+        except ManagedRunError:
+            run = None
+        with self._lock:
+            entry = self._runs.get(run_handle)
+            resource = self._managed_resource_for_child(run_handle)
+            if entry is None:
+                # A row this owner already settled and removed (the parent has not published its
+                # half yet): answering "held" here would strand the parent after a partial failure.
+                return not any(
+                    state.pre_submit_cleaned_child_run_handle == run_handle
+                    for state in self._managed_start_resources.values()
+                )
+            if resource is None:
+                return True
+            if run is None:
+                # The registry lost the run (a detach lease that ended): no authority is left that
+                # could accept a result, so nothing remains to be protected.
+                return False
+            if run.state in _SETTLED_RUN_TERMINALS:
+                return False
+            if (
+                run.state in HOST_MAY_HOLD_THE_PROMPT
+                or run.state is ManagedRunState.TERMINAL_UNKNOWN_OWNERSHIP
+                or run.prompt_id is not None
+                or entry.submitted_at is not None
+            ):
+                if entry.submitted_at is None:
+                    return True
+                return now <= self._submitted_child_deadline(entry, resource)
+            return False
+
     def _run_holds_live_sequence(self, run_handle: str) -> bool:
         """Whether one exact run still holds its prepared sequence.
 
@@ -1408,15 +1510,21 @@ class SequenceCoordinatorRegistry:
             if managed_resource is not None:
                 if managed_resource.expiry_transition_complete:
                     continue
-                deadline = managed_resource.idle_expires_at
+                # CRITICAL: the idle deadline belongs to the parent's first submission, and the
+                # parent lease stops applying it there (`idle_expiry_handled`). After the first
+                # recorded submission the parent alone decides expiry. This owner then asks only
+                # at the parent's absolute bound; applying Start + 900 s to a later child makes a
+                # sequence that runs longer than the idle window refuse the next submission with
+                # `lease_active`, which the runner reads as unknown ownership and pauses the film.
+                deadline = (
+                    managed_resource.expires_at
+                    if managed_resource.first_submission_recorded
+                    else managed_resource.idle_expires_at
+                )
                 if entry.submitted_at is not None:
-                    deadline = min(
-                        managed_resource.expires_at,
-                        entry.submitted_at
-                        + (entry.observation.timeout_ms / 1000.0)
-                        + MANAGED_SEQUENCE_RECONCILIATION_GRACE_SECONDS,
-                    )
-                if now > deadline:
+                    deadline = self._submitted_child_deadline(entry, managed_resource)
+                lease_confirmed_at = managed_resource.lease_confirmed_at
+                if now > deadline and (lease_confirmed_at is None or now > lease_confirmed_at):
                     managed_resource.expiry_pending = True
                 # CRITICAL: M26 expiry is parent -> coordinator -> Production -> ManagedRun. This
                 # row and its protected aggregate remain addressable until that owner completes;
@@ -3051,6 +3159,9 @@ class SequenceCoordinatorRegistry:
         )
         entry.queue_prompt_id = queue_prompt_id
         entry.submitted_at = now
+        managed_resource = self._managed_resource_for_child(entry.run_handle)
+        if managed_resource is not None:
+            managed_resource.first_submission_recorded = True
         return self._response(entry, "submitted")
 
     @staticmethod
@@ -3942,6 +4053,10 @@ class SequenceCoordinatorRegistry:
             ):
                 raise ManagedSequenceServiceError("lease_resource_unavailable", 409)
             active_id = before.active_segment_id
+            # A parent that gives up a slot this owner has given up on, with or without a recorded
+            # prompt (Cancel, the lease expiry or a later re-ask): this owner settles the child by
+            # its own record, never as host-owned on the parent's view alone.
+            settles_unknown = settles_given_up_child(before, candidate)
             if active_id is not None:
                 before_slot = next(
                     (row for row in before.slots if row.segment_id == active_id),
@@ -3966,10 +4081,15 @@ class SequenceCoordinatorRegistry:
                         entry is None
                         and resource.bound_child_run_handle is None
                         and resource.pre_submit_cleaned_child_run_handle == run_handle
-                        and before_slot.state is SequenceSlotStateV1.BOUND
-                        and candidate.active_segment_id is None
-                        and candidate_slot.state is SequenceSlotStateV1.ELIGIBLE
-                        and candidate_slot.child_run_handle is None
+                        and (
+                            settles_unknown
+                            or (
+                                before_slot.state is SequenceSlotStateV1.BOUND
+                                and candidate.active_segment_id is None
+                                and candidate_slot.state is SequenceSlotStateV1.ELIGIBLE
+                                and candidate_slot.child_run_handle is None
+                            )
+                        )
                     ):
                         resource.expiry_pending = False
                         resource.expiry_transition_complete = True
@@ -3981,20 +4101,30 @@ class SequenceCoordinatorRegistry:
                     ):
                         raise ManagedSequenceServiceError("lease_child_unavailable", 409)
                     if candidate.active_segment_id is None:
-                        if (
-                            before_slot.state is not SequenceSlotStateV1.BOUND
-                            or candidate_slot.state is not SequenceSlotStateV1.ELIGIBLE
-                        ):
-                            raise ManagedSequenceServiceError("lease_child_transition", 409)
-                        self._release_sequence(
-                            {
-                                "schema": RELEASE_REQUEST_V2_SCHEMA,
-                                "run_handle": run_handle,
-                                "intent": ReleaseIntent.CLEANUP_PRE_SUBMIT.value,
-                                "expected_state_fingerprint": entry.state.fingerprint,
-                            },
-                            observed,
-                        )
+                        if settles_unknown:
+                            self._settle_given_up_child(
+                                entry,
+                                resource,
+                                observed,
+                                parent_absolute_deadline=before.lease.absolute_deadline
+                                if before.lease is not None
+                                else None,
+                            )
+                        else:
+                            if (
+                                before_slot.state is not SequenceSlotStateV1.BOUND
+                                or candidate_slot.state is not SequenceSlotStateV1.ELIGIBLE
+                            ):
+                                raise ManagedSequenceServiceError("lease_child_transition", 409)
+                            self._release_sequence(
+                                {
+                                    "schema": RELEASE_REQUEST_V2_SCHEMA,
+                                    "run_handle": run_handle,
+                                    "intent": ReleaseIntent.CLEANUP_PRE_SUBMIT.value,
+                                    "expected_state_fingerprint": entry.state.fingerprint,
+                                },
+                                observed,
+                            )
                     elif candidate.state is ManagedSequenceStateV1.PAUSED_UNKNOWN_OWNERSHIP:
                         if candidate_slot.state is not SequenceSlotStateV1.UNKNOWN_OWNERSHIP:
                             raise ManagedSequenceServiceError("lease_child_transition", 409)
@@ -4014,6 +4144,151 @@ class SequenceCoordinatorRegistry:
                         raise ManagedSequenceServiceError("lease_child_transition", 409)
             resource.expiry_pending = False
             resource.expiry_transition_complete = True
+
+    def _settle_given_up_child(
+        self,
+        entry: _RunEntry,
+        resource: _ManagedStartResourceState,
+        now: float,
+        *,
+        parent_absolute_deadline: float | None,
+    ) -> None:
+        """End this owner's authority over a child this owner has given up on.
+
+        The parent slot holds unknown ownership (or is a cancelled parent's submitted, running or
+        verified slot that the parent turns into unknown in the same transition), with or without
+        a recorded prompt id, and the parent never claims a result for it. What this owner does
+        depends on its own record of the run:
+
+        - the host's terminal was observed: the existing cleanup by proof, with the proof minted
+          from this owner's own ManagedRun;
+        - no prompt anywhere: the existing pre-submit cleanup;
+        - a prompt the host may hold, past its bounded wait: detach through the lease the product
+          already uses, then drop the row once the registry has let the run go;
+        - the registry already lost the run: drop the row.
+
+        CRITICAL: a prompt the host may still hold, inside its bounded wait, is never settled
+        here. The probe answers ``True`` for it and the parent keeps the child; reaching this
+        method with such a run is a race, and it is refused so the parent retries.
+        """
+
+        run_handle = entry.run_handle
+        try:
+            run = self._managed.read(run_handle)
+        except ManagedRunError:
+            self._drop_gone_managed_child(entry, resource, now)
+            return
+        state_fingerprint = entry.state.fingerprint
+        if run.state in _SETTLED_RUN_TERMINALS:
+            proof = terminal_fingerprint(run)
+            if proof is None:
+                raise SequenceCoordinatorError("managed_child_release_failed", 503)
+            self._release_sequence(
+                {
+                    "schema": RELEASE_REQUEST_V2_SCHEMA,
+                    "run_handle": run_handle,
+                    "intent": ReleaseIntent.CLEANUP_TERMINAL.value,
+                    "expected_state_fingerprint": state_fingerprint,
+                    "observed_terminal_fingerprint": proof,
+                },
+                now,
+            )
+        elif (
+            run.state in HOST_MAY_HOLD_THE_PROMPT
+            or run.state is ManagedRunState.TERMINAL_UNKNOWN_OWNERSHIP
+            or run.prompt_id is not None
+            or entry.submitted_at is not None
+        ):
+            if entry.submitted_at is None or now <= self._submitted_child_deadline(entry, resource):
+                raise ManagedSequenceServiceError("lease_child_transition", 409)
+            self._release_sequence(
+                {
+                    "schema": RELEASE_REQUEST_V2_SCHEMA,
+                    "run_handle": run_handle,
+                    "intent": ReleaseIntent.DETACH_CLIENT.value,
+                    "expected_state_fingerprint": state_fingerprint,
+                },
+                now,
+                parent_absolute_deadline=parent_absolute_deadline,
+            )
+            try:
+                self._managed.read(run_handle)
+            except ManagedRunError:
+                self._drop_gone_managed_child(entry, resource, now)
+            else:
+                # The registry has not let the run go yet. Nothing was lost: the run is detached
+                # under a fixed deadline in the past, and the parent asks again.
+                raise ManagedSequenceServiceError("lease_child_transition", 409)
+        else:
+            self._release_sequence(
+                {
+                    "schema": RELEASE_REQUEST_V2_SCHEMA,
+                    "run_handle": run_handle,
+                    "intent": ReleaseIntent.CLEANUP_PRE_SUBMIT.value,
+                    "expected_state_fingerprint": state_fingerprint,
+                },
+                now,
+            )
+        # The parent may publish its half after this removal fails to reach it; the replay accepts
+        # exactly this owner's own settlement of this child, never a merely missing run.
+        resource.pre_submit_cleaned_child_run_handle = run_handle
+
+    def _drop_gone_managed_child(
+        self,
+        entry: _RunEntry,
+        resource: _ManagedStartResourceState,
+        now: float,
+    ) -> None:
+        """Drop this owner's row for a child whose ManagedRun the registry no longer holds.
+
+        CRITICAL: keyed to the exact child this row owns. The Production release names the
+        creation request, workspace handle, revision, fingerprint and generation-sequence state
+        of this child; it cannot reach another child's workspace or another parent's. The run
+        is already gone, so the release callback has nothing left to remove. Production's row is
+        released first and this owner's row second: if Production refuses, nothing changed and the
+        parent asks again; if Production's row is already gone the work is already done. Never
+        reverse the two, which would leave a private workspace nobody addresses.
+        """
+
+        if resource.bound_child_run_handle != entry.run_handle:
+            raise RuntimeError("managed child resource ownership drift")
+        if entry.original_automatic_authority is None:
+            creation_request_id = entry.managed_creation_request_id
+            if creation_request_id is None:
+                raise SequenceCoordinatorError("managed_child_release_failed", 500)
+            try:
+                self._production._release_managed_child_workspace(
+                    creation_request_id=creation_request_id,
+                    workspace_handle=entry.production.workspace_handle,
+                    expected_workspace_revision=entry.production.workspace_revision,
+                    expected_workspace_fingerprint=entry.production.workspace_fingerprint,
+                    expected_sequence_state_fingerprint=entry.state.fingerprint,
+                    release_live_sequence=lambda: None,
+                )
+            except ProductionWorkbenchError as exc:
+                if exc.code not in {"workspace_gone", "workspace_unavailable"}:
+                    raise SequenceCoordinatorError("managed_child_release_failed", 503) from exc
+        self._runs.pop(entry.run_handle, None)
+        resource.bound_child_run_handle = None
+        self._tombstones[entry.run_handle] = now
+
+    def _clear_unapplied_expiry(self, parent_sequence_id: str, now: float) -> None:
+        """Forget a pending expiry that the parent answered without applying a transition.
+
+        CRITICAL: the parent answers "not expired" (``lease_active``), or returns with nothing to
+        apply (a cancelled or already settled parent). Only a transition that reached the child
+        half clears ``expiry_pending``, so keeping it set refuses every later action of this
+        parent and nothing ever clears it. The instant is remembered so the ``_prune`` that follows
+        in the same dispatch does not set the flag again from the same clock reading.
+        """
+
+        with self._lock:
+            resource = self._managed_start_resources.get(parent_sequence_id)
+            if resource is None or resource.expiry_transition_complete:
+                return
+            if resource.expiry_pending:
+                resource.expiry_pending = False
+                resource.lease_confirmed_at = now
 
     def dispatch(self, action: object) -> SequenceCoordinatorDispatchResult:
         wire = _closed(action, {"schema", "request_id", "action", "payload"}, "action")
@@ -4043,9 +4318,11 @@ class SequenceCoordinatorRegistry:
                 try:
                     lease_transition(parent_sequence_id, now)
                 except ManagedSequenceServiceError as exc:
-                    raise SequenceCoordinatorError(exc.code, exc.status) from exc
+                    if exc.code != "lease_active":
+                        raise SequenceCoordinatorError(exc.code, exc.status) from exc
                 except Exception as exc:
                     raise SequenceCoordinatorError("managed_lease_transition_failed", 503) from exc
+                self._clear_unapplied_expiry(parent_sequence_id, now)
         with self._lock:
             self._prune(now)
             if self._pending_managed_expiries():

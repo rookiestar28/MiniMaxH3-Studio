@@ -23,6 +23,7 @@ from .av_reconstruction_media import QualifiedAVMediaAdapter
 from .av_reconstruction_store import AVStorePolicy, PrivateAVReconstructionStore
 from .executable_admission import executable_pin_scope
 from .m26_production_assembly import M26ProductionAssemblyRuntime
+from .media_scratch_session import process_session_root
 from .segment_artifact_store import PrivateSegmentArtifactStore
 
 if TYPE_CHECKING:
@@ -75,10 +76,14 @@ def authorized_authoring_derivative_runtime() -> AuthoringDerivativeGenerator | 
         from .media_runtime_manager import MediaRuntimeBinding
 
         bound = cast(MediaRuntimeBinding, binding)
+        # IMPORTANT: the derivative generator works inside this process's session directory, the
+        # same one the adapter uses, so a killed process's derivative leases are swept with the
+        # rest. The old `authoring-derivatives` folder at the shared root is never written again
+        # and stays untouched; it is not a session and the sweep never reads it.
         return AuthoringDerivativeGenerator(
             ffmpeg_path=bound.ffmpeg_path,
             ffprobe_path=bound.ffprobe_path,
-            scratch_root=bound.scratch_root / "authoring-derivatives",
+            scratch_root=process_session_root(bound.scratch_root),
         )
 
     return cast("AuthoringDerivativeGenerator | None", manager.scoped("derivative", build))

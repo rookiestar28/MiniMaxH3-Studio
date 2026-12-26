@@ -20,6 +20,7 @@ from .authoring_generated_source import (
 from .authoring_source_binding import AuthoringSourceBindingError
 from .authoring_video_facts import AuthoringVideoFacts
 from .av_reconstruction_media import QualifiedAVMediaAdapter
+from .clip_transition_claim import ClipTransitionOutputClaim
 from .comfyui_production_workspace import ProductionAuthoringOutputClaim
 from .segment_artifact_store import ArtifactStoreError, _copy_regular_file_into_new
 
@@ -156,7 +157,7 @@ def require_retention_source(value: object, *, owner_id: str) -> VerifiedRetenti
 
 def stage_retention_source(
     *,
-    claim: ProductionAuthoringOutputClaim,
+    claim: ProductionAuthoringOutputClaim | ClipTransitionOutputClaim,
     owner_id: str,
     media_adapter: QualifiedAVMediaAdapter,
     scratch_root: Path,
@@ -165,8 +166,10 @@ def stage_retention_source(
 ) -> VerifiedRetentionSource:
     owner = _owner(owner_id)
     check_retention_budget(deadline, cancelled)
+    # SECURITY: exactly the two claims the backend itself mints; a subclass or a look-alike with
+    # its own ``current()`` could offer any stored bytes for keeping.
     if (
-        type(claim) is not ProductionAuthoringOutputClaim
+        type(claim) not in (ProductionAuthoringOutputClaim, ClipTransitionOutputClaim)
         or type(media_adapter) is not QualifiedAVMediaAdapter
     ):
         raise RetainedAssetError("source_unavailable")

@@ -19,7 +19,10 @@ from comfyui_h3_context.adapters.av_reconstruction_store import (
     AVStoreTransaction,
     PrivateAVReconstructionStore,
 )
-from comfyui_h3_context.adapters.media_subprocess import OwnedOutputLease
+from comfyui_h3_context.adapters.media_subprocess import (
+    OwnedOutputLease,
+    create_output_lease,
+)
 from comfyui_h3_context.adapters.segment_artifact_store import ArtifactStoreError
 from comfyui_h3_context.core.av_reconstruction import (
     AVOperation,
@@ -910,3 +913,117 @@ def test_retirement_frees_quota_only_for_unreferenced_receipts_committed_before_
                     keep_transaction_ids=keep,  # type: ignore[arg-type]
                     completed_before_ms=before,
                 )
+
+
+# The film join makes its copy of the segments' pictures as `artifact.mp4` in the transaction
+# folder. It stays there when it cannot be deleted, or when the process dies while it is written.
+def _film_copy_left(store: PrivateAVReconstructionStore, transaction: AVStoreTransaction) -> Path:
+    staging = create_output_lease(store._transaction_path(transaction), suffix=".mp4")
+    staging.path.write_bytes(b"synthetic-partial-film")
+    return staging.path
+
+
+def _store_enabled(root: Path) -> bool:
+    state = json.loads((root / "store-state.json").read_text(encoding="utf-8"))
+    return cast(bool, state["enabled"])
+
+
+def test_abort_removes_a_film_copy_left_in_the_transaction() -> None:
+    with tempfile.TemporaryDirectory() as temporary:
+        root = Path(temporary) / "private-av-store"
+        store = PrivateAVReconstructionStore(root, policy=_policy(), clock_ms=lambda: 100)
+        transaction = _begin(store)
+        staged = _film_copy_left(store, transaction)
+
+        store.abort(transaction)
+
+        assert not staged.parent.parent.exists()
+        assert _store_enabled(root)
+
+
+def test_commit_removes_a_film_copy_left_in_the_transaction() -> None:
+    payload = b"synthetic-film"
+    receipt = _receipt(payload)
+    with tempfile.TemporaryDirectory() as temporary:
+        root = Path(temporary) / "private-av-store"
+        store = PrivateAVReconstructionStore(root, policy=_policy(), clock_ms=lambda: 100)
+        transaction = _begin(store)
+        lease = store.allocate_output(
+            transaction,
+            handle=receipt.outputs[0].handle,
+            kind=AVOutputKind.RECONSTRUCTION_FULL,
+        )
+        lease.path.write_bytes(payload)
+        staged = _film_copy_left(store, transaction)
+
+        store.commit(
+            transaction,
+            receipt,
+            output_leases=((receipt.outputs[0].handle, lease),),
+        )
+
+        assert not staged.exists()
+        assert store.inspect(receipt).status is AVStoreInspectionStatus.COMPLETE
+        assert _store_enabled(root)
+
+
+def test_recovery_removes_an_expired_transaction_that_holds_a_film_copy() -> None:
+    now = [100]
+    with tempfile.TemporaryDirectory() as temporary:
+        root = Path(temporary) / "private-av-store"
+        store = PrivateAVReconstructionStore(root, policy=_policy(), clock_ms=lambda: now[0])
+        staged = _film_copy_left(store, _begin(store))
+        now[0] = 10_000
+
+        assert store.recover().staging_removed == 1
+        assert not staged.exists()
+
+
+@pytest.mark.parametrize(
+    ("names", "recovery"),
+    (
+        (("artifact.mkv",), "unsafe_recovery_entry"),
+        (("film.mp4",), "unsafe_recovery_entry"),
+        (("artifact.mp4", "artifact.bin"), "recovery_scan_limit"),
+    ),
+)
+def test_a_lease_folder_no_writer_of_the_store_makes_is_still_refused(
+    names: tuple[str, ...], recovery: str
+) -> None:
+    with tempfile.TemporaryDirectory() as temporary:
+        root = Path(temporary) / "private-av-store"
+        store = PrivateAVReconstructionStore(root, policy=_policy(), clock_ms=lambda: 100)
+        transaction = _begin(store)
+        folder = store._transaction_path(transaction) / "h3-media-foreign"
+        folder.mkdir()
+        for name in names:
+            (folder / name).write_bytes(b"foreign")
+
+        with pytest.raises(AVStoreError, match=recovery):
+            store.recover()
+        with pytest.raises(AVStoreError, match="cleanup_failed"):
+            store.abort(transaction)
+
+        assert all((folder / name).read_bytes() == b"foreign" for name in names)
+        assert not _store_enabled(root)
+
+
+def test_a_link_in_a_lease_folder_is_still_refused_and_its_target_kept(
+    tmp_path: Path,
+) -> None:
+    target = tmp_path / "users-file.mp4"
+    target.write_bytes(b"mine")
+    root = tmp_path / "private-av-store"
+    store = PrivateAVReconstructionStore(root, policy=_policy(), clock_ms=lambda: 100)
+    transaction = _begin(store)
+    folder = store._transaction_path(transaction) / "h3-media-linked"
+    folder.mkdir()
+    try:
+        (folder / "artifact.mp4").symlink_to(target)
+    except OSError as exc:
+        pytest.skip(f"file symlinks unavailable: {exc}")
+
+    with pytest.raises(AVStoreError, match="cleanup_failed"):
+        store.abort(transaction)
+
+    assert target.read_bytes() == b"mine"

@@ -15,6 +15,10 @@ from comfyui_h3_context.adapters.media_runtime_resolution import (
     ResolutionState,
     SourceKind,
 )
+from comfyui_h3_context.adapters.media_scratch_session import (
+    close_process_sessions,
+    process_session_root,
+)
 from comfyui_h3_context.adapters.segment_artifact_store import (
     PrivateSegmentArtifactStore,
 )
@@ -173,6 +177,7 @@ def test_the_derivative_generator_is_scoped_to_one_binding(
     tmp_path: Path,
     installed: Callable[[MediaRuntimeManager], None],
     monkeypatch: pytest.MonkeyPatch,
+    request: pytest.FixtureRequest,
 ) -> None:
     from comfyui_h3_context.adapters import authoring_derivative_generator
 
@@ -185,16 +190,22 @@ def test_the_derivative_generator_is_scoped_to_one_binding(
     monkeypatch.setattr(authoring_derivative_generator, "AuthoringDerivativeGenerator", generator)
     manager = manager_for(Resolver(located(tmp_path)), [], [])
     installed(manager)
+    request.addfinalizer(close_process_sessions)
     assert manager.ensure() is not None
 
     first = runtime_module.authorized_authoring_derivative_runtime()
     second = runtime_module.authorized_authoring_derivative_runtime()
 
     assert first is not None and first is second
+    # The generator works inside this process's scratch session, the exact directory the session
+    # module returns for the binding's scratch root, and no longer in the old shared folder.
+    session = process_session_root((tmp_path / "scratch").resolve())
     assert built == [
         {
             "ffmpeg_path": (tmp_path / "bin" / "ffmpeg.exe").resolve(),
             "ffprobe_path": (tmp_path / "bin" / "ffprobe.exe").resolve(),
-            "scratch_root": (tmp_path / "scratch").resolve() / "authoring-derivatives",
+            "scratch_root": session,
         }
     ]
+    old_folder = (tmp_path / "scratch").resolve() / "authoring-derivatives"
+    assert built[0]["scratch_root"] != old_folder

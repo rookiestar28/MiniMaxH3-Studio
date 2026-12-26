@@ -27,6 +27,7 @@ from .native_composition import (
     qualify_native_composition,
 )
 from .native_h3 import NativeH3Wiring, assert_native_h3_wiring_authority
+from .posix_paths import POSIX_ABSOLUTE_PATH
 from .prompt_model_provider import load_prompt_model_catalog
 from .ui_projection import ExecutionCorrelation
 
@@ -56,7 +57,7 @@ _CHILD_PATH = re.compile(
 )
 _SENSITIVE = re.compile(
     r"(?i)(?:https?://|file://|authorization|bearer\s|api[_-]?key|password|secret|"
-    r"token\s*=|sig\s*=|x-amz-|(?:[A-Za-z]:[\\/]|/(?:home|mnt|tmp|var|Users|private)/))"
+    r"token\s*=|sig\s*=|x-amz-|[A-Za-z]:[\\/]|" + POSIX_ABSOLUTE_PATH + r")"
 )
 
 

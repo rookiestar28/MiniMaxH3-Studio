@@ -182,6 +182,9 @@ class _PublicationBridge:
                 released.append(workspace_id)
 
         materialize = TrackedMaterializer(source, workspace_registry=self.sidebar)
+        # What a second project from the same Context is made and imported from.
+        self.source, self.context, self.proposal = source, context, proposal
+        self.materialize = materialize
 
         imported = self.production.import_automatic_plan(
             _request(created, context, proposal),

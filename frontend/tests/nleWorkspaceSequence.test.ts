@@ -12,7 +12,9 @@ import { observeOwnedGraph } from "../src/host/ownedGraphIdentity";
 import { createProductionManagedChildResolver } from "../src/host/productionManagedChildResolver";
 import type { GenerationCanvas } from "../src/host/generationCanvas";
 import { existingManagedHostGraphFixture } from "./support/managedHostGraphFixture";
-import { bindingFixture } from "./support/nleWorkspaceBinding";
+import { bindingFixture, spyActions } from "./support/nleWorkspaceBinding";
+import { NlePlanningSection } from "../src/components/nle/NlePlanningSection";
+import { initialNleReadinessState } from "../src/state/nleWorkspaceState";
 import {
   PLAIN_REASON_TABLES,
   plainReason,
@@ -1080,11 +1082,67 @@ describe("M25-16 planning inside the workspace", () => {
         },
       };
     });
+    // The new project plans the same inputs again: prepare, admit, propose.
+    ctx.planningSend
+      .mockResolvedValueOnce(planningProjection())
+      .mockResolvedValueOnce(
+        planningProjection({ admission_id: "admission_owned" }),
+      )
+      .mockResolvedValueOnce(proposedProjection());
     await ctx.nle.nleCreatePlannedProject();
     expect(ctx.actions.startNewProductionProject).toHaveBeenCalledOnce();
     expect(ctx.session.nleWorkspace.planning).toMatchObject({
-      status: "idle",
+      status: "proposed",
       error: null,
+    });
+  });
+
+  it("keeps the reference-picture choice through the new destination for a refused plan", async () => {
+    //  gate U3: "Create planned project" resets planning after a new Production workspace
+    // (`resetPlanning(planning, {})`); a reset that dropped the choice would turn the still run
+    // back on for the user's next film without a word. The carry is pinned through the real
+    // action, with the workspace identity changing, not through a direct state write.
+    const ctx = subject();
+    ctx.nle.nleSetReferencePicture(false);
+    ctx.planningSend
+      .mockResolvedValueOnce(planningProjection())
+      .mockResolvedValueOnce(
+        planningProjection({ admission_id: "admission_owned" }),
+      )
+      .mockResolvedValueOnce(proposedProjection())
+      .mockRejectedValueOnce(Object.assign(new Error("x"), { status: 409 }));
+    await ctx.nle.nlePrepareContext();
+    await ctx.nle.nleAdmitStoryboard("canonical_optimized_prompt");
+    await ctx.nle.nlePropose();
+    await ctx.nle.nleApproveAndImportPlan();
+    expect(ctx.session.nleWorkspace.planning).toMatchObject({
+      error: "planning_requires_empty_project",
+      referencePicture: false,
+    });
+    const handleOf = () => {
+      const production = ctx.session.productionState;
+      return "projection" in production
+        ? production.projection?.workspaceHandle
+        : undefined;
+    };
+    const handleBefore = handleOf();
+
+    ctx.runProductionIntent.mockImplementationOnce(async () => {
+      ctx.session.productionState = {
+        status: "ready",
+        projection: {
+          ...productionProjection(),
+          workspaceHandle: `pw_${"n".repeat(32)}`,
+          workspaceId: "workspace.new",
+          segments: [],
+        },
+      };
+    });
+    await ctx.nle.nleCreatePlannedProject();
+    expect(handleOf()).not.toBe(handleBefore);
+    expect(ctx.session.nleWorkspace.planning).toMatchObject({
+      error: null,
+      referencePicture: false,
     });
   });
 
@@ -1152,6 +1210,44 @@ describe("M25-16 readiness and managed sequence inside the workspace", () => {
       fp("b"),
     );
     expect(ctx.nle.nleSequenceStartable()).toBe(true);
+  });
+
+  it("starts nothing more from a plan whose film is generated", async () => {
+    const ctx = subject();
+    await planThroughImport(ctx);
+    await ctx.nle.nleRequestReadiness();
+    expect(ctx.nle.nleSequenceStartable()).toBe(true);
+    const production = (overrides: Record<string, unknown>) => {
+      ctx.session.productionState = {
+        status: "ready",
+        projection: productionProjection(fp("a"), overrides),
+      };
+    };
+
+    // The run ends: every segment succeeded and its results are published.
+    production({ run: { state: "succeeded", completed: 1, total: 1 } });
+    expect(ctx.nle.nlePlanAlreadyGenerated()).toBe(true);
+    expect(ctx.nle.nleSequenceStartable()).toBe(false);
+    await ctx.nle.nleRequestReadiness();
+    await ctx.nle.nleStartSequence();
+    expect(ctx.readinessSend).toHaveBeenCalledTimes(1);
+    expect(ctx.actions.startManagedSerialSequence).not.toHaveBeenCalled();
+
+    // A run that failed or was cancelled publishes nothing.
+    for (const state of ["failed", "cancelled"]) {
+      production({
+        run: { state, completed: 0, total: 1 },
+        generation_sequence: null,
+      });
+      expect(ctx.nle.nlePlanAlreadyGenerated(), state).toBe(false);
+      expect(ctx.nle.nleSequenceStartable(), state).toBe(true);
+    }
+
+    // What a new import leaves: no results.
+    production({ generation_sequence: null });
+    expect(ctx.nle.nlePlanAlreadyGenerated()).toBe(false);
+    await ctx.nle.nleRequestReadiness();
+    expect(ctx.readinessSend).toHaveBeenCalledTimes(2);
   });
 
   it("carries the readiness continuation fact into the next plan's join setting", async () => {
@@ -2571,6 +2667,187 @@ describe("a text-only film that runs on its reference card", () => {
     expect(propose[1].reference_route).toEqual(asked);
   });
 
+  // The user's own line about the subject of the picture (the plan's Part B). The wire and the
+  // field have their own tests; these read it through the session, as a user reaches it.
+  describe("the subject line of the reference picture", () => {
+    const proposeOf = (actions: [string, Record<string, unknown>][]) =>
+      actions.filter(([name]) => name === "propose").map(([, body]) => body);
+
+    it("sends the trimmed text inside the route, and the picture still adopts", async () => {
+      const { ctx, actions } = film();
+      ctx.nle.nleSetReferenceSubject("  A tall woman with grey hair  ");
+      await planned(ctx);
+      expect(proposeOf(actions)[0]!.reference_route).toEqual({
+        ...asked,
+        subject_text: "A tall woman with grey hair",
+      });
+      // The picture is made against the host's own files; the text is no file of the host.
+      await ctx.nle.nleApproveAndImportPlan();
+      expect(names(actions).slice(-3)).toEqual([
+        "begin_reference_still",
+        "complete_reference_still",
+        "import_plan",
+      ]);
+    });
+
+    it.each([undefined, "", "   ", "\n"])(
+      "sends today's request, byte for byte, for an empty field %j",
+      async (typed) => {
+        const { ctx, actions } = film();
+        if (typed !== undefined) ctx.nle.nleSetReferenceSubject(typed);
+        await planned(ctx);
+        const route = proposeOf(actions)[0]!.reference_route;
+        expect(route).toStrictEqual(asked);
+        expect(JSON.stringify(route)).toBe(JSON.stringify(asked));
+      },
+    );
+
+    it("is never sent with a plan of cuts", async () => {
+      const { ctx, actions } = film({ joins: "cuts" });
+      ctx.nle.nleSetReferenceSubject("A tall woman");
+      await planned(ctx);
+      expect(proposeOf(actions)[0]).not.toHaveProperty("reference_route");
+    });
+
+    it("is never sent with a Ref2VA plan, which runs on the user's own references", async () => {
+      const { ctx, actions } = film({ mode: "ref2va" });
+      ctx.nle.nleSetReferenceSubject("A tall woman");
+      await planned(ctx);
+      expect(proposeOf(actions)[0]!.reference_route).toEqual({
+        origin: "user_references",
+      });
+    });
+
+    it("is hidden while the reference-picture choice is off, kept in the session, and sent again once the choice is on", async () => {
+      // Gate A1-1 of the picture-choice plan, amendment 1: with the choice off no picture is made and
+      // the line is never sent, so a visible field would tell the user something false.
+      const { ctx, actions } = film();
+      const FIELD = '[data-h3-nle-control="planning.reference_subject"]';
+      const sectionOf = () =>
+        createElement(NlePlanningSection, {
+          locale: "en",
+          planning: ctx.session.nleWorkspace.planning,
+          readiness: initialNleReadinessState,
+          workspaceFingerprint: fp("a"),
+          enabled: true,
+          actions: {
+            ...spyActions(),
+            setSegmentJoins: vi.fn(),
+            setReferencePicture: vi.fn(),
+            setReferenceSubject: vi.fn(),
+          } as never,
+          contextTaskMode: "t2va",
+        });
+      const view = render(sectionOf());
+      const field = () => view.container.querySelector<HTMLInputElement>(FIELD);
+
+      // 1. The choice off: the field is absent.
+      ctx.nle.nleSetReferencePicture(false);
+      view.rerender(sectionOf());
+      expect(field()).toBeNull();
+
+      // 2. Typed with the choice on, then off: absent again, and the proposal carries no subject.
+      ctx.nle.nleSetReferencePicture(true);
+      ctx.nle.nleSetReferenceSubject("A tall woman");
+      view.rerender(sectionOf());
+      expect(field()!.value).toBe("A tall woman");
+      ctx.nle.nleSetReferencePicture(false);
+      view.rerender(sectionOf());
+      expect(field()).toBeNull();
+      expect(ctx.session.nleWorkspace.planning.referenceSubject).toBe(
+        "A tall woman",
+      );
+      await planned(ctx);
+      const off = actions.filter(([name]) => name === "propose")[0]![1];
+      expect(off).not.toHaveProperty("reference_route");
+      expect(JSON.stringify(off)).not.toContain("subject_text");
+
+      // 3. On again: the field shows the kept text and the next proposal sends it.
+      ctx.nle.nleSetReferencePicture(true);
+      view.rerender(sectionOf());
+      expect(field()!.value).toBe("A tall woman");
+      await planned(ctx);
+      const on = actions.filter(([name]) => name === "propose")[1]![1];
+      expect(on.reference_route).toEqual({
+        ...asked,
+        subject_text: "A tall woman",
+      });
+      view.unmount();
+    });
+
+    it("keeps what was typed when the join setting changes", () => {
+      const { ctx } = film();
+      ctx.nle.nleSetReferenceSubject("A tall woman");
+      ctx.nle.nleSetSegmentJoins("cuts");
+      expect(ctx.session.nleWorkspace.planning.referenceSubject).toBe(
+        "A tall woman",
+      );
+    });
+
+    it("cleans the typed text and keeps an edge space for the next word", () => {
+      const { ctx } = film();
+      ctx.nle.nleSetReferenceSubject("A tall\nwoman ");
+      expect(ctx.session.nleWorkspace.planning.referenceSubject).toBe(
+        "A tall woman ",
+      );
+    });
+
+    it("returns a proposed plan to the proposal step when the text changes, and proposes again with the new text", async () => {
+      const { ctx, actions } = film();
+      ctx.nle.nleSetReferenceSubject("A tall woman");
+      await planned(ctx);
+      expect(ctx.session.nleWorkspace.planning.status).toBe("proposed");
+      ctx.nle.nleSetReferenceSubject("A short man");
+      const after = ctx.session.nleWorkspace.planning;
+      // The same invalidation a reviewed row edit makes: the proposal is spent, the admission stays.
+      expect(after.status).toBe("prepared");
+      expect(after.plan).toBeNull();
+      expect(after.cutBoundaries).toEqual([]);
+      expect(after.projection?.admission_id).toBe("admission_owned");
+      await ctx.nle.nlePropose();
+      expect(
+        (proposeOf(actions)[1]!.reference_route as { subject_text: string })
+          .subject_text,
+      ).toBe("A short man");
+    });
+
+    it("also returns the plan to the proposal step when the text is cleared", async () => {
+      const { ctx, actions } = film();
+      ctx.nle.nleSetReferenceSubject("A tall woman");
+      await planned(ctx);
+      ctx.nle.nleSetReferenceSubject("");
+      expect(ctx.session.nleWorkspace.planning.status).toBe("prepared");
+      await ctx.nle.nlePropose();
+      expect(proposeOf(actions)[1]!.reference_route).toStrictEqual(asked);
+    });
+
+    it("leaves the proposal alone when only an edge space changes", async () => {
+      const { ctx } = film();
+      ctx.nle.nleSetReferenceSubject("A tall woman");
+      await planned(ctx);
+      const before = ctx.session.nleWorkspace.planning;
+      ctx.nle.nleSetReferenceSubject("A tall woman ");
+      const after = ctx.session.nleWorkspace.planning;
+      expect(after.status).toBe("proposed");
+      expect(after.plan).toBe(before.plan);
+      expect(after.referenceSubject).toBe("A tall woman ");
+      // The same text again changes nothing at all.
+      ctx.nle.nleSetReferenceSubject("A tall woman ");
+      expect(ctx.session.nleWorkspace.planning).toBe(after);
+    });
+
+    it("keeps an imported plan's Production segments when the text changes afterwards", async () => {
+      const { ctx } = film();
+      ctx.nle.nleSetReferenceSubject("A tall woman");
+      await planned(ctx);
+      await ctx.nle.nleApproveAndImportPlan();
+      const imported = ctx.session.productionState;
+      ctx.nle.nleSetReferenceSubject("A short man");
+      expect(ctx.session.nleWorkspace.planning.status).toBe("prepared");
+      expect(ctx.session.productionState).toBe(imported);
+    });
+  });
+
   it("makes the still before the import and imports the revision that adopted it", async () => {
     const { ctx, actions, queuePrompt } = film();
     await planned(ctx);
@@ -2686,6 +2963,90 @@ describe("a text-only film that runs on its reference card", () => {
     expect(actions.find(([name]) => name === "propose")![1]).not.toHaveProperty(
       "reference_route",
     );
+  });
+
+  describe("when the user turns the reference picture off", () => {
+    // The backend answers a proposal that names no route with a plain plan: no execution member.
+    function plainWithoutRoute(
+      ctx: ReturnType<typeof subject>,
+      actions: [string, Record<string, unknown>][],
+    ) {
+      const send = ctx.planningSend.getMockImplementation()!;
+      ctx.planningSend.mockImplementation((async (
+        ...args: Parameters<typeof send>
+      ) => {
+        const [, action, payload] = args as unknown as [
+          string,
+          string,
+          Record<string, unknown>,
+        ];
+        if (action === "propose" && !("reference_route" in payload)) {
+          actions.push([action, payload]);
+          return projectionOf(2, proposedProjection().proposal as never);
+        }
+        return send(...args);
+      }) as never);
+    }
+
+    it("asks nothing of the host, sends no route and tells nothing, whatever the host would say", async () => {
+      const { ctx, actions, referenceRoute } = film();
+      plainWithoutRoute(ctx, actions);
+      // A host that would refuse the route shows that the choice is read before the host is asked.
+      referenceRoute.mockResolvedValue({
+        route: "other",
+        reason: "still_node_missing",
+      } as never);
+      ctx.nle.nleSetReferencePicture(false);
+      await planned(ctx);
+      expect(referenceRoute).not.toHaveBeenCalled();
+      expect(
+        actions.find(([name]) => name === "propose")![1],
+      ).not.toHaveProperty("reference_route");
+      expect(ctx.session.nleWorkspace.planning).toMatchObject({
+        status: "proposed",
+        referencePicture: false,
+        referenceRouteNotice: null,
+      });
+      expect(
+        ctx.session.nleWorkspace.planning.projection?.proposal,
+      ).not.toHaveProperty("execution");
+    });
+
+    it("imports the plan without making a still", async () => {
+      const { ctx, actions, queuePrompt } = film();
+      plainWithoutRoute(ctx, actions);
+      ctx.nle.nleSetReferencePicture(false);
+      await planned(ctx);
+      await ctx.nle.nleApproveAndImportPlan();
+      expect(names(actions)).not.toContain("begin_reference_still");
+      expect(names(actions).slice(-1)).toEqual(["import_plan"]);
+      expect(queuePrompt).not.toHaveBeenCalled();
+    });
+
+    it("asks for the route again once it is turned back on", async () => {
+      const { ctx, actions, referenceRoute } = film();
+      ctx.nle.nleSetReferencePicture(false);
+      ctx.nle.nleSetReferencePicture(true);
+      await planned(ctx);
+      expect(referenceRoute).toHaveBeenCalledTimes(1);
+      expect(
+        actions.find(([name]) => name === "propose")![1].reference_route,
+      ).toEqual(asked);
+    });
+
+    it("sends a proposal made with the picture back to prepare, so its card plan cannot be imported", async () => {
+      const { ctx } = film();
+      await planned(ctx);
+      expect(
+        ctx.session.nleWorkspace.planning.projection?.proposal?.execution,
+      ).toBeDefined();
+      ctx.nle.nleSetReferencePicture(false);
+      expect(ctx.session.nleWorkspace.planning).toMatchObject({
+        status: "idle",
+        projection: null,
+        referencePicture: false,
+      });
+    });
   });
 
   // The backend holds the first request that names a route, as it does for a plan it cannot run
@@ -3716,5 +4077,254 @@ describe("the question before a longer video replaces the workflow in the tab", 
     expect(sequence(ctx).failure).toBe("canvas_revalidation_unavailable");
     expect(ctx.actions.resumeManagedSerialSequence).not.toHaveBeenCalled();
     expect(ctx.actions.retryManagedSerialSequence).not.toHaveBeenCalled();
+  });
+});
+
+// a longer video leaves one segment's graph on the canvas, and a film from a frame reads it
+// from the user's workflow. The next Start writes that workflow back before anything is read.
+describe("a second Start on the canvas a longer video left", () => {
+  async function host() {
+    const ctx = subject();
+    ctx.expand();
+    await planThroughImport(ctx);
+    await ctx.nle.nleRequestReadiness();
+    const fixture = existingManagedHostGraphFixture({
+      task_mode: "i2va",
+      first_frame_source: "9",
+      user_intent: "synthetic",
+      duration_milliseconds: 8_000,
+      frame_count: 192,
+    });
+    const shellId = Object.entries(fixture.compiled.output).find(
+      ([, value]) =>
+        (value as { class_type?: string }).class_type ===
+        H3_NODE_TYPES.productShell,
+    )![0];
+    const projection = (ctx.session.workspaceState as { projection: object })
+      .projection;
+    const mode = (task_mode: string) =>
+      Object.assign(projection, {
+        task_mode,
+        correlation: { execution_node_id: shellId },
+        reference_candidates: [{ asset_id: "first_frame_1", kind: "image" }],
+      });
+    mode("i2va");
+    const userWorkflow = structuredClone(fixture.workflow) as object;
+    const segment = {
+      nodes: [{ id: 40, type: "Segment", widgets_values: [1] }],
+      links: [],
+    };
+    const tab = {};
+    const shown = { tab };
+    const canvas = { now: structuredClone(userWorkflow), unreadable: false };
+    // The depth of declared writes while the host loads: the configure hook leaves those alone.
+    const declared: number[] = [];
+    const loadGraphData = vi.fn(async (graph: object) => {
+      declared.push(ctx.session.ownedGraphConfigureDepth);
+      canvas.now = structuredClone(graph);
+    });
+    Object.assign(ctx.deps, {
+      app: {
+        graph: {
+          serialize: () => {
+            if (canvas.unreadable) throw new Error("synthetic unreadable");
+            return structuredClone(canvas.now);
+          },
+        },
+        // Only the user's own workflow compiles to the frame's generation.
+        graphToPrompt: vi.fn(async () =>
+          JSON.stringify(canvas.now) === JSON.stringify(userWorkflow)
+            ? fixture.compiled
+            : { output: {}, workflow: {} },
+        ),
+        loadGraphData,
+        extensionManager: {
+          workflow: {
+            get activeWorkflow() {
+              return shown.tab;
+            },
+            openWorkflows: [tab],
+          },
+        },
+      },
+    });
+    ctx.deps.inputGeometryClient = {
+      observe: vi.fn(async () => ({
+        schema: "h3.context.input_geometry.receipt.v2",
+        receipt_handle: `ig_${"a".repeat(40)}`,
+        source_fingerprint: fp("8"),
+      })),
+    };
+    const started = ctx.actions
+      .startManagedSerialSequence as unknown as ReturnType<typeof vi.fn>;
+    started.mockImplementation(
+      async (_intent: unknown, bindings: { onChildQueued?: () => void }) => {
+        canvas.now = structuredClone(segment);
+        bindings.onChildQueued?.();
+      },
+    );
+    /** The film is over: the pane offers Generate again. */
+    const finished = () => {
+      ctx.session.nleWorkspace = Object.freeze({
+        ...ctx.session.nleWorkspace,
+        sequence: Object.freeze({
+          ...ctx.session.nleWorkspace.sequence,
+          ui: "idle" as const,
+          failure: null,
+        }),
+      });
+    };
+    return {
+      ctx,
+      canvas,
+      declared,
+      finished,
+      loadGraphData,
+      mode,
+      segment,
+      shown,
+      started,
+      userWorkflow,
+    };
+  }
+
+  it("writes the user's workflow back before it reads the frame, and starts as the first time", async () => {
+    const run = await host();
+    await generate(run.ctx);
+    expect(run.loadGraphData).not.toHaveBeenCalled();
+    run.finished();
+    await generate(run.ctx);
+
+    expect(run.loadGraphData).toHaveBeenCalledOnce();
+    expect(run.loadGraphData.mock.calls[0]![0]).toEqual(run.userWorkflow);
+    expect(run.declared).toEqual([1]);
+    expect(run.ctx.session.ownedGraphConfigureDepth).toBe(0);
+    expect(run.started).toHaveBeenCalledTimes(2);
+    expect(run.started.mock.calls[1]![0]).toMatchObject({
+      sequenceTaskMode: "i2va",
+    });
+  });
+
+  it("writes nothing over a canvas the user changed after the film", async () => {
+    const run = await host();
+    await generate(run.ctx);
+    run.finished();
+    run.canvas.now = {
+      ...run.segment,
+      nodes: [{ ...run.segment.nodes[0]!, widgets_values: [2] }],
+    };
+    await generate(run.ctx);
+
+    expect(run.loadGraphData).not.toHaveBeenCalled();
+    expect(run.started).toHaveBeenCalledOnce();
+    expect(run.ctx.session.nleWorkspace.sequence.failure).toMatch(
+      /^sequence_media_/,
+    );
+  });
+
+  it("writes the workflow back for a film from references", async () => {
+    const run = await host();
+    await generate(run.ctx);
+    run.finished();
+    run.mode("ref2va");
+    await generate(run.ctx);
+
+    expect(run.loadGraphData).toHaveBeenCalledOnce();
+    expect(run.loadGraphData.mock.calls[0]![0]).toEqual(run.userWorkflow);
+  });
+
+  it("writes the workflow back for a film that continues the user's own video", async () => {
+    const run = await host();
+    await generate(run.ctx);
+    run.finished();
+    run.mode("t2va");
+    const view = run.ctx.session.nleWorkspace;
+    run.ctx.session.nleWorkspace = Object.freeze({
+      ...view,
+      planning: Object.freeze({
+        ...view.planning,
+        projection: Object.freeze({
+          ...view.planning.projection!,
+          opening_source: {} as never,
+        }),
+      }),
+    });
+    await generate(run.ctx);
+
+    expect(run.loadGraphData).toHaveBeenCalledOnce();
+    expect(run.loadGraphData.mock.calls[0]![0]).toEqual(run.userWorkflow);
+  });
+
+  it("leaves a text film's canvas alone and still holds the workflow for the next frame film", async () => {
+    const run = await host();
+    await generate(run.ctx);
+    run.finished();
+    run.mode("t2va");
+    await generate(run.ctx);
+    expect(run.loadGraphData).not.toHaveBeenCalled();
+    run.finished();
+    run.mode("i2va");
+    await generate(run.ctx);
+
+    expect(run.loadGraphData).toHaveBeenCalledOnce();
+    expect(run.loadGraphData.mock.calls[0]![0]).toEqual(run.userWorkflow);
+  });
+
+  it("keeps nothing from another tab that is shown when the canvas would be read", async () => {
+    const run = await host();
+    run.mode("t2va");
+    const pressedOn = run.shown.tab;
+    // The user switches tabs while the replace question is open.
+    const pressed = run.ctx.nle.nleStartSequence();
+    run.shown.tab = {};
+    run.ctx.nle.nleAnswerReplaceQuestion(true);
+    await pressed;
+    expect(
+      (run.started.mock.calls[0]![1] as { onChildQueued?: () => void })
+        .onChildQueued,
+    ).toBeUndefined();
+
+    run.shown.tab = pressedOn;
+    run.finished();
+    run.mode("i2va");
+    await generate(run.ctx);
+    expect(run.loadGraphData).not.toHaveBeenCalled();
+  });
+
+  it("does not stop a generation when the canvas cannot be read as its prompt is queued", async () => {
+    const run = await host();
+    let thrown: unknown;
+    run.started.mockImplementationOnce(
+      async (_intent: unknown, bindings: { onChildQueued?: () => void }) => {
+        run.canvas.now = structuredClone(run.segment);
+        run.canvas.unreadable = true;
+        try {
+          bindings.onChildQueued?.();
+        } catch (error) {
+          thrown = error;
+        }
+        run.canvas.unreadable = false;
+      },
+    );
+    await generate(run.ctx);
+    expect(thrown).toBeUndefined();
+
+    run.finished();
+    await generate(run.ctx);
+    expect(run.loadGraphData).not.toHaveBeenCalled();
+  });
+
+  it("starts nothing when the workflow cannot be written back", async () => {
+    const run = await host();
+    await generate(run.ctx);
+    run.finished();
+    run.loadGraphData.mockRejectedValueOnce(new Error("synthetic"));
+    await generate(run.ctx);
+
+    expect(run.started).toHaveBeenCalledOnce();
+    expect(run.ctx.session.nleWorkspace.sequence).toMatchObject({
+      ui: "idle",
+      failure: "canvas_not_restored",
+    });
   });
 });

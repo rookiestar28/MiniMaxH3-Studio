@@ -701,6 +701,19 @@ class TheCompatibilityRetentionIsAnExactPolicyTests(unittest.TestCase):
                 with self.assertRaisesRegex(relocate.RelocationError, "compatibility"):
                     relocate.selected_paths()
 
+    def test_a_changed_byte_of_the_retained_qualification_refuses(self) -> None:
+        name = "authoring_renderer_qualification_v1.json"
+        path = f"{PACKAGED}/{name}"
+        reader = ("scripts/nle_semantic_conformance.py",)
+        rows = [*DEFAULT_ROWS, _row(name, "tooling_or_evidence_only", reader)]
+        files = {path: (REPO_ROOT / path).read_bytes().decode("utf-8")}
+        with temporary_repository(files, rows) as root:
+            self.assertNotIn(path, relocate.selected_paths())
+            target = root / path
+            target.write_bytes(target.read_bytes().replace(b"h3", b"x3", 1))
+            with self.assertRaisesRegex(relocate.RelocationError, "compatibility"):
+                relocate.selected_paths()
+
     def test_linked_file_or_ancestor_cannot_claim_compatibility_retention(self) -> None:
         for relative in (self.PATH, PACKAGED):
             with (

@@ -103,6 +103,78 @@ describe("asking for the route at a proposal", () => {
     expect(probe).not.toHaveBeenCalled();
   });
 
+  it("asks nothing, and tells nothing, when the user turned the picture off, whatever the host would say", async () => {
+    const { module, probe } = route({
+      probe: vi.fn(async () => ({
+        route: "other" as const,
+        reason: "still_node_missing" as const,
+      })),
+    });
+    expect(
+      await module.requestFor({
+        segmentJoins: "continuous",
+        continuationUnavailable: null,
+        taskMode: "t2va",
+        referencePicture: false,
+      }),
+    ).toEqual({ request: undefined, notice: null });
+    // The host is not read at all, so no reason can reach a user who declined the picture.
+    expect(probe).not.toHaveBeenCalled();
+  });
+
+  it("asks as before when the picture is on, or the choice is not given", async () => {
+    for (const referencePicture of [true, undefined]) {
+      const { module, probe } = route();
+      expect(
+        await module.requestFor({
+          segmentJoins: "continuous",
+          continuationUnavailable: null,
+          taskMode: "t2va",
+          ...(referencePicture === undefined ? {} : { referencePicture }),
+        }),
+      ).toEqual({ request, notice: null });
+      expect(probe).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it.each([true, false])(
+    "gives a plan of the user's own references its request when the picture is %s",
+    async (referencePicture) => {
+      const { module, probe } = route();
+      expect(
+        await module.requestFor({
+          segmentJoins: "continuous",
+          continuationUnavailable: null,
+          taskMode: "ref2va",
+          referencePicture,
+        }),
+      ).toEqual({ request: { origin: "user_references" }, notice: null });
+      expect(probe).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    ["cuts", "t2va", true],
+    ["cuts", "t2va", false],
+    ["continuous", "i2va", false],
+    ["continuous", "fl2va", false],
+    ["continuous", "l2va", false],
+  ] as const)(
+    "asks nothing, and tells nothing, for joins %s in mode %s with the picture %s",
+    async (segmentJoins, taskMode, referencePicture) => {
+      const { module, probe } = route();
+      expect(
+        await module.requestFor({
+          segmentJoins,
+          continuationUnavailable: null,
+          taskMode,
+          referencePicture,
+        }),
+      ).toEqual({ request: undefined, notice: null });
+      expect(probe).not.toHaveBeenCalled();
+    },
+  );
+
   it.each(["i2va", "fl2va", "l2va", ""])(
     "asks nothing, and tells nothing, for a plan of mode %j",
     async (taskMode) => {
@@ -258,5 +330,104 @@ describe("making the still before the import", () => {
     // The cancel must reach the backend even though the run's own signal is aborted.
     const cancel = signals.at(-1);
     expect(cancel === undefined || cancel.aborted === false).toBe(true);
+  });
+});
+
+describe("the user's subject text in the request", () => {
+  const ask = (
+    module: ReturnType<typeof route>["module"],
+    subjectText: string | undefined,
+    plan: { taskMode?: string; segmentJoins?: "continuous" | "cuts" } = {},
+  ) =>
+    module.requestFor({
+      segmentJoins: plan.segmentJoins ?? "continuous",
+      continuationUnavailable: null,
+      taskMode: plan.taskMode ?? "t2va",
+      subjectText,
+    });
+
+  it("adds the trimmed text to the text-only request", async () => {
+    const { module } = route();
+    expect(await ask(module, "  A tall woman with grey hair  ")).toEqual({
+      request: { ...request, subject_text: "A tall woman with grey hair" },
+      notice: null,
+    });
+  });
+
+  it.each([undefined, "", "   ", "\u00a0", "\n"])(
+    "sends exactly the probe's request for an empty field %j",
+    async (subjectText) => {
+      const { module } = route();
+      const asked = await ask(module, subjectText);
+      expect(asked).toEqual({ request, notice: null });
+      expect(asked.request).not.toHaveProperty("subject_text");
+    },
+  );
+
+  it("never adds it to the user-reference route, a plan of cuts or another mode", async () => {
+    const { module, probe } = route();
+    expect(await ask(module, "x", { taskMode: "ref2va" })).toEqual({
+      request: { origin: "user_references" },
+      notice: null,
+    });
+    expect(await ask(module, "x", { segmentJoins: "cuts" })).toEqual({
+      request: undefined,
+      notice: null,
+    });
+    expect(await ask(module, "x", { taskMode: "i2va" })).toEqual({
+      request: undefined,
+      notice: null,
+    });
+    expect(probe).not.toHaveBeenCalled();
+  });
+
+  it("does not tell the probe about the text: it is not a file of the host", async () => {
+    const { module, probe } = route();
+    await ask(module, "A tall woman");
+    expect(probe).toHaveBeenCalledWith({
+      modelFiles: AUTOMATIC_MODEL_FILES,
+      setting: GENERATION_STEPS_DEFAULT,
+      continuationAvailable: true,
+    });
+  });
+
+  it("never sends a text the codec would refuse", async () => {
+    const { module } = route();
+    const asked = await ask(module, "x".repeat(900));
+    expect(asked.request).toHaveProperty("subject_text");
+    expect(
+      Array.from((asked.request as { subject_text: string }).subject_text)
+        .length,
+    ).toBe(400);
+  });
+
+  it("makes the still for a request that carried the text, against the host's own files", async () => {
+    const send = vi.fn(async (_id: string, action: string) =>
+      action === "begin_reference_still"
+        ? projection({ still_run: members.still_run })
+        : projection({ card_file: members.card_file }),
+    );
+    const { module, deps } = route({ send });
+    await ask(module, "A tall woman");
+    // IMPORTANT: the picture is made after the proposal, and the files are compared with the ones
+    // the proposal asked with. The text is not one of them; if it were compared, every film with a
+    // subject line would end its picture as "files changed".
+    const outcome = await module.makeStill(
+      projection({
+        execution: {
+          schema: "h3.context.sequence_execution_descriptor.v1",
+          execution_mode: "ref2va",
+          origin: "text_only",
+          card: {
+            state: "pending",
+            recipe_key: digest("c"),
+            receipt_fingerprint: null,
+          },
+        },
+      }),
+      new AbortController().signal,
+    );
+    expect(outcome.status).toBe("ready");
+    expect(deps.queue).toHaveBeenCalledTimes(1);
   });
 });

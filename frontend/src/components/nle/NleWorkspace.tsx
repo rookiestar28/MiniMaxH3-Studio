@@ -58,6 +58,7 @@ import { NleAuthoringAssetBin } from "./NleAuthoringAssetBin";
 import { NleEmptyTimelineDrop } from "./NleEmptyTimelineDrop";
 import { NleMediaBin } from "./NleMediaBin";
 import { NleMonitor } from "./NleMonitor";
+import { NleReferencePreparing } from "./NleReferencePreparing";
 import { NleSequencePanel } from "./NleSequencePanel";
 import { NleShell } from "./NleShell";
 import {
@@ -71,6 +72,7 @@ import {
 } from "./nleTimelineTools";
 import { NleTextBin } from "./NleTextBin";
 import { fill, nleCopy } from "./nleCopy";
+import { unusableSourceEntries } from "./nleMediaBinModel";
 import type { NleMonitorStatusChannel } from "./nleMonitorChannel";
 import type { NleWorkspaceBinding } from "./nleWorkspaceBinding";
 import { build, type TransformWire } from "./nleCommandBuilders";
@@ -261,6 +263,14 @@ export function NleWorkspace({
   const text = nleCopy(locale);
   const projection =
     "projection" in authoring ? authoring.projection : undefined;
+  // D17a: the sources the projection marks not usable, for the media bin to list with their reason.
+  const unusableSources = useMemo(
+    () =>
+      projection === undefined
+        ? undefined
+        : unusableSourceEntries(projection.reference.sources),
+    [projection],
+  );
   const history =
     "timelineHistory" in authoring ? authoring.timelineHistory : undefined;
   const historyV2 =
@@ -324,6 +334,10 @@ export function NleWorkspace({
       ? historyV2.rejection
       : (history?.rejection ?? null);
   const timelineAttempt = useRef<TimelineRebaseAttempt | null>(null);
+  const transition =
+    actions.clipTransition?.check === undefined
+      ? undefined
+      : { ...actions.clipTransition, state: state.clipTransition };
   // IMPORTANT: every edit surface, including both bins, must use this capture seam. Bypassing it
   // lets a later nonrebasable conflict retain and offer an unrelated older rejected attribute edit.
   const timelineIntent = useCallback(
@@ -774,6 +788,7 @@ export function NleWorkspace({
                   authoring.status === "loading"
                 }
                 lead={importControl}
+                unusableSources={unusableSources}
                 onIntent={timelineIntent}
               />
             ) : snapshot !== undefined ? (
@@ -869,6 +884,16 @@ export function NleWorkspace({
               </span>
             )}
           </p>
+          {authoring.status === "pending" &&
+          authoring.preparing !== undefined ? (
+            <NleReferencePreparing
+              locale={locale}
+              preparing={authoring.preparing}
+              onCancel={() =>
+                void timelineIntent({ action: "cancel_reference_conversion" })
+              }
+            />
+          ) : null}
           {authoringV2 !== undefined ? (
             <>
               {historyV2 === undefined ? null : (
@@ -987,6 +1012,7 @@ export function NleWorkspace({
               authoring={authoring}
               onIntent={timelineIntent}
               retention={binding.retention}
+              transition={transition}
             />
           ) : (
             <p className="h3-nle-note h3-hint" lang={locale}>

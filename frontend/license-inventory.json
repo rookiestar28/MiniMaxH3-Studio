@@ -87,7 +87,7 @@
     "license": "MIT",
     "name": "@oxc-project/types",
     "source": "installed_package_metadata",
-    "version": "0.143.0"
+    "version": "0.156.0"
   },
   {
     "license": "Apache-2.0",
@@ -97,87 +97,93 @@
   },
   {
     "license": "MIT",
+    "name": "@rolldown/binding-android-arm-eabi",
+    "source": "qualified_platform_family",
+    "version": "1.2.18"
+  },
+  {
+    "license": "MIT",
     "name": "@rolldown/binding-android-arm64",
     "source": "qualified_platform_family",
-    "version": "1.2.3"
+    "version": "1.2.18"
   },
   {
     "license": "MIT",
     "name": "@rolldown/binding-darwin-arm64",
     "source": "qualified_platform_family",
-    "version": "1.2.3"
+    "version": "1.2.18"
   },
   {
     "license": "MIT",
     "name": "@rolldown/binding-darwin-x64",
     "source": "qualified_platform_family",
-    "version": "1.2.3"
+    "version": "1.2.18"
   },
   {
     "license": "MIT",
     "name": "@rolldown/binding-freebsd-x64",
     "source": "qualified_platform_family",
-    "version": "1.2.3"
+    "version": "1.2.18"
   },
   {
     "license": "MIT",
     "name": "@rolldown/binding-linux-arm-gnueabihf",
     "source": "qualified_platform_family",
-    "version": "1.2.3"
+    "version": "1.2.18"
   },
   {
     "license": "MIT",
     "name": "@rolldown/binding-linux-arm64-gnu",
     "source": "qualified_platform_family",
-    "version": "1.2.3"
+    "version": "1.2.18"
   },
   {
     "license": "MIT",
     "name": "@rolldown/binding-linux-arm64-musl",
     "source": "qualified_platform_family",
-    "version": "1.2.3"
+    "version": "1.2.18"
   },
   {
     "license": "MIT",
     "name": "@rolldown/binding-linux-ppc64-gnu",
     "source": "qualified_platform_family",
-    "version": "1.2.3"
+    "version": "1.2.18"
   },
   {
     "license": "MIT",
     "name": "@rolldown/binding-linux-s390x-gnu",
     "source": "qualified_platform_family",
-    "version": "1.2.3"
+    "version": "1.2.18"
   },
   {
     "license": "MIT",
     "name": "@rolldown/binding-linux-x64-gnu",
     "source": "qualified_platform_family",
-    "version": "1.2.3"
+    "version": "1.2.18"
   },
   {
     "license": "MIT",
     "name": "@rolldown/binding-linux-x64-musl",
     "source": "qualified_platform_family",
-    "version": "1.2.3"
+    "version": "1.2.18"
   },
   {
     "license": "MIT",
     "name": "@rolldown/binding-openharmony-arm64",
     "source": "qualified_platform_family",
-    "version": "1.2.3"
+    "version": "1.2.18"
   },
   {
     "license": "MIT",
     "name": "@rolldown/binding-win32-arm64-msvc",
     "source": "qualified_platform_family",
-    "version": "1.2.3"
+    "version": "1.2.18"
   },
   {
     "license": "MIT",
     "name": "@rolldown/binding-win32-x64-msvc",
     "source": "installed_package_metadata",
-    "version": "1.2.3"
+    "version": "1.2.18"
   },
   {
     "license": "MIT",
@@ -381,43 +387,43 @@
     "license": "MIT",
     "name": "@vitest/expect",
     "source": "installed_package_metadata",
-    "version": "4.1.10"
+    "version": "4.1.12"
   },
   {
     "license": "MIT",
     "name": "@vitest/mocker",
     "source": "installed_package_metadata",
-    "version": "4.1.10"
+    "version": "4.1.12"
   },
   {
     "license": "MIT",
     "name": "@vitest/pretty-format",
     "source": "installed_package_metadata",
-    "version": "4.1.10"
+    "version": "4.1.12"
   },
   {
     "license": "MIT",
     "name": "@vitest/runner",
     "source": "installed_package_metadata",
-    "version": "4.1.10"
+    "version": "4.1.12"
   },
   {
     "license": "MIT",
     "name": "@vitest/snapshot",
     "source": "installed_package_metadata",
-    "version": "4.1.10"
+    "version": "4.1.12"
   },
   {
     "license": "MIT",
     "name": "@vitest/spy",
     "source": "installed_package_metadata",
-    "version": "4.1.10"
+    "version": "4.1.12"
   },
   {
     "license": "MIT",
     "name": "@vitest/utils",
     "source": "installed_package_metadata",
-    "version": "4.1.10"
+    "version": "4.1.12"
   },
   {
     "license": "MIT",
@@ -507,7 +513,7 @@
     "license": "BSD-2-Clause",
     "name": "entities",
     "source": "installed_package_metadata",
-    "version": "8.0.0"
+    "version": "9.0.0"
   },
   {
     "license": "MIT",
@@ -681,7 +687,7 @@
     "license": "MIT",
     "name": "parse5",
     "source": "installed_package_metadata",
-    "version": "8.0.1"
+    "version": "8.1.1"
   },
   {
     "license": "MIT",
@@ -765,7 +771,7 @@
     "license": "MIT",
     "name": "rolldown",
     "source": "installed_package_metadata",
-    "version": "1.2.3"
+    "version": "1.2.18"
   },
   {
     "license": "ISC",
@@ -789,7 +795,7 @@
     "license": "BSD-3-Clause",
     "name": "source-map-js",
     "source": "installed_package_metadata",
-    "version": "1.2.1"
+    "version": "1.2.2"
   },
   {
     "license": "MIT",
@@ -867,7 +873,7 @@
     "license": "MIT",
     "name": "undici",
     "source": "installed_package_metadata",
-    "version": "8.10.0"
+    "version": "8.12.2"
   },
   {
     "license": "MIT",
@@ -879,13 +885,13 @@
     "license": "MIT",
     "name": "vite",
     "source": "installed_package_metadata",
-    "version": "8.2.1"
+    "version": "8.2.6"
   },
   {
     "license": "MIT",
     "name": "vitest",
     "source": "installed_package_metadata",
-    "version": "4.1.10"
+    "version": "4.1.12"
   },
   {
     "license": "MIT",

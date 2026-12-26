@@ -123,6 +123,38 @@ describe("M25-29 dedicated import client", () => {
     }
   });
 
+  it("maps a refusal that now carries a reason body from its status alone, never reading the body", async () => {
+    // The authoring route answers a typed refusal with a small body; this client ignores it.
+    for (const [status, code] of [
+      [404, "workspace_unavailable"],
+      [410, "workspace_gone"],
+      [422, "ineligible_or_unsupported"],
+      [429, "editor_capacity"],
+    ] as const) {
+      let read = 0;
+      const subject = createProductionAuthoringImportClient({
+        async fetchApi() {
+          return {
+            ok: false,
+            status,
+            json: async () => {
+              read += 1;
+              return {
+                schema: "h3.context.authoring_workbench.refusal.v1",
+                code: "capacity",
+              };
+            },
+          };
+        },
+      });
+      const failure = await subject.send(importRequest()).catch((e) => e);
+      expect(failure).toBeInstanceOf(ProductionAuthoringImportError);
+      expect(failure.code).toBe(code);
+      expect(failure.status).toBe(status);
+      expect(read).toBe(0);
+    }
+  });
+
   it("treats transport failure and abort as unknown outcomes, never as refusals", async () => {
     const { client: subject } = client(async () => {
       throw new Error("network down");

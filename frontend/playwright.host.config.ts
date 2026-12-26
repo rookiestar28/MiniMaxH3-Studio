@@ -3,6 +3,16 @@ import { defineConfig } from "@playwright/test";
 export default defineConfig({
   testDir: "tests/e2e",
   testMatch: "journeys/host/*.spec.ts",
+  // The Linux journeys need inputs only their own runner supplies, so a general host run never
+  // collects them. The runner names a phase, which makes the config collect that journey.
+  testIgnore: [
+    ...(process.env.H3_CONTEXT_R6_PHASE === undefined
+      ? ["journeys/host/linuxMediaToolsHost.spec.ts"]
+      : []),
+    ...(process.env.H3_CONTEXT_LINUX_MATRIX_PHASE === undefined
+      ? ["journeys/host/linuxSuppliedHostMatrix.spec.ts"]
+      : []),
+  ],
   outputDir: process.env.H3_CONTEXT_PLAYWRIGHT_OUTPUT ?? "test-results-host",
   fullyParallel: false,
   retries: 0,

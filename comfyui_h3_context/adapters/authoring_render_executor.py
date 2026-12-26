@@ -24,6 +24,7 @@ from .authoring_render_process import (
     PinnedRenderExecutable,
     ProcessControl,
     RenderProcessError,
+    RenderProcessResult,
     WindowsRenderProcessSession,
     _guard,
     _kernel,
@@ -375,6 +376,13 @@ def run_prepared_render(
     from .authoring_render_graph import build_render_graph
 
     _guard(control)
+    if sys.platform == "linux":
+        from .posix_render_job import run_staged_render
+
+        run_staged_render(
+            plan=plan, prepared=prepared, renderer=renderer, session=session, control=control
+        )
+        return
     if (
         type(prepared) is not PreparedRenderAssets
         or type(renderer) is not PinnedRenderExecutable
@@ -388,13 +396,7 @@ def run_prepared_render(
         raise RenderProcessError("process_failed")
     graph_bytes = program.filter_graph.encode("utf-8")
     graph_path = stage.write_input(graph_bytes, suffix=".ffgraph")
-    fingerprints = {row.path: row.staged_fingerprint for row in prepared.media}
-    for text in prepared.texts:
-        fingerprints[text.text_path] = text.text_fingerprint
-        fingerprints[text.font_path] = text.font_fingerprint
-        for path, fingerprint in text.lines:
-            if path is not None:
-                fingerprints[path] = fingerprint
+    fingerprints = _prepared_fingerprints(prepared)
     fingerprints[graph_path] = "sha256:" + hashlib.sha256(graph_bytes).hexdigest()
     with _pin_stage_inputs(stage, fingerprints, control):
         measured = session.run(
@@ -404,22 +406,41 @@ def run_prepared_render(
             control=control,
             check_staging=stage.check_budget,
         )
-        if (
-            measured.exit_code
-            or measured.diagnostic_bytes
-            or measured.stdout
-            or measured.active_processes
-            or not measured.limits_verified
-        ):
+        _require_rendered_output(measured, stage, control)
+
+
+def _prepared_fingerprints(prepared: PreparedRenderAssets) -> dict[Path, str]:
+    """Every prepared file the tool reads, with the digest it was staged with."""
+    fingerprints = {row.path: row.staged_fingerprint for row in prepared.media}
+    for text in prepared.texts:
+        fingerprints[text.text_path] = text.text_fingerprint
+        fingerprints[text.font_path] = text.font_fingerprint
+        for path, fingerprint in text.lines:
+            if path is not None:
+                fingerprints[path] = fingerprint
+    return fingerprints
+
+
+def _require_rendered_output(
+    measured: RenderProcessResult, stage: RenderStage, control: ProcessControl
+) -> None:
+    """Accept one finished render only from a quiet, verified run that left one plain file."""
+    if (
+        measured.exit_code
+        or measured.diagnostic_bytes
+        or measured.stdout
+        or measured.active_processes
+        or not measured.limits_verified
+    ):
+        raise RenderProcessError("process_failed")
+    _guard(control)
+    stage.check_budget()
+    try:
+        output = validate_regular_file(
+            stage.output_path, maximum_bytes=stage._store._limits.max_output_bytes
+        )
+        metadata = _native_io_path(output).stat()
+        if metadata.st_size == 0 or metadata.st_nlink != 1:
             raise RenderProcessError("process_failed")
-        _guard(control)
-        stage.check_budget()
-        try:
-            output = validate_regular_file(
-                stage.output_path, maximum_bytes=stage._store._limits.max_output_bytes
-            )
-            metadata = _native_io_path(output).stat()
-            if metadata.st_size == 0 or metadata.st_nlink != 1:
-                raise RenderProcessError("process_failed")
-        except (OSError, UnsafePathError):
-            raise RenderProcessError("process_failed") from None
+    except (OSError, UnsafePathError):
+        raise RenderProcessError("process_failed") from None

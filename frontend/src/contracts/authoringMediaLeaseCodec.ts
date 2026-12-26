@@ -1,4 +1,5 @@
 import { inertImmutable, sha256Text } from "./canonicalFingerprint";
+import { MAX_LANDMARKS_PER_ASSET } from "./compositionCodec";
 import {
   NLE_AUTHORING_PROFILE_ID,
   NLE_AUTHORING_SCHEMA,
@@ -405,13 +406,13 @@ export function encodeAuthoringMediaLeaseRequest(
       const sourceStartFrame = integer(
         wire.sourceStartFrame,
         0,
-        511,
+        MAX_LANDMARKS_PER_ASSET - 1,
         "sourceStartFrame",
       );
       const sourceEndFrame = integer(
         wire.sourceEndFrame,
         1,
-        512,
+        MAX_LANDMARKS_PER_ASSET,
         "sourceEndFrame",
       );
       if (sourceStartFrame >= sourceEndFrame)
@@ -480,18 +481,18 @@ export function encodeAuthoringMediaLeaseRequest(
       derivativeKind !== "audio_peaks"
     )
       throw new Error("derivativeKind is invalid for asset scope");
-    // CRITICAL: full-source leases must admit the composition's 512 timing rows; a 64-frame
-    // mirror rejects valid Production originals before fetch. Byte and lease quotas stay separate.
+    // CRITICAL: full-source leases must admit the composition's timing rows (the asset bound); a
+    // narrower mirror rejects valid sources before fetch. Byte and lease quotas stay separate.
     const sourceStartFrame = integer(
       wire.sourceStartFrame,
       0,
-      511,
+      MAX_LANDMARKS_PER_ASSET - 1,
       "sourceStartFrame",
     );
     const sourceEndFrame = integer(
       wire.sourceEndFrame,
       1,
-      512,
+      MAX_LANDMARKS_PER_ASSET,
       "sourceEndFrame",
     );
     if (sourceStartFrame >= sourceEndFrame)

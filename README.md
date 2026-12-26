@@ -18,6 +18,29 @@ implementation.
 
 <details>
 
+<summary><strong>1.5.0 — Linux media tools and longer videos from your own video</strong></summary>
+
+- The Clip editor can generate a transition between two clips. See
+  [Generate a transition between two clips](#generate-a-transition-between-two-clips).
+- The media tools, the Clip editor and longer-video assembly now work
+  on Linux x86-64 and ARM64, and so does the final video render.
+  On Windows ARM64 the media tools, the Clip editor and longer-video assembly are offered, and the
+  final video render was tested on a hosted ARM64 virtual machine without a graphics card. ComfyUI
+  itself has not been run on a Windows ARM64 computer for this release, and local perception is not
+  available there yet.
+  See [Media tools](#media-tools) for the exact build of each platform.
+- A longer video can go on from the end of a video you already have. See
+  [Start from a video of your own](#start-from-a-video-of-your-own).
+- A longer video no longer pauses after fifteen minutes and can carry a model-only LoRA or a sigma
+  shift you added; an **Original size (24 fps)** film keeps its segments' pictures as they are.
+- In Text to Video longer videos you choose whether a reference picture is made, and you can
+  describe its subject.
+- The Clip editor reads more reference videos, up to 1,800 frames, and lists the ones it cannot use.
+
+</details>
+
+<details>
+
 <summary><strong>1.4.9 — Access over a local network, long requests and unsaved work</strong></summary>
 
 - When you open ComfyUI over plain HTTP at a LAN address, rendering, title presets, Clip editor
@@ -337,12 +360,14 @@ implementation.
   - [Timeline](#timeline)
   - [Keyboard shortcuts](#keyboard-shortcuts)
   - [Inspector](#inspector)
+  - [Generate a transition between two clips](#generate-a-transition-between-two-clips)
   - [Preview monitor](#preview-monitor)
   - [Render the final video](#render-the-final-video)
   - [Keeping your work](#keeping-your-work)
 - [Longer videos](#longer-videos)
   - [Plan in Production](#plan-in-production)
   - [Continuous joins](#continuous-joins)
+  - [Start from a video of your own](#start-from-a-video-of-your-own)
   - [Write a storyboard script](#write-a-storyboard-script)
   - [Generate and assemble in the editor](#generate-and-assemble-in-the-editor)
 - [Canvas nodes](#canvas-nodes)
@@ -374,17 +399,17 @@ implementation.
 - **Production workbench.** Collect generated clips as segments of a project; reorder, replace or
   regenerate them, preview them and pick which ones to edit.
 - **Longer videos.** Plan a 4 to 60 second video as a storyboard, generate its segments one after
-  another and join them.
+  another and join them. A longer video can also go on from the end of a video of your own.
 - **Built-in editor.** Arrange clips on up to eight tracks, trim and split, add text, picture and
-  video overlays, adjust position, crop, colour, transitions and each clip's volume and fades, then
-  render and download an MP4.
+  video overlays, adjust position, crop, colour, transitions and each clip's volume and fades,
+  generate a transition between two clips, then render and download an MP4.
 - **Optional assisted authoring.** Ask Ollama or Gemini to suggest prompt improvements; you accept
   or reject every suggestion. OpenAI and Anthropic connections support model discovery and
   readiness checks.
 - **Project files and optional recovery.** Save accepted editable work to `.h3proj` files. On a
   qualified local Windows or Linux host, opt in to metadata or draft recovery. Retaining verified
-  generated clips uses the Windows media tools. Exported projects do not embed media or execution
-  permissions.
+  generated clips uses the media tools on Windows x64 or Linux (x86-64 or ARM64). Exported projects
+  do not embed media or execution permissions.
 - **Three languages.** English, Traditional Chinese and Simplified Chinese.
 
 Public source and Registry packages include the test suites and their support files. See
@@ -396,17 +421,22 @@ Public source and Registry packages include the test suites and their support fi
 
 - **ComfyUI** with its native MiniMax H3 nodes (`MiniMaxH3ImageToVideo`,
   `MiniMaxH3ReferenceToVideo`), the official `video_minimax_h3_*` workflow templates and a frontend
-  that supports sidebar extensions. Python 3.10 or newer. Longer videos in the frame modes also
-  use the native `MiniMaxH3AddGuide` node.
+  that supports sidebar extensions. Python 3.10 or newer. Continuous joins, generated transitions
+  and longer videos in the frame modes also use the native `MiniMaxH3AddGuide` node.
 - **MiniMax H3 model weights** and suitable hardware to generate video. Building and checking
   prompts needs no weights.
-- **Windows x64 with 64-bit Python** for the clip editor, Production import, longer-video assembly,
-  final rendering and retention of verified generated clips. These features use the
-  [media tools](#media-tools), which you provide and the extension verifies.
+- **Windows x64, Windows ARM64, Linux x86-64 or Linux ARM64 with 64-bit Python** for the clip editor,
+  Production import, longer-video assembly and final rendering.
+  These features use the
+  [media tools](#media-tools), which you provide and the extension verifies. Retaining verified
+  generated clips needs Windows x64 or Linux (x86-64 or ARM64).
 - **A short ComfyUI folder path on Windows** for rendering a final video from the editor timeline.
   The longest temporary file path must fit within 259 UTF-16 code units, so the ComfyUI folder's
   absolute path can be at most 96 UTF-16 code units. For deeper installations, move ComfyUI to a
   shorter folder before using **Render final video**.
+- **Folder permissions on Linux.** Group write access to the ComfyUI folder, or to a folder above
+  it, is accepted only when that group is yours alone: a local group with your user name and no other
+  member, and no access list on the folder. A shared group or write access for everyone is refused.
 
 The package has no required Python dependencies and never installs or changes ComfyUI, its
 frontend or your models.
@@ -419,9 +449,22 @@ message names it. The canvas nodes keep working even when the sidebar cannot loa
 
 - The prompt pipeline runs on Windows, Linux and WSL. On a qualified local Linux host,
   **Project file** in Production supports saving and restoring editable drafts, and Settings
-  supports recovery metadata. The media features described above require Windows x64.
-- These are the combinations this release was tested on. They are tested combinations, not
-  minimum versions.
+  supports recovery metadata. The media features described above run on Windows x64, Linux x86-64 and
+  Linux ARM64, and are offered on Windows ARM64, except that retaining verified generated clips needs
+  Windows x64 or Linux (x86-64 or ARM64), and that Windows ARM64 has no local perception yet.
+  There, an x64 Python running under emulation counts as Windows ARM64. On Windows ARM64 the final
+  render was tested on a hosted
+  ARM64 virtual machine without a graphics card; ComfyUI itself has not been run
+  on a Windows ARM64 computer for this release. Linux ARM64 was tested on one machine without a
+  graphics card: media tools setup, Production import, two clips on the editor's timeline, the final
+  render with its preview and download, recovery after a ComfyUI restart, and joining the segments of
+  a longer video from clips made earlier on another computer. Making videos was tested on a second
+  ARM64 Linux computer with a graphics card, using an earlier build of this version, not the final
+  one. No longer video has been generated on ARM64 Linux.
+- These are the combinations this release and earlier releases were tested on. They are tested
+  combinations, not minimum versions.
+  - A longer Text to Video plan with an added LoRA was generated on ComfyUI 0.49.0 with frontend
+    1.62.3: two 5-second segments with a cut.
   - Longer Text to Video (T2VA) plans were generated on ComfyUI 0.47.0 (v0.47.0 plus 18 commits)
     with frontend 1.60.3: three 5-second segments, with cuts and with continuous joins, assembled
     and imported, and five-segment, 60-second films at 6 steps.
@@ -479,7 +522,25 @@ comfy node install minimax-h3-studio
 
 ### Update an existing installation
 
-1. Save your workflows and download the videos you want to keep.
+On a Windows on ARM computer where you use local perception with 1.4.9 under an emulated x64
+Python, stay on 1.4.9: 1.5.0 has no local perception there. If you update any Windows on ARM
+computer that runs an emulated x64 Python, download the Windows ARM64 media tools that the **Media
+tools** card names: the x64 ones you used with 1.4.9 are refused.
+
+Before 1.5.0, a longer video left out an added LoRA or another model loader without saying so. A
+further **Load LoRA** node (model only) and the MiniMax H3 sigma shift are now carried. A node it
+cannot carry is named and the video does not start: remove it, bypass it, or connect its source
+directly.
+
+Keep the previous version for rollback. Save accepted Production/editor work as a `.h3proj` file
+and preserve its media separately before updating. A workflow save or downloaded video does not
+back up the editable project. Optional recovery covers only acknowledged server saves, not edits
+still waiting in the browser.
+
+1. Save your workflows and download the videos you want to keep. In a tab that App Mode or a
+   longer video wrote into, turn ComfyUI's **Auto Save** off and do not choose plain Save: close the
+   tab without saving, or use **Save As** with a new name and then close the first tab without
+   saving.
 2. Replace the whole package with the new version. Do not mix files from two versions, and do not
    keep a second copy of this pack beside the first.
 3. Restart ComfyUI and refresh the browser. If the old interface still shows, hard-refresh after
@@ -488,41 +549,91 @@ comfy node install minimax-h3-studio
    build identifiers. A **!** beside the version means the loaded browser file does not match its
    build record, which can happen when files from two versions are mixed.
 
-Keep the previous version for rollback. Save accepted Production/editor work as a `.h3proj` file
-and preserve its media separately before updating. A workflow save or downloaded video does not
-back up the editable project. Optional recovery covers only acknowledged server saves, not edits
-still waiting in the browser.
-
 ### Media tools
 
-The clip editor, Production import, longer-video assembly and final rendering use one exact FFmpeg
-build on Windows x64 with 64-bit Python: the gyan.dev full build `2026-02-26-git-6695528af6`.
-Linux support is coming in an upcoming update.
+The clip editor, Production import, longer-video assembly and final video rendering use one exact
+FFmpeg build for each supported system:
 
-- **Provide the supported tools.** In **Settings → Media tools**, choose **Open download page**
-  (the [release page](https://github.com/GyanD/codexffmpeg/releases/tag/2026-02-26-git-6695528af6)),
-  download `ffmpeg-2026-02-26-git-6695528af6-full_build.zip` (about 235 MB), compare the archive
-  SHA-256 shown on the card, and extract it yourself. Enter the **bin** folder containing both
-  `ffmpeg.exe` and `ffprobe.exe`, then choose **Use folder**. The extension verifies both programs
-  before saving the selection. Retry your original action after selecting them. The **?** button
-  beside **Media tools** shows these steps, including checksum commands, in your language.
+- **Windows x64 with 64-bit Python:** the BtbN FFmpeg-Builds `win64` GPL build
+  `autobuild-2026-11-30-12-45` (FFmpeg 8.1.3).
+- **Windows ARM64 with 64-bit Python (native, or x64 under emulation):** the BtbN FFmpeg-Builds
+  `winarm64` GPL build `autobuild-2026-11-30-12-45` (FFmpeg 8.1.3).
+- **Linux x86-64 with 64-bit Python:** the BtbN FFmpeg-Builds `linux64` GPL build
+  `autobuild-2026-11-30-12-45` (FFmpeg 8.1.3).
+- **Linux ARM64 with 64-bit Python:** the BtbN FFmpeg-Builds `linuxarm64` GPL build
+  `autobuild-2026-11-30-12-45` (FFmpeg 8.1.3).
+
+On Linux the media tools need a 64-bit system with glibc 2.28 or newer and kernel 4.18 or newer.
+Distributions built on musl, such as Alpine, are not supported. On ARM64 they were tested with 4 KB
+memory pages and glibc 2.41; kernels with 16 KB or 64 KB pages were not tested.
+
+- **Provide the supported tools.** In **Settings → Media tools**, choose **Open download page**, then
+  download the archive named on the card and compare its SHA-256 with the value shown. The **?** button
+  beside **Media tools** shows these steps, including checksum commands, in your language. The extension
+  verifies both programs before saving the selection; retry your original action after selecting them.
+  - **Windows x64:** the
+    [release page](https://github.com/BtbN/FFmpeg-Builds/releases/tag/autobuild-2026-11-30-12-45),
+    `ffmpeg-n8.1.3-1018-g945159fc5b-win64-gpl-8.1.zip` (about 188 MB). Extract it yourself, enter the
+    **bin** folder containing both `ffmpeg.exe` and `ffprobe.exe`, then choose **Use folder**.
+  - **Windows ARM64:** the
+    [release page](https://github.com/BtbN/FFmpeg-Builds/releases/tag/autobuild-2026-11-30-12-45),
+    `ffmpeg-n8.1.3-1018-g945159fc5b-winarm64-gpl-8.1.zip` (about 130 MB). Extract it yourself, enter
+    the **bin** folder containing both `ffmpeg.exe` and `ffprobe.exe`, then choose **Use folder**.
+  - **Linux:** the
+    [release page](https://github.com/BtbN/FFmpeg-Builds/releases/tag/autobuild-2026-11-30-12-45),
+    `ffmpeg-n8.1.3-1018-g945159fc5b-linux64-gpl-8.1.tar.xz` (about 60 MB); on 64-bit ARM it is
+    `ffmpeg-n8.1.3-1018-g945159fc5b-linuxarm64-gpl-8.1.tar.xz` (about 50 MB). Extract it yourself with
+    `tar -xf`, enter its **bin** folder containing both `ffmpeg` and `ffprobe` (a local folder that
+    allows running programs, not a `noexec` mount), then choose **Use folder**. The build links the C
+    library dynamically; if your system cannot start it, the card says the tools were found but could
+    not start.
+  - **Linux folder permissions for the tools:** `ffmpeg`, `ffprobe` and every folder above them must
+    not be writable by a group or by others, even by a group of your own. Run `chmod go-w` on the two
+    programs and on each of those folders, or move the tools out of a shared folder such as `/tmp`.
 - **Automatic discovery.** A supported pair in your Python environment or on `PATH` is found on
   first use. Choose **Check again** after changing `PATH`; **Advanced → Search automatically**
-  clears a saved local selection and restores discovery. An installation made by an earlier
-  version is still discovered and reused. Earlier setup leftovers are removed only by the explicit
-  cleanup control, which preserves an older copy until its managed replacement is verified.
+  clears a saved local selection and restores discovery. A copy that an earlier version set up on
+  Windows x64 holds the older build and is no longer used; provide the supported build as above.
+  Earlier setup leftovers are removed only by the explicit cleanup control, which preserves an
+  older copy until its managed replacement is verified.
 - **Offline or managed computers.** Select a locally provided supported pair with **Use folder**.
   The extension performs no media-tool download, archive extraction or executable installation.
 - **Administrators** can set `H3_CONTEXT_AUTHORIZED_FFMPEG_PATH` and
   `H3_CONTEXT_AUTHORIZED_FFPROBE_PATH` to the two programs in one folder; this overrides everything
   else. `H3_CONTEXT_AUTHORIZED_MEDIA_SCRATCH_ROOT` can also name the temporary media folder; it is
   accepted only together with both program paths.
+- **Linux: what else a chosen tool folder must meet.** Besides not being writable by a group or by
+  others (the card then says **The media tools or a folder above them are writable by a group or by
+  others.**):
+  - `ffmpeg` and `ffprobe` are ordinary files with the execute permission: no symbolic link and no
+    second hard link;
+  - both belong to the account that runs ComfyUI, so a copy installed with `sudo` is refused unless
+    ComfyUI itself runs as root;
+  - every folder above them belongs to that account or to root, with no folder of root's inside one
+    of yours, and none is a symbolic link;
+  - they are on a local ext4, XFS, Btrfs, F2FS, tmpfs or overlay file system that allows running
+    programs, so ZFS, NTFS, network folders and `noexec` mounts are refused.
 
-Any other FFmpeg build, a modified file, Windows on ARM, 32-bit Python or a non-Windows host is not
-used, and the card says why. To check a copy yourself, compare these SHA-256 fingerprints:
+  For any of these the card says the folder holds a media tools version this extension does not
+  support (for a symbolic link in the folder's path, that it does not contain usable media tools),
+  unless it finds write access for a group or others first and says that instead.
+  Downloading the build again does not help.
 
-- `ffmpeg.exe`: `abf5e1652dfdd3f8d7cfbb4900a4b590b7e8d192876164b7b7e9efaebe26d67f` <!-- pragma: allowlist secret -->
-- `ffprobe.exe`: `fb81e32ea05d77049291d9cffb0ec2677cfbe5e1ce2021bbcb9eb5abdc6ac576` <!-- pragma: allowlist secret -->
+  Where the card asks for `chmod go-w` and that changes nothing (an NTFS, exFAT or network mount),
+  or where the tools lie below `/tmp`, move them to a folder of your own on a local file system.
+
+Any other FFmpeg build, a modified file or a build made for another system or processor is not
+used, and 32-bit Python and other systems are not supported; the card says why. To check a copy
+yourself, compare these SHA-256 fingerprints:
+
+- Windows x64 `ffmpeg.exe`: `c093e1393774bb68b78c03fd719e63f5832aa2cbf3908889a45ab7336858095e` <!-- pragma: allowlist secret -->
+- Windows x64 `ffprobe.exe`: `a12a8fb843b78c80d9e431c550fcddedde6af5f022944e2b580c408153fa4059` <!-- pragma: allowlist secret -->
+- Windows ARM64 `ffmpeg.exe`: `8c120809b48d85842bcb3cefbe830d5f31c9b3adadf5364098d4082ef4d796f4` <!-- pragma: allowlist secret -->
+- Windows ARM64 `ffprobe.exe`: `b149f494bdac50453240bef693a8bfba45cc94d75603b54c0df4735eb8291c8a` <!-- pragma: allowlist secret -->
+- Linux x86-64 `ffmpeg`: `080f4ec79a5f2a28e59cbacb4be1319dbefb7cf31fd5656418a9429c1b553e51` <!-- pragma: allowlist secret -->
+- Linux x86-64 `ffprobe`: `06c42aceb3540ac7d536c1e8ce865259e3f39df211c6acb53c48606ef54fdea2` <!-- pragma: allowlist secret -->
+- Linux ARM64 `ffmpeg`: `7516fb98c569f5d3a606f2048ee3b6f6ef33e1abeaa359378038e54c5fffc394` <!-- pragma: allowlist secret -->
+- Linux ARM64 `ffprobe`: `05eeb62a1e32dd51d95073e7c81767f2cce2705ea4c5c8a9d693aaf608f4e68a` <!-- pragma: allowlist secret -->
 
 FFmpeg is licensed separately under GPL-3.0-or-later and is not shipped with this package.
 
@@ -571,7 +682,7 @@ The Chinese options are listed in their own languages.
 **Settings → Local perception** shows whether the host's existing visual and audio setup is
 available. **Refresh status** reads its readiness; it does not install dependencies, launch a
 model or reread startup configuration. Local perception runs only on its supported native
-Windows setup; Linux support is coming in an upcoming update. Ask the host operator to
+Windows x64 setup; it is not supported on Linux. Ask the host operator to
 configure it using the
 [local-perception setup instructions](docs/HOST_INTEGRATION.md#local-perception-visual-and-audio),
 then restart ComfyUI after changing the startup file. These host settings are separate from
@@ -704,8 +815,10 @@ the prompt is valid. Neither judges visual quality.
 
 **Start H3 App Mode** writes the official ComfyUI MiniMax H3 workflow for your task mode onto the
 active workflow tab, without queueing it. Save any unsaved workflow before starting. To try the
-official template separately, open a new empty workflow tab and make it active first. To connect
-your own H3 workflow instead, keep its tab active and use the Connect option below.
+official template separately, open a new empty workflow tab and make it active first. If ComfyUI's
+**Auto Save** is on, do that or turn Auto Save off: it can otherwise write the official workflow
+over your saved file. To connect your own H3 workflow instead, keep its tab active and use the
+Connect option below.
 
 App Mode uses these official templates:
 
@@ -725,7 +838,10 @@ change. Queue it with **Apply and queue current H3 graph** or ComfyUI's own Queu
 If the canvas already has nodes, App Mode asks first:
 
 - **Replace canvas and start H3 App Mode** replaces the graph in the active tab with the official
-  workflow. Save the current workflow before choosing it;
+  workflow. Download a copy of the current workflow with ComfyUI's **Export** before choosing it.
+  That tab still has your file's name afterwards: do not choose plain **Save** there. To keep the
+  new canvas, use **Save As** with a new name, which opens a second tab, and close the first one
+  without saving;
 - **Connect and queue current canvas** keeps your graph, connects the prompt to the H3 generation
   node you choose, applies explicit file choices from **Settings → Models** and queues it once.
   Rows set to **Automatic (official names)** keep the graph's own files.
@@ -733,8 +849,10 @@ If the canvas already has nodes, App Mode asks first:
   without queueing a run.
 
 Connect adds the prompt connection and queues a run; Keep makes no canvas changes. Neither choice
-saves a backup of your workflow. Use ComfyUI's own workflow Save action to preserve unsaved canvas
-work. Saving a ComfyUI workflow does not back up the separate Production or editor project.
+saves a backup of your workflow, so save unsaved canvas work with ComfyUI's own save before you
+choose. If your file should stay as it was after **Connect**, use **Save As** with a new name and
+then close the first tab without saving. With ComfyUI's **Auto Save** on, turn it off before you
+choose. Saving a ComfyUI workflow does not back up the separate Production or editor project.
 
 Connect works with your own H3 workflows, not only the official ones. It looks for the native H3
 generation nodes on the canvas and one subgraph level inside it; when there are several, choose
@@ -774,7 +892,7 @@ Lightning LoRA means the run uses normal mode at **Normal-mode steps**.
 
 Fast generation is on by default. An official template runs accelerated when fast generation is
 on and the mode's **Lightning LoRA** is available, and in normal mode otherwise. The
-**Execute / Export** area and the line beside a longer video's **Start** show the result, for
+**Execute / Export** area and the line beside **Generate approved sequence** show the result, for
 example **Fast generation: 8 steps** or **Fast generation: off, 20 steps**.
 
 | Step count | Where you set it | Default |
@@ -788,16 +906,17 @@ Each count is a whole number from 1 to 50.
 - **Turn it off or change the steps.** Open **Settings → Fast generation**. The switch turns it
   off. The settings are read each time App Mode prepares a workflow, including a retry, and each
   time you start a longer video.
-- **Longer videos.** **Start** decides each group separately: text and frame modes and reference
-  mode each run accelerated or in normal mode, so one group's missing LoRA does not move the
-  other. A change made after **Start** applies from the next sequence. If the host can no longer
-  supply fast generation partway through, that sequence stops with a notice and you start it
-  again.
-- **When it is unavailable.** If the Lightning LoRA for the mode is not found, **Execute** and a
-  longer video's **Start** stay enabled. The line reads **Fast generation: unavailable, 20 steps**
-  with your normal-mode count, a notice says to download the LoRA or change the steps, and the run
-  uses normal mode at that count. If the host's workflow template does not offer the switch, the
-  run uses the template's own steps and a notice says so; the line cannot know this before a run.
+- **Longer videos.** **Generate approved sequence** decides each group separately: text and frame
+  modes and reference mode each run accelerated or in normal mode, so one group's missing LoRA
+  does not move the other. A change made after you choose it applies from the next sequence. If
+  the host can no longer supply fast generation partway through, that sequence stops with a
+  notice and you start it again.
+- **When it is unavailable.** If the Lightning LoRA for the mode is not found, **Start H3 App
+  Mode** and **Generate approved sequence** stay enabled. The line reads
+  **Fast generation: unavailable, 20 steps** with your normal-mode count, a notice says to download
+  the LoRA or change the steps, and the run uses normal mode at that count. If the host's workflow
+  template does not offer the switch, the run uses the template's own steps and a notice says so;
+  the line cannot know this before a run.
 - **Which LoRA.** Select the **Lightning LoRA** in **Text and frame modes** for T2VA, I2VA, FL2VA
   and L2VA, or in **Reference mode** for Ref2VA. **Automatic (official names)** resolves an
   installed official variant for that group.
@@ -948,6 +1067,26 @@ reference images.
   playhead** and **Overwrite at playhead**. **Insert at playhead** moves the later clips on that
   track along and does not cut through a clip, so put the playhead on a cut or in a gap, or split
   the clip first. **Overwrite at playhead** replaces whatever the new clip covers.
+- **Reference videos** from the Context are read in MP4, MOV, WebM and Matroska containers, with
+  H.264 or VP9 video and AAC, PCM or Opus audio, up to 30 seconds and 1,800 frames. A clip the
+  editor cannot read directly is prepared in the background, with a progress figure and a
+  **Cancel** button. The editor does not load until the conversion ends; if you cancel it, opening
+  the editor again starts the conversion again. A video that cannot be converted within ten minutes
+  (fifteen for all of them together) keeps the editor from loading: take it out of your workflow and
+  run the Context again. Only the first audio track of a converted video is kept. The original file
+  is limited to 64 MiB, and so is the prepared copy: a
+  30-second 4K clip from a typical camera is larger than that and is refused, while a shorter or
+  lower-bitrate clip is prepared. A video larger than 2048 pixels on a side is reduced to fit when
+  it is prepared. A video that carries a display rotation, as phones often write, is prepared too
+  and imported upright. A video without colour information is read the way the browser plays it: as
+  BT.601 below 720 lines and as BT.709 from 720 lines up. A video tagged as HDR (PQ or HLG) or as
+  BT.2020 is refused instead of being converted with shifted colour: convert it to an ordinary
+  SDR video first. The editor admits more than the Context node does (2–15 seconds per clip,
+  at most three videos and 15 seconds in total), so a clip that loads in the editor may still need
+  to be shortened before it can
+  be used as a generation input. A source the editor cannot use is listed under **Cannot be used**,
+  with the reason. Uneven timing is not such a reason: the editor accepts a video whose sound timing
+  is uneven, has a gap or starts late, and a video whose picture starts late.
 
 The **Text** tab adds titles: enter **Title text**, pick a **Font** and choose **Add title**. A
 title holds 1 to 2,048 characters on at most 32 lines. The title is placed at the playhead on the
@@ -1067,6 +1206,52 @@ size, alignment and line height. Applying a style is one undo step.
 - With no clip selected, the Inspector shows the read-only project settings: resolution, frame
   rate, duration, audio and export format.
 
+### Generate a transition between two clips
+
+Where two videos touch on the **Main** track, MiniMax H3 can generate what lies between them.
+Select the second clip; the Inspector shows **Generated transition**. The result is a new
+80-frame (3.33-second) clip at the cut, made from the end of the first video and the start of the
+second, with their sound.
+
+- **Movement.** **Whip pan** swings the camera quickly from one scene into the other. Describe
+  each side in **First clip shows** and **Second clip shows**: one line of 3 to 120 characters,
+  without `<` or `>`. **Keep going** carries the action on without a cut and needs no
+  description; it is preselected when both clips come from the same video.
+- **What moves.** Everything from the cut on moves 3.33 seconds later, on every unlocked track.
+  Locked tracks do not move, and a clip that lies across the cut stays where it is. The second
+  clip's dissolve or wipe and a sound fade at this cut are removed. One **Undo** removes the
+  transition and moves the rest back.
+- **Which cuts.** Main track only, and the track must be unlocked. Each clip needs at least 39
+  frames (1.625 seconds) at the cut, and the two must look the same: same size, square pixels,
+  normal speed, no rotation or crop, and the same position, opacity, blend and effect.
+- **Generation.** The job runs in ComfyUI's queue with the image-to-video H3 files from
+  [**Settings → Models**](#model-files) and follows the [fast generation](#fast-generation)
+  setting. If the first result does not join the two clips, it is generated a second time, so one
+  press can cost two generations. To stop it, use ComfyUI's queue; stopping the second try places
+  the first result. If the placed transition still does not connect well, the control says so.
+- **Size.** It is generated at the H3 size nearest to the clips' shape, at most 1344 × 768.
+  Larger clips get an enlarged transition that may look softer. The control shows the size before
+  you start.
+- **The video list.** The transition is one more video in the media bin. A project holds at most
+  three videos and each transition counts as one, so two videos leave room for one transition.
+  If the list is full when the video is ready, the transition cannot be placed in this project;
+  its file is in ComfyUI's output folder. **Undo** takes a transition off the timeline but leaves
+  its video in the list, where it still counts, and the list has no remove control. Choose
+  **Redo** to put it back, or add the video from the list. For a new one, render what you need,
+  close the editor, choose **Release workspace** and start a new editor project.
+- **While it runs.** You can go on editing; keep the ComfyUI page open until the transition is
+  placed. If the two clips changed meanwhile, the video is added to the list and not placed.
+
+It needs ComfyUI 0.34.0 or later, which has the `MiniMaxH3AddGuide` node. The extension checks
+the host when you start and says so if it cannot hold both ends. A project file holds no media:
+switch on **Keep verified media** in Settings, which needs the media tools on Windows x64 or Linux
+(x86-64 or ARM64), to have the transition's video kept as soon as it is made, so that you can
+relink it after a
+restart. Without it, the video does not come back. A video of your own that you loaded through a
+Context cannot be kept at all, so a project that uses one, such as a transition between two of your
+own videos, cannot be previewed or rendered after it is opened again: render the film before you
+close the project. See [Project files](docs/PROJECT_FILES.md).
+
 ### Preview monitor
 
 The monitor previews the timeline in your browser with the main track's sound. Its transport has
@@ -1109,10 +1294,22 @@ permits moving, trimming or deleting the title, but CJK editing and rendering ar
 
 Rendered files are kept for about an hour, at most 16 at a time. Download the ones you want to keep.
 
+A very dense edit, with many overlays, transitions and titles at once, can be refused. No file is
+written and nothing is lost. On a slow ARM64 computer, a video with very many title lines may reach
+the final render's time limit.
+
+While a render reads your media, Windows blocks other programs from changing or removing those
+files. Linux has no such block. There the extension checks each input and the output before and
+after they are read, so a change is detected and the render fails instead of delivering the file.
+
 ### Keeping your work
 
 - Closing the editor or switching sidebar pages does not undo accepted edits. While the page stays
   open, the editor also remembers its layout, selected tab, playhead and zoom.
+- A ComfyUI workflow tab switch resets the Context page, and the Production page shows that tab's
+  own project. The Clip editor holds one project for the whole page, so after a switch it still
+  shows the project it was opened with. An assisted request that is still running, or an assisted
+  answer you have not applied, is dropped when you switch tabs.
 - Unapplied Inspector changes stay with their clip; if the clip or timeline changes, the old draft
   is cleared with a notice instead of being applied elsewhere.
 - A page reload can reconnect while the current editor workspace is still available; restarting
@@ -1136,8 +1333,16 @@ in the clip editor's **Sequence** tab.
 The segments use the sampler, scheduler, seed and size you set on the ComfyUI canvas. A canvas
 value that equals the official template's counts as not set: the video is then made at 0.6 MP, or,
 in the first- and last-frame modes, in the shape of the input image. After a longer video in
-reference mode, the canvas shows the last segment's seed. Nodes you added to the canvas are not
-used in the segments.
+reference mode, the canvas shows the last segment's seed. A further **Load LoRA** node (model
+only) or a MiniMax H3 sigma shift (**ModelSamplingMiniMaxH3**) that you add on the model path can
+be used in every segment, up to four in all. Connect such a node where it acts whether fast
+generation is on or off: before the model splits towards the **Lightning LoRA** loader and the
+switch, feeding both, or after the switch. On one of those two branches alone it is refused. The
+file in the template's own **Lightning LoRA** loader is not taken from your canvas, so add your own
+LoRA in a node of its own. If a longer video refuses the name of a LoRA file that ComfyUI lists,
+rename the file. If a longer video cannot use one of your nodes, it names that node and generates
+nothing. The plan's text replaces the canvas prompt and whatever feeds it, and nodes after the video
+is decoded are not part of a longer video.
 
 ### Plan in Production
 
@@ -1162,11 +1367,16 @@ used in the segments.
    as segment N** and opens on request. If the proposal cannot be used, the reason is shown, for
    example a cut inside a line of dialogue.
 5. Choose **Approve and import to Production**. This creates the segments in the project; nothing is
-   generated yet, except the one reference picture of a continuously joined Text to Video plan (see
+   generated yet, except the one reference picture of a continuously joined Text to Video plan that
+   does not start from a video of your own (see
    [A reference picture keeps a long film consistent](#a-reference-picture-keeps-a-long-film-consistent)).
-   If the project already has segments, the import is refused and
-   **Create planned project** appears; it starts a new project from the current Context so the
-   plan can be imported without changing the existing one.
+   A project can be planned only while it holds nothing but the segment of its Context. If it
+   holds more, for example an imported plan, **Prepare planning context** or the import is refused
+   and **Create planned project** appears; it starts a new project from the current Context, so the
+   existing one stays as it is. After a run of a longer video the Context shown is a segment's. If
+   you have your workflow as a file (saved, or downloaded with **Export**), close the film's tab
+   without saving, open your file and run its Context first. Without a file, neither saved nor
+   exported, do not close that tab: see [Generating again](#generating-again).
 
 ### Continuous joins
 
@@ -1191,16 +1401,51 @@ previous one, so the picture carries across the boundary. At every shot change, 
   people and objects may change across it.
 - **Check readiness** also reports whether this ComfyUI host can generate continuous joins. If
   the host cannot generate them, the reason is shown and **Joins between segments** is set to
-  **Cuts only**. Prepare, propose and import any existing continuous plan again with **Cuts only**.
+  **Cuts only**. Plan an already imported continuous plan again with **Cuts only** in a new
+  project (**Create planned project**).
+
+### Start from a video of your own
+
+A longer video can go on from the end of a video you already have. The new film starts where your
+video ends. Your own video is not in the film.
+
+1. Add a **Load Video** node to the canvas and pick the video there.
+2. In **Production**, keep **Joins between segments** on **Continuous inside a shot**, choose the
+   node under **Start from a video**, then choose **Prepare planning context**. The line below shows
+   the video's size, its length and whether it has sound.
+3. Plan, approve and choose **Generate approved sequence** as usual. The proposal marks segment 1
+   as continuing your video.
+
+- Text to Video plans and plans made from your own references can start from a video.
+- Segment 1 shows at most 13 seconds, so **Fixed 15 s** cannot be used. Speech at the very start
+  can lose its first word; leave the first second free.
+- The film takes its look from your video, so no reference picture is made.
+- Only the end of your video is used, about 1.6 seconds of picture and sound. If its shape differs
+  from your canvas, the picture is cropped to the canvas. A video without sound is continued from
+  its picture alone.
+- Files that can be read: MP4, MOV, MKV or WebM with H.264 or VP9 pictures and AAC, 16-bit PCM or
+  Opus sound, at most 512 MB and at least 1.7 seconds long, in standard dynamic range (SDR). Reading
+  a video needs the **Media tools**.
+- Keep the file unchanged until segment 1 is made. If it changed, **Generate approved sequence** or
+  the retry says so and nothing is generated.
+- Before you generate, download a copy of your workflow with ComfyUI's **Export**.
+  [Generating again](#generating-again) says when you need your own workflow again.
 
 ### A reference picture keeps a long film consistent
 
 A Text to Video plan of two or more segments that joins continuously is made consistent by a
 reference picture. When you choose **Approve and import to Production**, the extension first makes
 one picture from the text of the first segment, then imports the plan. Every segment is generated
-with that picture as its reference, so the people and the setting stay the same from one segment to
-the next. The plan says that the picture is still to be made, and then that it is made.
+with that picture as its reference, so the main person or subject keeps the same look from one
+segment to the next. If the first shot shows the subject from behind or far away, the picture can
+show that view too. The plan says that the picture is still to be made, and then that it is made.
+A plan that starts from a video of your own takes its look from that video and makes no picture.
 
+- To get a clear picture of the subject, fill in **Subject for the reference picture**. It is one
+  line of up to 400 characters that says who or what the subject is and what they look like. Leave
+  out the camera, the place and anything that is said or heard. The picture is then made from this
+  line alone, and the place of each shot stays in that shot's own text. Leave the field empty and
+  the picture is made from the text of the first segment, as before.
 - Each segment takes longer than it does without the picture, and the first step makes the picture.
 - A continuous join still carries the end of the previous segment. A shot change is still a cut,
   and a segment after a cut starts from the picture alone.
@@ -1214,10 +1459,19 @@ the next. The plan says that the picture is still to be made, and then that it i
 - If ComfyUI refuses or loses the picture, nothing is imported. Choose **Approve and import to
   Production** again; the same text and settings make the same picture.
 - A plan made with a picture is saved in a newer format. An earlier version of this extension
-  refuses to open it, so plan again there. A plan saved by an earlier version still runs as it did,
-  and planning it again offers the picture.
+  refuses to open it, so plan again there, in a new project. A plan saved by an earlier version
+  still runs as it did, and planning it again in a new project offers the picture.
 - A continuously joined plan made from your own references is saved in a newer format too, and an
   earlier version of this extension refuses to open it.
+- A plan that starts from a video of your own is saved in a newer format too, and an earlier
+  version of this extension refuses to open it.
+
+To skip the picture, turn off **Reference picture** next to **Joins between segments** before you
+choose **Prepare planning context**. Every segment is then generated from its own text, without a
+picture, using the Text to Video model files chosen in Settings. Continuous joins inside a shot
+still carry the end of the previous segment, and a cut starts a fresh generation, so people and
+objects may change across it. The switch appears for Text to Video plans that join continuously.
+After you change it, choose **Prepare planning context** again.
 
 ### Write a storyboard script
 
@@ -1273,10 +1527,18 @@ available on the original workflow throughout generation.
      rows or remove the node's input.
    - When a segment exceeds 4,096 characters, shorten the shot rows in the segment with the most
      text. The limit counts the segment's whole prompt, including the labels Studio adds.
-2. Choose **Generate approved sequence**. Segments are generated one after another. A failed
-   segment can be retried with **Retry segment N**, and **Cancel sequence** stops the rest.
-   You can focus a segment in the Production timeline while generation runs without changing
-   which segments are selected.
+2. Download a copy of your workflow with ComfyUI's **Export**, then choose **Generate approved
+   sequence** and, in the question that follows, **Replace and generate**. The run writes each
+   segment's workflow into the tab you generate from and leaves the last one there. Turn ComfyUI's
+   **Auto Save** setting off first, and leave it off until you have closed that tab without saving
+   (**Close anyway** if ComfyUI asks): it can save that workflow over your file. Segments are
+   generated one after another. A failed segment can be retried with **Retry segment N**, and
+   **Cancel sequence** stops the rest.
+   A longer video can be retried only once, and not at all after you have left it with
+   **Continue current segment while I leave** and resumed it.
+   A segment you stopped with ComfyUI's own interrupt cannot be retried: choose **Cancel sequence**
+   and start again (see [Generating again](#generating-again)). You can focus a segment in the
+   Production timeline while generation runs without changing which segments are selected.
 3. To leave while it runs, choose **Continue current segment while I leave**: the current segment
    finishes and the rest pause. Later choose **Reconnect to running sequence** and **Resume
    remaining segments** before the deadline shown.
@@ -1296,24 +1558,60 @@ See [assembly diagnostics](docs/HOST_INTEGRATION.md#production-assembly-diagnost
 A continuous join uses the end of the previous segment, which the ComfyUI server keeps in memory for
 15 minutes after that segment finishes. If the next segment starts later, for example after a long
 pause, or ComfyUI was restarted in between, that boundary runs as a cut. The **Sequence** tab
-shows the cut and why it happened.
+shows the cut and why it happened. A segment that was already prepared and then waits more than 15
+minutes in ComfyUI's queue is refused when it starts.
 
 The original-size format requires all segments to share one supported size; incompatible sizes
-are refused rather than resized. It keeps the native rates and encodes the final video once.
+are refused rather than resized. It keeps the native rates. The segments' pictures are joined as
+they are and only the sound is encoded; if they cannot be joined that way, the final video is
+encoded once.
 After assembly, **Cuts between segments** shows **smooth**, **visible change** or
 **not measured** for each boundary. At a continuous join, the label uses the picture jump relative
 to changes in nearby frames. At a cut, including a join that ran as a cut, the label also uses the
 change in brightness across the boundary. To judge whether it looks right, preview it, or save it
-with **Download film**. The assembled film is kept only while its project is. Changing the project's
-segments, about 15 minutes without activity, releasing the project or a ComfyUI restart removes it,
+with **Download film** in Production. The assembled film is kept only while its project is.
+Changing the project's segments, about 15 minutes without activity, releasing the project or a
+ComfyUI restart removes it,
 so download it to keep it.
 A sequence that finishes before the media tools are ready can offer assembly on a later
 Production refresh once the tools become available.
 
 Assembly does not apply editor overlays or effects. To edit the result, import the segments into
-the media bin, place them on the timeline and render the final video there. In 1.4.9 the editor
-holds at most 3 videos per project in total, so importing is a way to edit up to three segments,
-not a way to save a longer film; use **Download film** for that.
+the media bin, place them on the timeline and render the final video there. The editor holds at
+most 3 videos per project in total, so importing is a way to edit up to three segments, not a way
+to save a longer film; use **Download film** for that.
+
+#### Generating again
+
+After a run that was cancelled or failed, you can generate again from the same plan. Cancel a
+paused run first.
+
+After a run that finished, that plan's film has been generated, so **Check readiness** and
+**Generate approved sequence** stay off. To generate it again:
+
+1. If you still need this project, choose **Assemble sequence**, then **Download film** in
+   Production, or save the project with **Save project** or **Download project** under **Project
+   file**. The page shows the new project once you have made it.
+2. The tab you generated from now holds the last segment's workflow. If you have your workflow as a
+   file (saved, or downloaded with **Export**), close that tab without saving (**Close anyway** if
+   ComfyUI asks), open your file, and run its Context. For a film that starts from your own video,
+   this is the workflow that holds the video. Without a file, neither saved nor exported, do not
+   close that tab (it may hold the only copy of nodes you added): open a new workflow tab, choose
+   **Start H3 App Mode** there, set your prompt, length and any frames, references or video, and
+   run it.
+3. Choose **Prepare planning context**. If the page still shows this project, it is refused,
+   because the project already holds a plan, and **Create planned project** appears: choose it. In
+   a new project, go on with the proposal.
+4. Choose **Approve and import to Production**, then generate. If the new project shows no
+   proposal, prepare and propose there first.
+
+The segment videos stay in ComfyUI's output folder.
+
+After a run that used frames, references or your own video, **Generate approved sequence** puts your
+workflow back on the canvas before it starts. If you are on another workflow tab, switch back to the
+film's tab: the plan's project stays with that tab. If you changed the film's canvas or reloaded the
+page, close that tab without saving and only then open your saved workflow (opening a workflow that
+is already open only shows that tab). Run it and prepare the plan again, as in steps 3 and 4 above.
 
 ## Canvas nodes
 
@@ -1421,7 +1719,9 @@ disappears, the selection and readiness are cleared; choose a model from the cur
 
 **Refine prompt** takes a revision instruction of up to 2,048 characters and 8,192 UTF-8 bytes.
 It can revise wording and style, or add camera moves and cuts between shots. Protected dialogue,
-visible text, reference labels, reference roles and timing stay exact. Optimize and Refine retain
+visible text, reference labels, reference roles and timing stay exact. Dialogue that you typed into
+the prompt text can still be changed by **Optimize prompt** and **Refine prompt**: compare the lines
+before you accept a rewrite. Optimize and Refine retain
 required content already present and never introduce forbidden content that was absent. An
 explicit static-camera, no-cuts or single-shot restriction still wins, and added cuts must fall
 within the clip's duration. Change typed facts through their existing controls. Stage an unstaged
@@ -1471,7 +1771,7 @@ when the host supplies a connection.
 | Project and provider session pointers | Tab session storage, cleared when the tab closes; these are not saved projects        |
 | Provider credentials and permission  | Host memory only; 30 minutes idle or eight hours, cleared on restart                  |
 | Optional workspace metadata          | Private host storage; enabled separately with **Keep recovery metadata** in Settings; no prompts or media |
-| Optional retained videos             | Verified copies in private host storage; requires the Windows media tools. Enable **Keep verified media** in Settings, then use **Retain output** on the Production page for a finished segment. Up to 16 videos and 256 MiB, with unreferenced copies expiring after seven days |
+| Optional retained videos             | Verified copies in private host storage; requires the media tools on Windows x64 or Linux (x86-64 or ARM64). Enable **Keep verified media** in Settings, then use **Retain output** on the Production page for a finished segment. Up to 16 videos and 256 MiB, with unreferenced copies expiring after seven days |
 | Optional draft recovery              | Private host snapshots of acknowledged editable data and bounded undo/redo; enabled with **Save draft recovery** in the **Project file** controls; closed recoveries are kept for seven days |
 | Exported `.h3proj` files              | The file you save or download; includes editable text, not media bytes                |
 | Image crop                           | The crop dialog reads the chosen image from the ComfyUI host into your browser; App Mode writes no image file, and ComfyUI's Crop Image node may save a preview of the cropped picture in its temporary folder |
@@ -1482,8 +1782,12 @@ The live store allows at most 256 copies and 4 GiB, with a seven-day expiry. Aft
 next generated-copy operation performs bounded cleanup of recognizable folders whose owner has
 exited; busy or unknown folders are retained. This storage is not durable recovery, and old
 preview handles do not survive a restart. Download originals you need to keep, or explicitly
-retain a verified copy on a qualified Windows host. Turn on **Keep verified media** under
-**Settings → Retained media**, then use **Retain output** in Production.
+retain a verified copy on a qualified Windows x64 or Linux (x86-64 or ARM64) host. Turn on **Keep
+verified media** under **Settings → Retained media**, then use **Retain output** in Production.
+
+On Linux, the folder `__h3_context` in ComfyUI's user folder is readable only by the account that
+runs ComfyUI. A backup, a sync tool or another account needs that account or root to read it, and
+opening it again with `chmod` lasts only until the next start.
 
 Metadata, video retention and draft recovery are three separate, default-off choices. Durable
 storage requires a trusted single-user host on loopback, CORS disabled and no configured
@@ -1506,32 +1810,40 @@ Review workflows and screenshots before sharing them. More detail is in
   for about a minute; frame and reference sources are checked when generation starts and before
   each segment. After a page reload, a running sequence can be viewed but not resumed: cancel it
   and start again.
+- **Chosen frames and references.** App Mode remembers your chosen frames and references by node
+  number. After preparing the canvas, loading another workflow or switching to another workflow tab,
+  choose them again before you prepare again, or another file can be used without a message.
 - **Replacing a segment** of an imported plan ends that plan: **Assemble sequence** is no longer
   offered for it. When Production allows changes to the segment selection, changing it also ends
-  the imported plan. A finished run can still show which boundaries joined. Plan and import
-  again to assemble.
+  the imported plan. A finished run can still show which boundaries joined. To assemble, plan the
+  film again in a new project (see [Generating again](#generating-again)) and generate it there.
 - **Audio as the only reference** is not offered.
 - **Image crop** works on images from 32 to 16,384 pixels per side, and a crop is at least 32
   pixels wide and high.
-- **Media features** (clip editor, import, assembly, rendering) need Windows x64 and the media tools.
-  Linux support is coming in an upcoming update.
+- **Media features** (clip editor, import, assembly, rendering) need Windows x64, Windows ARM64,
+  Linux x86-64 or Linux ARM64 and the media tools. Local perception is not available on Windows
+  ARM64 yet.
 - **Audio in the editor** comes from the main track's video only, with each clip's volume, mute and
   fades. Overlay videos are silent and there are no separate audio tracks.
 - **Frame rates**: assembly defaults to the original-size 24 fps / 32 kHz stereo format; the
   selectable 512 × 512 format uses 30 fps / 48 kHz stereo. The editor's final render remains
   1920 × 1080 at 24 fps, up to 2.5 minutes.
-- **Project media and recovery**. `.h3proj` files do not embed media. Durable metadata and draft
+- **Project media and recovery**. `.h3proj` files do not embed media. After a project is opened
+  again, it cannot be previewed or rendered if it uses a still image, or a video that has no kept
+  copy, such as a video of your own loaded through a Context. Durable metadata and draft
   recovery are opt-in on qualified local Windows and Linux hosts. Retaining verified clips
-  requires the Windows media tools. A crash can lose unacknowledged edits. Rendered files are
-  temporary and are kept for about an hour.
+  requires the media tools on Windows x64 or Linux (x86-64 or ARM64). A crash can lose
+  unacknowledged edits. Rendered files are temporary and are kept for about an hour. In a project
+  you opened, relink missing media before you add a Production output or a generated transition.
+  After that, **Relink media** is refused until you save the project and open it again.
 - **Previews** in the monitor are approximate; check the rendered file.
 - **Title characters**: bundled fonts cover Latin, Greek, Cyrillic and regional CJK. CJK supports
   regular and bold; turn off italic. A single face must cover the whole title. Emoji and other
   uncovered characters remain unsupported.
 - **Quality**: validation and guide readiness check the prompt, not the visual result, and do not
   make this equivalent to MiniMax's own implementation.
-- **Local perception** requires the qualified native Windows setup described in the host
-  integration guide; Linux support is coming in an upcoming update. An unavailable status does not
+- **Local perception** requires the qualified native Windows x64 setup described in the host
+  integration guide, and is not supported on Linux. An unavailable status does not
   install a model or fall back to a provider.
 - **Visual timeline**: the **H3 Full Reference Timeline Producer** needs a connected, qualified
   result from the **Visual Perception Producer** and an operator-configured local visual profile.
@@ -1539,11 +1851,27 @@ Review workflows and screenshots before sharing them. More detail is in
 - **Official Context-IR** needs a host-supplied connection.
 - **Designed cuts**. The direction of travel may not carry across a designed cut.
 - **Editor videos**. The Clip editor takes at most 3 videos per project, counting Context
-  reference videos, so importing is a way to edit up to three segments, not a way to save a longer
-  film. Use **Download film** for that.
-- **Colour over long films**. Colour can shift over a long film. In the one case measured, a
-  segment of a film made from user-supplied references turned slightly cooler, and the next
-  segment recovered.
+  reference videos and generated transitions, so importing is a way to edit up to three segments,
+  not a way to save a longer film. Use **Download film** for that. A Production output that has no
+  colour primaries or transfer tag is refused when you add it to the Clip editor. A project at the
+  largest reference-video limits (three videos of 1,800 frames) keeps 11 undo steps instead of 40.
+- **Generated transitions** join two clips on the **Main** track only; clips on overlay tracks
+  cannot get one.
+- **Colour over long films**. Colour can drift over a long film. The change can be slight and
+  recover in a later segment, or the picture can turn clearly warmer and darker partway through
+  and stay that way.
+- **Voices over long films**. In a film of about a minute with speech, a speaker's voice can come
+  to differ from the opening after about 40 seconds, and the pronunciation can get worse. No way
+  to prevent it is known.
+- On Linux, an emulated processor is recognised only with kernel 6.1 or newer, and was checked with
+  one version of one emulator (qemu). Rosetta for Linux, and an ARM64 environment emulated on an
+  x86-64 computer, were not tested.
+- Video generation uses the graphics driver, CUDA and PyTorch already installed for ComfyUI. H3
+  Context does not install, pin or check them: make sure ComfyUI itself can generate on your
+  computer first.
+- Under WSL, keep ComfyUI's user directory on the Linux file system, for example in your home
+  folder. On a Windows drive mounted in WSL the extension cannot register a finished video; the
+  video itself stays in ComfyUI's output folder.
 
 ## Troubleshooting
 
@@ -1554,9 +1882,10 @@ Review workflows and screenshots before sharing them. More detail is in
 | H3 Context nodes are missing                                     | The complete repository must be directly under `custom_nodes`. Restart ComfyUI once.                                                                                                  |
 | The sidebar is missing                                           | The ComfyUI frontend must support sidebar extensions, and the complete repository must be directly under `custom_nodes`. The sidebar does not depend on the native H3 nodes. The canvas nodes still work. |
 | An old interface remains after updating                          | Make sure only one complete version is installed, restart ComfyUI and hard-refresh the browser.                                                                                       |
-| I want to try App Mode without replacing my workflow             | Save the workflow, then make a new empty workflow tab active. To leave the existing canvas untouched, choose **Keep canvas and exit H3 App Mode**.                                    |
+| I want to try App Mode without replacing my workflow             | Download a copy with ComfyUI's **Export**, then make a new empty workflow tab active. To leave the existing canvas untouched, choose **Keep canvas and exit H3 App Mode**.            |
 | I want to use the prompt with my existing H3 workflow             | Keep its tab active and choose **Connect and queue current canvas** when offered. Use **Automatic (official names)** in **Settings → Models** for loaders whose current files you want to keep. |
 | **Start H3 App Mode** stays disabled                             | The duration has not resolved yet, or a reference selection exceeds its limits. Queueing Ref2VA still needs a chosen image or video reference. A notice above the button names any other blocker, such as an unsupported host or template. |
+| **Media tool status is unavailable.** with **Automatic setup is not available on this operating system.** on an ARM64 Linux computer | An x86-64 Python or ComfyUI run through an emulator is not supported. Use a Python and a ComfyUI built for your computer's own processor. |
 | **Crop image** is unavailable                                    | Crop works when preparing a new canvas, on a host with ComfyUI's native Crop Image node. On a canvas that is already prepared, edit its Crop Image node. |
 | **Execute / Export** asks you to prepare the canvas              | A crop is applied. In **Any good ideas? / Mode**, choose **Start H3 App Mode** or **Replace canvas and start H3 App Mode**, or reset the crop. |
 | A model role is reported missing                                 | Choose an installed file for that role in **Settings → Models**, or install an official MiniMax H3 file and use **Automatic (official names)**.                                         |
@@ -1572,6 +1901,7 @@ Review workflows and screenshots before sharing them. More detail is in
 | Problem                                                   | What to check                                                                                                                                              |
 | --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | A media feature says it is unavailable                    | Open **Settings → Media tools** and follow the card: **Use folder**, **Check again**, or the reason shown.                                                 |
+| **Final render unavailable on this host.** after every start, and the log says `render capability unavailable` | ComfyUI may have been closed, or the disk filled, while the final renderer was being set up. Free disk space, stop ComfyUI and open `__h3_context/media-runtime/scratch` in ComfyUI's user folder (or the folder you named in `H3_CONTEXT_AUTHORIZED_MEDIA_SCRATCH_ROOT`); on Linux, use the account that runs ComfyUI, or `sudo`. Remove a folder named `h3-render-` and 32 characters only if it is empty, or holds nothing but an empty `owner.json`. Then start ComfyUI. |
 | A Production segment checkbox is disabled during a sequence | Clicking the segment still focuses it. Follow the hint beside the segment list to see when selection is available again. |
 | **Import** is missing or does nothing                     | Select up to three finished segments in Production first.                                                                                                  |
 | An imported clip is in the bin but not on the timeline    | Import only adds sources; click its card.                                                                                                         |

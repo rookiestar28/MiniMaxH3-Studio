@@ -252,6 +252,12 @@ def test_crossfade_seam_invocation_carries_the_compiled_graph(
             graph_index = argv.index("-filter_complex") + 1
             assert argv[graph_index] == _seam_filter_graph(seam_plan)
             assert argv.count("-i") == 2
+            # FFmpeg applies a whitelist to the next input only, so each input repeats all three.
+            guard: tuple[str, ...] = ("-protocol_whitelist", "file", "-format_whitelist", "mov")
+            guard += ("-codec_whitelist", "h264,aac", "-i")
+            for path in inputs:
+                position = argv.index(str(path))
+                assert argv[position - len(guard) : position] == guard
             assert argv[-1] == str(lease.path)
             assert "-n" in argv
             with pytest.raises(AVMediaAdapterError, match="seam_graph_invalid"):

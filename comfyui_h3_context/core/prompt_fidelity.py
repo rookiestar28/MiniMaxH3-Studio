@@ -22,6 +22,7 @@ honest English fallback, never the only surface.
 from __future__ import annotations
 
 import re
+from collections import Counter
 from dataclasses import dataclass
 from decimal import Decimal
 from enum import Enum
@@ -357,7 +358,14 @@ class PromptFidelityAuditResult:
         stream, which is where a fact about the plan belongs.
         """
 
-        return tuple(item for item in self.blocking if item.diagnostic_id not in PLAN_READINESS_IDS)
+        # CRITICAL: the unstable-language advice on a block the user's own text already holds must
+        # not block: no rewrite that keeps the user's line can remove it, so every one would fail.
+        return tuple(
+            item
+            for item in self.blocking
+            if item.diagnostic_id not in PLAN_READINESS_IDS
+            and item.parameter_map.get("authored") != 1
+        )
 
     def to_wire(self) -> dict[str, object]:
         return {
@@ -570,7 +578,10 @@ def _check_speaker_identity(text: str, diagnostics: list[PromptFidelityDiagnosti
 
 
 def _check_dialogue_languages(
-    plan: ContextPlan, text: str, diagnostics: list[PromptFidelityDiagnostic]
+    plan: ContextPlan,
+    text: str,
+    diagnostics: list[PromptFidelityDiagnostic],
+    authored_text: str,
 ) -> None:
     """Report language readiness and prose tags without changing the author's words."""
 
@@ -618,8 +629,12 @@ def _check_dialogue_languages(
                 (("line_id", value.constraint_id), ("language", derived)),
             )
 
+    # Counted: each block of the user's text covers one identical block, never a second copy.
+    authored = Counter(block.group(1) for block in _DIALOGUE_CONTENT.finditer(authored_text))
     for index, block in enumerate(_DIALOGUE_CONTENT.finditer(text), start=1):
         content = block.group(1)
+        standing = authored[content] > 0
+        authored[content] -= 1
         match = _LANGUAGE_TAG.match(content.lstrip())
         if match is None:
             if content in typed_missing:
@@ -659,7 +674,7 @@ def _check_dialogue_languages(
                 "prompt_document.text",
                 "the dialogue language is outside the eleven stable languages",
                 "This language may be supported to a varying degree; review the result.",
-                (("tag", tag), ("line_id", index)),
+                (("tag", tag), ("line_id", index)) + ((("authored", 1),) if standing else ()),
             )
 
 
@@ -1048,7 +1063,11 @@ def _check_keyframe_readiness(
 
 
 def audit_prompt_fidelity(
-    plan: ContextPlan, document: PromptDocument, *, allowance: RequestedAllowance | None = None
+    plan: ContextPlan,
+    document: PromptDocument,
+    *,
+    allowance: RequestedAllowance | None = None,
+    authored_text: str = "",
 ) -> PromptFidelityAuditResult:
     """Audit a rendered prompt against the official prose rules, without mutating anything."""
 
@@ -1064,7 +1083,7 @@ def audit_prompt_fidelity(
     _check_shot_timestamps(plan, text, diagnostics)
     _check_camera_and_cuts(plan, text, diagnostics, allowance)
     _check_speaker_identity(text, diagnostics)
-    _check_dialogue_languages(plan, text, diagnostics)
+    _check_dialogue_languages(plan, text, diagnostics, authored_text)
     _check_internal_vocabulary(text, diagnostics)
     _check_explicit_constraints(plan, text, diagnostics)
     _check_guide_semantics(plan, diagnostics)

@@ -514,15 +514,20 @@ class RealSessionBindingTests(unittest.TestCase):
             "expected_report_fingerprint": workspace.report_fingerprint,
         }
         allowances: list[RequestedAllowance | None] = []
+        authored: list[str] = []
 
         def observe(
             plan: ContextPlan,
             document: PromptDocument,
             *,
             allowance: RequestedAllowance | None = None,
+            authored_text: str = "",
         ) -> PromptFidelityAuditResult:
             allowances.append(allowance)
-            return audit_prompt_fidelity(plan, document, allowance=allowance)
+            authored.append(authored_text)
+            return audit_prompt_fidelity(
+                plan, document, allowance=allowance, authored_text=authored_text
+            )
 
         def dispatch(action: str, payload: dict[str, object]) -> Any:
             return cast(
@@ -569,6 +574,9 @@ class RealSessionBindingTests(unittest.TestCase):
         assert allowances[0] is not None
         self.assertTrue(all(value is allowances[0] for value in allowances))
         self.assertTrue(allowances[0].camera_motion and allowances[0].cut)
+        # Every one of those audits is told what the user's own text was, never the rewrite, so a
+        # dialogue line the user typed is not counted against the rewrite that keeps it.
+        self.assertEqual(authored, [self.report.prompt_document.text] * 6)
         validated = workspaces.dispatch(
             {
                 **root,
