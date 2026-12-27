@@ -58,14 +58,14 @@ When the canvas already contains nodes, App Mode asks you to choose:
 - **Replace canvas and start H3 App Mode** replaces that tab's graph with the official template.
 - **Connect and queue current canvas**, when available for a compatible H3 workflow, connects the
   sidebar prompt to the selected H3 generation node, applies explicit file choices from
-  [**Settings → Models**](../README.md#model-files) and queues once. Rows set to
+  [**Settings → Models**](USER_GUIDE.md#model-files) and queues once. Rows set to
   **Automatic (official names)** keep the graph's own files. The graph's Lightning switch stays
   where you set it. When Lightning runs with a chosen LoRA, it uses the value of **Steps for this
   LoRA**.
 - **Keep canvas and exit H3 App Mode** leaves the canvas untouched and queues nothing.
 
 Connect changes the prompt connection and submits a run; Keep exits App Mode without those actions.
-See the [App Mode instructions](../README.md#start-h3-app-mode) for node selection and
+See the [App Mode instructions](USER_GUIDE.md#start-h3-app-mode) for node selection and
 compatibility. Save canvas work through ComfyUI's workflow save actions (in a tab Studio wrote into,
 **Save As** under a new name and then close the first tab without saving); this does not save the
 separate Production or editor project. Download finished videos you want to keep.

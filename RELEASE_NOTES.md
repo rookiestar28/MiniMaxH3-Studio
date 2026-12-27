@@ -55,7 +55,7 @@ emulated x64 Python, stay on 1.4.9.
   plan cannot be generated again, the Production page offers a new project.
 - Generating from a plan whose film was already finished made every segment again and then failed.
   After a finished run, **Check readiness** and **Generate approved sequence** now stay off;
-  [Generating again](README.md#generating-again) says how to make the film once more. After a
+  [Generating again](docs/USER_GUIDE.md#generating-again) says how to make the film once more. After a
   cancelled run, you can generate again from the same plan; before, that failed until you reloaded
   the page.
 - With frames, references or your own video, **Generate approved sequence** now puts your workflow
@@ -88,7 +88,7 @@ emulated x64 Python, stay on 1.4.9.
 - The Clip editor can generate a transition between two clips that touch on the **Main** track:
   select the second one and use **Generated transition** in the **Inspector**. It needs ComfyUI
   0.34.0 or later. See
-  [Generate a transition between two clips](README.md#generate-a-transition-between-two-clips).
+  [Generate a transition between two clips](docs/USER_GUIDE.md#generate-a-transition-between-two-clips).
 - If a request for a new transition is refused, an earlier one that is still being generated, or is
   waiting to be placed, is kept, and the editor says that the new one was not started.
 - The full editor and the image crop dialog open on ComfyUI frontend 1.62, and editor keys stay off
