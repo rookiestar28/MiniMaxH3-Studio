@@ -384,7 +384,7 @@ Public source and Registry packages include the test suites and their support fi
 [development and testing](docs/DEVELOPMENT.md) for environment setup and validation commands.
 
 <details>
-<summary><h2>Before you start</h2> Requirements, and the combinations this release was tested on. Click to expand.</summary>
+<summary><h2>Before you start</h2> Click to expand</summary>
 
 ### Requirements
 
@@ -465,7 +465,7 @@ see [opening ComfyUI from another address](docs/SECURITY_AND_PROVIDERS.md#openin
 </details>
 
 <details>
-<summary><h2>Install and update</h2> Installing, updating an existing installation, and setting up the media tools. Click to expand.</summary>
+<summary><h2>Install and update</h2> Click to expand</summary>
 
 ### Install
 
