@@ -29,16 +29,16 @@ import { CANDIDATE_BACKEND_HOST_ROOT_ENV, CANDIDATE_BUNDLE_PATH_ENV, CANDIDATE_B
 import { diffGraphSurroundings, type SurroundingsDiffReport, } from "../../../support/surroundingsDiff";
 
 // prettier-ignore
-import { hostUrl, m23I2vaInputLocator, m23RealI2vaAuthorized, m23RealI2vaHostPython, m23RuntimeFailureAuthorized, m22ReadOnlyComposition, repositoryRoot, officialAssetManifest, candidateBackendMode, candidateBundle, candidateBackendRuntime, CANDIDATE_BUNDLE_RESOURCE_PATH, expectedCoInstallSidebarIds, repositoryUrl, candidateInjectionStates, candidateBundleResourceUrl, candidateInjectionCount, assertCandidateBundleInjection, monitorH3Network, monitorCandidateInitiatorNetwork, waitForH3Registration, beginSettledH3InteractionPhase, expectCandidateInteractionNetworkLocal, captureM17CanonicalIdentity, setSupportedH3Language, HOST_PERSISTENCE_KEY_FAMILY, HOST_PERSISTENCE_SENTINEL_VALUE, layoutMatrix, layoutStateContracts, layoutStateCriteria, layoutDiagnostic, assertLayoutMeasurement, SAMPLE_AUTHORIZED, SAMPLE_UNET, SAMPLE_CLIP, instrumentHostGraphLoads, hostGraphLoads, resetHostGraphLoads, hostWorkflowAuthorityReceipt, supportedHostQueueCounts, monitorManagedRouteResponses, appModeQueueDiagnostic, waitForAppModeQueue, privateDiagnosticLeakReceipt, waitForHostGraphSettled, openH3AppModeTab, readVisibleGraph, subgraphNodes, compiledLoaderAssets, hostAssetResolutionReceipt, expectCompleteHostAssetResolution, watchHostExecution, sampleProgress, awaitHostExecution, reportedArtifactNames, preflightRealI2vaEnvironment, inspectRealI2vaArtifactUnsafe, inspectRealI2vaArtifact, type HostOfficialAssetManifest, type CandidateInjectionState, type FrontendPerformanceReceipt, type LayoutState, type AppModePhase, type LayoutGridKind, type LayoutVariant, type LayoutPlacement, type LayoutWidthMode, type LayoutLocale, type LayoutTheme, type LayoutLifecycle, type HostPersistenceSnapshot, type LayoutCaptureEvidence, type LayoutEvidenceJoin, type LayoutEvidenceRow, type LayoutCell, type LayoutStateContract, type LayoutRect, type LayoutOwnerStyle, type LayoutControlGeometry, type LayoutNavigationTab, type LayoutHeaderGeometry, type LayoutFocusTargetKind, type LayoutMeasurement, type SerializedGraph, type ManagedRouteReceipt, type HostAssetResolutionReceipt, type SampleProgress, type RealI2vaArtifactMetadata, type RealI2vaEnvironment, } from "../../host/environment";
+import { hostUrl, i2vaInputLocator, realI2vaAuthorized, realI2vaHostPython, runtimeFailureAuthorized, readOnlyComposition, repositoryRoot, officialAssetManifest, candidateBackendMode, candidateBundle, candidateBackendRuntime, CANDIDATE_BUNDLE_RESOURCE_PATH, expectedCoInstallSidebarIds, repositoryUrl, candidateInjectionStates, candidateBundleResourceUrl, candidateInjectionCount, assertCandidateBundleInjection, monitorH3Network, monitorCandidateInitiatorNetwork, waitForH3Registration, beginSettledH3InteractionPhase, expectCandidateInteractionNetworkLocal, captureCanonicalIdentity, setSupportedH3Language, HOST_PERSISTENCE_KEY_FAMILY, HOST_PERSISTENCE_SENTINEL_VALUE, layoutMatrix, layoutStateContracts, layoutStateCriteria, layoutDiagnostic, assertLayoutMeasurement, SAMPLE_AUTHORIZED, SAMPLE_UNET, SAMPLE_CLIP, instrumentHostGraphLoads, hostGraphLoads, resetHostGraphLoads, hostWorkflowAuthorityReceipt, supportedHostQueueCounts, monitorManagedRouteResponses, appModeQueueDiagnostic, waitForAppModeQueue, privateDiagnosticLeakReceipt, waitForHostGraphSettled, openH3AppModeTab, readVisibleGraph, subgraphNodes, compiledLoaderAssets, hostAssetResolutionReceipt, expectCompleteHostAssetResolution, watchHostExecution, sampleProgress, awaitHostExecution, reportedArtifactNames, preflightRealI2vaEnvironment, inspectRealI2vaArtifactUnsafe, inspectRealI2vaArtifact, type HostOfficialAssetManifest, type CandidateInjectionState, type FrontendPerformanceReceipt, type LayoutState, type AppModePhase, type LayoutGridKind, type LayoutVariant, type LayoutPlacement, type LayoutWidthMode, type LayoutLocale, type LayoutTheme, type LayoutLifecycle, type HostPersistenceSnapshot, type LayoutCaptureEvidence, type LayoutEvidenceJoin, type LayoutEvidenceRow, type LayoutCell, type LayoutStateContract, type LayoutRect, type LayoutOwnerStyle, type LayoutControlGeometry, type LayoutNavigationTab, type LayoutHeaderGeometry, type LayoutFocusTargetKind, type LayoutMeasurement, type SerializedGraph, type ManagedRouteReceipt, type HostAssetResolutionReceipt, type SampleProgress, type RealI2vaArtifactMetadata, type RealI2vaEnvironment, } from "../../host/environment";
 
-test("M17-20 authorized weight-backed sample writes a real artifact and a second one after an edit", async ({
+test("authorized weight-backed sample writes a real artifact and a second one after an edit", async ({
   page,
 }) => {
   test.skip(
     !SAMPLE_AUTHORIZED ||
-      typeof m23I2vaInputLocator !== "string" ||
-      m23I2vaInputLocator.length === 0,
-    "AC-M17-20-08 requires explicit per-session authorization and a private source image locator",
+      typeof i2vaInputLocator !== "string" ||
+      i2vaInputLocator.length === 0,
+    "AC-08 requires explicit per-session authorization and a private source image locator",
   );
   // Model load plus two generations on a supplied host. The ceiling was agreed
   // with the maintainer before the run; this is the wall-clock half of it.
@@ -48,7 +48,7 @@ test("M17-20 authorized weight-backed sample writes a real artifact and a second
   await waitForH3Registration(page);
   await instrumentHostGraphLoads(page);
   await waitForHostGraphSettled(page);
-  const container = await openH3AppModeTab(page, "h3-context-m17-20-sample");
+  const container = await openH3AppModeTab(page, "h3-context-sample");
   await watchHostExecution(page);
 
   // The i2va first-frame role binds to an image node on the user's canvas,
@@ -79,7 +79,7 @@ test("M17-20 authorized weight-backed sample writes a real artifact and a second
       (candidate: { name?: unknown }) => candidate?.name === "image",
     );
     if (widget !== undefined) widget.value = locator;
-  }, m23I2vaInputLocator as string);
+  }, i2vaInputLocator as string);
 
   const shellReason = async (): Promise<string> =>
     (await container
@@ -200,7 +200,7 @@ test("M17-20 authorized weight-backed sample writes a real artifact and a second
 });
 
 /**
- *  closeout sample.
+ * closeout sample.
  *
  * Every accepted item has already been proved on this host in its own lane. What no lane asserts is
  * the joined shell: that the three pages a user moves between are the accepted three, in the
@@ -208,7 +208,7 @@ test("M17-20 authorized weight-backed sample writes a real artifact and a second
  * language authority is one hidden descriptor whose write reads back exactly, and that the
  * Production route this repository owns answers on the same host in the same session.
  *
- * It runs no model, resolves no weight and queues nothing. 's accepted lane and its authorized
+ * It runs no model, resolves no weight and queues nothing. the accepted lane and its authorized
  * weight-backed sample own that evidence; repeating it here would spend a real generation to learn
  * nothing new.
  */

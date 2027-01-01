@@ -35,7 +35,7 @@ const forbidden = [
   "$graph.syntheticPrivatePrompt",
 ] as const;
 
-describe("M23-21 managed journal redaction contract", () => {
+describe("managed journal redaction contract", () => {
   it("admits only closed fields and keeps forbidden classes out of memory, storage, and copy", () => {
     const storage = memoryStorage();
     const journal = createManagedJournal({ now: () => 10 });

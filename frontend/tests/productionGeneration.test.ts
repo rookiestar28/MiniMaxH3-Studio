@@ -69,7 +69,7 @@ function productionWire() {
   };
 }
 
-describe("Production exact M17-08 join", () => {
+describe("Production exact join", () => {
   it("retains and binds only the independently decoded exact command", () => {
     const production = decodeProductionWorkbenchProjection(productionWire());
     const sequence = decodeGenerationSequenceProjection(
@@ -94,7 +94,7 @@ describe("Production exact M17-08 join", () => {
       request: {
         inputs: {
           task_mode: "t2va",
-          user_intent: "Private content stays outside M17-12 evidence.",
+          user_intent: "Private content stays outside evidence.",
           duration_milliseconds: 5167,
           frame_count: 124,
         },
@@ -109,7 +109,7 @@ describe("Production exact M17-08 join", () => {
     });
   });
 
-  it("B-M1605-EXIST-02 binds an existing graph to its executed task mode, not the Sidebar selection", () => {
+  it("binds an existing graph to its executed task mode, not the Sidebar selection", () => {
     const productionI2va = productionWire();
     productionI2va.segments[0]!.task_mode = "i2va";
     const sequenceI2va = generationSequenceWire();
@@ -140,7 +140,7 @@ describe("Production exact M17-08 join", () => {
         },
       });
 
-    //  preserves the existing Request's own task mode, so the executed workspace is the
+    // preserves the existing Request's own task mode, so the executed workspace is the
     // authority and the retained inputs carry it for any later submission of the same command.
     const existing = bind({ useExisting: true });
     expect(existing).toMatchObject({

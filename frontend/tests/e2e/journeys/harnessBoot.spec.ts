@@ -86,7 +86,7 @@ for (const failure of ["sentinel-missing", "incomplete"] as const) {
   });
 }
 
-//  part C. The Hosted Windows run failed one case with `harness boot failed: module-error`
+// part C. The Hosted Windows run failed one case with `harness boot failed: module-error`
 // and another with a bare `page.goto: net::ERR_NO_BUFFER_SPACE`; neither said which request failed
 // or left any boot fact behind. These cases pin what a failure of that class now says.
 

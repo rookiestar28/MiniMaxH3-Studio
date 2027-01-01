@@ -21,7 +21,7 @@ const asset = {
   })),
 };
 
-// B-M2563-05: the painter maps output frames into the source's time base, so every input names
+// the painter maps output frames into the source's time base, so every input names
 // the timeline's frame rate. This fixture is a 10 fps source (one 1/10 s tick per frame) on a
 // 10 fps timeline, where the mapping is the identity the cases always assumed.
 const input = (
@@ -41,7 +41,7 @@ const input = (
   ...overrides,
 });
 
-describe("M25-49 filmstrip painter", () => {
+describe("filmstrip painter", () => {
   it("uses fixed source aspect cells and trim/slip source time", () => {
     const cells = planFilmstripCells(input());
     expect(cells.map((cell) => cell.sourceTile)).toEqual([2, 4, 5]);
@@ -114,12 +114,12 @@ describe("M25-49 filmstrip painter", () => {
   });
 });
 
-// B-M2563-05: `source_start_frame` names a source landmark while `durationFrames` is output time
+// `source_start_frame` names a source landmark while `durationFrames` is output time
 // (timeline_authoring.py:463). An output frame shows the source at the start landmark's pts plus
 // the elapsed output time in source ticks (composition_contract._source_target_tick). The painter
 // added output frames to source frames and compared the sum with the source frame count, so every
 // draw of a different-rate or VFR clip threw, and a same-length one picked the wrong tiles.
-describe("B-M2563-05 filmstrip output time in the source's time base", () => {
+describe("filmstrip output time in the source's time base", () => {
   // The reference fixture's `vid-timing`: a 12 fps source (1,024 ticks of 1/12288 s per frame),
   // 84 frames, on a 24 fps timeline; a 120-frame clip is 5 s of its 7.
   const twelve = {

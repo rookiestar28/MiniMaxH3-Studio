@@ -1,4 +1,4 @@
-"""M2-07 public pure-core API and executable-documentation tests."""
+"""public pure-core API and executable-documentation tests."""
 
 from __future__ import annotations
 

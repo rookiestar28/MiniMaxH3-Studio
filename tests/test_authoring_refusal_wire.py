@@ -25,7 +25,7 @@ from comfyui_h3_context.adapters.comfyui_authoring_workspace import (
     AuthoringWorkbenchError,
 )
 from comfyui_h3_context.adapters.route_workers import RouteWorkerCapacityError
-from scripts.hc_09_host_seam_test_double import host_prompt_server_module
+from scripts.host_seam_test_double import host_prompt_server_module
 
 
 class Answer(NamedTuple):

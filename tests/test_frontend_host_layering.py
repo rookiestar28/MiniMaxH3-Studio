@@ -158,7 +158,7 @@ class GraphLayerDirectionTests(unittest.TestCase):
         self.assertEqual(
             violations,
             [],
-            "The M19-04 layering is one-way: a module may import only from the layers above it in "
+            "The layering is one-way: a module may import only from the layers above it in "
             "GRAPH_LAYERS. Violations: " + "; ".join(violations),
         )
         # A vacuous pass would be indistinguishable from a real one, so assert the edges exist.

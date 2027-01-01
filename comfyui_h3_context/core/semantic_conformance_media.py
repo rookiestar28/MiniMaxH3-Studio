@@ -217,7 +217,7 @@ class SourceProfile:
     carries_audio: bool
     #: Whether this source reaches the canvas through the browser's video decoder.
     #:
-    #: GUARD (B-M2545-17): stated on the profile, never enumerated elsewhere. It decides whether
+    #: GUARD: stated on the profile, never enumerated elsewhere. It decides whether
     #: the browser expectation applies `BROWSER_VIDEO_DECODE_CB_DEFICIT` -- Chromium's BT.709 blue
     #: channel falls short of the standard, by nine code values on the primary's blue patch -- and
     #: a list of asset ids kept somewhere else was missing the high-resolution sources, so their
@@ -570,7 +570,7 @@ def source_colour(profile: SourceProfile, frame_index: int, x: int, y: int) -> t
 #: The generated source the two `import_integration` rows import through the real
 #: service (B-65). It is the primary's picture and sound with its own patch labels and a constant
 #: 24 fps timing, at exactly the frame count the accepted fixture declares for a segment
-#: (`scripts/_import_fixture.py`'s `FRAME_COUNT`): the shipped frontend codec refuses a
+#: (`scripts/import_fixture.py`'s `FRAME_COUNT`): the shipped frontend codec refuses a
 #: ready output whose delivered frame count differs from its segment's declared duration, so a
 #: source of any other length would never be offered for import. It is deliberately NOT in
 #: `SOURCE_PROFILES`: no corpus base composition declares it, and no row reaches it except by

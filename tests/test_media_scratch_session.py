@@ -770,7 +770,7 @@ def test_sweep_log_lines_carry_counts_and_words_only(
 
 def test_a_lease_path_inside_a_session_leaves_room_under_the_windows_limit() -> None:
     # The host scratch root, spelled as the resolver builds it.
-    root = "A:\\comfyui\\user\\__h3_context\\media-runtime\\scratch"
+    root = "D:\\comfyui\\user\\__h3_context\\media-runtime\\scratch"
     session = SESSION_PREFIX + "0" * 32
     lease = "h3-media-" + "a" * 8
     path = "\\".join((root, session, lease, "artifact.mp4"))

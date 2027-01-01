@@ -1,4 +1,4 @@
-//  (R9): the top bar's save indicator. One pure model maps every branch the retired footer
+// (R9): the top bar's save indicator. One pure model maps every branch the retired footer
 // status had to a state, a short label, the full sentence and the live-region text; the revision
 // number leaves the visible text and survives only as an exact attribute value.
 

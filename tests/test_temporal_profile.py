@@ -104,31 +104,31 @@ def accepted_matrix(
                 row="temporal_profile",
                 status=temporal,
                 reason_code="derived_from_exact_source_and_confirmed_live",
-                consumer="M20-01",
+                consumer="temporal-profile",
             ),
             QualifiedRow(
                 row="joint_av_latent_descriptor",
                 status=CapabilityStatus.UNQUALIFIED,
                 reason_code="requires_weight_backed_execution",
-                consumer="M20-04",
+                consumer="joint-av-latent",
             ),
             QualifiedRow(
                 row="completed_boundary_resume",
                 status=CapabilityStatus.UNQUALIFIED,
                 reason_code="requires_weight_backed_execution",
-                consumer="M20-05",
+                consumer="boundary-resume",
             ),
             QualifiedRow(
                 row="dual_domain_av_mask",
                 status=CapabilityStatus.UNQUALIFIED,
                 reason_code="requires_weight_backed_execution",
-                consumer="M20-06",
+                consumer="av-mask",
             ),
             QualifiedRow(
                 row="two_ended_av_bridge",
                 status=CapabilityStatus.UNQUALIFIED,
                 reason_code="requires_weight_backed_execution",
-                consumer="M20-07",
+                consumer="av-bridge",
             ),
         ),
     )
@@ -223,7 +223,7 @@ class ProvenanceClassTests(unittest.TestCase):
             build_temporal_profile(drifted)
         self.assertEqual(str(caught.exception), "subject_identity_drift")
 
-    def test_the_pinned_subject_is_the_identity_m19_07_recorded(self) -> None:
+    def test_the_pinned_subject_is_the_recorded_identity(self) -> None:
         self.assertEqual(NATIVE_NODE_SOURCE.digest, NATIVE_NODE_SHA256)
         self.assertEqual(NATIVE_NODE_SOURCE.revision, NATIVE_NODE_REVISION)
         self.assertEqual(NATIVE_NODE_SOURCE.byte_length, NATIVE_NODE_BYTES)
@@ -648,7 +648,7 @@ class SingleAuthorityTests(unittest.TestCase):
         self.assertEqual(offenders, [])
 
     def test_the_profile_holds_no_second_copy_of_the_lattice(self) -> None:
-        """The other direction: this module must not restate what owns."""
+        """The other direction: this module must not restate what this stage owns."""
 
         body = "\n".join(
             line

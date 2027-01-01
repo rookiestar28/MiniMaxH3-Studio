@@ -1794,7 +1794,7 @@ def _fail_semantic_proposal_authority(reservation: object) -> None:
 def claim_semantic_proposal_review_authority(
     authority: object,
 ) -> Any:
-    """Return the one-time process-local claim context consumed later by."""
+    """Return the one-time process-local claim context consumed later by that stage."""
 
     return _PROCESS_AUTHORITY_OWNER.claim(authority)
 

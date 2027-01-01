@@ -1,4 +1,4 @@
-//  semantic conformance journey, on the REAL integrated shell.
+// semantic conformance journey, on the REAL integrated shell.
 //
 // This is the browser half of the preview/final comparison. It starts from the one host tab and the
 // real three-page shell, activates `clip_editor` by hand, opens exactly one `overlay_v1`, drives a
@@ -9,7 +9,7 @@
 // What this journey is not: it is not the conformance report. It proves that the browser side can
 // be observed semantically on the accepted runtime, which is the precondition the plan sets before
 // the corpus may be run. A DOM-presence or screenshot assertion cannot stand in for that, and if
-// this journey cannot execute, is BLOCKED rather than passed with a smaller claim.
+// this journey cannot execute, this stage is BLOCKED rather than passed with a smaller claim.
 
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 
@@ -207,7 +207,7 @@ test("the accepted runtime presents an edited composition that can be observed s
   // CRITICAL: poll until the canvas actually carries a presented frame. Sampling once, right after
   // the element becomes visible, reads the cleared surface before the first composited frame lands
   // and yields a single flat colour — which would then be compared as though it were the render.
-  // The bound is the assertion: if presentation never happens the journey fails, and is
+  // The bound is the assertion: if presentation never happens the journey fails, and this stage is
   // BLOCKED rather than passed on an empty observation.
   await expect
     .poll(async () => (await measure())?.distinct ?? 0, { timeout: 20_000 })

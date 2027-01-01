@@ -9,7 +9,7 @@ import {
 import userEvent from "@testing-library/user-event";
 import { Profiler } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import compositionFixture from "../../tests/fixtures/m25_10_composition_contract_v1.json";
+import compositionFixture from "../../tests/fixtures/composition_contract_v1.json";
 
 import {
   CompositionPreview,

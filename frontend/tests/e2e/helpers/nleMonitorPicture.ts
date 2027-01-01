@@ -95,7 +95,7 @@ export const near = (actual: number, expected: number, tolerance = 1) =>
  * `max-width` has already clipped -- an aspect that never renders for a user and never lasts. The
  * contract is the settled layout, so poll for it rather than sampling the transition.
  *
- * GUARD (B-M2545-42): the CSS box settles FIRST and the backing store follows it, so a reader that
+ * GUARD: the CSS box settles FIRST and the backing store follows it, so a reader that
  * waits only for the layout hands back a settled rectangle over a backing that is still the
  * compositor's floor. On the supplied host that window is seconds wide, because the backing is
  * written as the surface opens its source: measured directly, a row read 320 x 180 and the same
@@ -224,7 +224,7 @@ export async function loseCanvasContext(
 }
 
 /**
- *  (A64-1, the B-M2563-09 rule): the monitor's visible overlay covers no control that stays
+ * (A64-1, the rule): the monitor's visible overlay covers no control that stays
  * active beneath it. The transport row and every enabled transform handle are checked twice: their
  * box never meets the overlay's box, and the point of the control nearest the overlay's centre
  * still hits the control. Call it with no menu or description open.

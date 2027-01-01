@@ -1,4 +1,4 @@
-"""M9-03 corpus partition, annotation, privacy, and blind-review tests."""
+"""corpus partition, annotation, privacy, and blind-review tests."""
 
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ from scripts.corpus_governance import (
     validate_corpus,
 )
 
-FIXTURE = ROOT / "tests" / "fixtures" / "m9_03_corpus_governance.json"
+FIXTURE = ROOT / "tests" / "fixtures" / "corpus_governance.json"
 
 
 def document() -> dict[str, object]:
@@ -39,7 +39,7 @@ class CorpusGovernanceTests(unittest.TestCase):
         self.assertEqual(
             schema["$id"], "comfyui-h3-context://contracts/corpus_governance_v1.schema.json"
         )
-        self.assertEqual(corpus.corpus_id, "m9-03-synthetic-governance")
+        self.assertEqual(corpus.corpus_id, "synthetic-governance")
         self.assertEqual(corpus.case_count, 5)
         self.assertEqual(set(corpus.modes), {"t2va", "i2va", "fl2va", "l2va", "ref2va"})
         self.assertEqual(

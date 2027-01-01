@@ -135,7 +135,7 @@ class RouteResult:
 #: receives the status and this seam's stable reason and returns the wire body the owning route
 #: already answers with, or `None` for a bodiless response. Routes answer the same refusal with
 #: four different shapes today -- bodiless, `{"error": code}`, `{"schema", "category"}` and a
-#: typed envelope -- and unifying that is a wire change owns. The seam therefore asks each
+#: typed envelope -- and unifying that is a wire change this owns. The seam therefore asks each
 #: route for its own body rather than imposing one.
 RefusalBody = Callable[[int, str], object | None]
 
@@ -477,7 +477,7 @@ def register_owned_route(
             return refuse(415, "media_type_rejected")
         # CRITICAL: the origin check runs before the prelude and before the body is read, so a
         # foreign caller cannot make this process read a header it may not send or materialize a
-        # request it was never entitled to send. Moving it later reopens 's sidebar gap, where
+        # request it was never entitled to send. Moving it later reopens the sidebar gap, where
         # the check sat after the decode and only covered some of the route's actions.
         if not origin_accepted(request, policy.origin):
             return refuse(403, "origin_rejected")

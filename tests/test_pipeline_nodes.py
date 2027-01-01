@@ -1,4 +1,4 @@
-"""M3-04 plan, compiler, and validator V1 node adapter tests."""
+"""plan, compiler, and validator V1 node adapter tests."""
 
 from __future__ import annotations
 

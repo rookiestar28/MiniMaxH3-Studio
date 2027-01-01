@@ -26,7 +26,7 @@ export type AppModeStartOptions = {
   /** Queue the currently visible, compatible H3 graph without replacing it. */
   useExisting?: boolean;
   /**
-   *  D13: splice the context pipeline into the graph already on the
+   * D13: splice the context pipeline into the graph already on the
    * canvas, rewiring only the designated native H3 anchor's `prompt`.
    *
    * Choosing this route is the consent: like `replaceExisting`, it mutates a
@@ -44,7 +44,7 @@ export type AppModeStartOptions = {
   /** Bounded metadata for the exact queue callable this run invokes. */
   onQueueSeamObserved?: (observation: QueueSeamObservation) => void;
   /**
-   *  (D13): invoked when the one candidate write had to happen before
+   * (D13): invoked when the one candidate write had to happen before
    * the compile because the candidate carries subgraph definitions that only
    * the host's own load reconciles; the compile that follows is the root
    * compile of the written canvas.
@@ -82,7 +82,7 @@ export type AppModeStartOptions = {
     compiledPromptFingerprint: string;
   };
   /**
-   *  D5: the content-free workspace identifier this run's artifact belongs
+   * D5: the content-free workspace identifier this run's artifact belongs
    * to. It becomes one path segment of the sink prefix, so two workspaces never
    * write into each other's output. Absent, the run is scoped to the session.
    */

@@ -97,7 +97,7 @@ class H3ContextRequestNode:
 
     @classmethod
     def INPUT_TYPES(cls) -> dict[str, dict[str, tuple[object, dict[str, object]]]]:
-        """Expose the frozen M3-01 socket surface with host-neutral V1 metadata."""
+        """Expose the frozen socket surface with host-neutral V1 metadata."""
 
         return {
             "required": {
@@ -612,7 +612,7 @@ class H3ReferenceRegistryNode:
 
 
 class H3ContextFullReferenceNode:
-    """Hand an accepted M6 timeline result to the existing M2/M3 pipeline stages."""
+    """Hand an accepted timeline result to the existing that stagepipeline stages."""
 
     NODE_ID = FULL_REFERENCE_NODE_ID
     __h3_context_node_id__ = FULL_REFERENCE_NODE_ID
@@ -663,7 +663,7 @@ class H3ContextFullReferenceNode:
             ) + timeline.diagnostics
             raise PipelineNodeError(diagnostics)
         plan = timeline.plan
-        # M6-05 owns this plan; the adapter only verifies its profile boundary and creates the
+        # this stage owns this plan; the adapter only verifies its profile boundary and creates the
         # same draft report shape used by H3ContextPlanNode before the compiler runs.
         if (
             plan.request.profile.name is not PromptProfile.FULL_REFERENCE

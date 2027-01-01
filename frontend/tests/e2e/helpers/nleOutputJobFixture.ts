@@ -1,4 +1,4 @@
-//  `action.output.*`: a real render job for the integrated shell. The shell harness
+// `action.output.*`: a real render job for the integrated shell. The shell harness
 // forwards the job and media paths to the network under `?outputJob=1`, so the product's own
 // output client, preview owner and `AuthoringOutput` leaf run unchanged against these replies --
 // which carry exactly the headers, declared length and monotonic state the client requires.
@@ -20,7 +20,7 @@ const HEADERS = {
 
 const MEDIA = fileURLToPath(
   new URL(
-    "../../../../tests/fixtures/m25_12_runtime/cfr-primary.mp4",
+    "../../../../tests/fixtures/runtime_playback/cfr-primary.mp4",
     import.meta.url,
   ),
 );

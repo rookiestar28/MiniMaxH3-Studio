@@ -1,4 +1,4 @@
-"""Opaque, bound, single-use, TTL-limited handles for continuous joins ( section 3.2).
+"""Opaque, bound, single-use, TTL-limited handles for continuous joins (section 3.2).
 
 A handle is the only thing a graph carries across the process boundary of a prompt: a STRING widget
 value holding a random 128-bit identifier. It names no path, URL, receipt body or media. Everything

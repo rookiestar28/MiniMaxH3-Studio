@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { collect, gatherOutcome } from "./e2e/helpers/nleHardeningGatherer.mjs";
 
 /**
- * B-M2545-45: the hardening gatherer must not report success for a lane that failed.
+ * the hardening gatherer must not report success for a lane that failed.
  *
  * The shape that slipped through was a VALID report. A malformed one was already handled -- the
  * gatherer throws "no Playwright JSON report" -- so the untested case was the one where parsing

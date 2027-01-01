@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 const NLE = join(__dirname, "..", "src", "components", "nle");
 
-describe("M25-50 legacy inspector migration", () => {
+describe("legacy inspector migration", () => {
   it("removes the legacy mount and gives every migrated owner one canonical source control", () => {
     expect(existsSync(join(NLE, "NleInspector.tsx"))).toBe(false);
     const workspace = readFileSync(join(NLE, "NleWorkspace.tsx"), "utf8");

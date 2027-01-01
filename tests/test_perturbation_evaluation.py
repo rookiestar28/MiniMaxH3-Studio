@@ -30,10 +30,10 @@ from comfyui_h3_context.core.perturbation_evaluation import (
     decode_perturbation_corpus_json,
     validate_perturbation_corpus_wire,
 )
-from scripts.m14_02_perturbation_fixture import build_fixture, render_fixture
+from scripts.perturbation_fixture import build_fixture, render_fixture
 
 ROOT = Path(__file__).resolve().parents[1]
-FIXTURE_PATH = ROOT / "tests" / "fixtures" / "m14_02_perturbation_evaluation.json"
+FIXTURE_PATH = ROOT / "tests" / "fixtures" / "perturbation_evaluation.json"
 SCHEMA_PATH = ROOT / "governance" / "contracts" / "perturbation_evaluation_v1.schema.json"
 
 EXPECTED_DIMENSIONS = {

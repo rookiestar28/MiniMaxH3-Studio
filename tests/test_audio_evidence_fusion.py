@@ -22,7 +22,7 @@ from comfyui_h3_context.core import (
     fuse_audio_evidence,
 )
 from comfyui_h3_context.core.errors import AudioEvidenceFusionError
-from scripts.m12_06_audio_fusion_fixture import _request, run
+from scripts.audio_fusion_fixture import _request, run
 
 ROOT = Path(__file__).resolve().parents[1]
 

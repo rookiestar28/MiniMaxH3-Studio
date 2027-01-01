@@ -8,6 +8,7 @@ import hashlib
 import importlib.metadata
 import json
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -45,8 +46,8 @@ TOOLING_TESTS = frozenset(
         "test_build_gate_report",
         "test_gate_backend",
         "test_gate_stages",
-        "test_m23_48_derived_artifacts",
-        "test_m23_48_packaged_readership",
+        "test_derived_artifacts",
+        "test_packaged_readership",
         "test_retirement_eligibility",
         "test_tooling_retirement",
         "test_tooling_contract",
@@ -54,8 +55,8 @@ TOOLING_TESTS = frozenset(
     )
 )
 GUARD_FIRST = (
-    "tests/test_m23_48_derived_artifacts.py",
-    "tests/test_hc_09_host_seam_census.py",
+    "tests/test_derived_artifacts.py",
+    "tests/test_host_seam_census.py",
     "tests/test_security_audit.py",
     "tests/test_supply_chain_manifest.py",
     "tests/test_frontend_build_report.py",
@@ -69,7 +70,7 @@ EXTERNAL_TEST_INPUTS = {
         "reference/rm02/official/workflow_templates/templates",
         "*.json",
     ),
-    "tests/test_m25_20_conformance_join.py": (
+    "tests/test_conformance_join.py": (
         ".planning/evidence",
         "*/backend-qualification.json",
     ),
@@ -138,7 +139,7 @@ def binary_identity() -> dict[str, str]:
     # IMPORTANT: tests use PATH tools and both explicit media-tool pins. Hash every selection;
     # hashing only an override leaves a changed PATH or Gate-0 executable behind a stale PASS.
     selections = {name: shutil.which(name) for name in ("node", "ffmpeg", "ffprobe")}
-    for prefix in ("H3_CONTEXT_AUTHORIZED", "H3_M17_11"):
+    for prefix in ("H3_CONTEXT_AUTHORIZED", "H3_STREAM_COPY"):
         for tool in ("FFMPEG", "FFPROBE"):
             key = f"{prefix}_{tool}_PATH"
             selections[key] = os.environ.get(key)
@@ -342,6 +343,11 @@ def external_input_fingerprints(root: Path) -> dict[str, str]:
     return result
 
 
+#: README.md, RELEASE_NOTES.md and docs/*.md.  No test may read one, so a changed sentence keeps
+#: every test result.  `gate_stages.py` holds the same rule.
+PUBLIC_DOCUMENT = re.compile(r"(?:docs/.+|[^/]+)\.md")
+
+
 def common_fingerprint(root: Path, modules: list[str], source: str, groups: int) -> str:
     files = (
         subprocess.run(
@@ -354,7 +360,11 @@ def common_fingerprint(root: Path, modules: list[str], source: str, groups: int)
         .split("\0")
     )
     excluded = set(modules)
-    inputs = {p: digest(root / p) for p in sorted(set(files)) if p and p not in excluded}
+    inputs = {
+        p: digest(root / p)
+        for p in sorted(set(files))
+        if p and p not in excluded and not PUBLIC_DOCUMENT.fullmatch(p)
+    }
     packages = sorted(
         (dist.metadata["Name"], dist.version) for dist in importlib.metadata.distributions()
     )

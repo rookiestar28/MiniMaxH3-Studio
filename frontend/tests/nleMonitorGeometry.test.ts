@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { computePictureBox } from "../src/components/nle/nleMonitorGeometry";
 
-describe("M25-45 picture box", () => {
+describe("picture box", () => {
   it("fills the width and letterboxes when the area is wider than the composition", () => {
     // 1200 x 900 area, 16:9 composition: width-limited, so the picture is 1200 x 675.
     const box = computePictureBox(1200, 900, 1920, 1080);

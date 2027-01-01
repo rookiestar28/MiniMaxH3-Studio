@@ -1,5 +1,5 @@
 /**
- * The noise seed of one segment of a long film (, Amendment A1).
+ * The noise seed of one segment of a long film (Amendment A1).
  *
  * Every managed child of a reference-mode film is built from the same template, and the product
  * writes no seed, so before this module each segment ran on the template's own seed. With the same

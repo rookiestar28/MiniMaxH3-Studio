@@ -105,8 +105,8 @@ beforeEach(() => {
 
 afterEach(cleanup);
 
-describe("M25-47 integrated timeline tools", () => {
-  it("M25-55 keeps the logical cursor and frame navigation when preview media is unavailable", () => {
+describe("integrated timeline tools", () => {
+  it("keeps the logical cursor and frame navigation when preview media is unavailable", () => {
     const binding = bindingFixture({
       authoring: ready(),
       runtime: unavailableDisposition(),
@@ -124,7 +124,7 @@ describe("M25-47 integrated timeline tools", () => {
     expect(ruler.getAttribute("aria-valuenow")).toBe("1");
   });
 
-  it("M25-55 clamps the logical cursor once when accepted content shrinks", () => {
+  it("clamps the logical cursor once when accepted content shrinks", () => {
     const element = (authoring: Ready) => (
       <NleWorkspace
         binding={bindingFixture({
@@ -140,7 +140,7 @@ describe("M25-47 integrated timeline tools", () => {
     expect(ruler.getAttribute("aria-valuenow")).toBe("2879");
 
     const short = authoringReady(
-      { ...SMOKE_SHAPE, name: "m25-55-short", durationSeconds: 2 },
+      { ...SMOKE_SHAPE, name: "short", durationSeconds: 2 },
       { selection: ["clip-0"] },
     ) as Ready;
     view.rerender(element(short));
@@ -191,7 +191,7 @@ describe("M25-47 integrated timeline tools", () => {
         />
       );
       const view = render(element(11, "ready"));
-      //  (B-M2562-03): the selected clip is narrower than the 96 px inline trigger rule, so
+      // the selected clip is narrower than the 96 px inline trigger rule, so
       // its menu opens by a context click on the body, as a mouse user does.
       fireEvent.contextMenu(
         view.container.querySelector(

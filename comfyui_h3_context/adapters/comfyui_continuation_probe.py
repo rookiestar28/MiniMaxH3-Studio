@@ -1,4 +1,4 @@
-"""The semantic host probe behind ``continuation`` readiness ( section 3.5).
+"""The semantic host probe behind ``continuation`` readiness (section 3.5).
 
 A continuous join is available when this host *behaves* the way the route needs, and for no other
 reason. Every fact below is observed in the running host process; none is read from a version, a

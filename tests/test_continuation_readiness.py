@@ -713,8 +713,8 @@ def test_the_probe_reaches_the_host_only_through_the_reviewed_seam() -> None:
 def _prepare(monkeypatch: pytest.MonkeyPatch, readiness: ContinuationReadiness) -> tuple[Any, ...]:
     """Prepare managed readiness through the real planning service with an injected probe."""
 
-    from test_m26_03_planning_service import action
-    from test_m26_04_qualification_producer import _root_ready_environment
+    from test_managed_qualification_producer import _root_ready_environment
+    from test_planning_service import action
 
     service, registry, selection, clock, _host, sidebar = _root_ready_environment(monkeypatch)
     monkeypatch.setattr(registry._producer, "_continuation_probe", lambda: readiness)

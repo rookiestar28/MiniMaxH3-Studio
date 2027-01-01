@@ -29,7 +29,7 @@ from comfyui_h3_context.core.timeline_authoring import (
     apply_nle_command,
 )
 
-FIXTURE = Path(__file__).parent / "fixtures" / "m25_10_composition_contract_v1.json"
+FIXTURE = Path(__file__).parent / "fixtures" / "composition_contract_v1.json"
 PRIMARY = "track-primary"
 OVERLAY = "track-video"
 TEXT = "track-text"

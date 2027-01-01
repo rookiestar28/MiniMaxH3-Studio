@@ -6,8 +6,8 @@ import { describe, expect, it } from "vitest";
 
 const consumers = [
   ["integratedEditorAcceptance", "processAudioObserverSha256"],
-  ["m25_56AudioObserver", "processAudioObserverSha256"],
-  ["m25_77ClipAudioParity", "processAudioObserverSha256"],
+  ["audioObserver", "processAudioObserverSha256"],
+  ["clipAudioParity", "processAudioObserverSha256"],
   ["nleHardeningActions", "PROCESS_AUDIO_OBSERVER_SHA256"],
 ] as const;
 

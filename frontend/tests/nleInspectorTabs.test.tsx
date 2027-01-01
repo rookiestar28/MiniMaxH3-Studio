@@ -485,7 +485,7 @@ function openAnchorAndAlignment() {
   fireEvent.click(screen.getByRole("button", { name: "Anchor and alignment" }));
 }
 
-describe("M25-50 tabbed property inspector", () => {
+describe("tabbed property inspector", () => {
   it("does not commit an equivalent property reseed after accepted identity changes", () => {
     const commits: string[] = [];
     const retention = createSidebarRetention();
@@ -653,7 +653,7 @@ describe("M25-50 tabbed property inspector", () => {
         .getAttribute("aria-checked"),
     ).toBe("true");
     const scale = screen.getByRole("spinbutton", { name: "Scale (%)" });
-    //  (R10): 120 % is 12,000 bp on both axes.
+    // (R10): 120 % is 12,000 bp on both axes.
     fireEvent.change(scale, { target: { value: "120" } });
     fireEvent.keyDown(scale, { key: "Enter" });
     fireEvent.blur(scale);
@@ -794,7 +794,7 @@ describe("M25-50 tabbed property inspector", () => {
     cleanup();
 
     subject(null);
-    //  (row #28): with no selection the inspector is Project settings and its hint.
+    // (row #28): with no selection the inspector is Project settings and its hint.
     expect(
       screen.getByText(
         "Select a clip or a track on the timeline to edit its properties.",
@@ -984,10 +984,10 @@ describe("M25-50 tabbed property inspector", () => {
   });
 });
 
-//  (rows #28-#31, R10; A64-3 and A64-4): Project settings with no selection, a clip header
+// (rows #28-#31, R10; A64-3 and A64-4): Project settings with no selection, a clip header
 // named like the timeline names the clip, and every bp, per-mille and millidegree field shown and
 // entered in % or degrees while the drafts and commands stay canonical integers.
-describe("M25-64 inspector", () => {
+describe("inspector", () => {
   function payload(onIntent: ReturnType<typeof vi.fn>, index = 0) {
     return (
       onIntent.mock.calls[index]![0] as {

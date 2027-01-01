@@ -46,7 +46,7 @@ ASSEMBLY_FAMILIES = ASSEMBLY_FAILURE_FAMILIES
 # here must be one a developer wrote at a raise site. Do not build this set at run time from
 # exceptions, messages or paths: the inner code is shown to support readers and written to the host
 # log, and it must stay content-free. A new raise-site code makes
-# `tests/test_m26_assembly_failure.py::test_every_raise_site_code_is_allowlisted_or_reviewed` fail
+# `tests/test_assembly_failure.py::test_every_raise_site_code_is_allowlisted_or_reviewed` fail
 # until it is added here. Thirteen raise sites build their code at run time (a field name, a
 # forwarded `.code`, a map value, one f-string); the test lists them, and `timed_out` and
 # `termination_failed` come from the media adapter's status map.

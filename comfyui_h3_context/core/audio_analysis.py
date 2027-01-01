@@ -578,7 +578,7 @@ def execute_audio_analysis(
     clock: Callable[[], float] | None = None,
     memory_meter: Callable[[], int] | None = None,
 ) -> AudioAnalysisBatch:
-    """Run one explicitly selected audio adapter through the M5-01 bounded runtime seam."""
+    """Run one explicitly selected audio adapter through the bounded runtime seam."""
 
     if not isinstance(adapter, AudioAnalysisAdapter):
         raise AudioAnalysisError("adapter must implement AudioAnalysisAdapter")

@@ -1,4 +1,4 @@
-"""M0-07 namespaced ComfyUI registration contract tests."""
+"""namespaced ComfyUI registration contract tests."""
 
 from __future__ import annotations
 

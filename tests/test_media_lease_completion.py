@@ -8,9 +8,9 @@ import threading
 from typing import Any
 
 import pytest
-from test_m25_media_derivative_contract import create_wire
-from test_m25_media_derivative_routes import same_origin
-from test_m25_media_source_leases import Claim, command, request
+from test_media_derivative_contract import create_wire
+from test_media_derivative_routes import same_origin
+from test_media_source_leases import Claim, command, request
 
 from comfyui_h3_context.adapters import comfyui_authoring_media_leases as routes
 from comfyui_h3_context.adapters.authoring_media_leases import MediaLeaseAuthority

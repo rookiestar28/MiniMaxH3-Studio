@@ -127,7 +127,7 @@ const sidebarBaseCatalog = {
       reference:
         "Select at least one image or video reference before submitting.",
     },
-    // . The status line beside Start and Execute. It names the mode only: no file, no path.
+    // The status line beside Start and Execute. It names the mode only: no file, no path.
     fastGeneration: {
       on: "Fast generation: {steps} steps",
       off: "Fast generation: off, {steps} steps",

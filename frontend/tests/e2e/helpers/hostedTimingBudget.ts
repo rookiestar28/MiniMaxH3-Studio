@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 /**
  * Millisecond budgets measured on a shared Hosted runner are recorded there and asserted
  * everywhere else (of 2026-10-12, restated for the Hosted Windows browser job by
- *  part C). The local Windows Full Gate keeps every one of them hard.
+ * part C). The local Windows Full Gate keeps every one of them hard.
  *
  * IMPORTANT: this relaxes MILLISECOND thresholds only. A count, a structure bound, a heap bound,
  * a floor on elapsed time or a test timeout never goes through this helper, so a Hosted run still

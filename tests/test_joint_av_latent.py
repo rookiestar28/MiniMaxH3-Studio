@@ -62,7 +62,7 @@ def _accepted(status: CapabilityStatus = CapabilityStatus.SUPPORTED) -> Accepted
                     if status is CapabilityStatus.SUPPORTED
                     else "requires_weight_backed_execution"
                 ),
-                consumer="M20-04",
+                consumer="joint-av-latent",
             ),
         ),
     )

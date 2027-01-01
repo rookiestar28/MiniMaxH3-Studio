@@ -428,7 +428,7 @@ describe("visual Ref2VA child that joins its predecessor", () => {
     },
   );
 
-  //  A1: the position the resolver hands over reaches the loaded graph through the whole start.
+  // A1: the position the resolver hands over reaches the loaded graph through the whole start.
   it.each([0, 3])(
     "carries position %s through the start into the segment's own seed",
     async (index) => {

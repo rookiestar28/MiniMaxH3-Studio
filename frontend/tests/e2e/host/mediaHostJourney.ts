@@ -23,14 +23,14 @@ import {
 export const CLIP_FIXTURES = [
   {
     key: "primary",
-    file: "m25_56_primary_motion_124f.mp4",
+    file: "primary_motion_124f.mp4",
     sha256: "619bcdaa3f3d553efa8e20903cde47f101accd374dc1fae0b4845105a76d21f9", // pragma: allowlist secret
     bytes: 23_886,
     frames: 124,
   },
   {
     key: "secondary",
-    file: "m25_56_secondary_motion_124f.mp4",
+    file: "secondary_motion_124f.mp4",
     sha256: "b93b4f1ba6dc048231d570486389d70436d05d2affb6a27c4fb708836a182159", // pragma: allowlist secret
     bytes: 102_969,
     frames: 124,
@@ -278,7 +278,7 @@ export async function installModelFreeQueue(): Promise<void> {
       compiled: CompiledPrompt,
     ) => CompiledPrompt;
     __h3M2508ExecutionIdentityTrace?: Array<Record<string, unknown>>;
-    __h3M2332QueueReceipt?: QueueReceipt;
+    __h3QueueReceipt?: QueueReceipt;
   };
   const api = runtime.comfyAPI.api.api;
   if (typeof api.queuePrompt !== "function")
@@ -289,7 +289,7 @@ export async function installModelFreeQueue(): Promise<void> {
   // prompt, so only the first of several runs in one page ever starts. The receipt below keeps
   // counting across runs on purpose; the caller reads deltas. Tempting wrong edit: removing this
   // guard so that each run installs a fresh receipt.
-  if (runtime.__h3M2332QueueReceipt !== undefined) return;
+  if (runtime.__h3QueueReceipt !== undefined) return;
   const originalQueuePrompt = api.queuePrompt.bind(api);
   const loaders = new Set(["UNETLoader", "CLIPLoader", "LoraLoaderModelOnly"]);
   // The LoRA files the host lists, read from the same object_info the product reads. The
@@ -398,7 +398,7 @@ export async function installModelFreeQueue(): Promise<void> {
     queuedProductShellCount: 0,
     originalSinkNodeId: "",
   };
-  runtime.__h3M2332QueueReceipt = receipt;
+  runtime.__h3QueueReceipt = receipt;
   runtime.__h3M2508ExecutionIdentityTrace = [];
   let projectedCanonical: string | undefined;
 
@@ -766,7 +766,7 @@ export async function runModelFreeProduction(
     const identity = await page.evaluate((offset) => {
       const runtime = window as unknown as {
         __h3Sample?: { promptIds?: string[] };
-        __h3M2332QueueReceipt?: {
+        __h3QueueReceipt?: {
           queuedAssetFree: boolean;
           queuedProductShellCount: number;
           originalSinkNodeId: string;
@@ -774,9 +774,9 @@ export async function runModelFreeProduction(
       };
       return {
         promptIds: (runtime.__h3Sample?.promptIds ?? []).slice(offset),
-        queuedAssetFree: runtime.__h3M2332QueueReceipt?.queuedAssetFree,
-        shells: runtime.__h3M2332QueueReceipt?.queuedProductShellCount,
-        sink: runtime.__h3M2332QueueReceipt?.originalSinkNodeId ?? "",
+        queuedAssetFree: runtime.__h3QueueReceipt?.queuedAssetFree,
+        shells: runtime.__h3QueueReceipt?.queuedProductShellCount,
+        sink: runtime.__h3QueueReceipt?.originalSinkNodeId ?? "",
       };
     }, fromSubmission);
     expect(identity.promptIds).toHaveLength(1);

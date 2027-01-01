@@ -247,7 +247,7 @@ class ProjectDocumentTests(unittest.TestCase):
     def test_text_font_overlay_transition_and_soundtrack_intent_round_trip(self) -> None:
         expected = document_wire()
         fixture = json.loads(
-            (Path(__file__).parent / "fixtures/m25_10_composition_contract_v1.json").read_text()
+            (Path(__file__).parent / "fixtures/composition_contract_v1.json").read_text()
         )["snapshot"]
         editor = expected["editor"]
         for key in ("assets", "tracks", "clips", "audio_extension"):

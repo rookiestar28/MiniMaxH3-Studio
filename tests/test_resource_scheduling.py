@@ -1,4 +1,4 @@
-"""M6-06 bounded resource scheduling, cache, and cancellation contract tests."""
+"""bounded resource scheduling, cache, and cancellation contract tests."""
 
 from __future__ import annotations
 
@@ -313,7 +313,9 @@ class ResourceSchedulingTests(unittest.TestCase):
             schema["$id"], "comfyui-h3-context://contracts/resource_runtime_v1.schema.json"
         )
         fixture = json.loads(
-            (ROOT / "tests" / "fixtures" / "m6_resource_runtime.json").read_text(encoding="utf-8")
+            (ROOT / "tests" / "fixtures" / "full_reference_resource_runtime.json").read_text(
+                encoding="utf-8"
+            )
         )
         self.assertEqual(fixture["schema"], RESOURCE_RUNTIME_SCHEMA)
 

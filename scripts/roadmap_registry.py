@@ -29,7 +29,7 @@ HISTORY_SCHEMA = "h3-context-roadmap-history/1"
 RESTORE_SCHEMA = "h3-context-roadmap-restore/2"
 TERMINAL_ITEMS_SCHEMA = "h3-context-roadmap-terminal-items/1"
 DEFAULT_INDEX_PATH = Path(".planning/roadmap/roadmap.json")
-DEFAULT_ARCHIVE_PATH = Path(".planning/roadmap/archive/260813_PRE_RM17_ACTIVE_INDEX")
+DEFAULT_ARCHIVE_PATH = Path(".planning/roadmap/archive/PRE_ACTIVE_INDEX")
 
 ACTIVE_STATUSES = frozenset(
     {"PENDING", "READY", "IN_PROGRESS", "BLOCKED", "IMPLEMENTED_UNVERIFIED"}
@@ -88,16 +88,7 @@ MAX_ROOT_LINE = 320
 VIEW_DIRECTORY = Path(".planning/roadmap/views")
 VIEW_TRACKS = (
     "LEGACY_RELEASE",
-    "M17",
-    "M18",
-    "M19",
-    "M20",
-    "M21",
-    "M22",
-    "M23",
-    "M24",
-    "M25",
-    "M26",
+    *(f"M{number}" for number in range(17, 27)),
 )
 COORDINATION_PLAN_PATTERN = re.compile(
     r"(?:^|\s)Coordination:\s+([0-9]{6}-[A-Za-z0-9_-]+_PLAN\.md)\."
@@ -1272,7 +1263,7 @@ def render_roadmap(
         staging_parent = _checked_path(root, Path(".tmp"), "render temporary parent", regular=False)
         staging_parent.mkdir(parents=True, exist_ok=True)
         _checked_path(root, Path(".tmp"), "render temporary parent", regular=False)
-        with tempfile.TemporaryDirectory(prefix="rm19-render-", dir=staging_parent) as temporary:
+        with tempfile.TemporaryDirectory(prefix="roadmap-render-", dir=staging_parent) as temporary:
             staged = Path(temporary)
             for relative, expected in outputs.items():
                 target = staged / relative
@@ -1315,7 +1306,7 @@ def restore_check(root: Path, archive_path: Path | str) -> dict[str, object]:
     temp_parent.mkdir(parents=True, exist_ok=True)
     if _is_link_or_reparse(temp_parent):
         _fail("restore temporary parent is a symlink or reparse point")
-    with tempfile.TemporaryDirectory(prefix="rm17-restore-", dir=temp_parent) as temporary_text:
+    with tempfile.TemporaryDirectory(prefix="roadmap-restore-", dir=temp_parent) as temporary_text:
         temporary = Path(temporary_text)
         for index, raw_entry in enumerate(entries):
             entry = _mapping(raw_entry, f"archive entry[{index}]")

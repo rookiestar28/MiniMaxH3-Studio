@@ -152,7 +152,7 @@ export type FrontendPerformanceReceipt = {
   cleanup_verified: boolean;
 };
 
-export async function captureM17CanonicalIdentity(page: Page) {
+export async function captureCanonicalIdentity(page: Page) {
   return page.evaluate(() => {
     const runtime = window as unknown as {
       comfyAPI: { app: { app: any } };
@@ -196,7 +196,7 @@ export async function captureM17CanonicalIdentity(page: Page) {
     };
   });
 }
-//  registration phase Seven.
+// registration phase Seven.
 // prettier-ignore
 import type { HostOfficialAssetManifest, CandidateInjectionState, LayoutState, AppModePhase, LayoutGridKind, LayoutVariant, LayoutPlacement, LayoutWidthMode, LayoutLocale, LayoutTheme, LayoutLifecycle, HostPersistenceSnapshot, LayoutCaptureEvidence, LayoutEvidenceJoin, LayoutEvidenceRow, LayoutCell, LayoutStateContract, LayoutRect, LayoutOwnerStyle, LayoutControlGeometry, LayoutNavigationTab, LayoutHeaderGeometry, LayoutFocusTargetKind, LayoutMeasurement, SerializedGraph, ManagedRouteReceipt, HostAssetResolutionReceipt, SampleProgress, RealI2vaArtifactMetadata, RealI2vaEnvironment } from "./environment";
 // prettier-ignore
@@ -205,7 +205,7 @@ export async function runRegistrationPhaseSeven(
   state: Awaited<ReturnType<typeof runRegistrationPhaseSix>>,
 ) {
   // prettier-ignore
-  const { hostUrl, m23I2vaInputLocator, m23RealI2vaAuthorized, m23RealI2vaHostPython, m23RuntimeFailureAuthorized, m22ReadOnlyComposition, repositoryRoot, officialAssetManifest, candidateBackendMode, candidateBundle, candidateBackendRuntime, CANDIDATE_BUNDLE_RESOURCE_PATH, expectedCoInstallSidebarIds, repositoryUrl, candidateInjectionStates, candidateBundleResourceUrl, candidateInjectionCount, assertCandidateBundleInjection, setSupportedH3Language, HOST_PERSISTENCE_KEY_FAMILY, HOST_PERSISTENCE_SENTINEL_VALUE, layoutMatrix, layoutStateContracts, layoutStateCriteria, layoutDiagnostic, assertLayoutMeasurement, SAMPLE_AUTHORIZED, SAMPLE_UNET, SAMPLE_CLIP, instrumentHostGraphLoads, hostGraphLoads, resetHostGraphLoads, hostWorkflowAuthorityReceipt, supportedHostQueueCounts, monitorManagedRouteResponses, appModeQueueDiagnostic, waitForAppModeQueue, privateDiagnosticLeakReceipt, waitForHostGraphSettled, openH3AppModeTab, readVisibleGraph, subgraphNodes, compiledLoaderAssets, hostAssetResolutionReceipt, expectCompleteHostAssetResolution, watchHostExecution, sampleProgress, awaitHostExecution, reportedArtifactNames, preflightRealI2vaEnvironment, inspectRealI2vaArtifactUnsafe, inspectRealI2vaArtifact, monitorH3Network, monitorCandidateInitiatorNetwork, waitForH3Registration, beginSettledH3InteractionPhase, expectCandidateInteractionNetworkLocal, captureM17CanonicalIdentity } = state.shared;
+  const { hostUrl, i2vaInputLocator, realI2vaAuthorized, realI2vaHostPython, runtimeFailureAuthorized, readOnlyComposition, repositoryRoot, officialAssetManifest, candidateBackendMode, candidateBundle, candidateBackendRuntime, CANDIDATE_BUNDLE_RESOURCE_PATH, expectedCoInstallSidebarIds, repositoryUrl, candidateInjectionStates, candidateBundleResourceUrl, candidateInjectionCount, assertCandidateBundleInjection, setSupportedH3Language, HOST_PERSISTENCE_KEY_FAMILY, HOST_PERSISTENCE_SENTINEL_VALUE, layoutMatrix, layoutStateContracts, layoutStateCriteria, layoutDiagnostic, assertLayoutMeasurement, SAMPLE_AUTHORIZED, SAMPLE_UNET, SAMPLE_CLIP, instrumentHostGraphLoads, hostGraphLoads, resetHostGraphLoads, hostWorkflowAuthorityReceipt, supportedHostQueueCounts, monitorManagedRouteResponses, appModeQueueDiagnostic, waitForAppModeQueue, privateDiagnosticLeakReceipt, waitForHostGraphSettled, openH3AppModeTab, readVisibleGraph, subgraphNodes, compiledLoaderAssets, hostAssetResolutionReceipt, expectCompleteHostAssetResolution, watchHostExecution, sampleProgress, awaitHostExecution, reportedArtifactNames, preflightRealI2vaEnvironment, inspectRealI2vaArtifactUnsafe, inspectRealI2vaArtifact, monitorH3Network, monitorCandidateInitiatorNetwork, waitForH3Registration, beginSettledH3InteractionPhase, expectCandidateInteractionNetworkLocal, captureCanonicalIdentity } = state.shared;
   // prettier-ignore
   const { context, page, testInfo, allowedOrigin, networkAttribution, candidateNetworkAttribution, captureInteractionNetworkPhase, interactionErrors, initialInjectionCount, initialStorageKeys, registryEvidence, coInstallDefinitions, workflowTemplateDialog, appModeContainer, shellStatus, awaitAppModePhase, visualDirectory, snapshotHostStorage, snapshotHostPersistence, seedHostPersistenceSentinel, originalHostPersistence, initialHostStorage, hostPersistenceBefore, storageSentinelDigest, hostPersistenceBeforeDigest, snapshotHostOwner, layoutEvidence, captureManifest, visualPhase, candidateIdentity, hostReportPath, captureSettledScreenshot, applyLayoutCell, captureLayoutMatrix, projectedWorkspace, resetLayoutMatrixPresentation, networkAfterLayoutFixturePrep, cancelAction, preCancellationGraph, cancellationReason, cancellationReceipt, appModeQueueRequests, appModeNetworkShapes, appModeResponseShapes, appModeExecutedShapes, layoutTaskMode, layoutDuration, appModeEntry, appModePromptTypes, appModeGraph, metadata, githubLink, metadataStyles, networkAfterAppModeStart, fixture, prompt, executionPrompt, networkAfterDirectGraphLoad, response, responseBody, promptId, executionReceipt, projectionInventory, graphBeforeSetupEdit, executedBeforeSetupEdit, networkBeforeSetupEdit, networkAfterSetupEdit, networkAfterDirectPromptProjection, networkAfterProjectedLayoutMatrix, initialWorkspace, promptEditor, initialStageResponse, initialStageResult, initialStageBody, initialStageProjection, staleResponse, downloadEvent, download, downloadPath, transferText, transfer, networkAfterWorkspaceActions } = state;
   const appModePrompt = await page.evaluate(async (promptValue) => {
@@ -529,7 +529,7 @@ export async function runRegistrationPhaseSeven(
         candidate.name === "comfyui-h3-context.product-shell.v1",
     ) as { setup?: () => void } | undefined;
     if (typeof extension?.setup !== "function")
-      throw new Error("M17 entry setup seam is absent");
+      throw new Error("entry setup seam is absent");
     extension.setup();
     extension.setup();
     return app.extensionManager
@@ -546,32 +546,31 @@ export async function runRegistrationPhaseSeven(
   const projectedReason = appModeContainer.getByRole("textbox", {
     name: "Revision reason",
   });
-  await projectedPrompt.fill("M17 transient projected draft");
-  await projectedReason.fill("M17 transient projected reason");
+  await projectedPrompt.fill("transient projected draft");
+  await projectedReason.fill("transient projected reason");
   await projectedReason.focus();
   await page.evaluate(() => {
     const owner = document.querySelector<HTMLElement>(
       "#h3-context-e2e-container .h3c",
     );
-    if (owner === null) throw new Error("M17 product owner is absent");
+    if (owner === null) throw new Error("product owner is absent");
     (
-      window as unknown as { __h3M17ProductOwner?: HTMLElement }
-    ).__h3M17ProductOwner = owner;
+      window as unknown as { __h3ShellProductOwner?: HTMLElement }
+    ).__h3ShellProductOwner = owner;
   });
-  const m17CanonicalIdentityBeforeLocale =
-    await captureM17CanonicalIdentity(page);
+  const canonicalIdentityBeforeLocale = await captureCanonicalIdentity(page);
   await page.evaluate(() => {
     const runtime = window as unknown as {
       comfyAPI: { api: { api: { queuePrompt: Function } } };
-      __h3M17OriginalQueuePrompt?: Function;
-      __h3M17QueueCount?: number;
+      __h3ShellOriginalQueuePrompt?: Function;
+      __h3ShellQueueCount?: number;
     };
     const api = runtime.comfyAPI.api.api;
-    runtime.__h3M17OriginalQueuePrompt = api.queuePrompt;
-    runtime.__h3M17QueueCount = 0;
+    runtime.__h3ShellOriginalQueuePrompt = api.queuePrompt;
+    runtime.__h3ShellQueueCount = 0;
     api.queuePrompt = function (...args: unknown[]) {
-      runtime.__h3M17QueueCount = (runtime.__h3M17QueueCount ?? 0) + 1;
-      return runtime.__h3M17OriginalQueuePrompt?.apply(this, args);
+      runtime.__h3ShellQueueCount = (runtime.__h3ShellQueueCount ?? 0) + 1;
+      return runtime.__h3ShellOriginalQueuePrompt?.apply(this, args);
     };
   });
   for (const [locale, auditLabel] of [
@@ -588,8 +587,8 @@ export async function runRegistrationPhaseSeven(
         "#h3-context-e2e-container .h3c",
       );
       const original = (
-        window as unknown as { __h3M17ProductOwner?: HTMLElement }
-      ).__h3M17ProductOwner;
+        window as unknown as { __h3ShellProductOwner?: HTMLElement }
+      ).__h3ShellProductOwner;
       if (current !== original)
         throw new Error("locale switch replaced the product owner");
       return {
@@ -601,8 +600,8 @@ export async function runRegistrationPhaseSeven(
       };
     });
     expect(localeState).toEqual({ focus: "workspace-reason", page: "page" });
-    expect(await captureM17CanonicalIdentity(page)).toEqual(
-      m17CanonicalIdentityBeforeLocale,
+    expect(await captureCanonicalIdentity(page)).toEqual(
+      canonicalIdentityBeforeLocale,
     );
   }
   await setSupportedH3Language(page, "auto", "zh_CN");
@@ -641,8 +640,7 @@ export async function runRegistrationPhaseSeven(
     "Preserve the exact",
   );
 
-  const m17CanonicalIdentityBeforeClose =
-    await captureM17CanonicalIdentity(page);
+  const canonicalIdentityBeforeClose = await captureCanonicalIdentity(page);
   const ordinaryRefreshBeforeClose = performanceBeforeDestroy.refresh_count;
 
   expect(
@@ -713,10 +711,10 @@ export async function runRegistrationPhaseSeven(
   ).toHaveAttribute("aria-selected", "true");
   await expect(
     appModeContainer.getByRole("textbox", { name: "Prompt revision" }),
-  ).toHaveValue("M17 transient projected draft");
+  ).toHaveValue("transient projected draft");
   await expect(
     appModeContainer.getByRole("textbox", { name: "Revision reason" }),
-  ).toHaveValue("M17 transient projected reason");
+  ).toHaveValue("transient projected reason");
   await expect(
     appModeContainer.locator('[data-h3-focus-key="workspace-reason"]'),
   ).toBeFocused();
@@ -725,14 +723,14 @@ export async function runRegistrationPhaseSeven(
     .getAttribute("aria-current");
   if (selectedPageAfterProjectedRemount !== "page")
     throw new Error("selected page changed across remount");
-  expect(await captureM17CanonicalIdentity(page)).toEqual(
-    m17CanonicalIdentityBeforeClose,
+  expect(await captureCanonicalIdentity(page)).toEqual(
+    canonicalIdentityBeforeClose,
   );
   expect(
     await page.evaluate(
       () =>
-        (window as unknown as { __h3M17QueueCount?: number })
-          .__h3M17QueueCount ?? 0,
+        (window as unknown as { __h3ShellQueueCount?: number })
+          .__h3ShellQueueCount ?? 0,
     ),
   ).toBe(0);
   const ordinaryRefreshAfterReopen = await page.evaluate(() => {
@@ -750,5 +748,5 @@ export async function runRegistrationPhaseSeven(
   expect(ordinaryRefreshAfterReopen - ordinaryRefreshBeforeClose).toBe(1);
 
   // prettier-ignore
-  return { ...state, appModePrompt, appModeResponse, appModeParity, repeatedPrompt, repeatedActionRequest, repeatedActionBody, networkAfterDirectProjection, subgraph, subgraphPrompt, subgraphDebug, subgraphResponse, executionParity, networkAfterSubgraphProjection, repeatedSetupLauncherCount, projectedPrompt, projectedReason, m17CanonicalIdentityBeforeLocale, performanceBeforeDestroy, m17CanonicalIdentityBeforeClose, ordinaryRefreshBeforeClose, restoredOwners, ownerRestored, selectedPageAfterProjectedRemount, ordinaryRefreshAfterReopen };
+  return { ...state, appModePrompt, appModeResponse, appModeParity, repeatedPrompt, repeatedActionRequest, repeatedActionBody, networkAfterDirectProjection, subgraph, subgraphPrompt, subgraphDebug, subgraphResponse, executionParity, networkAfterSubgraphProjection, repeatedSetupLauncherCount, projectedPrompt, projectedReason, canonicalIdentityBeforeLocale, performanceBeforeDestroy, canonicalIdentityBeforeClose, ordinaryRefreshBeforeClose, restoredOwners, ownerRestored, selectedPageAfterProjectedRemount, ordinaryRefreshAfterReopen };
 }

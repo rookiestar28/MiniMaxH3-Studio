@@ -99,9 +99,11 @@ test("supplied host V2 content extent follows accepted placements", async ({
   page,
   context,
 }, testInfo) => {
-  const verifyContentNavigation = process.env.H3_CONTEXT_M25_59_HOST === "1";
+  const verifyContentNavigation =
+    process.env.H3_CONTEXT_TIMELINE_WHEEL_HOST === "1";
   test.skip(
-    process.env.H3_CONTEXT_M25_57_HOST !== "1" && !verifyContentNavigation,
+    process.env.H3_CONTEXT_CONTENT_EXTENT_HOST !== "1" &&
+      !verifyContentNavigation,
     "explicit supplied-host content-extent or navigation row required",
   );
   test.setTimeout(180_000);
@@ -417,11 +419,11 @@ test("supplied host V2 content extent follows accepted placements", async ({
 
       await overlay.evaluate((overlayRoot) => {
         const runtime = window as any;
-        runtime.__h3M25_59OrdinaryWheel = null;
+        runtime.__h3OrdinaryWheel = null;
         window.addEventListener(
           "wheel",
           (event) => {
-            runtime.__h3M25_59OrdinaryWheel = {
+            runtime.__h3OrdinaryWheel = {
               defaultPrevented: event.defaultPrevented,
               ctrlKey: event.ctrlKey,
               shiftKey: event.shiftKey,
@@ -463,7 +465,7 @@ test("supplied host V2 content extent follows accepted placements", async ({
         defaultPrevented: boolean;
         ctrlKey: boolean;
         shiftKey: boolean;
-      }>(() => (window as any).__h3M25_59OrdinaryWheel);
+      }>(() => (window as any).__h3OrdinaryWheel);
       expect(ordinaryWheel).toEqual({
         defaultPrevented: false,
         ctrlKey: false,

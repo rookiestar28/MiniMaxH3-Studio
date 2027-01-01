@@ -67,7 +67,7 @@ export function NleTimelineScrollBar({
           }}
         />
       </div>
-      {/* IMPORTANT (, A62-3): the playhead is outside the tracks scroller, from the ruler
+      {/* IMPORTANT (A62-3): the playhead is outside the tracks scroller, from the ruler
           top to the lane bottom, clipped to the lane columns. Inside the scroller, vertical
           scroll and row virtualization shortened it and the first clip edge hid it at frame 0. */}
     </>

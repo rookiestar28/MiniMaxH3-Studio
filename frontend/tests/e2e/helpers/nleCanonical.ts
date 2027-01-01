@@ -1,6 +1,6 @@
 // Shared canonical-harness helpers for the NLE hermetic journeys: the overlay harness
 // page with `canonical=1` sends every timeline transaction to a Playwright route that replays it
-// through the real Python core (`scripts/_timeline_fixture.py`), so accepted receipts,
+// through the real Python core (`scripts/timeline_fixture.py`), so accepted receipts,
 // conflict projections and refusals here are the backend's, not a browser fixture's.
 
 import { expect, type Page } from "@playwright/test";
@@ -173,19 +173,15 @@ async function canonicalWorkspaceMode(
     let outcome: "ok" | "timeout" | "error" = "ok";
     let raw: string;
     try {
-      raw = execFileSync(
-        python,
-        [join(root, "scripts/m25_16_timeline_fixture.py")],
-        {
-          input: JSON.stringify({
-            [v2 ? "authoring" : "snapshot"]: initial,
-            transactions,
-          }),
-          encoding: "utf8",
-          timeout: 15_000,
-          maxBuffer: 2_097_152,
-        },
-      );
+      raw = execFileSync(python, [join(root, "scripts/timeline_fixture.py")], {
+        input: JSON.stringify({
+          [v2 ? "authoring" : "snapshot"]: initial,
+          transactions,
+        }),
+        encoding: "utf8",
+        timeout: 15_000,
+        maxBuffer: 2_097_152,
+      });
     } catch (error) {
       outcome =
         (error as { code?: string }).code === "ETIMEDOUT" ? "timeout" : "error";

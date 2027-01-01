@@ -560,7 +560,7 @@ def qualify_generation_profile(
                 if slots.get(slot, SlotDisposition.ABSENT) is not SlotDisposition.PRESENT
             )
         elif relocated:
-            # . Everything is installed; the materialized graph would just
+            # Everything is installed; the materialized graph would just
             # name the wrong file. Reported apart from `missing_asset` because the
             # two send the user to different actions, and because telling someone
             # with a provisioned host that a weight is missing is what this item

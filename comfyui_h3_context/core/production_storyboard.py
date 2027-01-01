@@ -158,7 +158,7 @@ class SegmentJoinSettingV1(str, Enum):
     CUTS = "cuts"
 
 
-#: The default join (OWNER-185, confirmed by OWNER-192). It is one named value, so that
+#: The default join (confirmed). It is one named value, so that
 #: "continuous by default" and "cuts by default, continuous opt-in" differ by this value, its
 #: copy and its tests, and nothing else. A context at the default omits the member.
 DEFAULT_SEGMENT_JOINS = SegmentJoinSettingV1.CONTINUOUS

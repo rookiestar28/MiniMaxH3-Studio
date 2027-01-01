@@ -374,7 +374,7 @@ function PropertyGroup({
           {label}
           <span className="h3-nle-property-chevron" aria-hidden="true" />
         </button>
-        {/*  (row #31): the reset is the canvas's icon; its name is unchanged. */}
+        {/* (row #31): the reset is the canvas's icon; its name is unchanged. */}
         <button
           data-h3-plain
           type="button"
@@ -435,7 +435,7 @@ function displayText(
  * One numeric value in its well: an optional prefix, the text field and its unit. The draft is
  * always the canonical integer.
  *
- *  (R10): a field with a `unit` shows and reads its text through the exact decimal adapter
+ * (R10): a field with a `unit` shows and reads its text through the exact decimal adapter
  * (`runtime/nleInspectorUnits.ts`) -- bp and per-mille as %, millidegrees as degrees -- and the
  * keys, commit, cancel and reset keep working on the integer. A field without one (frames,
  * pixels) is the whole-number field it always was.
@@ -789,7 +789,7 @@ export function NleInspectorTabs({
   return (
     <div className="h3-nle-inspector" data-h3-nle-region="inspector">
       {primary === undefined ? (
-        //  (row #28): the accepted output's settings, with no revision, counts or raw id.
+        // (row #28): the accepted output's settings, with no revision, counts or raw id.
         // Each row is present only when the output states it (`runtime/nleProjectSettings.ts`).
         <section
           className="h3-nle-project"
@@ -1503,7 +1503,7 @@ function ClipPropertyTabs({
     tabRefs.current[target]?.focus();
   };
 
-  //  (row #29): the clip's display name, its start-end timecodes and its length, in place
+  // (row #29): the clip's display name, its start-end timecodes and its length, in place
   // of its raw id. The name is the timeline's own (`clipDisplayName`), so the two never disagree.
   const fps = nominalFps(snapshot.output.frameRate);
   const clipName = clipDisplayName(

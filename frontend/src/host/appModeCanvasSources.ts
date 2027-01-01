@@ -56,7 +56,7 @@ export function createAppModeCanvasSources(
         return [];
       }
     },
-    //  D13: report anchors for designation; an unreadable canvas is tier C.
+    // D13: report anchors for designation; an unreadable canvas is tier C.
     connectCandidates: (): CanvasAdmission => {
       const empty = { tier: "unavailable" as const, anchors: [] };
       const visible = serializeGraph(app);

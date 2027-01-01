@@ -21,15 +21,15 @@ export default defineConfig({
     // A plan refused by a populated project makes no picture; the new project is planned again.
     "journeys/nlePlannedProject.spec.ts",
     // empty-capable V2 authoring, content extent, and the V1 render boundary.
-    "journeys/m25_57ContentExtent.spec.ts",
+    "journeys/contentExtent.spec.ts",
     // Persistent authoring position across preview failure, rebind and content shrink.
-    "journeys/m25_55PersistentPosition.spec.ts",
+    "journeys/persistentPosition.spec.ts",
     // fixed-denominator 1920x1080 continuous product playback and teardown evidence.
-    "journeys/m25_58ContinuousPreview.spec.ts",
+    "journeys/continuousPreview.spec.ts",
     // One public-path import, two-clip edit, playback, recovery, and render acceptance journey.
     "journeys/integratedEditorAcceptance.spec.ts",
     // one-row timeline tools, scoped shortcuts, ripple and adjacent-cut roll.
-    "journeys/m25_47TimelineTools.spec.ts",
+    "journeys/timelineTools.spec.ts",
     "journeys/timelineButtonShortcuts.spec.ts",
     "journeys/editorKeyContainment.spec.ts",
     "journeys/titleInsertion.spec.ts",
@@ -38,23 +38,23 @@ export default defineConfig({
     "journeys/titleDecorations.spec.ts",
     "journeys/wipeTransitions.spec.ts",
     "journeys/liveBinDrag.spec.ts",
-    //  D45-01: the generic media table serves every asset kind the workspace fixture emits,
+    // D45-01: the generic media table serves every asset kind the workspace fixture emits,
     // and the monitor actually becomes playable on it.
     "journeys/nleGenericFixtureMedia.spec.ts",
-    //  D45-02: what "the transport has settled" is allowed to mean -- the compositor's own
+    // D45-02: what "the transport has settled" is allowed to mean -- the compositor's own
     // delivered receipt, never the seek input or a sampled corner.
     "journeys/nlePresentationReadiness.spec.ts",
     // the reference shell's four regions, splitters, Export popover and one editor.
     "journeys/nleReferenceShell.spec.ts",
     // the monitor's picture fit rule, its transport row and the owned transport keys.
     "journeys/nleMonitorPicture.spec.ts",
-    //  B-M2545-49: matrix admission measures the requested product cell at its real CSS
+    // matrix admission measures the requested product cell at its real CSS
     // and backing size; a legacy 320 x 180 fallback must not be accepted as a full-size sample.
     "journeys/previewPathMeasurement.spec.ts",
     "journeys/nleCommandMatrix.spec.ts",
     "journeys/nleIntermediateStates.spec.ts",
     "journeys/nleShellBudget.spec.ts",
-    //  part C: the Hosted rule for millisecond budgets, pinned without the five-minute playback.
+    // part C: the Hosted rule for millisecond budgets, pinned without the five-minute playback.
     "journeys/hostedTimingBudget.spec.ts",
     "journeys/nleShellRecovery.spec.ts",
     "journeys/nleSemanticConformance.spec.ts",
@@ -65,9 +65,9 @@ export default defineConfig({
     // A refused edit names its reason in the save status, through the real session and client.
     "journeys/authoringRefusalReason.spec.ts",
     "journeys/authoringReferenceConversion.spec.ts",
-    "journeys/m25_56AudioObserver.spec.ts",
+    "journeys/audioObserver.spec.ts",
     // one clip audio envelope measured in the captured preview and the decoded final.
-    "journeys/m25_77ClipAudioParity.spec.ts",
+    "journeys/clipAudioParity.spec.ts",
     // the shared eight-lease schedule must preempt decoration for playback and drain.
     "journeys/nleLeaseSchedule.spec.ts",
     // Asset preparation on the same schedule: playback takes the scheduler from a running
@@ -87,37 +87,37 @@ export default defineConfig({
     "journeys/nleGestureAlternatives.spec.ts",
     // the redesign foundation -- no periodic track grid, the MM:SS ruler with minor
     // ticks, the 16 px frame-0 lead-in, and each pointer mode measured against its own floor.
-    "journeys/m25_61RedesignFoundation.spec.ts",
+    "journeys/redesignFoundation.spec.ts",
     // the redesigned timeline surface -- toolbar groups, the track headers (112 px fine, 160 px coarse), the playhead
     // layer and head, compact grips and the rail, the scroll bar and the empty Main lane.
-    "journeys/m25_62TimelineSurface.spec.ts",
+    "journeys/timelineSurface.spec.ts",
     // the redesigned media bin -- search, the sort and filter menu, the view pair, "+" and
     // the card menu at their new places, the card grid at 1600 px and at the bin minimum.
-    "journeys/m25_63BinSurface.spec.ts",
+    "journeys/binSurface.spec.ts",
     // the timeline's clip and track menus close on an outside press of either button, and
     // a trigger button toggles its own menu.
-    "journeys/m25_79TimelineMenuDismiss.spec.ts",
-    //  A64-5 (B-M2564-02): every editor control keeps a usable target beside the 44 px
+    "journeys/timelineMenuDismiss.spec.ts",
+    // A64-5: every editor control keeps a usable target beside the 44 px
     // splitters, at each size of the layout matrix.
-    "journeys/m25_64ControlReach.spec.ts",
-    //  A64-8 (B-M2561-04): an accepted edit keeps the playhead and the ruler, and a press
+    "journeys/controlReach.spec.ts",
+    // A64-8: an accepted edit keeps the playhead and the ruler, and a press
     // straight after a receipt lands.
-    "journeys/m25_64TransportRebind.spec.ts",
-    //  A64-3 and A64-6: the inspector's Project settings and clip header, its rendered type
-    // and fields (B-M2564-06), and the region framing.
-    "journeys/m25_64InspectorSurface.spec.ts",
-    //  per-row hardening cases. The long NLE-STRESS-V1 / UI-CONTRACT-STRESS-V1 workloads
+    "journeys/transportRebind.spec.ts",
+    // A64-3 and A64-6: the inspector's Project settings and clip header, its rendered type
+    // and fields, and the region framing.
+    "journeys/inspectorSurface.spec.ts",
+    // per-row hardening cases. The long NLE-STRESS-V1 / UI-CONTRACT-STRESS-V1 workloads
     // run only in `playwright.hardening.config.ts`.
-    //  B3-D61: the hermetic reproduction of the supplied-host constrained-floor header cell.
+    // B3-D61: the hermetic reproduction of the supplied-host constrained-floor header cell.
     "journeys/sidebarHeaderContainment.spec.ts",
-    //  (plan 8.5, A2 to A5): the floating glass title bar in a bounded scroller.
+    // (plan 8.5, A2 to A5): the floating glass title bar in a bounded scroller.
     "journeys/sidebarGlass.spec.ts",
     "journeys/nleHardeningCommands.spec.ts",
     "journeys/nleHardeningPresentationClock.spec.ts",
     "journeys/nleHardeningShell.spec.ts",
     "journeys/nleHardeningActions.spec.ts",
     "journeys/nleServiceLoopback.spec.ts",
-    //  AC45-06: opt-in real owned route, pinned codec, exact-ceiling bodies and dissolve.
+    // AC45-06: opt-in real owned route, pinned codec, exact-ceiling bodies and dissolve.
     "journeys/realMediaSourceLeases.spec.ts",
     "journeys/browserNleRuntime.spec.ts",
     "journeys/visualCompositionPreview.spec.ts",
@@ -129,7 +129,7 @@ export default defineConfig({
     "journeys/productionScale.spec.ts",
     "journeys/visualEvidence.spec.ts",
     "journeys/authoring.spec.ts",
-    "journeys/m25_08CausalClipEditor.spec.ts",
+    "journeys/causalClipEditor.spec.ts",
     "journeys/providerSettings.spec.ts",
     "journeys/perceptionHostStatus.spec.ts",
     "journeys/assisted.spec.ts",
@@ -165,9 +165,9 @@ export default defineConfig({
     "journeys/sidebarResize.spec.ts",
     // Every sidebar row of buttons reaches both edges of its content box or is centred, never left-aligned.
     "journeys/sidebarRowAlignment.spec.ts",
-    //  L1: the four Production action group headings align and fit at 704 px in three locales.
+    // L1: the four Production action group headings align and fit at 704 px in three locales.
     "journeys/productionGroupHeadings.spec.ts",
-    //  S2/S4: the editor's text-style switches are drawn as 34 x 18 switches in three locales.
+    // S2/S4: the editor's text-style switches are drawn as 34 x 18 switches in three locales.
     "journeys/switchBoxes.spec.ts",
   ],
   outputDir: process.env.H3_CONTEXT_PLAYWRIGHT_OUTPUT ?? "test-results",
@@ -180,7 +180,7 @@ export default defineConfig({
     baseURL: e2eBaseUrl,
     headless: true,
     viewport: { width: 1280, height: 900 },
-    //  privacy review: retained traces disclose native absolute source paths.
+    // privacy review: retained traces disclose native absolute source paths.
     // Keep this hermetic lane content-free on failure; do not re-enable retention.
     trace: "off",
     screenshot: "off",

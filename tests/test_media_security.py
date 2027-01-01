@@ -1,4 +1,4 @@
-"""M4-05 media transfer, consent, credential, SSRF, and redaction regressions."""
+"""media transfer, consent, credential, SSRF, and redaction regressions."""
 
 from __future__ import annotations
 

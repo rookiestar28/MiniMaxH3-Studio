@@ -73,7 +73,7 @@ function NleTimelinePlayheadView({
               if (event.button !== 0 || event.isPrimary === false) return;
               event.preventDefault();
               event.stopPropagation();
-              // B-M2562-02: a press on the head is a press on the ruler. The head covers
+              // a press on the head is a press on the ruler. The head covers
               // +-5.5 px around the playhead, so keeping a grab offset made a ruler scrub that
               // began there lag the pointer by up to five frames at 1 px/f.
               event.currentTarget.setPointerCapture(event.pointerId);

@@ -64,7 +64,7 @@ const USABLE_ITEM = '[role^="menuitem"]:not([disabled])';
  * A menu's position and focus. The menu element must carry `tabIndex={-1}`: it holds focus itself
  * whenever no item can take it.
  *
- * IMPORTANT (B-M2564-01): `busy` disables a menu's items while a command is in flight, including
+ * IMPORTANT: `busy` disables a menu's items while a command is in flight, including
  * one started elsewhere while the menu is open. The browser takes focus from a control that
  * becomes disabled; the dialog's focus keeper then parks it on the heading, and the menus'
  * outside-focus dismissal (`useMenuDismiss`) closes a menu the user never left. The layout effect
@@ -120,7 +120,7 @@ export function useMenuFocus(
  * Closes an open menu when a press lands outside it and its trigger, or when focus leaves it for
  * something else (Tab). Escape and a chosen item close through `menuKeyDown` and the caller.
  *
- * IMPORTANT (, B-M2579-01): every floating editor menu registers this. The timeline's clip
+ * IMPORTANT: every floating editor menu registers this. The timeline's clip
  * and track menus once had no dismissal at all -- it lived privately in the bin's menus -- so a
  * left or right press anywhere left them open while focus moved on, and Escape then closed the
  * whole editor around a menu that was still mounted. Keep these conditions together:
@@ -131,7 +131,7 @@ export function useMenuFocus(
  *   it, the trigger's own click must toggle (`NleTimeline` `openTrackMenu`/`openClipMenu`);
  * - a menu opened by a context-menu gesture has no trigger, so a press on the clip or header it
  *   came from closes it too;
- * - focus that busy items drop is repaired by `useMenuFocus` before this sees it (B-M2564-01).
+ * - focus that busy items drop is repaired by `useMenuFocus` before this sees it.
  */
 export function useMenuDismiss(
   open: boolean,

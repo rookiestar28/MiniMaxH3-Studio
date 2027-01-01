@@ -244,7 +244,7 @@ def resolve_owned_descendants(
     Returns ``(owned, unverified)``: everything descended from ``owner``, and the subset whose
     creation time could not be read.
 
-    GUARD (B-M2545-44), three invariants, plus an honest note on what is and is not established.
+    GUARD, three invariants, plus an honest note on what is and is not established.
 
     **A parent link is rejected only when a READABLE creation time contradicts it.**
     ``th32ParentProcessID`` is recorded at creation and never cleared, and Windows reissues PIDs
@@ -535,7 +535,7 @@ class _Sampler:
                     self.child_peak_holder = holder
         except BaseException as exc:
             reason = str(exc) if isinstance(exc, CompanionError) else type(exc).__name__
-            # IMPORTANT (B-M2545-50): a daemon exception cannot leave old peaks looking like a
+            # IMPORTANT: a daemon exception cannot leave old peaks looking like a
             # completed sample series. Retain the reason and make `stop` fail the caller.
             self.failure_reasons.append(reason)
             self._failure = CompanionError(reason)
@@ -747,7 +747,7 @@ def run(
     job_count: int = COMPANION_JOBS,
 ) -> dict[str, Any]:
     # The pair is verified against the packaged renderer qualification by the same resolver the
-    #  render stage uses; this script holds no tool path of its own and discovers none.
+    # render stage uses; this script holds no tool path of its own and discovers none.
     qualification = json.loads(extractor.QUALIFICATION_PATH.read_text(encoding="utf-8"))
     build_started = time.monotonic()
     runtime = _build_runtime(
@@ -877,7 +877,7 @@ def run(
     except (CompanionError, RenderStageError) as error:
         failure = error
     finally:
-        # IMPORTANT (B-M2545-50): retain the samples and exact child-process observations before
+        # IMPORTANT: retain the samples and exact child-process observations before
         # propagating a sampler failure. Raising directly from `stop` discards the only document
         # that can distinguish a failed read from an observed zero.
         try:

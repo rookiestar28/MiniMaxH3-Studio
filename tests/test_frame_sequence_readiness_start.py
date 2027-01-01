@@ -9,9 +9,9 @@ from typing import Any, cast
 import pytest
 from native_source_doubles import composition_observation, observed_source
 from test_generation_profile import observation
-from test_m23_18_input_geometry import _png, _request
-from test_m26_03_planning_service import action, prepared_proposal, selectors
-from test_m26_04_qualification_producer import _install_loader_inventory
+from test_host_input_geometry import _png, _request
+from test_managed_qualification_producer import _install_loader_inventory
+from test_planning_service import action, prepared_proposal, selectors
 from test_sequence_media_bindings import binding_wire
 
 from comfyui_h3_context.adapters import comfyui_generation_profile, composition_root

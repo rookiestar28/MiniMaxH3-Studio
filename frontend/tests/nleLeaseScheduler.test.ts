@@ -13,7 +13,7 @@ const deferred = <T>() => {
   return { promise, resolve, reject };
 };
 
-describe("M25-48 lease scheduler", () => {
+describe("lease scheduler", () => {
   it("keeps a demanded active route when unrelated decoration keys disappear", async () => {
     const first = deferred<{ value: string; release(): Promise<void> }>();
     const published: string[] = [];

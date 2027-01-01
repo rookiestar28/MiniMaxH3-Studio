@@ -417,7 +417,7 @@ export function createAppModeController(
         "incompatible_seam",
         "the public graph restore seam is unavailable",
       );
-    //  D1/D2: check the mode before profile admission, then admit before
+    // D1/D2: check the mode before profile admission, then admit before
     // any compile, fetch or write. Otherwise malformed input looks unsupported
     // and an unsupported host can reach expensive work or queue submission.
     if (!APP_MODE_TASK_MODES.includes(inputs.task_mode))
@@ -595,7 +595,7 @@ export function createAppModeController(
     }
     await cropSources.validate(inputs);
     throwIfCancelled(signal);
-    // CRITICAL (, B-M1605-EXIST-01): constructing or configuring an
+    // CRITICAL: constructing or configuring an
     // LGraph from a candidate that carries subgraph definitions or the
     // visible workflow's root id publishes candidate widgets through the
     // host's shared graph and widget value stores. Route on those two

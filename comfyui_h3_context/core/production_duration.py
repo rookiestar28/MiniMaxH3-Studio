@@ -35,7 +35,7 @@ MAX_REQUIRED_CUTS = 63
 MAX_FORBIDDEN_CUT_INTERVALS = 192
 PREFERRED_AUTO_SEGMENT_SECONDS = (5, 10, 12, 15)
 # Automatic segmentation keeps every part at least this long wherever a feasible partition allows
-# it (OWNER-221). A preference ranked first, not a domain bound: some storyboards admit none.
+# it. A preference ranked first, not a domain bound: some storyboards admit none.
 PREFERRED_MINIMUM_AUTO_SEGMENT_SECONDS = 10
 
 
@@ -735,7 +735,7 @@ def _transition_respects_constraints(
     ):
         return False
     if continuation is not None:
-        # CRITICAL: the continuous rules bind per boundary (the planner's ruling on the 13 s cap):
+        # CRITICAL: the continuous rules bind per boundary:
         # only a segment that starts at a continuous boundary carries the pin and is capped, and
         # only a continuous boundary needs a quiet head and tail. Applying either to a cut boundary
         # moves the partition of a plan whose boundaries all fall at shot changes, so its segment
@@ -764,7 +764,7 @@ def _short_terms(parts: tuple[int, ...]) -> tuple[int, int]:
 
 
 # IMPORTANT: the short terms (how many parts fall under 10 s, then by how much) rank above
-# soft-boundary alignment and above the part count (OWNER-221; the item's acceptance reads "unless
+# soft-boundary alignment and above the part count (the item's acceptance reads "unless
 # no partition allows it"). Moving them below alignment or below -len brings back the 5 s
 # remainders, such as (15, 13, 15, 12, 5) for a required cut at 28 s in 60 s. Feasibility (required
 # cuts, forbidden intervals, the continuous-join rules) stays in _transition_respects_constraints
@@ -800,7 +800,7 @@ def _constraint_aware_automatic_partition(
     constraints: SegmentCutConstraintsV1,
     continuation: ContinuousBoundaryRulesV1 | None = None,
 ) -> tuple[int, ...] | None:
-    """Bounded feasible-first DP using the M26 master optimization order."""
+    """Bounded feasible-first DP using the master optimization order."""
 
     target = intent.target_seconds
     boundaries = frozenset(intent.candidate_boundaries_seconds)
@@ -928,7 +928,7 @@ def solve_segment_duration_plan(
             return _refusal(intent, conflict)
     if intent.policy is SegmentationPolicyV1.AUTO_STORYBOARD:
         # IMPORTANT: None is the legacy v1 numeric call. An explicit constraints object opts into
-        # feasible-first M26 scoring, including when its two bounded collections are empty.
+        # feasible-first scoring, including when its two bounded collections are empty.
         parts = (
             _automatic_partition(intent)
             if constraints is None

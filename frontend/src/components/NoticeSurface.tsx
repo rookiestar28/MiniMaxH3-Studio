@@ -5,7 +5,7 @@ import { translate } from "../i18n/catalog";
 import { Notice as NoticePlate } from "./TextSurfaces";
 
 /**
- *  AC-10, AC-11 — the one notice surface.
+ * AC-10, AC-11 — the one notice surface.
  *
  * Two tiers, and the difference between them is who decides when the notice is
  * finished:

@@ -169,7 +169,7 @@ def main(argv: list[str] | None = None) -> int:
     except OSError:
         # CRITICAL: an OSError names the absolute path it failed on, and this object is printed
         # into Full Gate evidence. Emitting `str(exc)` would leak the installed runtime's private
-        # path, which AGENTS.md section 3 forbids and which this module's own docstring promises
+        # path, which the project policy forbids and which this module's own docstring promises
         # never happens. Report a closed reason instead.
         print(_error_result("runtime_root_unreadable"))
         return 2

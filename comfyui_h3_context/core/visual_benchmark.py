@@ -1,4 +1,4 @@
-"""Frozen visual-perception benchmark and adapter-selection contracts for.
+"""Frozen visual-perception benchmark and adapter-selection contracts.
 
 The values in this module are planning and evidence-boundary metadata.  They do not discover
 models, open media, call ComfyUI/Ollama, or turn a transport label into a capability claim.  A

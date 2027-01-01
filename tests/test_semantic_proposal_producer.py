@@ -682,7 +682,7 @@ def _provider_bundle() -> SemanticSourceBundle:
     return build_semantic_source_bundle(report, wiring, profile)
 
 
-def test_m17_request_bound_schema_is_private_closed_and_generic_compatible() -> None:
+def test_request_bound_schema_is_private_closed_and_generic_compatible() -> None:
     bundle = _provider_bundle()
     generic = build_semantic_generation_request(bundle.planning_request)
     generic_schema = semantic_proposal_json_schema()
@@ -1530,7 +1530,7 @@ def _qualified_product() -> tuple[SemanticSourceBundle, SemanticProposalProduct]
     return bundle, product
 
 
-def test_qualified_output_closes_into_exact_m17_05_transaction() -> None:
+def test_qualified_output_closes_into_exact_transaction() -> None:
     bundle, product = _qualified_product()
 
     assert product.planning_result.is_valid

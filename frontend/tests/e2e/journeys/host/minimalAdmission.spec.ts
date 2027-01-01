@@ -29,9 +29,9 @@ import { CANDIDATE_BACKEND_HOST_ROOT_ENV, CANDIDATE_BUNDLE_PATH_ENV, CANDIDATE_B
 import { diffGraphSurroundings, type SurroundingsDiffReport, } from "../../../support/surroundingsDiff";
 
 // prettier-ignore
-import { hostUrl, m23I2vaInputLocator, m23RealI2vaAuthorized, m23RealI2vaHostPython, m23RuntimeFailureAuthorized, m22ReadOnlyComposition, repositoryRoot, officialAssetManifest, candidateBackendMode, candidateBundle, candidateBackendRuntime, CANDIDATE_BUNDLE_RESOURCE_PATH, expectedCoInstallSidebarIds, repositoryUrl, candidateInjectionStates, candidateBundleResourceUrl, candidateInjectionCount, assertCandidateBundleInjection, monitorH3Network, monitorCandidateInitiatorNetwork, waitForH3Registration, beginSettledH3InteractionPhase, expectCandidateInteractionNetworkLocal, captureM17CanonicalIdentity, setSupportedH3Language, HOST_PERSISTENCE_KEY_FAMILY, HOST_PERSISTENCE_SENTINEL_VALUE, layoutMatrix, layoutStateContracts, layoutStateCriteria, layoutDiagnostic, assertLayoutMeasurement, SAMPLE_AUTHORIZED, SAMPLE_UNET, SAMPLE_CLIP, instrumentHostGraphLoads, hostGraphLoads, resetHostGraphLoads, hostWorkflowAuthorityReceipt, supportedHostQueueCounts, monitorManagedRouteResponses, appModeQueueDiagnostic, waitForAppModeQueue, privateDiagnosticLeakReceipt, waitForHostGraphSettled, openH3AppModeTab, readVisibleGraph, subgraphNodes, compiledLoaderAssets, hostAssetResolutionReceipt, expectCompleteHostAssetResolution, watchHostExecution, sampleProgress, awaitHostExecution, reportedArtifactNames, preflightRealI2vaEnvironment, inspectRealI2vaArtifactUnsafe, inspectRealI2vaArtifact, type HostOfficialAssetManifest, type CandidateInjectionState, type FrontendPerformanceReceipt, type LayoutState, type AppModePhase, type LayoutGridKind, type LayoutVariant, type LayoutPlacement, type LayoutWidthMode, type LayoutLocale, type LayoutTheme, type LayoutLifecycle, type HostPersistenceSnapshot, type LayoutCaptureEvidence, type LayoutEvidenceJoin, type LayoutEvidenceRow, type LayoutCell, type LayoutStateContract, type LayoutRect, type LayoutOwnerStyle, type LayoutControlGeometry, type LayoutNavigationTab, type LayoutHeaderGeometry, type LayoutFocusTargetKind, type LayoutMeasurement, type SerializedGraph, type ManagedRouteReceipt, type HostAssetResolutionReceipt, type SampleProgress, type RealI2vaArtifactMetadata, type RealI2vaEnvironment, } from "../../host/environment";
+import { hostUrl, i2vaInputLocator, realI2vaAuthorized, realI2vaHostPython, runtimeFailureAuthorized, readOnlyComposition, repositoryRoot, officialAssetManifest, candidateBackendMode, candidateBundle, candidateBackendRuntime, CANDIDATE_BUNDLE_RESOURCE_PATH, expectedCoInstallSidebarIds, repositoryUrl, candidateInjectionStates, candidateBundleResourceUrl, candidateInjectionCount, assertCandidateBundleInjection, monitorH3Network, monitorCandidateInitiatorNetwork, waitForH3Registration, beginSettledH3InteractionPhase, expectCandidateInteractionNetworkLocal, captureCanonicalIdentity, setSupportedH3Language, HOST_PERSISTENCE_KEY_FAMILY, HOST_PERSISTENCE_SENTINEL_VALUE, layoutMatrix, layoutStateContracts, layoutStateCriteria, layoutDiagnostic, assertLayoutMeasurement, SAMPLE_AUTHORIZED, SAMPLE_UNET, SAMPLE_CLIP, instrumentHostGraphLoads, hostGraphLoads, resetHostGraphLoads, hostWorkflowAuthorityReceipt, supportedHostQueueCounts, monitorManagedRouteResponses, appModeQueueDiagnostic, waitForAppModeQueue, privateDiagnosticLeakReceipt, waitForHostGraphSettled, openH3AppModeTab, readVisibleGraph, subgraphNodes, compiledLoaderAssets, hostAssetResolutionReceipt, expectCompleteHostAssetResolution, watchHostExecution, sampleProgress, awaitHostExecution, reportedArtifactNames, preflightRealI2vaEnvironment, inspectRealI2vaArtifactUnsafe, inspectRealI2vaArtifact, type HostOfficialAssetManifest, type CandidateInjectionState, type FrontendPerformanceReceipt, type LayoutState, type AppModePhase, type LayoutGridKind, type LayoutVariant, type LayoutPlacement, type LayoutWidthMode, type LayoutLocale, type LayoutTheme, type LayoutLifecycle, type HostPersistenceSnapshot, type LayoutCaptureEvidence, type LayoutEvidenceJoin, type LayoutEvidenceRow, type LayoutCell, type LayoutStateContract, type LayoutRect, type LayoutOwnerStyle, type LayoutControlGeometry, type LayoutNavigationTab, type LayoutHeaderGeometry, type LayoutFocusTargetKind, type LayoutMeasurement, type SerializedGraph, type ManagedRouteReceipt, type HostAssetResolutionReceipt, type SampleProgress, type RealI2vaArtifactMetadata, type RealI2vaEnvironment, } from "../../host/environment";
 
-test("M23-29 exact restarted host keeps I2VA authoring topology but admits by source identity", async ({
+test("exact restarted host keeps I2VA authoring topology but admits by source identity", async ({
   context,
   page,
 }) => {
@@ -40,11 +40,11 @@ test("M23-29 exact restarted host keeps I2VA authoring topology but admits by so
     candidateBundle === null ||
       candidateBackendRuntime === null ||
       candidateBackendMode !== "exact",
-    "M23-29 acceptance requires an exact frontend and backend candidate",
+    "acceptance requires an exact frontend and backend candidate",
   );
   test.skip(
-    typeof m23I2vaInputLocator !== "string" || m23I2vaInputLocator.length === 0,
-    "M23-29 acceptance requires one explicitly supplied host input fixture",
+    typeof i2vaInputLocator !== "string" || i2vaInputLocator.length === 0,
+    "acceptance requires one explicitly supplied host input fixture",
   );
   if (hostUrl === undefined) throw new Error("H3_CONTEXT_HOST_URL is required");
   const allowedOrigin = new URL(hostUrl).origin;
@@ -209,9 +209,9 @@ test("M23-29 exact restarted host keeps I2VA authoring topology but admits by so
       version: 0.4,
     });
     app.graph.setDirtyCanvas?.(true, true);
-  }, m23I2vaInputLocator!);
+  }, i2vaInputLocator!);
   await waitForHostGraphSettled(page);
-  const container = await openH3AppModeTab(page, "h3-context-m23-18");
+  const container = await openH3AppModeTab(page, "h3-context-first-frame");
   await beginSettledH3InteractionPhase(
     page,
     networkAttribution,
@@ -229,9 +229,9 @@ test("M23-29 exact restarted host keeps I2VA authoring topology but admits by so
       };
       const runtime = window as unknown as {
         comfyAPI: { app: { app: any }; api: { api: any } };
-        __h3M2318Compile?: Record<string, unknown>;
-        __h3M2318QueuePhases?: string[];
-        __h3M2318Restore?: () => void;
+        __h3Compile?: Record<string, unknown>;
+        __h3QueuePhases?: string[];
+        __h3Restore?: () => void;
       };
       const app = runtime.comfyAPI.app.app;
       const api = runtime.comfyAPI.api.api;
@@ -242,8 +242,8 @@ test("M23-29 exact restarted host keeps I2VA authoring topology but admits by so
         throw new Error("the public host compile seam is unavailable");
       if (typeof originalQueuePrompt !== "function")
         throw new Error("the public host queue seam is unavailable");
-      runtime.__h3M2318QueuePhases = [];
-      runtime.__h3M2318Restore = () => {
+      runtime.__h3QueuePhases = [];
+      runtime.__h3Restore = () => {
         app.graphToPrompt = rawGraphToPrompt;
         api.queuePrompt = originalQueuePrompt;
       };
@@ -271,7 +271,7 @@ test("M23-29 exact restarted host keeps I2VA authoring topology but admits by so
           const scale = link(widthSize?.inputs?.image, 0);
           const scaleSource = link(scale?.inputs?.image, 0);
           const firstFrameSource = link(generation.inputs?.first_frame, 0);
-          runtime.__h3M2318Compile = {
+          runtime.__h3Compile = {
             correctedSourceSizeTopology:
               widthSize !== undefined &&
               widthSize === heightSize &&
@@ -303,7 +303,7 @@ test("M23-29 exact restarted host keeps I2VA authoring topology but admits by so
         const hasNative = types.includes("MiniMaxH3ImageToVideo");
         const hasSink = types.includes("SaveVideo");
         if (productShellEntry === undefined || !hasNative || !hasSink)
-          throw new Error("the M23-18 single managed prompt is not qualified");
+          throw new Error("the single managed prompt is not qualified");
 
         const included = new Set<string>();
         const pending = [productShellEntry[0]];
@@ -313,7 +313,7 @@ test("M23-29 exact restarted host keeps I2VA authoring topology but admits by so
           const node = output[nodeId];
           if (node === undefined)
             throw new Error(
-              "the M23-18 ProductShell closure references a missing node",
+              "the ProductShell closure references a missing node",
             );
           included.add(nodeId);
           for (const value of Object.values(node.inputs ?? {}))
@@ -325,7 +325,7 @@ test("M23-29 exact restarted host keeps I2VA authoring topology but admits by so
             )
               pending.push(String(value[0]));
         }
-        runtime.__h3M2318QueuePhases?.push("managed_projection_call_through");
+        runtime.__h3QueuePhases?.push("managed_projection_call_through");
         return await originalQueuePrompt.call(this, batch, {
           ...compiled,
           output: Object.fromEntries(
@@ -344,7 +344,7 @@ test("M23-29 exact restarted host keeps I2VA authoring topology but admits by so
   try {
     await container.getByLabel("Task mode").selectOption("i2va");
     const source = container.getByLabel("First frame source");
-    type M23ImageSourceJoin = {
+    type ImageSourceJoin = {
       appSame: boolean;
       apiSame: boolean;
       graphSame: boolean;
@@ -352,7 +352,7 @@ test("M23-29 exact restarted host keeps I2VA authoring topology but admits by so
       serializedIds: string[];
       renderedIds: string[];
     };
-    const readImageSourceJoin = (): Promise<M23ImageSourceJoin> =>
+    const readImageSourceJoin = (): Promise<ImageSourceJoin> =>
       page.evaluate(async () => {
         const runtime = window as unknown as {
           comfyAPI: { app: { app: any }; api: { api: any } };
@@ -386,7 +386,7 @@ test("M23-29 exact restarted host keeps I2VA authoring topology but admits by so
         ].sort((left, right) => left.localeCompare(right));
         const renderedIds = [
           ...document.querySelectorAll<HTMLSelectElement>(
-            '#h3-context-m23-18 [data-h3-focus-key="app-first-frame"]',
+            '#h3-context-first-frame [data-h3-focus-key="app-first-frame"]',
           ),
         ].flatMap((select) =>
           [...select.options]
@@ -446,32 +446,32 @@ test("M23-29 exact restarted host keeps I2VA authoring topology but admits by so
         async () =>
           await page.evaluate(
             () =>
-              (window as unknown as { __h3M2318QueuePhases?: string[] })
-                .__h3M2318QueuePhases?.length ?? 0,
+              (window as unknown as { __h3QueuePhases?: string[] })
+                .__h3QueuePhases?.length ?? 0,
           ),
         { timeout: 60_000 },
       )
       .toBe(1);
     await expect.poll(() => preparations.length).toBe(1);
-    // c48e69602, REPORT-2262: preparation observes no source and the `existing` route observes
+    // c48e69602,: preparation observes no source and the `existing` route observes
     // none either, so this flow asks for no input geometry. The output size still follows the
     // picture through graph nodes, which the compile receipt below proves.
     expect(geometryRequests).toEqual([]);
     hostEvidence = await page.evaluate(() => {
       const runtime = window as unknown as {
-        __h3M2318Compile?: Record<string, unknown>;
-        __h3M2318QueuePhases?: string[];
+        __h3Compile?: Record<string, unknown>;
+        __h3QueuePhases?: string[];
       };
       return {
-        compile: runtime.__h3M2318Compile ?? null,
-        phases: runtime.__h3M2318QueuePhases ?? [],
+        compile: runtime.__h3Compile ?? null,
+        phases: runtime.__h3QueuePhases ?? [],
       };
     });
   } finally {
     await page.evaluate(() => {
-      const runtime = window as unknown as { __h3M2318Restore?: () => void };
-      runtime.__h3M2318Restore?.();
-      delete runtime.__h3M2318Restore;
+      const runtime = window as unknown as { __h3Restore?: () => void };
+      runtime.__h3Restore?.();
+      delete runtime.__h3Restore;
     });
   }
 

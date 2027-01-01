@@ -17,7 +17,7 @@ both derived from the arithmetic and cross-checked against the checkpoint descri
 so the host's ``reshape_mask`` interpolation is the identity and no soft edge is silently
 introduced.  Each domain's plan is the continuation suffix form -- preserve every step below
 ``generate_from``, generate every step at or above it -- whose extremes express the open and
-protect probes the qualification runs. Frame-level accounting stays in 's
+protect probes the qualification runs. Frame-level accounting stays in the
 :func:`check_crop_conservation`; this module consumes that constraint and never holds its own
 copy of the grid or conservation rule (AC--10).
 

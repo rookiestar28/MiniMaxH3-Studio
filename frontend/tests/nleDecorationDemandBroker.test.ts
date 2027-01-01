@@ -17,7 +17,7 @@ const demand = (key: string): NleDecorationDemand<Value> => ({
   acquire: vi.fn(),
 });
 
-describe("M25-49/M25-52 decoration demand broker", () => {
+describe("decoration demand broker", () => {
   it("runs filmstrip and waveform after playback acquisition while its owner remains retained", async () => {
     const scheduler =
       createNleLeaseScheduler<NleRoutedDecorationValue<Value>>();

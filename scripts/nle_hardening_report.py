@@ -98,7 +98,7 @@ def privacy_unsafe(text: str) -> bool:
 def _scannable(report: Mapping[str, Any]) -> str:
     """The serialized report with pinned dependency identifiers elided before the privacy scan.
 
-    IMPORTANT ( B3-D50): elide only the exact pinned identifier, and only where the audit
+    IMPORTANT (B3-D50): elide only the exact pinned identifier, and only where the audit
     itself recorded it as an entry name. Dropping ``cookie`` from ``_FORBIDDEN`` instead would let
     a real cookie payload through anywhere in the report, and exempting every ``name`` field would
     let a package chosen by an upstream carry one.

@@ -510,8 +510,8 @@ def runtime_preflight(root: Path) -> dict[str, str]:
         [
             str(python),
             "-c",
-            "import aiohttp; import scripts.m25_16_timeline_fixture; "
-            "import scripts.m25_16_import_fixture; import scripts.m25_16_service_loopback",
+            "import aiohttp; import scripts.timeline_fixture; "
+            "import scripts.import_fixture; import scripts.service_loopback",
         ],
         root,
     )
@@ -604,9 +604,9 @@ def minimum_command(root: Path) -> list[str]:
         str(root / ".tmp/ci-public-minimum.xml"),
         "tests/test_native_t2va_structure.py",
         "tests/test_registry_publish_guard.py::RegistryPublishGuardTests",
-        "tests/test_m19_closeout.py::GeneratedMatrixTests",
-        "tests/test_m19_closeout.py::HistoricalReplayTests",
-        "tests/test_m19_closeout.py::SyntheticHistoryTests",
+        "tests/test_modularity_closeout.py::GeneratedMatrixTests",
+        "tests/test_modularity_closeout.py::HistoricalReplayTests",
+        "tests/test_modularity_closeout.py::SyntheticHistoryTests",
         "tests/test_closeout_matrix.py::GeneratedMatrixTests",
         "tests/test_closeout_matrix.py::HistoricalReplayTests",
         "tests/test_closeout_matrix.py::SyntheticHistoryTests",
@@ -614,9 +614,9 @@ def minimum_command(root: Path) -> list[str]:
 
 
 CONFORMANCE_FILES = (
-    "tests/test_m25_20_conformance_cases.py",
-    "tests/test_m25_20_conformance_expect.py",
-    "tests/test_m25_20_conformance_join.py",
+    "tests/test_conformance_cases.py",
+    "tests/test_conformance_expect.py",
+    "tests/test_conformance_join.py",
 )
 
 
@@ -668,7 +668,7 @@ def validate_minimum_report(report: Path) -> None:
         "tests.test_registry_publish_guard.RegistryPublishGuardTests",
         *(
             f"tests.{module}.{name}"
-            for module in ("test_m19_closeout", "test_closeout_matrix")
+            for module in ("test_modularity_closeout", "test_closeout_matrix")
             for name in ("GeneratedMatrixTests", "SyntheticHistoryTests")
         ),
     }
@@ -689,7 +689,7 @@ def validate_minimum_report(report: Path) -> None:
             raise ValueError("public minimum execution failed")
         if case.find("skipped") is not None:
             if classname not in {
-                "tests.test_m19_closeout.HistoricalReplayTests",
+                "tests.test_modularity_closeout.HistoricalReplayTests",
                 "tests.test_closeout_matrix.HistoricalReplayTests",
             }:
                 raise ValueError("unexpected public minimum skip")

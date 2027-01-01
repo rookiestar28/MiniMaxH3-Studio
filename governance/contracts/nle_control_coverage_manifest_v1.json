@@ -314,7 +314,7 @@
         "pointer": "e2e/journeys/nleWorkspace.spec.ts::pointer draft issues zero intents until release, then exactly one trim",
         "keyboard": "e2e/journeys/nleCommandMatrix.spec.ts::matrix clip.trim keyboard activation issues one trim_clip the core accepts",
         "stress": "e2e/journeys/nleShellBudget.spec.ts::virtualized integrated shell discrete decoded edit stays within four NLE commits and handler budget",
-        "recovery": "nleWorkspaceTrim.test.tsx::M25-16 edge trim gesture at the workspace seam > keeps a lost response uncertain and reconciles it read-only without replaying",
+        "recovery": "nleWorkspaceTrim.test.tsx::edge trim gesture at the workspace seam > keeps a lost response uncertain and reconciles it read-only without replaying",
         "effect": "e2e/journeys/nleWorkspace.spec.ts::canonical selection, trim and undo update the accepted geometry once"
       }
     },
@@ -900,13 +900,13 @@
       "authority_class": "local_transport",
       "command": null,
       "route": null,
-      "receipt_fields": "none; no M25-11 command, revision or history",
+      "receipt_fields": "none; no command, revision or history",
       "accepted_projection_selector": null,
-      "observation": "M25-45: one play/pause control named for the action it performs; present while the monitor is not playing; bounded current-epoch frame/sample or view change only",
+      "observation": "one play/pause control named for the action it performs; present while the monitor is not playing; bounded current-epoch frame/sample or view change only",
       "render_affecting": false,
       "evidence": {
-        "pointer": "nleWorkspaceMonitor.test.tsx::M25-16 composition monitor > owns one canvas, opens once and delegates every transport control to the session",
-        "keyboard": "nleWorkspaceMonitor.test.tsx::M25-16 composition monitor > owns one canvas, opens once and delegates every transport control to the session",
+        "pointer": "nleWorkspaceMonitor.test.tsx::composition monitor > owns one canvas, opens once and delegates every transport control to the session",
+        "keyboard": "nleWorkspaceMonitor.test.tsx::composition monitor > owns one canvas, opens once and delegates every transport control to the session",
         "stress": "e2e/journeys/nleShellBudget.spec.ts::continuous-preview integrated shell five-minute decoded playback keeps the Sidebar at zero commits per tick and within heap and render budgets",
         "recovery": "e2e/journeys/nleWorkspace.spec.ts::virtualized composition decodes real media and releases every owner on close",
         "effect": "e2e/journeys/nleWorkspace.spec.ts::virtualized composition decodes real media and releases every owner on close"
@@ -925,13 +925,13 @@
       "authority_class": "local_transport",
       "command": null,
       "route": null,
-      "receipt_fields": "none; no M25-11 command, revision or history",
+      "receipt_fields": "none; no command, revision or history",
       "accepted_projection_selector": null,
-      "observation": "M25-45: the same one control while the monitor is playing; exactly one of the pair is ever in the DOM; bounded current-epoch frame/sample or view change only",
+      "observation": "the same one control while the monitor is playing; exactly one of the pair is ever in the DOM; bounded current-epoch frame/sample or view change only",
       "render_affecting": false,
       "evidence": {
-        "pointer": "nleWorkspaceMonitor.test.tsx::M25-16 composition monitor > owns one canvas, opens once and delegates every transport control to the session",
-        "keyboard": "nleWorkspaceMonitor.test.tsx::M25-16 composition monitor > owns one canvas, opens once and delegates every transport control to the session",
+        "pointer": "nleWorkspaceMonitor.test.tsx::composition monitor > owns one canvas, opens once and delegates every transport control to the session",
+        "keyboard": "nleWorkspaceMonitor.test.tsx::composition monitor > owns one canvas, opens once and delegates every transport control to the session",
         "stress": "e2e/journeys/nleShellBudget.spec.ts::continuous-preview integrated shell five-minute decoded playback keeps the Sidebar at zero commits per tick and within heap and render budgets",
         "recovery": "e2e/journeys/nleWorkspace.spec.ts::virtualized composition decodes real media and releases every owner on close",
         "effect": "e2e/journeys/nleWorkspace.spec.ts::virtualized composition decodes real media and releases every owner on close"
@@ -950,13 +950,13 @@
       "authority_class": "local_transport",
       "command": null,
       "route": null,
-      "receipt_fields": "none; no M25-11 command, revision or history",
+      "receipt_fields": "none; no command, revision or history",
       "accepted_projection_selector": null,
       "observation": "bounded current-epoch frame/sample or view change only",
       "render_affecting": false,
       "evidence": {
-        "pointer": "nleWorkspaceMonitor.test.tsx::M25-16 composition monitor > owns one canvas, opens once and delegates every transport control to the session",
-        "keyboard": "nleWorkspaceMonitor.test.tsx::M25-16 composition monitor > owns one canvas, opens once and delegates every transport control to the session",
+        "pointer": "nleWorkspaceMonitor.test.tsx::composition monitor > owns one canvas, opens once and delegates every transport control to the session",
+        "keyboard": "nleWorkspaceMonitor.test.tsx::composition monitor > owns one canvas, opens once and delegates every transport control to the session",
         "stress": "e2e/journeys/nleShellBudget.spec.ts::continuous-preview integrated shell five-minute decoded playback keeps the Sidebar at zero commits per tick and within heap and render budgets",
         "recovery": "e2e/journeys/nleWorkspace.spec.ts::virtualized composition decodes real media and releases every owner on close",
         "effect": "e2e/journeys/nleWorkspace.spec.ts::virtualized composition decodes real media and releases every owner on close"
@@ -975,13 +975,13 @@
       "authority_class": "local_transport",
       "command": null,
       "route": null,
-      "receipt_fields": "none; no M25-11 command, revision or history",
+      "receipt_fields": "none; no command, revision or history",
       "accepted_projection_selector": null,
       "observation": "bounded current-epoch frame/sample or view change only",
       "render_affecting": false,
       "evidence": {
-        "pointer": "nleWorkspaceMonitor.test.tsx::M25-16 composition monitor > owns one canvas, opens once and delegates every transport control to the session",
-        "keyboard": "nleWorkspaceMonitor.test.tsx::M25-16 composition monitor > owns one canvas, opens once and delegates every transport control to the session",
+        "pointer": "nleWorkspaceMonitor.test.tsx::composition monitor > owns one canvas, opens once and delegates every transport control to the session",
+        "keyboard": "nleWorkspaceMonitor.test.tsx::composition monitor > owns one canvas, opens once and delegates every transport control to the session",
         "stress": "e2e/journeys/nleShellBudget.spec.ts::continuous-preview integrated shell five-minute decoded playback keeps the Sidebar at zero commits per tick and within heap and render budgets",
         "recovery": "e2e/journeys/nleWorkspace.spec.ts::virtualized composition decodes real media and releases every owner on close",
         "effect": "e2e/journeys/nleWorkspace.spec.ts::virtualized composition decodes real media and releases every owner on close"
@@ -1000,7 +1000,7 @@
       "authority_class": "local_transport",
       "command": null,
       "route": null,
-      "receipt_fields": "none; no M25-11 command, revision or history",
+      "receipt_fields": "none; no command, revision or history",
       "accepted_projection_selector": null,
       "observation": "timeline ruler drives the owner-bound monitor seek path; bounded current-epoch frame/sample change only",
       "render_affecting": false,
@@ -1008,7 +1008,7 @@
         "pointer": "e2e/journeys/nleWorkspace.spec.ts::ruler, zoom, pan and snap stay local while the ruler drives the monitor",
         "keyboard": "e2e/journeys/nleWorkspace.spec.ts::ruler, zoom, pan and snap stay local while the ruler drives the monitor",
         "stress": "e2e/journeys/nleShellBudget.spec.ts::continuous-preview integrated shell five-minute decoded playback keeps the Sidebar at zero commits per tick and within heap and render budgets",
-        "recovery": "nleWorkspaceMonitor.test.tsx::M25-16 composition monitor > discards queued play after a newer replacement effect",
+        "recovery": "nleWorkspaceMonitor.test.tsx::composition monitor > discards queued play after a newer replacement effect",
         "effect": "e2e/journeys/nlePresentationReadiness.spec.ts::the delivered receipt names the frame and the composition that was actually painted"
       }
     },
@@ -1025,16 +1025,16 @@
       "authority_class": "local_transport",
       "command": null,
       "route": null,
-      "receipt_fields": "none; no M25-11 command, revision or history",
+      "receipt_fields": "none; no command, revision or history",
       "accepted_projection_selector": null,
-      "observation": "M25-45: offered inside the picture only in the recoverable state, never as a permanently disabled control; bounded current-epoch frame/sample or view change only",
+      "observation": "offered inside the picture only in the recoverable state, never as a permanently disabled control; bounded current-epoch frame/sample or view change only",
       "render_affecting": false,
       "evidence": {
-        "pointer": "nleWorkspaceMonitor.test.tsx::M25-16 composition monitor > owns one canvas, opens once and delegates every transport control to the session",
-        "keyboard": "nleWorkspaceMonitor.test.tsx::M25-16 composition monitor > owns one canvas, opens once and delegates every transport control to the session",
+        "pointer": "nleWorkspaceMonitor.test.tsx::composition monitor > owns one canvas, opens once and delegates every transport control to the session",
+        "keyboard": "nleWorkspaceMonitor.test.tsx::composition monitor > owns one canvas, opens once and delegates every transport control to the session",
         "stress": "e2e/journeys/nleShellBudget.spec.ts::continuous-preview integrated shell five-minute decoded playback keeps the Sidebar at zero commits per tick and within heap and render budgets",
-        "recovery": "nleWorkspaceMonitor.test.tsx::M25-16 composition monitor > owns one canvas, opens once and delegates every transport control to the session",
-        "effect": "nleWorkspaceMonitor.test.tsx::M25-16 composition monitor > owns one canvas, opens once and delegates every transport control to the session"
+        "recovery": "nleWorkspaceMonitor.test.tsx::composition monitor > owns one canvas, opens once and delegates every transport control to the session",
+        "effect": "nleWorkspaceMonitor.test.tsx::composition monitor > owns one canvas, opens once and delegates every transport control to the session"
       }
     },
     {
@@ -1050,9 +1050,9 @@
       "authority_class": "local_transport",
       "command": null,
       "route": null,
-      "receipt_fields": "none; no M25-11 command, revision or history",
+      "receipt_fields": "none; no command, revision or history",
       "accepted_projection_selector": null,
-      "observation": "M25-45: the picture is fitted or shown at one composition pixel per CSS pixel; the composition, its output and the backing-store rule are unchanged",
+      "observation": "the picture is fitted or shown at one composition pixel per CSS pixel; the composition, its output and the backing-store rule are unchanged",
       "render_affecting": false,
       "evidence": {
         "pointer": "e2e/journeys/nleMonitorPicture.spec.ts::fit and 100% change only the view, and issue no composition transaction",
@@ -1075,9 +1075,9 @@
       "authority_class": "local_transport",
       "command": null,
       "route": null,
-      "receipt_fields": "none; no M25-11 command, revision or history",
+      "receipt_fields": "none; no command, revision or history",
       "accepted_projection_selector": null,
-      "observation": "M25-45: the owned monitor element fills the screen, or the request is refused with a bounded announcement; playback, the composition and the workspace are unchanged either way",
+      "observation": "the owned monitor element fills the screen, or the request is refused with a bounded announcement; playback, the composition and the workspace are unchanged either way",
       "render_affecting": false,
       "evidence": {
         "pointer": "e2e/journeys/nleMonitorPicture.spec.ts::full screen either takes the monitor or refuses boundedly, and Escape leaves it first",
@@ -1100,7 +1100,7 @@
       "authority_class": "local_transport",
       "command": null,
       "route": null,
-      "receipt_fields": "none; no M25-11 command, revision or history",
+      "receipt_fields": "none; no command, revision or history",
       "accepted_projection_selector": null,
       "observation": "bounded current-epoch frame/sample or view change only",
       "render_affecting": false,
@@ -1125,7 +1125,7 @@
       "authority_class": "local_transport",
       "command": null,
       "route": null,
-      "receipt_fields": "none; no M25-11 command, revision or history",
+      "receipt_fields": "none; no command, revision or history",
       "accepted_projection_selector": null,
       "observation": "bounded current-epoch frame/sample or view change only",
       "render_affecting": false,
@@ -1156,7 +1156,7 @@
         "pointer": "e2e/journeys/nleWorkspace.spec.ts::ruler, zoom, pan and snap stay local while the ruler drives the monitor",
         "keyboard": "e2e/journeys/nleWorkspace.spec.ts::ruler, zoom, pan and snap stay local while the ruler drives the monitor",
         "stress": "e2e/journeys/nleShellBudget.spec.ts::continuous-preview integrated shell five-minute decoded playback keeps the Sidebar at zero commits per tick and within heap and render budgets",
-        "recovery": "sidebarRetention.test.ts::M25-21 Sidebar retention store > restores a slot only for the exact scope it was written under",
+        "recovery": "sidebarRetention.test.ts::Sidebar retention store > restores a slot only for the exact scope it was written under",
         "effect": "e2e/journeys/nleWorkspace.spec.ts::smoke and narrow timeline fit use the continuous formula and stop zoom-out at the bound"
       }
     },
@@ -1179,7 +1179,7 @@
         "pointer": "e2e/journeys/nleWorkspace.spec.ts::smoke and narrow timeline fit use the continuous formula and stop zoom-out at the bound",
         "keyboard": "e2e/journeys/nleWorkspace.spec.ts::virtualized fit retains all 128 selected IDs and promotes the logical end target",
         "stress": "e2e/journeys/nleShellBudget.spec.ts::continuous-preview integrated shell five-minute decoded playback keeps the Sidebar at zero commits per tick and within heap and render budgets",
-        "recovery": "sidebarRetention.test.ts::M25-21 Sidebar retention store > restores a slot only for the exact scope it was written under",
+        "recovery": "sidebarRetention.test.ts::Sidebar retention store > restores a slot only for the exact scope it was written under",
         "effect": "e2e/journeys/nleWorkspace.spec.ts::virtualized fit retains all 128 selected IDs and promotes the logical end target"
       }
     },
@@ -1202,7 +1202,7 @@
         "pointer": "e2e/journeys/nleWorkspace.spec.ts::coarse pointer > short clip click-only navigation and selection zoom keep reachable 44px trim rails",
         "keyboard": "e2e/journeys/nleWorkspace.spec.ts::coarse pointer > short clip click-only navigation and selection zoom keep reachable 44px trim rails",
         "stress": "e2e/journeys/nleShellBudget.spec.ts::continuous-preview integrated shell five-minute decoded playback keeps the Sidebar at zero commits per tick and within heap and render budgets",
-        "recovery": "sidebarRetention.test.ts::M25-21 Sidebar retention store > restores a slot only for the exact scope it was written under",
+        "recovery": "sidebarRetention.test.ts::Sidebar retention store > restores a slot only for the exact scope it was written under",
         "effect": "e2e/journeys/nleWorkspace.spec.ts::coarse pointer > short clip click-only navigation and selection zoom keep reachable 44px trim rails"
       }
     },
@@ -1225,7 +1225,7 @@
         "pointer": "e2e/journeys/nleWorkspace.spec.ts::ruler, zoom, pan and snap stay local while the ruler drives the monitor",
         "keyboard": "nleTimelineGesture.test.ts::NLE timeline gesture reducer > ranks snap candidates by distance, kind, frame and edge with a bounded result",
         "stress": "e2e/journeys/nleShellBudget.spec.ts::continuous-preview integrated shell five-minute decoded playback keeps the Sidebar at zero commits per tick and within heap and render budgets",
-        "recovery": "sidebarRetention.test.ts::M25-21 Sidebar retention store > restores a slot only for the exact scope it was written under",
+        "recovery": "sidebarRetention.test.ts::Sidebar retention store > restores a slot only for the exact scope it was written under",
         "effect": "e2e/journeys/nleWorkspace.spec.ts::ruler, zoom, pan and snap stay local while the ruler drives the monitor"
       }
     },
@@ -1242,13 +1242,13 @@
       "authority_class": "local_transport",
       "command": null,
       "route": null,
-      "receipt_fields": "none; no M25-11 command, revision or history",
+      "receipt_fields": "none; no command, revision or history",
       "accepted_projection_selector": null,
       "observation": "bounded current-epoch frame/sample or view change only",
       "render_affecting": false,
       "evidence": {
-        "pointer": "nleWorkspaceMonitor.test.tsx::M25-16 composition monitor > owns one canvas, opens once and delegates every transport control to the session",
-        "keyboard": "nleWorkspaceMonitor.test.tsx::M25-16 composition monitor > owns one canvas, opens once and delegates every transport control to the session",
+        "pointer": "nleWorkspaceMonitor.test.tsx::composition monitor > owns one canvas, opens once and delegates every transport control to the session",
+        "keyboard": "nleWorkspaceMonitor.test.tsx::composition monitor > owns one canvas, opens once and delegates every transport control to the session",
         "stress": "e2e/journeys/nleShellBudget.spec.ts::continuous-preview integrated shell five-minute decoded playback keeps the Sidebar at zero commits per tick and within heap and render budgets",
         "recovery": "e2e/journeys/nleWorkspace.spec.ts::virtualized composition decodes real media and releases every owner on close",
         "effect": "e2e/journeys/nleWorkspace.spec.ts::virtualized composition decodes real media and releases every owner on close"
@@ -1273,8 +1273,8 @@
       "observation": "read-only owner/status plus synchronized sample landmark",
       "render_affecting": false,
       "evidence": {
-        "pointer": "nleWorkspaceMonitor.test.tsx::M25-16 composition monitor > shows the embedded-audio follower state read-only with no audio control",
-        "keyboard": "nleWorkspaceMonitor.test.tsx::M25-16 composition monitor > shows the embedded-audio follower state read-only with no audio control",
+        "pointer": "nleWorkspaceMonitor.test.tsx::composition monitor > shows the embedded-audio follower state read-only with no audio control",
+        "keyboard": "nleWorkspaceMonitor.test.tsx::composition monitor > shows the embedded-audio follower state read-only with no audio control",
         "stress": "e2e/journeys/nleShellBudget.spec.ts::continuous-preview integrated shell five-minute decoded playback keeps the Sidebar at zero commits per tick and within heap and render budgets",
         "recovery": "embeddedAudioFollower.test.ts::embedded audio follows the accepted VIDEO transport > suspends actual media on document hiding and removes lifecycle listeners on close",
         "effect": "e2e/journeys/nleWorkspace.spec.ts::virtualized composition decodes real media and releases every owner on close"
@@ -1293,7 +1293,7 @@
       "authority_class": "output_action",
       "command": null,
       "route": "/h3-context/v1/authoring/output-capability; /h3-context/v1/authoring/render",
-      "receipt_fields": "accepted/current M25-19 route and receipt only",
+      "receipt_fields": "accepted/current route and receipt only",
       "accepted_projection_selector": "[data-h3-nle-render=\"available\"]",
       "observation": "job/status/final output; absent capability creates zero calls",
       "render_affecting": false,
@@ -1321,11 +1321,11 @@
       "observation": "zero resource; forged reserved audio input returns audio_editing_deferred",
       "render_affecting": false,
       "evidence": {
-        "pointer": "nleWorkspaceManifest.test.tsx::M25-16 control coverage manifest > renders every non-command observation without a UA media control or audio control",
-        "keyboard": "nleWorkspaceManifest.test.tsx::M25-16 control coverage manifest > renders every non-command observation without a UA media control or audio control",
+        "pointer": "nleWorkspaceManifest.test.tsx::control coverage manifest > renders every non-command observation without a UA media control or audio control",
+        "keyboard": "nleWorkspaceManifest.test.tsx::control coverage manifest > renders every non-command observation without a UA media control or audio control",
         "stress": "e2e/journeys/nleShellBudget.spec.ts::continuous-preview integrated shell five-minute decoded playback keeps the Sidebar at zero commits per tick and within heap and render budgets",
-        "recovery": "nleWorkspaceManifest.test.tsx::M25-16 control coverage manifest > renders every non-command observation without a UA media control or audio control",
-        "effect": "nleWorkspaceMonitor.test.tsx::M25-16 composition monitor > shows the embedded-audio follower state read-only with no audio control"
+        "recovery": "nleWorkspaceManifest.test.tsx::control coverage manifest > renders every non-command observation without a UA media control or audio control",
+        "effect": "nleWorkspaceMonitor.test.tsx::composition monitor > shows the embedded-audio follower state read-only with no audio control"
       }
     },
     {
@@ -1348,8 +1348,8 @@
       "evidence": {
         "pointer": "e2e/journeys/nleProductionImport.spec.ts::AC11 causal import journeys > pointer activation creates the first Authoring target, imports once, refreshes the catalog and highlights the row",
         "keyboard": "e2e/journeys/nleProductionImport.spec.ts::AC11 causal import journeys > keyboard activation reuses the existing Authoring target and a second import of the same output is idempotent without touching the timeline",
-        "stress": "nleWorkspaceImport.test.ts::M25-16 explicit Production import > refuses an ineligible or aggregate selection without sending",
-        "recovery": "nleWorkspaceImport.test.ts::M25-16 explicit Production import > keeps a lost response uncertain and retries the exact same request on explicit retry",
+        "stress": "nleWorkspaceImport.test.ts::explicit Production import > refuses an ineligible or aggregate selection without sending",
+        "recovery": "nleWorkspaceImport.test.ts::explicit Production import > keeps a lost response uncertain and retries the exact same request on explicit retry",
         "effect": "e2e/journeys/nleProductionImport.spec.ts::AC11 causal import journeys > Undo/Redo traverse the pre-import edit and the insertion while the imported library row persists"
       }
     }

@@ -20,7 +20,7 @@ import {
 } from "./NleTimelineMenus";
 
 /**
- * IMPORTANT (B-M2563-02): every editor area is its own stacking context (`.h3-nle-area` has
+ * IMPORTANT: every editor area is its own stacking context (`.h3-nle-area` has
  * `z-index: 0`), and the bin is the first area, so a menu rendered inside it paints and hit-tests
  * under the bin/monitor splitter (`z-index: 5`) and the monitor wherever it extends past the bin.
  * Both bin menus therefore render in the editor dialog, where their own `z-index` competes with
@@ -32,7 +32,7 @@ function inEditorDialog(anchor: HTMLElement | null, menu: ReactElement) {
 }
 
 /**
- * B-M2563-10: a radio group's visible heading. The group is already named by `aria-label`, so the
+ * a radio group's visible heading. The group is already named by `aria-label`, so the
  * heading is hidden from assistive technology rather than announced twice.
  */
 function MenuHeading({ label }: { label: string }) {
@@ -47,7 +47,7 @@ function MenuHeading({ label }: { label: string }) {
   );
 }
 
-/** B-M2563-10: the chosen option's check; an unchosen option keeps the slot so labels align. */
+/** the chosen option's check; an unchosen option keeps the slot so labels align. */
 function RadioMark({ checked }: { checked: boolean }) {
   return (
     <span className="h3-nle-menu-mark" aria-hidden="true">

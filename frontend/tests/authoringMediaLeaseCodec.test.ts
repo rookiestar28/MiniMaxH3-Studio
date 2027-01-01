@@ -60,7 +60,7 @@ const success = {
   audioDisposition: "present_bound" as const,
 };
 
-describe("M25-13 authoring media lease codec", () => {
+describe("authoring media lease codec", () => {
   it("admits the measured OTF face and keeps font MIME and byte bounds closed", () => {
     const otf = {
       ...success,

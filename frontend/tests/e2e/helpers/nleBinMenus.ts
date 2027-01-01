@@ -68,7 +68,7 @@ export async function openAssetMenu(
   const trigger = card.locator(".h3-nle-media-primary");
   if (via === "pointer") await trigger.click({ button: "right" });
   else {
-    // IMPORTANT ( B-M2564-10): a command disables the card's trigger until it settles, and
+    // IMPORTANT: a command disables the card's trigger until it settles, and
     // `locator.focus()` has no enabled check (a click has): focusing it inside that window does
     // nothing and Shift+F10 reaches the timeline grid. Reach it as a keyboard user can -- once it
     // is usable -- and prove the focus landed before opening the menu.

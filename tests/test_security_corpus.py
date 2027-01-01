@@ -1,4 +1,4 @@
-"""M2-06 bounded adversarial corpus and regression tests."""
+"""bounded adversarial corpus and regression tests."""
 
 from __future__ import annotations
 

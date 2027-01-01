@@ -8,11 +8,11 @@ from typing import Any
 
 import pytest
 from test_continuous_join_planning import _admitted, _propose
-from test_m26_03_planning_service import action
-from test_m26_04_managed_sequence_service import _fp
+from test_managed_sequence_service import _fp
 from test_opening_video_planning import ONE_SHOT, _continuing, _with_inspector
 from test_opening_video_prepare import _now, _Reader
 from test_opening_video_start import _Claimant, _identity, _opening, _service, _start
+from test_planning_service import action
 
 from comfyui_h3_context.adapters import production_planning_service as planning_service
 from comfyui_h3_context.adapters.comfyui_input_geometry import GeometryPreflightError

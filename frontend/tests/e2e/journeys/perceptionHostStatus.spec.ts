@@ -120,7 +120,7 @@ for (const [locale, title, refresh] of [
     );
     await page.goto(`/perceptionHost.html?locale=${locale}`);
     await page.locator('nav.h3n button[data-page-id="settings"]').click();
-    //  board 07: the heading shares a title row with the status chip.
+    // board 07: the heading shares a title row with the status chip.
     const block = page
       .getByRole("heading", { name: title })
       .locator("xpath=ancestor::section[1]");

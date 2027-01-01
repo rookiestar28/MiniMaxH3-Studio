@@ -238,7 +238,7 @@ function withOfficialLinkedDimensions(
   return output;
 }
 
-describe("M23-15 managed App Mode preparation", () => {
+describe("managed App Mode preparation", () => {
   it("freezes one full observation and derives a fresh mutable content-free ProductShell bootstrap", () => {
     const compiled: AppModeCompiledPrompt = {
       output: withOfficialLinkedDimensions(createQualifiedBasePrompt(inputs)),
@@ -723,7 +723,7 @@ function managedCorrelationHarness(
   };
 }
 
-describe("M23-32 managed terminal truthfulness", () => {
+describe("managed terminal truthfulness", () => {
   it("rejects a compact child before changing legacy session authority", () => {
     const wires = managedLifecycleWires(`sha256:${"1".repeat(64)}`);
     const wire = managedCoordinatorResponse(

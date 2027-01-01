@@ -31,7 +31,7 @@ const readyAppMode = {
 
 afterEach(cleanup);
 
-describe("M17-00 live locale and view lifecycle", () => {
+describe("live locale and view lifecycle", () => {
   it.each(["en", "zh-TW", "zh-CN"] as const)(
     "keeps semantic keyboard order and visible labels in %s",
     (locale) => {

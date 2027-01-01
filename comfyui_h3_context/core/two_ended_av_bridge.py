@@ -10,7 +10,7 @@ repo-owned half: a typed bridge plan between two exact checkpoint boundaries, on
 explicit master-audio authority, a two-sided interval mask in the exact sampler
 semantics, and an admission that binds every party by fingerprint.
 
-Frame-level accounting stays in : contexts land on ``CONTEXT_EXTENT_GRID_FRAMES`` and
+Frame-level accounting stays in: contexts land on ``CONTEXT_EXTENT_GRID_FRAMES`` and
 conservation is checked exclusively through :func:`check_crop_conservation` (AC--10;
 this module never holds its own copy of the grid or the rule).  Two alignment facts are
 derived here from the declared rates, never enumerated: the generated middle must be a whole

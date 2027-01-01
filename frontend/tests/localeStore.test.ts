@@ -8,7 +8,7 @@ import {
   normalizeLocale,
 } from "../src/i18n/localeStore";
 
-describe("M17-00 presentation-only locale store", () => {
+describe("presentation-only locale store", () => {
   it("normalizes only the closed aliases and falls back to English", () => {
     expect(normalizeLocale("zh_TW")).toBe("zh-TW");
     expect(normalizeLocale("zh-Hant-HK")).toBe("zh-TW");

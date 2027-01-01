@@ -1,4 +1,4 @@
-"""M5-02 image observation and OCR contract tests without media runtimes."""
+"""image observation and OCR contract tests without media runtimes."""
 
 from __future__ import annotations
 

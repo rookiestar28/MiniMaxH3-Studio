@@ -6,7 +6,7 @@
  *
  * The plates are drawn on opaque surface tokens, so each pair is measured opaque; the plan also
  * asks for each at the panel alpha over black and over white (the method of
- * `m21_03VisualSystem.test.ts`), which bounds the pair where a plate sits on a translucent panel.
+ * `sidebarVisualSystem.test.ts`), which bounds the pair where a plate sits on a translucent panel.
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";

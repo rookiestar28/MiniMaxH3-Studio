@@ -6,10 +6,10 @@ import {
   encodeProductionAction,
 } from "../../../../src/contracts/productionWorkbenchCodec";
 import {
-  ensureM2508CapturedWorkflowAuthority,
-  materializeM2508VisiblePromptInCapturedWorkflow,
-} from "../../host/m25_08Bootstrap";
-import { normalizeM2508HostApiPath } from "../../host/m25_08RequestClassification";
+  ensureCapturedWorkflowAuthority,
+  materializeVisiblePromptInCapturedWorkflow,
+} from "../../host/hostBootstrap";
+import { normalizeHostApiPath } from "../../host/requestClassification";
 import { ownedPath, post } from "../../host/productionRuntimeRow";
 import { expect, test } from "../../host/fixture";
 import {
@@ -30,7 +30,7 @@ import {
 } from "./splitterGutter";
 
 /**
- *  supplied-host observation in the host's own sidebar, not a helper panel. The H3 tab opens
+ * supplied-host observation in the host's own sidebar, not a helper panel. The H3 tab opens
  * at the 704 px floor; the planning actions tile one shared five-column grid to the row's right
  * edge; the pointer shows `not-allowed` over an unavailable action and a hand over an available
  * one; dragging the real splitter gutter wider makes the content wrapper, the H3 root and the
@@ -88,12 +88,12 @@ type Layout = {
   }[];
 };
 
-test("M25-43 real sidebar follows its gutter and tiles its planning actions", async ({
+test("real sidebar follows its gutter and tiles its planning actions", async ({
   page,
   context,
 }) => {
   test.skip(
-    process.env.H3_CONTEXT_M25_43_HOST !== "1",
+    process.env.H3_CONTEXT_SIDEBAR_RESIZE_HOST !== "1",
     "explicit supplied-host sidebar resize observation required",
   );
   test.setTimeout(10 * 60_000);
@@ -101,7 +101,7 @@ test("M25-43 real sidebar follows its gutter and tiles its planning actions", as
     throw new Error(
       "an exact installed candidate and supplied host are required",
     );
-  const evidenceValue = process.env.H3_CONTEXT_M25_43_EVIDENCE;
+  const evidenceValue = process.env.H3_CONTEXT_SIDEBAR_RESIZE_EVIDENCE;
   if (!evidenceValue)
     throw new Error("an owned evidence directory is required");
   const evidence = ownedPath(evidenceValue);
@@ -119,7 +119,7 @@ test("M25-43 real sidebar follows its gutter and tiles its planning actions", as
   });
   page.on("response", async (response) => {
     if (
-      normalizeM2508HostApiPath(new URL(response.url()).pathname) !==
+      normalizeHostApiPath(new URL(response.url()).pathname) !==
       PRODUCTION_ROUTE
     )
       return;
@@ -163,7 +163,7 @@ test("M25-43 real sidebar follows its gutter and tiles its planning actions", as
   delete bootstrap["7"];
   bootstrap["1"].inputs.duration_seconds = 15;
   bootstrap["1"].inputs.user_intent =
-    `Synthetic moving color landmarks. M25-43 ${Date.now()}.`;
+    `Synthetic moving color landmarks. ${Date.now()}.`;
   if (
     !Object.values(bootstrap).every((node: any) =>
       CONTEXT_ONLY.has(node.class_type),
@@ -174,7 +174,7 @@ test("M25-43 real sidebar follows its gutter and tiles its planning actions", as
     );
 
   const observation: Record<string, unknown> = {
-    schema: "M2543HostSidebarResizeObservationV1",
+    schema: "HostSidebarResizeObservationV1",
   };
   // The lookup is one function with unit rows of its own; its source goes into the page here.
   const gutterLookupSource = findSplitterGutter.toString();
@@ -304,7 +304,7 @@ test("M25-43 real sidebar follows its gutter and tiles its planning actions", as
           Math.abs(group.chip.left - columns[ordered.length]!.x),
           `${where} chip start`,
         ).toBeLessThanOrEqual(1);
-        // Changed assertion (, board 05; planner ruling on READY-I1008, 2026-12-14):
+        // Changed assertion (board 05; decided, 2026-12-14):
         // the chip is a pill at its own width, never past the content edge.
         expect(
           Math.abs(
@@ -363,11 +363,11 @@ test("M25-43 real sidebar follows its gutter and tiles its planning actions", as
   };
 
   try {
-    await page.evaluate(materializeM2508VisiblePromptInCapturedWorkflow, {
+    await page.evaluate(materializeVisiblePromptInCapturedWorkflow, {
       ...bootstrap,
       "7": sourceFixture.prompt["7"],
     });
-    await page.evaluate(ensureM2508CapturedWorkflowAuthority);
+    await page.evaluate(ensureCapturedWorkflowAuthority);
     await waitForHostGraphSettled(page);
     const promptId = await page.evaluate(async (prompt) => {
       const runtime = window as unknown as {
@@ -507,7 +507,7 @@ test("M25-43 real sidebar follows its gutter and tiles its planning actions", as
       const read = await post(
         page,
         PRODUCTION_ROUTE,
-        encodeProductionAction("m25_43.cleanup.read", "read_projection", {
+        encodeProductionAction("cleanup.read", "read_projection", {
           workspaceHandle: productionHandle,
         }),
       );
@@ -516,13 +516,9 @@ test("M25-43 real sidebar follows its gutter and tiles its planning actions", as
           ? await post(
               page,
               PRODUCTION_ROUTE,
-              encodeProductionAction(
-                "m25_43.cleanup.release",
-                "release_workspace",
-                {
-                  projection: decodeProductionWorkbenchProjection(read.body),
-                },
-              ),
+              encodeProductionAction("cleanup.release", "release_workspace", {
+                projection: decodeProductionWorkbenchProjection(read.body),
+              }),
             )
           : read;
       observation.cleanup = { read: read.status, release: released.status };

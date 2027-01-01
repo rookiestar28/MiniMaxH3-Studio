@@ -318,7 +318,7 @@ class _Untouchable:
 
 
 def test_a_wrong_decoded_frame_count_is_refused_before_any_trim_or_capture() -> None:
-    """REPLY-1468: ``check_decoded`` raises ``continuation_extent_video`` ahead of the trim."""
+    """``check_decoded`` raises ``continuation_extent_video`` ahead of the trim."""
 
     registry, clock = _registry()
     _seed_tail(registry)

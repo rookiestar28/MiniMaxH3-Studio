@@ -193,7 +193,7 @@ class SeamObservationDecoder:
             try:
                 # CRITICAL: the staged input sits at the store's depth; the plain
                 # spelling reports a 260-character file as missing when long paths are off
-                # (REPLY-1757's failure family). The argv below keeps the ordinary spelling: the
+                # (the failure family). The argv below keeps the ordinary spelling: the
                 # managed FFmpeg reads it.
                 admitted = _native_io_path(source).is_file()
             except (OSError, UnsafePathError):

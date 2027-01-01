@@ -102,7 +102,7 @@ export function useNleTimelineTransport({
     null,
   );
   const rulerRequestedFrameRef = useRef(rulerRequestedFrame);
-  // IMPORTANT (B-M2564-05): transport frames reach this component through its channel without a
+  // IMPORTANT: transport frames reach this component through its channel without a
   // render, so playback does not re-render the editor, but the toolbar's states are computed at
   // render. `apply` re-renders only when a tool decision would flip, which a frame step or
   // playback from the monitor's own transport does not otherwise cause: Split kept the state of

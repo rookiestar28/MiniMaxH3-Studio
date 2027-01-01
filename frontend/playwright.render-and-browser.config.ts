@@ -1,8 +1,8 @@
 import { defineConfig } from "@playwright/test";
 
-//  F1 corrective: the 151 `render_and_browser` rows take several minutes to present in
+// F1 corrective: the 151 `render_and_browser` rows take several minutes to present in
 // turn, so this spec is deliberately not part of `playwright.config.ts`'s `test:e2e:ci` testMatch
-// (`tests/TEST_SOP.md` section 3.6 places the semantic-conformance qualification run's per-row
+// (the test procedure places the semantic-conformance qualification run's per-row
 // browser evidence outside the ordinary Full Gate for exactly that resource reason). This config
 // mirrors `playwright.config.ts`'s hermetic settings, scoped to just that one spec, so it can be
 // run directly or through `nleSemanticBrowserStageGatherer.mjs` without lengthening every ordinary

@@ -1,4 +1,4 @@
-//  supplied-host row, promoted from the accepted Production-import journey. The host reaches
+// supplied-host row, promoted from the accepted Production-import journey. The host reaches
 // one ready Production output through a model-free ProductShell terminal and an explicitly prepared
 // tracked media fixture. The import itself remains causal through the shipped compact control; the
 // zero-clip asset must acquire, present and release its asset-scoped thumbnail before insertion.
@@ -7,7 +7,7 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import type { Request, Response } from "@playwright/test";
 import { openExportPanel } from "../../helpers/nleExport";
-import { classifyM2556LeaseRequestPhase } from "../../helpers/m25_56LeaseRequestPhase";
+import { classifyLeaseRequestPhase } from "../../helpers/leaseRequestPhase";
 import { seekPlayhead } from "../../helpers/nleTimeline";
 import { expect, test, type Page } from "../../host/fixture";
 
@@ -76,24 +76,24 @@ function decodeImportedProduction(value: unknown) {
   return response;
 }
 
-type M2548ArtifactLocator = Readonly<{
+type ArtifactLocator = Readonly<{
   filename: string;
-  subfolder: "h3-context-m25-48-fixtures";
+  subfolder: "h3-context-fixtures";
   type: "output";
 }>;
 
-function decodeM2548ArtifactLocator(
+function decodeArtifactLocator(
   value: string | undefined,
-): M2548ArtifactLocator | null {
+): ArtifactLocator | null {
   if (value === undefined) return null;
   let wire: unknown;
   try {
     wire = JSON.parse(value);
   } catch {
-    throw new Error("the M25-48 artifact locator is malformed");
+    throw new Error("the artifact locator is malformed");
   }
   if (wire === null || typeof wire !== "object" || Array.isArray(wire))
-    throw new Error("the M25-48 artifact locator is malformed");
+    throw new Error("the artifact locator is malformed");
   const record = wire as Record<string, unknown>;
   if (
     // 2026-12-17: ComfyUI 0.47.0's SaveVideo adds a "metadata" entry to the saved locator.
@@ -103,11 +103,11 @@ function decodeM2548ArtifactLocator(
       .sort()
       .join() !== "filename,subfolder,type" ||
     typeof record.filename !== "string" ||
-    !/^h3-m25-48-[a-z0-9][a-z0-9-]{0,47}\.mp4$/.test(record.filename) ||
-    record.subfolder !== "h3-context-m25-48-fixtures" ||
+    !/^h3-[a-z0-9][a-z0-9-]{0,47}\.mp4$/.test(record.filename) ||
+    record.subfolder !== "h3-context-fixtures" ||
     record.type !== "output"
   )
-    throw new Error("the M25-48 artifact locator is malformed");
+    throw new Error("the artifact locator is malformed");
   return Object.freeze({
     filename: record.filename,
     subfolder: record.subfolder,
@@ -115,9 +115,9 @@ function decodeM2548ArtifactLocator(
   });
 }
 
-const m2548HostEnabled = process.env.H3_CONTEXT_M25_48_HOST === "1";
-const m2548ArtifactLocator = decodeM2548ArtifactLocator(
-  process.env.H3_CONTEXT_M25_48_ARTIFACT_LOCATOR,
+const m2548HostEnabled = process.env.H3_CONTEXT_MEDIA_LEASE_HOST === "1";
+const m2548ArtifactLocator = decodeArtifactLocator(
+  process.env.H3_CONTEXT_IMPORT_ARTIFACT_LOCATOR,
 );
 
 type CloseReceipt = Readonly<{
@@ -169,13 +169,13 @@ async function postHostAction(
 // the same causal import, run on a host whose media tools were never configured.
 // `ready` uses the discovered pair; `local` selects existing pinned tools, retries import explicitly
 // and renders the imported clip. Unset keeps the ordinary row unchanged.
-const mediaJourney = process.env.H3_CONTEXT_M25_34_MEDIA_JOURNEY;
-const expectedMediaSource = process.env.H3_CONTEXT_M25_34_EXPECTED_SOURCE;
+const mediaJourney = process.env.H3_CONTEXT_MEDIA_JOURNEY;
+const expectedMediaSource = process.env.H3_CONTEXT_JOURNEY_EXPECTED_SOURCE;
 // The local journey always renders; a ready journey renders when asked (the restart row).
 const renderJourney =
   mediaJourney === "local" ||
-  (mediaJourney === "ready" && process.env.H3_CONTEXT_M25_34_RENDER === "1");
-const ux14Journey = process.env.H3_CONTEXT_M25_56_UX14;
+  (mediaJourney === "ready" && process.env.H3_CONTEXT_JOURNEY_RENDER === "1");
+const ux14Journey = process.env.H3_CONTEXT_AUDIO_OBSERVER_JOURNEY;
 const installedCandidateInventory =
   process.env.H3_CONTEXT_CANDIDATE_INVENTORY_SHA256;
 if (
@@ -183,11 +183,11 @@ if (
   mediaJourney !== "ready" &&
   mediaJourney !== "local"
 )
-  throw new Error("H3_CONTEXT_M25_34_MEDIA_JOURNEY must be ready or local");
+  throw new Error("H3_CONTEXT_MEDIA_JOURNEY must be ready or local");
 if (mediaJourney === "ready" && expectedMediaSource === undefined)
   throw new Error("the ready media journey names its expected source");
 if (ux14Journey !== undefined && ux14Journey !== "1")
-  throw new Error("H3_CONTEXT_M25_56_UX14 must be 1");
+  throw new Error("H3_CONTEXT_AUDIO_OBSERVER_JOURNEY must be 1");
 if (ux14Journey === "1" && (mediaJourney !== "ready" || !renderJourney))
   throw new Error("the UX-14 journey requires the ready render path");
 if (
@@ -199,8 +199,8 @@ if (
   );
 const productionImportHostTitle =
   ux14Journey === "1"
-    ? "M25-56 supplied host: a real Production import decodes, plays, pauses and releases its monitor source"
-    : "M25-48 supplied host: a zero-clip Production import presents and releases an asset thumbnail before explicit insertion";
+    ? "supplied host: a real Production import decodes, plays, pauses and releases its monitor source"
+    : "supplied host: a zero-clip Production import presents and releases an asset thumbnail before explicit insertion";
 const MEDIA_FEATURES = [
   "import",
   "preview",
@@ -277,7 +277,7 @@ async function settledMediaRuntimeStatus(
   return sample;
 }
 
-function installM2332ManagedExecutionProjection(): void {
+function installWaitingExecutionProjection(): void {
   type CompiledNode = {
     class_type?: unknown;
     inputs?: Record<string, unknown>;
@@ -307,7 +307,7 @@ function installM2332ManagedExecutionProjection(): void {
       compiled: CompiledPrompt,
     ) => CompiledPrompt;
     __h3M2508ExecutionIdentityTrace?: Array<Record<string, unknown>>;
-    __h3M2332QueueReceipt?: QueueReceipt;
+    __h3QueueReceipt?: QueueReceipt;
   };
   const api = runtime.comfyAPI.api.api;
   if (typeof api.queuePrompt !== "function")
@@ -378,7 +378,7 @@ function installM2332ManagedExecutionProjection(): void {
     queuedProductShellCount: 0,
     originalSinkNodeId: "",
   };
-  runtime.__h3M2332QueueReceipt = receipt;
+  runtime.__h3QueueReceipt = receipt;
   runtime.__h3M2508ExecutionIdentityTrace = [];
   let projectedCanonical: string | undefined;
 
@@ -390,7 +390,7 @@ function installM2332ManagedExecutionProjection(): void {
     const compiled = structuredClone(compiledValue);
     const output = compiled.output;
     if (output === undefined)
-      throw new Error("the M23-32 compiled execution output is unavailable");
+      throw new Error("the compiled execution output is unavailable");
     const rows = Object.entries(output);
     const count = (types: ReadonlySet<string>): number =>
       rows.filter(([, node]) => types.has(String(node.class_type ?? "")))
@@ -407,13 +407,13 @@ function installM2332ManagedExecutionProjection(): void {
       productShells.length !== 1 ||
       sinks.length !== 1
     )
-      throw new Error("the M23-32 full generation envelope is unavailable");
+      throw new Error("the full generation envelope is unavailable");
     const sinkNodeId = sinks[0]![0];
     if (
       receipt.originalSinkNodeId !== "" &&
       receipt.originalSinkNodeId !== sinkNodeId
     )
-      throw new Error("the M23-32 original artifact sink identity changed");
+      throw new Error("the original artifact sink identity changed");
     receipt.originalSinkNodeId = sinkNodeId;
     receipt.fullEnvelopeCalls += 1;
 
@@ -424,7 +424,7 @@ function installM2332ManagedExecutionProjection(): void {
       if (included.has(nodeId)) continue;
       const node = output[nodeId];
       if (node === undefined)
-        throw new Error("the M23-32 closure references a missing node");
+        throw new Error("the closure references a missing node");
       included.add(nodeId);
       for (const value of Object.values(node.inputs ?? {}))
         if (
@@ -435,7 +435,7 @@ function installM2332ManagedExecutionProjection(): void {
         )
           pending.push(String(value[0]));
       if (included.size > 128)
-        throw new Error("the M23-32 execution closure exceeded its node bound");
+        throw new Error("the execution closure exceeded its node bound");
     }
     const projectionOutput = Object.fromEntries(
       rows
@@ -453,11 +453,11 @@ function installM2332ManagedExecutionProjection(): void {
         (type) => type === "comfyui_h3_context.H3Context.ProductShell",
       ).length !== 1
     )
-      throw new Error("the M23-32 runtime projection is not asset-free");
+      throw new Error("the runtime projection is not asset-free");
     const projected = { ...compiled, output: projectionOutput };
     const canonical = canonicalJson(projected);
     if (canonical === null)
-      throw new Error("the M23-32 runtime projection is not canonical JSON");
+      throw new Error("the runtime projection is not canonical JSON");
     receipt.projectorCalls += 1;
     if (projectedCanonical === undefined) projectedCanonical = canonical;
     else receipt.projectionStable &&= projectedCanonical === canonical;
@@ -500,7 +500,7 @@ function installM2332ManagedExecutionProjection(): void {
       !receipt.delegatedUnchanged ||
       !receipt.queuedAssetFree
     )
-      throw new Error("the M23-32 validated queue identity is not exact");
+      throw new Error("the validated queue identity is not exact");
     return await originalQueuePrompt(batch, delegated);
   };
 }
@@ -512,7 +512,7 @@ test(productionImportHostTitle, async ({ context, page }, testInfo) => {
       candidateBundle === null ||
       candidateBackendRuntime === null ||
       candidateBackendMode !== "exact",
-    "M25-48 requires its explicit prepared fixture and an exact installed candidate",
+    "requires its explicit prepared fixture and an exact installed candidate",
   );
   // The local journey selects an already present verified pair, then renders the retried import.
   test.setTimeout((mediaJourney === "local" ? 40 : 10) * 60_000);
@@ -822,8 +822,8 @@ test(productionImportHostTitle, async ({ context, page }, testInfo) => {
   const workflowBefore = await page.evaluate(() => {
     const runtime = window as unknown as {
       comfyAPI: { app: { app: any }; api: { api: EventTarget } };
-      __h3M2332WorkflowAuthority?: object | null;
-      __h3M2529ContextEvents?: Array<{
+      __h3WorkflowAuthority?: object | null;
+      __h3ContextEvents?: Array<{
         promptId: unknown;
         workspace: unknown;
       }>;
@@ -831,15 +831,15 @@ test(productionImportHostTitle, async ({ context, page }, testInfo) => {
     const store = runtime.comfyAPI.app.app.extensionManager?.workflow;
     if (!Array.isArray(store?.openWorkflows))
       throw new Error("the public host workflow store is unavailable");
-    runtime.__h3M2332WorkflowAuthority = store.activeWorkflow;
-    runtime.__h3M2529ContextEvents = [];
+    runtime.__h3WorkflowAuthority = store.activeWorkflow;
+    runtime.__h3ContextEvents = [];
     runtime.comfyAPI.api.api.addEventListener("executed", (event: Event) => {
       const detail = (event as CustomEvent<Record<string, unknown>>).detail;
       const output = detail?.output as
         Record<string, unknown[]> | null | undefined;
       const workspace = output?.sidebar_workspace?.[0];
       if (workspace !== undefined)
-        runtime.__h3M2529ContextEvents?.push({
+        runtime.__h3ContextEvents?.push({
           promptId: detail?.prompt_id,
           workspace,
         });
@@ -854,17 +854,14 @@ test(productionImportHostTitle, async ({ context, page }, testInfo) => {
   });
   expect(workflowBefore.activeKnown).toBe(true);
 
-  const container = await openH3AppModeTab(
-    page,
-    "h3-context-m23-32-terminal-waiting",
-  );
+  const container = await openH3AppModeTab(page, "h3-context-terminal-waiting");
   await beginSettledH3InteractionPhase(
     page,
     networkAttribution,
     candidateNetworkAttribution,
   );
   await watchHostExecution(page);
-  await page.evaluate(installM2332ManagedExecutionProjection);
+  await page.evaluate(installWaitingExecutionProjection);
   const projectionBoundary = await page.evaluate(() => ({
     webdriver: navigator.webdriver === true,
     projector:
@@ -921,7 +918,7 @@ test(productionImportHostTitle, async ({ context, page }, testInfo) => {
   } catch (error) {
     const diagnostic = await appModeQueueDiagnostic(
       page,
-      "h3-context-m23-32-terminal-waiting",
+      "h3-context-terminal-waiting",
       "__h3QueueCount",
     );
     console.info(
@@ -949,7 +946,7 @@ test(productionImportHostTitle, async ({ context, page }, testInfo) => {
     await expect.poll(() => closeResponses.length, { timeout: 60_000 }).toBe(1);
   } catch (error) {
     console.info(
-      "M23_32_TERMINAL_WAITING_DIAGNOSTIC " +
+      "TERMINAL_WAITING_DIAGNOSTIC " +
         JSON.stringify({
           routes: routeReceipts.map((receipt) => ({
             route: receipt.route,
@@ -999,7 +996,7 @@ test(productionImportHostTitle, async ({ context, page }, testInfo) => {
     const runtime = window as unknown as {
       __h3Sample?: { promptIds?: string[] };
       __h3M2508ExecutionIdentityTrace?: Array<Record<string, unknown>>;
-      __h3M2332QueueReceipt?: {
+      __h3QueueReceipt?: {
         projectorCalls: number;
         fullEnvelopeCalls: number;
         queueCalls: number;
@@ -1018,7 +1015,7 @@ test(productionImportHostTitle, async ({ context, page }, testInfo) => {
     const promptIds = (runtime.__h3Sample?.promptIds ?? []).slice(offset);
     return {
       promptIds,
-      queue: runtime.__h3M2332QueueReceipt,
+      queue: runtime.__h3QueueReceipt,
       trace: [...(runtime.__h3M2508ExecutionIdentityTrace ?? [])],
     };
   }, fromSubmission);
@@ -1086,12 +1083,12 @@ test(productionImportHostTitle, async ({ context, page }, testInfo) => {
       (
         (
           window as unknown as {
-            __h3M2529ContextEvents?: Array<{
+            __h3ContextEvents?: Array<{
               promptId: unknown;
               workspace: unknown;
             }>;
           }
-        ).__h3M2529ContextEvents ?? []
+        ).__h3ContextEvents ?? []
       ).find((event) => event.promptId === acceptedPromptId)?.workspace ?? null,
     promptId,
   );
@@ -1282,7 +1279,7 @@ test(productionImportHostTitle, async ({ context, page }, testInfo) => {
       });
     }
   };
-  //  precondition: the media tools exactly as this host start left them, read before the
+  // precondition: the media tools exactly as this host start left them, read before the
   // import so neither the shell nor this read has installed or selected anything yet.
   const mediaStatusBefore =
     mediaJourney === undefined ? null : await settledMediaRuntimeStatus(page);
@@ -1302,7 +1299,7 @@ test(productionImportHostTitle, async ({ context, page }, testInfo) => {
     expect(mediaStatusBefore!.actions).toContain("rescan");
   } else if (mediaJourney === "local") {
     // Missing tools can be selected after an exhaustive search and after one truncated by a long
-    // PATH that still examined the managed directory ( B-M2534-01); the reason says which.
+    // PATH that still examined the managed directory; the reason says which.
     expect(["supported_pair_missing", "discovery_limit"]).toContain(
       mediaStatusBefore!.resolutionReason,
     );
@@ -1643,7 +1640,7 @@ test(productionImportHostTitle, async ({ context, page }, testInfo) => {
       productionBeforeImport.assembly,
     );
 
-    //  editor side: the shell moved focus to the Clip editor; open the NLE overlay through
+    // editor side: the shell moved focus to the Clip editor; open the NLE overlay through
     // the Sidebar's own launcher and prove the zero-clip import obtains its card through the exact
     // asset-thumbnail lease contract. Only then insert it as one separate timeline transaction.
     // The import was issued from this already-open Media surface.
@@ -1730,7 +1727,7 @@ test(productionImportHostTitle, async ({ context, page }, testInfo) => {
         width: thumbnailGeometry.derivativeWidth,
         height: thumbnailGeometry.derivativeHeight,
       });
-    //  U08 on the host: before insertion the monitor says the timeline has no clip; it
+    // U08 on the host: before insertion the monitor says the timeline has no clip; it
     // never reports the media tools unavailable.
     const emptyTimelineNote = overlay.locator('[data-h3-nle-empty="timeline"]');
     if (mediaJourney !== undefined)
@@ -1781,7 +1778,7 @@ test(productionImportHostTitle, async ({ context, page }, testInfo) => {
     if (mediaJourney !== undefined)
       await expect(emptyTimelineNote).toHaveCount(0);
     if (renderJourney) {
-      //  U03: the tools installed a moment ago decode the clip in the monitor and render
+      // U03: the tools installed a moment ago decode the clip in the monitor and render
       // the final video, which the browser then decodes. A job status alone proves neither.
       const insertedClip = afterInsertHistory.authoring.clips.find(
         (clip) => clip.assetId === importedAssetId,
@@ -1986,7 +1983,7 @@ test(productionImportHostTitle, async ({ context, page }, testInfo) => {
         "sha256:" + createHash("sha256").update(originalBytes).digest("hex"),
       ).toBe(rendered.output_fingerprint);
       // An observer outside the product (the pinned ffprobe named by the runner) reads the file.
-      const observer = process.env.H3_CONTEXT_M25_34_OBSERVER_FFPROBE;
+      const observer = process.env.H3_CONTEXT_JOURNEY_OBSERVER_FFPROBE;
       if (observer === undefined)
         throw new Error("the install journey names its observer ffprobe");
       const probed = JSON.parse(
@@ -2027,8 +2024,8 @@ test(productionImportHostTitle, async ({ context, page }, testInfo) => {
         afterInsertHistory.authoring.contentEndExclusive,
       );
       // The centre crop lies inside the clip for any fit of the square source.
-      const observerFfmpeg = process.env.H3_CONTEXT_M25_34_OBSERVER_FFMPEG;
-      const sourceMedia = process.env.H3_CONTEXT_M25_34_SOURCE_MEDIA;
+      const observerFfmpeg = process.env.H3_CONTEXT_JOURNEY_OBSERVER_FFMPEG;
+      const sourceMedia = process.env.H3_CONTEXT_JOURNEY_SOURCE_MEDIA;
       if (observerFfmpeg === undefined || sourceMedia === undefined)
         throw new Error(
           "the render check names its observer ffmpeg and source",
@@ -2117,9 +2114,7 @@ test(productionImportHostTitle, async ({ context, page }, testInfo) => {
           inside: insideLuma,
         },
       });
-      console.info(
-        `M25_34_MEDIA_RENDER_EVIDENCE ${JSON.stringify(renderEvidence)}`,
-      );
+      console.info(`MEDIA_RENDER_EVIDENCE ${JSON.stringify(renderEvidence)}`);
     }
     // IMPORTANT: the following reopen cycles measure the reference shell, not Media throughput.
     // Leave Media explicitly so those cycles cannot start unobserved decoration work, and prove
@@ -2170,7 +2165,7 @@ test(productionImportHostTitle, async ({ context, page }, testInfo) => {
           correlation.operation === "open" &&
           correlation.leaseId === monitorLeaseId &&
           correlation.ownerId === monitorCreate.clipId &&
-          classifyM2556LeaseRequestPhase(
+          classifyLeaseRequestPhase(
             correlation.requestOrdinal,
             ux14CloseLeaseRequestBoundary,
           ) === "before_close" &&
@@ -2187,7 +2182,7 @@ test(productionImportHostTitle, async ({ context, page }, testInfo) => {
                   correlation.operation === "release" &&
                   correlation.leaseId === monitorLeaseId &&
                   correlation.ownerId === monitorCreate.clipId &&
-                  classifyM2556LeaseRequestPhase(
+                  classifyLeaseRequestPhase(
                     correlation.requestOrdinal,
                     ux14CloseLeaseRequestBoundary,
                   ) === "after_close" &&
@@ -2204,7 +2199,7 @@ test(productionImportHostTitle, async ({ context, page }, testInfo) => {
             correlation.operation === "release" &&
             correlation.leaseId === monitorLeaseId &&
             correlation.ownerId === monitorCreate.clipId &&
-            classifyM2556LeaseRequestPhase(
+            classifyLeaseRequestPhase(
               correlation.requestOrdinal,
               ux14CloseLeaseRequestBoundary,
             ) === "after_close" &&
@@ -2259,7 +2254,7 @@ test(productionImportHostTitle, async ({ context, page }, testInfo) => {
         ),
       ).toBe(true);
       ux14Evidence = Object.freeze({
-        schema: "h3.context.m25_56.ux14_host_evidence.v1",
+        schema: "h3.context.ux14_host_evidence.v1",
         candidate: {
           bundleSha256: candidateBundle!.sha256,
           installedInventorySha256: installedCandidateInventory,
@@ -2280,11 +2275,11 @@ test(productionImportHostTitle, async ({ context, page }, testInfo) => {
         sourceLease,
         closed: true,
       });
-      await testInfo.attach("m25-56-ux14-host", {
+      await testInfo.attach("ux14-host", {
         contentType: "application/json",
         body: Buffer.from(JSON.stringify(ux14Evidence), "utf8"),
       });
-      console.info(`M25_56_UX14_HOST_EVIDENCE ${JSON.stringify(ux14Evidence)}`);
+      console.info(`UX14_HOST_EVIDENCE ${JSON.stringify(ux14Evidence)}`);
     }
 
     const graphAfterImport = await page.evaluate(() =>
@@ -2425,15 +2420,14 @@ test(productionImportHostTitle, async ({ context, page }, testInfo) => {
   const workflowAfter = await page.evaluate(() => {
     const runtime = window as unknown as {
       comfyAPI: { app: { app: any } };
-      __h3M2332WorkflowAuthority?: object | null;
+      __h3WorkflowAuthority?: object | null;
     };
     const store = runtime.comfyAPI.app.app.extensionManager?.workflow;
     return {
       openCount: Array.isArray(store?.openWorkflows)
         ? store.openWorkflows.length
         : -1,
-      activeStable:
-        store?.activeWorkflow === runtime.__h3M2332WorkflowAuthority,
+      activeStable: store?.activeWorkflow === runtime.__h3WorkflowAuthority,
     };
   });
   expect(workflowAfter).toEqual({
@@ -2468,9 +2462,9 @@ test(productionImportHostTitle, async ({ context, page }, testInfo) => {
   expect(networkAttribution.snapshot().interactionProviderCount).toBe(0);
 
   const evidence = {
-    schema: "h3.context.m25_48.production_import_host_evidence.v1",
+    schema: "h3.context.production_import_host_evidence.v1",
     actualHostTerminal: "success",
-    lateEventSource: "m25_48_tracked_fixture",
+    lateEventSource: "tracked_fixture",
     closeDispositions: closeResponses.map((receipt) => receipt.disposition),
     sourceIdentityPresent: preparation.sourceIdentity !== null,
     expectedFrames: preparation.expectedFrames,
@@ -2511,7 +2505,5 @@ test(productionImportHostTitle, async ({ context, page }, testInfo) => {
   const serializedEvidence = JSON.stringify(evidence);
   expect(serializedEvidence).not.toMatch(/[A-Za-z]:[\\/]/);
   expect(serializedEvidence).not.toMatch(/(?:Users|home)[\\/]/i);
-  console.info(
-    `M25_16_AC11_PRODUCTION_IMPORT_HOST_EVIDENCE ${serializedEvidence}`,
-  );
+  console.info(`AC11_PRODUCTION_IMPORT_HOST_EVIDENCE ${serializedEvidence}`);
 });

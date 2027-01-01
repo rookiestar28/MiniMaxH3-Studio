@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const css = readFileSync(join(process.cwd(), "src/styles/tokens.css"), "utf8");
-//  split the product shell; each guard reads the module that owns the
+// split the product shell; each guard reads the module that owns the
 // behaviour it pins.
 const registration = readFileSync(
   join(process.cwd(), "src/lifecycle/extensionRegistration.tsx"),
@@ -86,7 +86,7 @@ describe("H3 sidebar presentation static boundaries", () => {
     ]) {
       expect(css).toContain(token);
     }
-    //  (plan 7.2; 4.7 row 33): the GitHub link is a raised control on the shared face,
+    // (plan 7.2; 4.7 row 33): the GitHub link is a raised control on the shared face,
     // its text in the raised accent ink, so it no longer draws the two white washes
     // (4 % at rest, 8 % on hover) this list used to keep.
     const github = css.match(/\.h3-context-github\s*\{([^}]*)\}/)?.[1];
@@ -116,7 +116,7 @@ describe("H3 sidebar presentation static boundaries", () => {
     expect(css).not.toMatch(/\.sidebar-content-container\s*\{/);
   });
 
-  //  C8 (owner approval of the boards, D4): the five stage keys give the first, longest
+  // C8: the five stage keys give the first, longest
   // name the widest column, and a name that does not fit breaks only at its slash. (board
   // 03): the App Mode tabs are those same keys, with the number in the badge.
   it("keeps the stage keys in one row of five, the App Mode tabs included, breaking only at the slash", () => {
@@ -151,16 +151,16 @@ describe("H3 sidebar presentation static boundaries", () => {
     expect(metadata).toContain("<StageName name={text.stages[index]} />");
   });
 
-  //  (REPLY-1755): the page-switch track holds as many keys as the registry has. Fixed
+  // the page-switch track holds as many keys as the registry has. Fixed
   // three columns left two empty ones beside a lone Context key (run 3, the assisted harness).
-  //  (plan 7.3, boards 05 and 06): the function tabs are compact underline tabs from the
+  // (plan 7.3, boards 05 and 06): the function tabs are compact underline tabs from the
   // row's left edge, on the page panel, with their 44 px targets.
-  //  (plan 7.4 and 5.3, REPLY-1761, board 07): each Settings section is a card on the group
+  // (plan 7.4 and 5.3, board 07): each Settings section is a card on the group
   // surface with the card radius, scoped to the page's own sections (the Production workbench keeps
   // its media tools without one), and bordered in forced colours.
-  //  (plan 7.4; QUESTION-I539 F4, REPLY-1770): a settings row's control column has a fixed
+  // (plan 7.4; F4): a settings row's control column has a fixed
   // maximum, so every row's control column is the same width and a group's controls align.
-  //  (QUESTION-I539 F3): the GitHub link's themed face never fades, or a theme switch shows
+  // (F3): the GitHub link's themed face never fades, or a theme switch shows
   // its ink on a mid-grey face; only its border eases, like the shared raised controls.
   it("never fades the GitHub link's face", () => {
     const link = css.match(/^\.h3-context-github\s*\{([^}]*)\}/m)?.[1];
@@ -211,7 +211,7 @@ describe("H3 sidebar presentation static boundaries", () => {
     expect(track).not.toMatch(/grid-template-columns/);
   });
 
-  //  (board 03; OWNER-356 replaces 's two lines): one bar, one row, in the order
+  // (board 03; replaces the two lines): one bar, one row, in the order
   // name, version, page switch, GitHub link.
   it("puts the page switch in the title bar, between the version and the GitHub link", () => {
     const header = metadata.match(
@@ -240,9 +240,9 @@ describe("H3 sidebar presentation static boundaries", () => {
     expect(metadata).not.toContain('className="h3-context-kicker"');
     const header = css.match(/\.h3-context-header\s*\{([^}]*)\}/)?.[1];
     expect(header).toContain("display: flex");
-    //  (board 03): the glass capsule holds one row of 48 px.
+    // (board 03): the glass capsule holds one row of 48 px.
     expect(header).toContain("padding: 0 8px 0 14px");
-    //  (changed assertion C11): no divider line; the capsule's edge is the glass edge and
+    // (changed assertion C11): no divider line; the capsule's edge is the glass edge and
     // shadow, so content fades under the bar.
     expect(header).not.toMatch(/(^|[;{\s])border(-bottom)?\s*:/);
     expect(header).toContain(
@@ -255,7 +255,7 @@ describe("H3 sidebar presentation static boundaries", () => {
       /\.h3-context-state-dot\s*\{[^}]*width:\s*8px;[^}]*height:\s*8px;[^}]*border-radius:\s*50%;/,
     );
     const task = css.match(/\.h3-app-mode-form\s*\{([^}]*)\}/)?.[1];
-    //  (boards 02 to 08, changed assertion): the Task card is lifted by the card shadow on
+    // (boards 02 to 08, changed assertion): the Task card is lifted by the card shadow on
     // the base plate and draws no border; forced colours, which drop shadows, draw one back.
     expect(task).toMatch(/box-shadow:\s*var\(--h3-card-shadow\)/);
     expect(task).not.toMatch(/\bborder:\s*1px solid/);

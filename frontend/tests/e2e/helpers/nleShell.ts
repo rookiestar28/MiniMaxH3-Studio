@@ -2,7 +2,7 @@
 // (frontend/e2e/nleShell.tsx mounts the real presentationBinding through a real
 // createShellSession/createNleWorkspaceSession/createAuthoringSession). Timeline transactions
 // travel the unmodified authoring-action client into a translator that replays them through the
-// real Python core (`scripts/_timeline_fixture.py`), so receipts, conflicts and the
+// real Python core (`scripts/timeline_fixture.py`), so receipts, conflicts and the
 // post-loss reconciliation observed here are the backend's, not a browser fixture's.
 
 import { expect, type Page, type Route } from "@playwright/test";
@@ -141,14 +141,14 @@ export type ShellOracle = Readonly<{
    */
   lastHistory: () => Readonly<Record<string, unknown>> | null;
   /**
-   *  `seam.backend_restart`: ends the persistent service process and starts a new one that
+   * `seam.backend_restart`: ends the persistent service process and starts a new one that
    * is brought back to the same accepted state by re-applying the transactions it had already
    * accepted. A real restart with durable state, not a cleared core -- the browser must
    * reconcile read-only across it and replay nothing. Only for `service: true`.
    */
   restart(): Promise<void>;
   /**
-   *  B3-D57: commit another client's edit through the same canonical core, out of band and
+   * B3-D57: commit another client's edit through the same canonical core, out of band and
    * before the browser acts.
    *
    * `concurrent` commits the competing edit inside the browser's own request, which puts a second
@@ -215,7 +215,7 @@ export type IntegratedShellOptions = Readonly<{
   /** Hold every capability reply this long (corrective F2 close/reopen race). */
   capabilityDelayMs?: number;
   /**
-   * Runs after the page loads and before the overlay is opened. 's conformance journey has
+   * Runs after the page loads and before the overlay is opened. the conformance journey has
    * to observe the global shell — three pages, one current page, the two production functions —
    * while the overlay is still closed, and has to activate `clip_editor` itself rather than
    * inheriting whichever function the harness happened to mount.
@@ -230,13 +230,13 @@ export type IntegratedShellOptions = Readonly<{
   open?: (page: Page) => Promise<void>;
   /**
    * Extra `nleShell.html` query parameters merged in alongside `shape`/`render`/
-   * `capabilityDelayMs`. 's `view_destroy_cleanup` row needs `viewDestroy=1`, which mounts
+   * `capabilityDelayMs`. the `view_destroy_cleanup` row needs `viewDestroy=1`, which mounts
    * the sidebar through the real extension-registration lifecycle instead of the raw mount every
    * other caller relies on; every existing caller is unaffected since this defaults to none.
    */
   extraParams?: Readonly<Record<string, string>>;
   /**
-   * answer from one persistent canonical core (`_timeline_fixture.py --serve`)
+   * answer from one persistent canonical core (`timeline_fixture.py --serve`)
    * instead of replaying every transaction per call. The replay oracle is bounded at 32
    * transactions; the NLE-STRESS-V1 edit workload issues hundreds.
    */
@@ -247,7 +247,7 @@ export type IntegratedShellOptions = Readonly<{
    */
   concurrent?: ConcurrentEdit;
   /**
-   *  shell rows start from the Sidebar with the overlay closed; `false` boots the shell
+   * shell rows start from the Sidebar with the overlay closed; `false` boots the shell
    * and runs `beforeOpen` without opening the editor or waiting for its transport.
    */
   expandOverlay?: boolean;
@@ -287,7 +287,7 @@ function replayOracle(root: string): Oracle {
     JSON.parse(
       execFileSync(
         pythonPath(root),
-        [join(root, "scripts/m25_16_timeline_fixture.py")],
+        [join(root, "scripts/timeline_fixture.py")],
         {
           input: JSON.stringify({ snapshot: initial, transactions }),
           encoding: "utf8",
@@ -309,12 +309,12 @@ function replayOracle(root: string): Oracle {
   };
 }
 
-/** One canonical core held in memory for the whole page ( stress workloads). */
+/** One canonical core held in memory for the whole page (stress workloads). */
 function serviceOracle(root: string): Oracle {
   const spawnCore = (): ChildProcessWithoutNullStreams =>
     spawn(
       pythonPath(root),
-      [join(root, "scripts/m25_16_timeline_fixture.py"), "--serve"],
+      [join(root, "scripts/timeline_fixture.py"), "--serve"],
       { cwd: root, stdio: ["pipe", "pipe", "pipe"] },
     );
   let child: ChildProcessWithoutNullStreams = spawnCore();
@@ -347,7 +347,7 @@ function serviceOracle(root: string): Oracle {
           );
           waiters.push((line) => {
             clearTimeout(timer);
-            //  B3-D57: the service now answers `{timing, reply}`, where `timing` carries
+            // B3-D57: the service now answers `{timing, reply}`, where `timing` carries
             // the core's own monotonic costs. The reply is unwrapped here so every existing
             // caller is unchanged, and the timing is recorded beside this process's measurement
             // of the whole round trip rather than subtracted from it -- different clock domains.
@@ -464,7 +464,7 @@ export async function openIntegratedShell(
         await oracle.apply(concurrent);
       }
       transactions.push(transaction);
-      //  B3-D57: this process's own monotonic cost of the whole RPC, recorded beside the
+      // B3-D57: this process's own monotonic cost of the whole RPC, recorded beside the
       // core's self-reported cost for the same call. The difference between them is the transport
       // and the queue, and it is reported as that rather than attributed to either side.
       const began = performance.now();
@@ -595,7 +595,7 @@ export type CompositionSeriesControl = Readonly<{
   setComposition(wire: Record<string, unknown>): void;
 }>;
 
-// The accepted semantic corpus is also 's three-distinct-source visual fixture. Keep one
+// The accepted semantic corpus is also the three-distinct-source visual fixture. Keep one
 // route table so the reference journey cannot accidentally serve a different video under an ID
 // whose timing/landmarks came from the corpus snapshot.
 async function routeCorpusFixtureMedia(
@@ -604,35 +604,35 @@ async function routeCorpusFixtureMedia(
 ): Promise<void> {
   const corpusMedia: Record<string, { file: string; contentType: string }> = {
     "vid-primary": {
-      file: "frontend/tests/fixtures/m25_20_semantic_media/vid-primary.mp4",
+      file: "frontend/tests/fixtures/semantic_media/vid-primary.mp4",
       contentType: "video/mp4",
     },
     "vid-overlay": {
-      file: "frontend/tests/fixtures/m25_20_semantic_media/vid-overlay.mp4",
+      file: "frontend/tests/fixtures/semantic_media/vid-overlay.mp4",
       contentType: "video/mp4",
     },
     "vid-timing": {
-      file: "frontend/tests/fixtures/m25_20_semantic_media/vid-timing.mp4",
+      file: "frontend/tests/fixtures/semantic_media/vid-timing.mp4",
       contentType: "video/mp4",
     },
     "vid-tone": {
-      file: "frontend/tests/fixtures/m25_20_semantic_media/vid-tone.mp4",
+      file: "frontend/tests/fixtures/semantic_media/vid-tone.mp4",
       contentType: "video/mp4",
     },
     "img-overlay": {
-      file: "frontend/tests/fixtures/m25_20_semantic_media/img-overlay.png",
+      file: "frontend/tests/fixtures/semantic_media/img-overlay.png",
       contentType: "image/png",
     },
     "vid-primary-hd": {
-      file: "frontend/tests/fixtures/m25_20_semantic_media/vid-primary-hd.mp4",
+      file: "frontend/tests/fixtures/semantic_media/vid-primary-hd.mp4",
       contentType: "video/mp4",
     },
     "vid-overlay-hd": {
-      file: "frontend/tests/fixtures/m25_20_semantic_media/vid-overlay-hd.mp4",
+      file: "frontend/tests/fixtures/semantic_media/vid-overlay-hd.mp4",
       contentType: "video/mp4",
     },
     "img-overlay-hd": {
-      file: "frontend/tests/fixtures/m25_20_semantic_media/img-overlay-hd.png",
+      file: "frontend/tests/fixtures/semantic_media/img-overlay-hd.png",
       contentType: "image/png",
     },
   };
@@ -662,14 +662,14 @@ async function routeCorpusFixtureMedia(
 
 /**
  * Boots the real integrated shell on `?compositionSource=1`, media served content-free, for a
- * journey that presents a whole series of distinct compositions in the same page ('s 151
+ * journey that presents a whole series of distinct compositions in the same page (the 151
  * `render_and_browser` rows) rather than reloading once per composition.
  */
 export async function openCompositionSeriesShell(
   page: Page,
 ): Promise<CompositionSeriesControl> {
   const root = fileURLToPath(new URL("../../../../", import.meta.url));
-  //  F1 corrective: the three corpus source assets carry a real, spec-compliant picture
+  // F1 corrective: the three corpus source assets carry a real, spec-compliant picture
   // (`semantic_conformance_media.SOURCE_PROFILES`) built once by
   // `scripts/nle_semantic_browser_media.py` (a read-only caller of the render stage's own
   // `_paint_frame`/`_build_source_video`, never a second re-implementation of the paint routine).
@@ -689,7 +689,7 @@ export async function openCompositionSeriesShell(
       return;
     }
     const result = JSON.parse(
-      execFileSync(python, [join(root, "scripts/m25_16_timeline_fixture.py")], {
+      execFileSync(python, [join(root, "scripts/timeline_fixture.py")], {
         input: JSON.stringify({ snapshot: currentWire, transactions: [] }),
         encoding: "utf8",
         timeout: 15_000,

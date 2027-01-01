@@ -1,4 +1,4 @@
-"""M6-08 representative and hostile Full-Reference evaluation-gate tests."""
+"""representative and hostile Full-Reference evaluation-gate tests."""
 
 from __future__ import annotations
 
@@ -226,7 +226,7 @@ def _case(
 class FullReferenceEvaluationTests(unittest.TestCase):
     def test_fixture_and_schema_are_versioned(self) -> None:
         fixture = json.loads(
-            (ROOT / "tests" / "fixtures" / "m6_full_reference_evaluation_corpus.json").read_text(
+            (ROOT / "tests" / "fixtures" / "full_reference_evaluation_corpus.json").read_text(
                 encoding="utf-8"
             )
         )

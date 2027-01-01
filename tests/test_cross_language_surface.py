@@ -62,7 +62,7 @@ def test_unfinished_inline_array_does_not_stall_shape_validation() -> None:
 
 
 # The artifact stays in the package because `frontend/src` compiles it in; its schema and
-# the shipped schemas read below have no runtime or bundle reader and moved with.
+# the shipped schemas read below have no runtime or bundle reader and moved with that stage.
 CONTRACTS = REPO_ROOT / "comfyui_h3_context" / "contracts"
 GOVERNANCE = REPO_ROOT / "governance" / "contracts"
 ARTIFACT = CONTRACTS / "cross_language_surface_v1.json"
@@ -73,7 +73,7 @@ GENERATED_TS = REPO_ROOT / "frontend" / "src" / "contracts" / "generatedSurface.
 def _load_generator() -> Any:
     """Import the generator by path; `scripts/` is a directory, not an importable package."""
 
-    name = "m18_03_cross_language_surface_generator"
+    name = "cross_language_surface_generator"
     spec = importlib.util.spec_from_file_location(
         name, REPO_ROOT / "scripts" / "cross_language_surface.py"
     )
@@ -167,14 +167,14 @@ class ExtractionTests(unittest.TestCase):
 
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
-        unresolved = Path(directory.name) / "_m18_03_unresolved_wire.py"
+        unresolved = Path(directory.name) / "_unresolved_wire.py"
         unresolved.write_text(
             "class Example:\n"
             "    def to_wire(self):\n"
             '        return {"alpha": self.a, self.name: self.b}\n',
             encoding="utf-8",
         )
-        relative = "tests/fixtures/_m18_03_unresolved_wire.py"
+        relative = "tests/fixtures/_unresolved_wire.py"
         with self.assertRaises(CrossLanguageSurfaceError) as raised:
             extract_shape(unresolved, relative, "Example")
         self.assertIn("unresolved", str(raised.exception))
@@ -186,8 +186,8 @@ class ExtractionTests(unittest.TestCase):
 
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
-        marker = Path(directory.name) / "_m18_03_side_effect_marker.txt"
-        module = Path(directory.name) / "_m18_03_side_effect_wire.py"
+        marker = Path(directory.name) / "_side_effect_marker.txt"
+        module = Path(directory.name) / "_side_effect_wire.py"
         module.write_text(
             "import pathlib\n"
             f"pathlib.Path({str(marker.name)!r}).write_text('ran', encoding='utf-8')\n"
@@ -197,7 +197,7 @@ class ExtractionTests(unittest.TestCase):
             '        return {"alpha": self.a}\n',
             encoding="utf-8",
         )
-        shape = extract_shape(module, "tests/fixtures/_m18_03_side_effect_wire.py", "Example")
+        shape = extract_shape(module, "tests/fixtures/_side_effect_wire.py", "Example")
         self.assertEqual(shape.required_keys, ("alpha",))
         self.assertFalse(marker.exists())
         self.assertFalse((Path.cwd() / marker.name).exists())
@@ -362,7 +362,7 @@ class DuplicationTests(unittest.TestCase):
         patched = patch.object(GENERATOR, "CODEC_DIR", isolated_codecs)
         patched.start()
         self.addCleanup(patched.stop)
-        codec = isolated_codecs / "_m18_03_probe_codec.ts"
+        codec = isolated_codecs / "_probe_codec.ts"
         named = ", ".join(f'"{key}"' for key in owned.all_keys)
         joined = ",".join(owned.all_keys)
         forms = {

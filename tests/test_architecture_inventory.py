@@ -47,7 +47,7 @@ ARTIFACT_SCHEMA = REPO_ROOT / "governance" / "contracts" / "architecture_invento
 
 def _load_generator() -> Any:
     path = REPO_ROOT / "scripts" / "architecture_inventory.py"
-    spec = importlib.util.spec_from_file_location("_m19_01_architecture_inventory", path)
+    spec = importlib.util.spec_from_file_location("_architecture_inventory", path)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -198,7 +198,7 @@ class InventoryGuardTests(unittest.TestCase):
                 cohorts=(
                     Cohort(
                         cohort_id="c",
-                        successor="M19-02",
+                        successor="modularity-2",
                         modules=("core.alpha",),
                         reason="because",
                     ),
@@ -212,7 +212,10 @@ class InventoryGuardTests(unittest.TestCase):
                 modules=(_row("core.alpha"),),
                 cohorts=(
                     Cohort(
-                        cohort_id="c", successor="M19-02", modules=("core.ghost",), reason="because"
+                        cohort_id="c",
+                        successor="modularity-2",
+                        modules=("core.ghost",),
+                        reason="because",
                     ),
                 ),
             )
@@ -341,13 +344,13 @@ class GeneratedInventoryTests(unittest.TestCase):
         # name from core.__all__ and break `describe_public_callable`.
         for item in self.inventory.bindings:
             if item.kind == "public_python_abi":
-                self.assertEqual(item.owner, "M19-02")
+                self.assertEqual(item.owner, "modularity-2")
 
     def test_the_criteria_concentrate_on_the_frontend_cohort(self) -> None:
-        """20 of 23 criteria are vitest rows, which is not what 's size suggests."""
+        """20 of 23 criteria are vitest rows, which is not what the size suggests."""
 
         owners = [item.owner for item in self.inventory.bindings if item.kind == "criterion"]
-        self.assertGreaterEqual(owners.count("M19-04"), 20)
+        self.assertGreaterEqual(owners.count("modularity-4"), 20)
 
     def test_the_record_carries_identifiers_and_counts_and_nothing_else(self) -> None:
         raw = ARTIFACT.read_text(encoding="utf-8")
@@ -394,7 +397,7 @@ class DiscoveryRuleTests(unittest.TestCase):
 
         # Read by key: naming the constant here would make this suite a qualification guard too.
         subjects = vars(authoring_renderer_qualification)["_IMPLEMENTATION_PATHS"]
-        guard = "tests/test_m25_native_renderer.py"
+        guard = "tests/test_native_renderer.py"
         self.assertGreater(len(subjects), 20)
         for relative in subjects:
             module = relative.removesuffix(".py").replace("/", ".")
@@ -452,12 +455,12 @@ class BindingTests(unittest.TestCase):
     def test_a_binding_kind_outside_the_baseline_is_refused(self) -> None:
         with self.assertRaises(ArchitectureInventoryError):
             AcceptanceBinding(
-                binding_id="x", kind="invented", path="tests/test_a.py", owner="M19-02"
+                binding_id="x", kind="invented", path="tests/test_a.py", owner="modularity-2"
             )
 
     def test_a_cohort_needs_a_reason(self) -> None:
         with self.assertRaises(ArchitectureInventoryError):
-            Cohort(cohort_id="c", successor="M19-02", modules=("core.a",), reason="")
+            Cohort(cohort_id="c", successor="modularity-2", modules=("core.a",), reason="")
 
 
 if __name__ == "__main__":  # pragma: no cover

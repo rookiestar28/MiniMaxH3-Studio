@@ -6,7 +6,7 @@ import { SettingsPage } from "../src/components/SettingsPage";
 
 afterEach(cleanup);
 
-describe("M17-12 sole local Settings page", () => {
+describe("sole local Settings page", () => {
   it.each(["en", "zh-TW", "zh-CN"] as const)(
     "%s presents the Traditional Chinese option and preserves its stored value",
     async (locale) => {

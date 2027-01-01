@@ -105,7 +105,7 @@ export function ProjectFileControls({
   binding?: ProjectFileBinding;
   locale: Locale;
   compact?: boolean;
-  /** The Production page draws the controls as a titled card (, board 05). */
+  /** The Production page draws the controls as a titled card (board 05). */
   card?: boolean;
 }) {
   const headingId = useId();

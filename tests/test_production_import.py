@@ -1404,7 +1404,7 @@ def test_closed_request_rejects_unknown_members_and_recomputed_outer_fingerprint
         ProductionImportRequestV1.from_wire(wire)
 
 
-class _M26Clock:
+class _AssemblyClock:
     def __init__(self) -> None:
         self.value = 2_000
 
@@ -1413,7 +1413,7 @@ class _M26Clock:
         return self.value
 
 
-def _m26_ready_sequence(
+def _assembly_ready_sequence(
     authority: ProductionAutomaticPlanAuthorityV2,
     *,
     artifact_store: PrivateSegmentArtifactStore | None = None,
@@ -1533,7 +1533,7 @@ def _m26_ready_sequence(
             )
             if artifact_store is None
             else artifact_store.commit(
-                artifact_store.begin(partial), f"bounded-m26-original-{index}".encode()
+                artifact_store.begin(partial), f"bounded-original-{index}".encode()
             )
         )
         state = record_generation_success(
@@ -1556,7 +1556,7 @@ def _m26_ready_sequence(
     )
 
 
-def _m26_subject(
+def _assembly_subject(
     policy: SegmentationPolicyV1,
     *,
     artifact_store: PrivateSegmentArtifactStore | None = None,
@@ -1600,7 +1600,7 @@ def _m26_subject(
         }
     ).projection
     assert isinstance(workbench, ProductionWorkbenchProjection)
-    sequence, receipts = _m26_ready_sequence(authority, artifact_store=artifact_store)
+    sequence, receipts = _assembly_ready_sequence(authority, artifact_store=artifact_store)
     return (
         context,
         proposal,
@@ -1616,7 +1616,7 @@ def _rational(value: Fraction) -> AVRational:
     return AVRational(value.numerator, value.denominator)
 
 
-def _m26_video(
+def _assembly_video(
     frames: int,
     *,
     width: int = 512,
@@ -1640,7 +1640,7 @@ def _m26_video(
     )
 
 
-def _m26_audio(samples: int) -> AVAudioDescriptor:
+def _assembly_audio(samples: int) -> AVAudioDescriptor:
     return AVAudioDescriptor(
         codec="aac",
         sample_format="fltp",
@@ -1654,7 +1654,7 @@ def _m26_audio(samples: int) -> AVAudioDescriptor:
     )
 
 
-class _M26OriginalSource:
+class _AssemblyOriginalSource:
     def __init__(self, receipt: SegmentArtifactReceipt) -> None:
         self.receipt = receipt
 
@@ -1676,7 +1676,7 @@ class _M26OriginalSource:
         raise AssertionError("the injected media bridge must own the original stream")
 
 
-class _M26DerivedLease:
+class _AssemblyDerivedLease:
     def __init__(
         self,
         *,
@@ -1722,7 +1722,7 @@ class _M26DerivedLease:
     ) -> AVMediaDescriptor:
         del cancellation
         frames = self.contribution_frames - (1 if self.mode == "short_video" else 0)
-        audio = None if self.mode == "missing_audio" else _m26_audio(self.contribution_samples)
+        audio = None if self.mode == "missing_audio" else _assembly_audio(self.contribution_samples)
         return AVMediaDescriptor(
             segment_id=segment_id,
             artifact_receipt_fingerprint=(
@@ -1737,7 +1737,7 @@ class _M26DerivedLease:
             stream_count=1 if audio is None else 2,
             # "native" crops carry the 1/90000 time base real crops have; "mixed_geometry"
             # alternates the width so a native assembly sees two geometries.
-            video=_m26_video(
+            video=_assembly_video(
                 frames,
                 width=640 if self.mode == "mixed_geometry" and self.index % 2 else 512,
                 time_base=(
@@ -1759,10 +1759,10 @@ class _M26DerivedLease:
         self.released = True
 
 
-class _M26MediaBridge:
+class _AssemblyMediaBridge:
     def __init__(self, mode: str = "ok") -> None:
         self.mode = mode
-        self.leases: list[_M26DerivedLease] = []
+        self.leases: list[_AssemblyDerivedLease] = []
 
     def derive_m26_input(
         self,
@@ -1773,9 +1773,9 @@ class _M26MediaBridge:
         contribution_frames: int,
         contribution_samples: int,
         cancellation: CancellationProbe | None = None,
-    ) -> _M26DerivedLease:
+    ) -> _AssemblyDerivedLease:
         del segment_id, original_receipt_fingerprint, cancellation
-        if not isinstance(original_source, _M26OriginalSource):
+        if not isinstance(original_source, _AssemblyOriginalSource):
             raise AssertionError("unexpected original source")
         receipt = original_source.receipt
         original = AVMediaDescriptor(
@@ -1786,8 +1786,8 @@ class _M26MediaBridge:
             capability_fingerprint=qualified_ffmpeg_capability().fingerprint,
             container="mp4",
             stream_count=2,
-            video=_m26_video(receipt.shape[0]),
-            audio=_m26_audio(contribution_samples + 320),
+            video=_assembly_video(receipt.shape[0]),
+            audio=_assembly_audio(contribution_samples + 320),
             subtitle_stream_count=0,
             data_stream_count=0,
             attachment_stream_count=0,
@@ -1795,7 +1795,7 @@ class _M26MediaBridge:
             expires_at_ms=61_000,
             warning_codes=(),
         )
-        lease = _M26DerivedLease(
+        lease = _AssemblyDerivedLease(
             original_descriptor=original,
             contribution_frames=contribution_frames,
             contribution_samples=contribution_samples,
@@ -1806,14 +1806,14 @@ class _M26MediaBridge:
         return lease
 
 
-def _m26_runtime(
+def _assembly_runtime(
     tmp_path: Path,
     artifact_store: PrivateSegmentArtifactStore,
     *,
     bridge_mode: str = "ok",
     default_profile: str = M26_OUTPUT_PROFILE_ID,
-) -> tuple[M26ProductionAssemblyRuntime, _M26MediaBridge]:
-    bridge = _M26MediaBridge(bridge_mode)
+) -> tuple[M26ProductionAssemblyRuntime, _AssemblyMediaBridge]:
+    bridge = _AssemblyMediaBridge(bridge_mode)
     reconstruction_store = PrivateAVReconstructionStore(
         tmp_path / "reconstruction",
         policy=AVStorePolicy(
@@ -1833,12 +1833,12 @@ def _m26_runtime(
         media_bridge=bridge,
         low_level_adapter=object.__new__(QualifiedAVMediaAdapter),
         capability=build_production_assembly_capability(
-            store_identity_fingerprint=_M26_STORE_IDENTITY,
+            store_identity_fingerprint=_ASSEMBLY_STORE_IDENTITY,
             output_profile_id=default_profile,
         ),
         additional_capabilities=tuple(
             build_production_assembly_capability(
-                store_identity_fingerprint=_M26_STORE_IDENTITY,
+                store_identity_fingerprint=_ASSEMBLY_STORE_IDENTITY,
                 output_profile_id=item,
             )
             for item in M26_OUTPUT_PROFILE_IDS
@@ -1848,10 +1848,10 @@ def _m26_runtime(
     return runtime, bridge
 
 
-_M26_STORE_IDENTITY = canonical_fingerprint({"schema": "test.m26.private_store.v1"})
+_ASSEMBLY_STORE_IDENTITY = canonical_fingerprint({"schema": "test.m26.private_store.v1"})
 
 
-def _m26_successful_low_level_executor(**kwargs: object) -> AVReconstructionReceipt:
+def _assembly_successful_low_level_executor(**kwargs: object) -> AVReconstructionReceipt:
     plan = cast(AVReconstructionPlan, kwargs["plan"])
     approval = cast(AVReconstructionApproval, kwargs["approval"])
     clock_ms = cast(Callable[[], int], kwargs["clock_ms"])
@@ -1882,7 +1882,7 @@ def _m26_successful_low_level_executor(**kwargs: object) -> AVReconstructionRece
         segment_results=results,
         outputs=(
             AVReceiptOutput(
-                handle="m26_full_output_0001",
+                handle="assembly_full_output_0001",
                 kind=AVOutputKind.RECONSTRUCTION_FULL,
                 byte_length=32_768,
                 content_fingerprint=canonical_fingerprint(
@@ -1898,14 +1898,14 @@ def _m26_successful_low_level_executor(**kwargs: object) -> AVReconstructionRece
     )
 
 
-def _m26_execute(
+def _assembly_execute(
     *,
     runtime: M26ProductionAssemblyRuntime,
     authority: ProductionAutomaticPlanAuthorityV2,
     sequence: GenerationSequenceProjection,
     receipts: tuple[SegmentArtifactReceipt, ...],
-    clock: _M26Clock,
-    executor: Callable[..., AVReconstructionReceipt] = _m26_successful_low_level_executor,
+    clock: _AssemblyClock,
+    executor: Callable[..., AVReconstructionReceipt] = _assembly_successful_low_level_executor,
     output_profile_id: str | None = None,
     seam_measurer: Callable[..., object] | None = None,
 ) -> M26ProductionAssemblyExecution:
@@ -1934,7 +1934,7 @@ def _m26_execute(
         cut_boundary_receipts=authority.cut_boundary_receipts,
         clock_ms=clock,
         low_level_executor=executor,
-        source_factory=_M26OriginalSource,
+        source_factory=_AssemblyOriginalSource,
     )
     # Malformed measurers are deliberate here; the adapter validates what they return.
     return (
@@ -1953,23 +1953,25 @@ def _m26_execute(
         (SegmentationPolicyV1.FIXED_15, 60_332),
     ],
 )
-def test_m26_assembly_crops_all_presets_to_exact_source_and_legacy_output(
+def test_assembly_crops_all_presets_to_exact_source_and_legacy_output(
     policy: SegmentationPolicyV1,
     sampled_total_milliseconds: int,
     tmp_path: Path,
 ) -> None:
-    _context, proposal, _registry, _projection, authority, sequence, receipts = _m26_subject(policy)
+    _context, proposal, _registry, _projection, authority, sequence, receipts = _assembly_subject(
+        policy
+    )
     artifact_store = PrivateSegmentArtifactStore(
         tmp_path / "artifacts",
         clock_ms=lambda: 2_000,
     )
-    runtime, bridge = _m26_runtime(tmp_path, artifact_store)
-    execution = _m26_execute(
+    runtime, bridge = _assembly_runtime(tmp_path, artifact_store)
+    execution = _assembly_execute(
         runtime=runtime,
         authority=authority,
         sequence=sequence,
         receipts=receipts,
-        clock=_M26Clock(),
+        clock=_AssemblyClock(),
     )
 
     assembly = execution.assembly_receipt
@@ -2049,7 +2051,7 @@ def test_m26_assembly_crops_all_presets_to_exact_source_and_legacy_output(
         )
 
 
-def _m26_measure(*values: SeamMeasurementV1 | str) -> Callable[..., tuple[object, ...]]:
+def _assembly_measure(*values: SeamMeasurementV1 | str) -> Callable[..., tuple[object, ...]]:
     """A seam measurer returning ``values`` cycled over the seams it is asked for."""
 
     def measure(**kwargs: object) -> tuple[object, ...]:
@@ -2070,22 +2072,22 @@ def _seam(s1_milli: int, s2_micro: int) -> SeamMeasurementV1:
     )
 
 
-def test_m26_native_assembly_passes_crops_through_at_their_own_rates(tmp_path: Path) -> None:
-    _context, _proposal, _registry, _projection, authority, sequence, receipts = _m26_subject(
+def test_assembly_native_assembly_passes_crops_through_at_their_own_rates(tmp_path: Path) -> None:
+    _context, _proposal, _registry, _projection, authority, sequence, receipts = _assembly_subject(
         SegmentationPolicyV1.FIXED_15
     )
     store = PrivateSegmentArtifactStore(tmp_path / "artifacts", clock_ms=lambda: 2_000)
-    runtime, _bridge = _m26_runtime(
+    runtime, _bridge = _assembly_runtime(
         tmp_path, store, bridge_mode="native", default_profile=M26_NATIVE_OUTPUT_PROFILE_ID
     )
     assert tuple(item.output_profile_id for item in runtime.capabilities) == M26_OUTPUT_PROFILE_IDS
-    execution = _m26_execute(
+    execution = _assembly_execute(
         runtime=runtime,
         authority=authority,
         sequence=sequence,
         receipts=receipts,
-        clock=_M26Clock(),
-        seam_measurer=_m26_measure(_seam(1_000, 2_000)),
+        clock=_AssemblyClock(),
+        seam_measurer=_assembly_measure(_seam(1_000, 2_000)),
     )
     assembly = execution.assembly_receipt
     assert assembly.output_profile_id == M26_NATIVE_OUTPUT_PROFILE_ID
@@ -2110,38 +2112,38 @@ def test_m26_native_assembly_passes_crops_through_at_their_own_rates(tmp_path: P
     assert decode_production_assembly_receipt_v2(assembly.to_wire_bytes()) == assembly
 
 
-def test_m26_native_assembly_refuses_a_sequence_of_mixed_geometry(tmp_path: Path) -> None:
-    _context, _proposal, _registry, _projection, authority, sequence, receipts = _m26_subject(
+def test_assembly_native_assembly_refuses_a_sequence_of_mixed_geometry(tmp_path: Path) -> None:
+    _context, _proposal, _registry, _projection, authority, sequence, receipts = _assembly_subject(
         SegmentationPolicyV1.FIXED_15
     )
     store = PrivateSegmentArtifactStore(tmp_path / "artifacts", clock_ms=lambda: 2_000)
-    runtime, _bridge = _m26_runtime(tmp_path, store, bridge_mode="mixed_geometry")
+    runtime, _bridge = _assembly_runtime(tmp_path, store, bridge_mode="mixed_geometry")
     with pytest.raises(M26ProductionAssemblyError, match="assembly_geometry_mismatch"):
-        _m26_execute(
+        _assembly_execute(
             runtime=runtime,
             authority=authority,
             sequence=sequence,
             receipts=receipts,
-            clock=_M26Clock(),
+            clock=_AssemblyClock(),
             output_profile_id=M26_NATIVE_OUTPUT_PROFILE_ID,
         )
 
 
-def test_m26_seam_labels_follow_the_accepted_thresholds_exactly(tmp_path: Path) -> None:
-    _context, _proposal, _registry, _projection, authority, sequence, receipts = _m26_subject(
+def test_assembly_seam_labels_follow_the_accepted_thresholds_exactly(tmp_path: Path) -> None:
+    _context, _proposal, _registry, _projection, authority, sequence, receipts = _assembly_subject(
         SegmentationPolicyV1.FIXED_12
     )
     store = PrivateSegmentArtifactStore(tmp_path / "artifacts", clock_ms=lambda: 2_000)
-    runtime, _bridge = _m26_runtime(tmp_path, store)
+    runtime, _bridge = _assembly_runtime(tmp_path, store)
     below_s1 = SEAM_SMOOTH_S1_MILLI_BELOW - 1
     at_s2 = SEAM_SMOOTH_S2_MICRO_AT_MOST
-    execution = _m26_execute(
+    execution = _assembly_execute(
         runtime=runtime,
         authority=authority,
         sequence=sequence,
         receipts=receipts,
-        clock=_M26Clock(),
-        seam_measurer=_m26_measure(
+        clock=_AssemblyClock(),
+        seam_measurer=_assembly_measure(
             _seam(below_s1, at_s2),
             _seam(SEAM_SMOOTH_S1_MILLI_BELOW, 0),
             _seam(0, at_s2 + 1),
@@ -2163,14 +2165,14 @@ def test_m26_seam_labels_follow_the_accepted_thresholds_exactly(tmp_path: Path) 
     "measurer",
     ["raises", "short", "unknown_reason", "float"],
 )
-def test_m26_seam_measurement_failure_never_fails_the_assembly(
+def test_assembly_seam_measurement_failure_never_fails_the_assembly(
     measurer: str, tmp_path: Path
 ) -> None:
-    _context, _proposal, _registry, _projection, authority, sequence, receipts = _m26_subject(
+    _context, _proposal, _registry, _projection, authority, sequence, receipts = _assembly_subject(
         SegmentationPolicyV1.FIXED_15
     )
     store = PrivateSegmentArtifactStore(tmp_path / "artifacts", clock_ms=lambda: 2_000)
-    runtime, _bridge = _m26_runtime(tmp_path, store)
+    runtime, _bridge = _assembly_runtime(tmp_path, store)
 
     def measure(**kwargs: object) -> object:
         seams = len(cast(tuple[int, ...], kwargs["segment_frames"])) - 1
@@ -2182,31 +2184,31 @@ def test_m26_seam_measurement_failure_never_fails_the_assembly(
             return ("C:/private/path",) * seams
         return (0.5,) * seams
 
-    execution = _m26_execute(
+    execution = _assembly_execute(
         runtime=runtime,
         authority=authority,
         sequence=sequence,
         receipts=receipts,
-        clock=_M26Clock(),
+        clock=_AssemblyClock(),
         seam_measurer=measure,
     )
     assert [item.unmeasured_reason for item in execution.seam_report.seams] == ["decode_failed"] * 3
     assert execution.assembly_receipt.seam_report_fingerprint == execution.seam_report.fingerprint
 
 
-def test_m26_seam_report_and_receipt_v2_refuse_tampering(tmp_path: Path) -> None:
-    _context, _proposal, _registry, _projection, authority, sequence, receipts = _m26_subject(
+def test_assembly_seam_report_and_receipt_v2_refuse_tampering(tmp_path: Path) -> None:
+    _context, _proposal, _registry, _projection, authority, sequence, receipts = _assembly_subject(
         SegmentationPolicyV1.FIXED_15
     )
     store = PrivateSegmentArtifactStore(tmp_path / "artifacts", clock_ms=lambda: 2_000)
-    runtime, _bridge = _m26_runtime(tmp_path, store)
-    execution = _m26_execute(
+    runtime, _bridge = _assembly_runtime(tmp_path, store)
+    execution = _assembly_execute(
         runtime=runtime,
         authority=authority,
         sequence=sequence,
         receipts=receipts,
-        clock=_M26Clock(),
-        seam_measurer=_m26_measure(_seam(5_000, 0)),
+        clock=_AssemblyClock(),
+        seam_measurer=_assembly_measure(_seam(5_000, 0)),
     )
     report = execution.seam_report
     wire = report.to_wire()
@@ -2248,9 +2250,9 @@ def test_m26_seam_report_and_receipt_v2_refuse_tampering(tmp_path: Path) -> None
         )
 
 
-def test_m26_runtime_resolves_only_its_own_profiles(tmp_path: Path) -> None:
+def test_assembly_runtime_resolves_only_its_own_profiles(tmp_path: Path) -> None:
     store = PrivateSegmentArtifactStore(tmp_path / "artifacts", clock_ms=lambda: 2_000)
-    runtime, _bridge = _m26_runtime(tmp_path, store)
+    runtime, _bridge = _assembly_runtime(tmp_path, store)
     with pytest.raises(M26ProductionAssemblyError, match="assembly_profile_unavailable"):
         runtime.capability_for("legacy_av_25fps")
     single = replace(runtime, additional_capabilities=())
@@ -2270,7 +2272,7 @@ def test_m26_runtime_resolves_only_its_own_profiles(tmp_path: Path) -> None:
         )
 
 
-def _m26_receipt_at(completed_at_ms: int) -> ProductionAssemblyReceiptV1:
+def _assembly_receipt_at(completed_at_ms: int) -> ProductionAssemblyReceiptV1:
     fingerprint = canonical_fingerprint({"schema": "test.m26.portable_receipt.v1"})
     return ProductionAssemblyReceiptV1(
         transaction_id="m26tx.portable.receipt",
@@ -2296,21 +2298,23 @@ def _m26_receipt_at(completed_at_ms: int) -> ProductionAssemblyReceiptV1:
 @pytest.mark.parametrize(
     "completed_at_ms", [1, 1_000_000_000, 1_000_000_001, 1_789_270_800_000, 9_999_999_999_999]
 )
-def test_m26_receipt_preserves_epoch_timestamp_without_changing_media_totals(
+def test_assembly_receipt_preserves_epoch_timestamp_without_changing_media_totals(
     completed_at_ms: int,
 ) -> None:
-    receipt = _m26_receipt_at(completed_at_ms)
+    receipt = _assembly_receipt_at(completed_at_ms)
     decoded = decode_production_assembly_receipt(receipt.to_wire_bytes())
     assert decoded == receipt
     assert decoded.completed_at_ms == completed_at_ms
     assert (decoded.source_total_frames, decoded.source_total_samples) == (360, 480_000)
     assert (decoded.output_total_frames, decoded.output_total_samples) == (450, 720_000)
-    assert decoded.fingerprint != _m26_receipt_at(2_000).fingerprint
+    assert decoded.fingerprint != _assembly_receipt_at(2_000).fingerprint
 
 
 @pytest.mark.parametrize("invalid", [0, -1, True, 2_000.0, "2000", None, 10_000_000_000_000])
-def test_m26_receipt_timestamp_refuses_invalid_values_at_both_boundaries(invalid: object) -> None:
-    receipt = _m26_receipt_at(2_000)
+def test_assembly_receipt_timestamp_refuses_invalid_values_at_both_boundaries(
+    invalid: object,
+) -> None:
+    receipt = _assembly_receipt_at(2_000)
     with pytest.raises(M26AssemblyError, match="positive_integer:assembly_receipt.completed_at"):
         replace(receipt, completed_at_ms=cast(int, invalid), receipt_fingerprint=None)
     wire = receipt.to_wire()
@@ -2328,10 +2332,10 @@ def test_m26_receipt_timestamp_refuses_invalid_values_at_both_boundaries(invalid
         ("output_total_samples", "output_samples"),
     ],
 )
-def test_m26_receipt_media_count_ceiling_remains_independent(
+def test_assembly_receipt_media_count_ceiling_remains_independent(
     field_name: str, error_name: str
 ) -> None:
-    receipt = _m26_receipt_at(2_000)
+    receipt = _assembly_receipt_at(2_000)
     expected = f"positive_integer:assembly_receipt.{error_name}"
     with pytest.raises(M26AssemblyError, match=expected):
         replace(receipt, **{field_name: 1_000_000_001, "receipt_fingerprint": None})  # type: ignore[arg-type]
@@ -2342,18 +2346,18 @@ def test_m26_receipt_media_count_ceiling_remains_independent(
 
 
 @pytest.mark.parametrize("bridge_mode", ["missing_audio", "short_video", "wrong_identity"])
-def test_m26_assembly_rejects_derived_descriptor_tamper_and_releases_owned_lease(
+def test_assembly_rejects_derived_descriptor_tamper_and_releases_owned_lease(
     bridge_mode: str,
     tmp_path: Path,
 ) -> None:
-    _context, _proposal, _registry, _projection, authority, sequence, receipts = _m26_subject(
+    _context, _proposal, _registry, _projection, authority, sequence, receipts = _assembly_subject(
         SegmentationPolicyV1.FIXED_15
     )
     artifact_store = PrivateSegmentArtifactStore(
         tmp_path / "artifacts",
         clock_ms=lambda: 2_000,
     )
-    runtime, bridge = _m26_runtime(tmp_path, artifact_store, bridge_mode=bridge_mode)
+    runtime, bridge = _assembly_runtime(tmp_path, artifact_store, bridge_mode=bridge_mode)
     low_level_calls = 0
 
     def forbidden_executor(**_kwargs: object) -> AVReconstructionReceipt:
@@ -2362,12 +2366,12 @@ def test_m26_assembly_rejects_derived_descriptor_tamper_and_releases_owned_lease
         raise AssertionError("low-level executor must not receive a tampered derived descriptor")
 
     with pytest.raises(M26ProductionAssemblyError, match="assembly_derived_descriptor_mismatch"):
-        _m26_execute(
+        _assembly_execute(
             runtime=runtime,
             authority=authority,
             sequence=sequence,
             receipts=receipts,
-            clock=_M26Clock(),
+            clock=_AssemblyClock(),
             executor=forbidden_executor,
         )
     assert low_level_calls == 0
@@ -2375,20 +2379,20 @@ def test_m26_assembly_rejects_derived_descriptor_tamper_and_releases_owned_lease
     assert all(lease.released for lease in bridge.leases)
 
 
-def test_m26_assembly_rejects_undeclared_low_level_operation_and_cleans_all_leases(
+def test_assembly_rejects_undeclared_low_level_operation_and_cleans_all_leases(
     tmp_path: Path,
 ) -> None:
-    _context, _proposal, _registry, _projection, authority, sequence, receipts = _m26_subject(
+    _context, _proposal, _registry, _projection, authority, sequence, receipts = _assembly_subject(
         SegmentationPolicyV1.FIXED_15
     )
     artifact_store = PrivateSegmentArtifactStore(
         tmp_path / "artifacts",
         clock_ms=lambda: 2_000,
     )
-    runtime, bridge = _m26_runtime(tmp_path, artifact_store)
+    runtime, bridge = _assembly_runtime(tmp_path, artifact_store)
 
     def forged_executor(**kwargs: object) -> AVReconstructionReceipt:
-        receipt = _m26_successful_low_level_executor(**kwargs)
+        receipt = _assembly_successful_low_level_executor(**kwargs)
         forged = replace(
             receipt.segment_results[0],
             operations=(AVOperation.INSERT_SILENCE,),
@@ -2400,19 +2404,19 @@ def test_m26_assembly_rejects_undeclared_low_level_operation_and_cleans_all_leas
         )
 
     with pytest.raises(M26ProductionAssemblyError, match="assembly_execution_failed"):
-        _m26_execute(
+        _assembly_execute(
             runtime=runtime,
             authority=authority,
             sequence=sequence,
             receipts=receipts,
-            clock=_M26Clock(),
+            clock=_AssemblyClock(),
             executor=forged_executor,
         )
     assert len(bridge.leases) == len(receipts)
     assert all(lease.released for lease in bridge.leases)
 
 
-def _m26_assemble_action(
+def _assemble_action(
     projection: ProductionWorkbenchProjection,
     request_id: str,
 ) -> dict[str, object]:
@@ -2435,7 +2439,7 @@ def _m26_assemble_action(
     }
 
 
-def _m26_cancel_or_retry_action(
+def _assembly_cancel_or_retry_action(
     projection: ProductionWorkbenchProjection,
     request_id: str,
     action: str,
@@ -2454,11 +2458,11 @@ def _m26_cancel_or_retry_action(
     }
 
 
-def test_m26_production_action_is_closed_idempotent_cas_bound_and_cancel_retry_safe(
+def test_assembly_production_action_is_closed_idempotent_cas_bound_and_cancel_retry_safe(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    _context, _proposal, registry, imported, _authority, sequence, receipts = _m26_subject(
+    _context, _proposal, registry, imported, _authority, sequence, receipts = _assembly_subject(
         SegmentationPolicyV1.FIXED_15
     )
     callbacks: list[Callable[[], None]] = []
@@ -2468,7 +2472,7 @@ def test_m26_production_action_is_closed_idempotent_cas_bound_and_cancel_retry_s
     )
 
     def runtime_provider(store: PrivateSegmentArtifactStore) -> M26ProductionAssemblyRuntime:
-        runtime, _bridge = _m26_runtime(tmp_path, store)
+        runtime, _bridge = _assembly_runtime(tmp_path, store)
         return runtime
 
     registry._assembly_runtime_provider = runtime_provider
@@ -2487,13 +2491,13 @@ def test_m26_production_action_is_closed_idempotent_cas_bound_and_cancel_retry_s
     assert "assemble_sequence" in ready.allowed_actions
     assert callbacks == []
 
-    unsafe = _m26_assemble_action(ready, "request.m26.unsafe")
+    unsafe = _assemble_action(ready, "request.m26.unsafe")
     cast(dict[str, object], unsafe["payload"])["path"] = "private/output.mp4"
     with pytest.raises(ValueError, match="payload is not closed"):
         registry.dispatch(unsafe)
     assert callbacks == []
 
-    action = _m26_assemble_action(ready, "request.m26.assemble")
+    action = _assemble_action(ready, "request.m26.assemble")
     planned = registry.dispatch(action).projection
     assert isinstance(planned, ProductionWorkbenchProjection)
     assert planned.assembly.state == "planned"
@@ -2502,13 +2506,13 @@ def test_m26_production_action_is_closed_idempotent_cas_bound_and_cancel_retry_s
     assert replay == planned
     assert len(callbacks) == 1
 
-    conflict = _m26_assemble_action(ready, "request.m26.assemble")
+    conflict = _assemble_action(ready, "request.m26.assemble")
     cast(dict[str, object], conflict["payload"])["assembly_capability_fingerprint"] = (
         canonical_fingerprint({"schema": "test.m26.conflicting_capability.v1"})
     )
     with pytest.raises(ProductionWorkbenchError, match="request_id_conflict"):
         registry.dispatch(conflict)
-    stale = _m26_assemble_action(ready, "request.m26.stale")
+    stale = _assemble_action(ready, "request.m26.stale")
     cast(dict[str, object], stale["payload"])["expected_workspace_revision"] = (
         ready.workspace_revision - 1
     )
@@ -2517,7 +2521,7 @@ def test_m26_production_action_is_closed_idempotent_cas_bound_and_cancel_retry_s
     assert len(callbacks) == 1
 
     cancelled = registry.dispatch(
-        _m26_cancel_or_retry_action(planned, "request.m26.cancel", "cancel_assembly")
+        _assembly_cancel_or_retry_action(planned, "request.m26.cancel", "cancel_assembly")
     ).projection
     assert isinstance(cancelled, ProductionWorkbenchProjection)
     assert cancelled.assembly.state == "cancelling"
@@ -2542,7 +2546,7 @@ def test_m26_production_action_is_closed_idempotent_cas_bound_and_cancel_retry_s
         fail_execution,
     )
     retried = registry.dispatch(
-        _m26_cancel_or_retry_action(failed, "request.m26.retry", "retry_assembly")
+        _assembly_cancel_or_retry_action(failed, "request.m26.retry", "retry_assembly")
     ).projection
     assert isinstance(retried, ProductionWorkbenchProjection)
     assert retried.assembly.state == "planned"
@@ -2563,12 +2567,12 @@ def test_m26_production_action_is_closed_idempotent_cas_bound_and_cancel_retry_s
     )
 
 
-def _m26_store_backed_low_level_executor(**kwargs: object) -> AVReconstructionReceipt:
+def _assembly_store_backed_low_level_executor(**kwargs: object) -> AVReconstructionReceipt:
     """Persist controlled output bytes; codec execution is qualified in the separate runtime row."""
 
     store = cast(PrivateAVReconstructionStore, kwargs["store"])
     clock = cast(Callable[[], int], kwargs["clock_ms"])
-    receipt = _m26_successful_low_level_executor(**kwargs)
+    receipt = _assembly_successful_low_level_executor(**kwargs)
     # Fixed expiry; does not model the budget horizon (now + execution_budget_ms) of the real
     # pipeline. A test that moves the clock past it patches this begin call itself.
     transaction = store.begin(
@@ -2577,7 +2581,7 @@ def _m26_store_backed_low_level_executor(**kwargs: object) -> AVReconstructionRe
         approval_fingerprint=receipt.approval_fingerprint,
         expires_at_ms=60_000,
     )
-    body = b"bounded-m26-reconstruction-output"
+    body = b"bounded-reconstruction-output"
     output = replace(
         receipt.outputs[0],
         byte_length=len(body),
@@ -2593,7 +2597,7 @@ def _m26_store_backed_low_level_executor(**kwargs: object) -> AVReconstructionRe
     return result
 
 
-def _m26_store_backed_publication(
+def _assembly_store_backed_publication(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     *,
@@ -2607,9 +2611,9 @@ def _m26_store_backed_publication(
 ]:
     from comfyui_h3_context.adapters import comfyui_media_preview
 
-    clock = _M26Clock()
+    clock = _AssemblyClock()
     store = PrivateSegmentArtifactStore(tmp_path / "artifacts", clock_ms=clock)
-    _context, _proposal, registry, imported, _authority, sequence, receipts = _m26_subject(
+    _context, _proposal, registry, imported, _authority, sequence, receipts = _assembly_subject(
         SegmentationPolicyV1.FIXED_15,
         artifact_store=store,
         parts=(15,) * (target_seconds // 15),
@@ -2617,7 +2621,7 @@ def _m26_store_backed_publication(
     callbacks: list[Callable[[], None]] = []
 
     def runtime_provider(artifacts: PrivateSegmentArtifactStore) -> M26ProductionAssemblyRuntime:
-        runtime, _bridge = _m26_runtime(tmp_path, artifacts)
+        runtime, _bridge = _assembly_runtime(tmp_path, artifacts)
         runtime.reconstruction_store._clock_ms = clock
         return runtime
 
@@ -2625,8 +2629,8 @@ def _m26_store_backed_publication(
         try:
             return execute_m26_production_assembly(
                 **kwargs,  # type: ignore[arg-type]
-                low_level_executor=_m26_store_backed_low_level_executor,
-                source_factory=_M26OriginalSource,
+                low_level_executor=_assembly_store_backed_low_level_executor,
+                source_factory=_AssemblyOriginalSource,
             )
         except Exception as exc:
             pytest.fail(f"controlled assembly fixture failed before publication: {exc}")
@@ -2659,7 +2663,7 @@ def _m26_store_backed_publication(
     return registry, ready, callbacks, receipts
 
 
-def _m26_read(
+def _assembly_read(
     registry: ProductionWorkspaceRegistry, projection: ProductionWorkbenchProjection
 ) -> ProductionWorkbenchProjection:
     result = registry.dispatch(
@@ -2675,10 +2679,10 @@ def _m26_read(
 
 
 @pytest.mark.parametrize("target_seconds", [30, 60])
-def test_m26_store_backed_assembly_preserves_original_and_aggregate_preview_publication(
+def test_assembly_store_backed_assembly_preserves_original_and_aggregate_preview_publication(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, target_seconds: int
 ) -> None:
-    registry, ready, callbacks, receipts = _m26_store_backed_publication(
+    registry, ready, callbacks, receipts = _assembly_store_backed_publication(
         tmp_path, monkeypatch, target_seconds=target_seconds
     )
     entry = registry._entries[ready.workspace_handle]
@@ -2688,10 +2692,10 @@ def test_m26_store_backed_assembly_preserves_original_and_aggregate_preview_publ
     original_lineage = entry.lineage_token
     original_store = entry.artifact_store
 
-    registry.dispatch(_m26_assemble_action(ready, "request.m26.store_backed.assemble"))
+    registry.dispatch(_assemble_action(ready, "request.m26.store_backed.assemble"))
     assert len(callbacks) == 1
     callbacks.pop()()
-    succeeded = _m26_read(registry, ready)
+    succeeded = _assembly_read(registry, ready)
 
     assert succeeded.assembly.state == "succeeded"
     assert succeeded.reconstruction_state == "complete"
@@ -2719,17 +2723,19 @@ def test_m26_store_backed_assembly_preserves_original_and_aggregate_preview_publ
     assert "import_production_outputs_to_authoring" in succeeded.allowed_actions
 
 
-def test_m26_assembly_retires_unreachable_reconstructions_from_a_full_persistent_store(
+def test_assembly_retires_unreachable_reconstructions_from_a_full_persistent_store(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # The reconstruction root outlives every process-local workspace, so receipts committed by
     # earlier assemblies must not keep the transaction quota full for all later assemblies.
     from test_av_reconstruction_store import _committed
 
-    registry, ready, callbacks, _receipts = _m26_store_backed_publication(tmp_path, monkeypatch)
+    registry, ready, callbacks, _receipts = _assembly_store_backed_publication(
+        tmp_path, monkeypatch
+    )
     entry = registry._entries[ready.workspace_handle]
     assert entry.artifact_store is not None
-    seeding_runtime, _bridge = _m26_runtime(tmp_path, entry.artifact_store)
+    seeding_runtime, _bridge = _assembly_runtime(tmp_path, entry.artifact_store)
     seeding_store = seeding_runtime.reconstruction_store
     # Earlier assemblies, from this process or a previous one, completed before this request.
     seeding_store._clock_ms = lambda: 100
@@ -2745,9 +2751,9 @@ def test_m26_assembly_retires_unreachable_reconstructions_from_a_full_persistent
             expires_at_ms=60_000,
         )
 
-    registry.dispatch(_m26_assemble_action(ready, "request.m26.retirement.assemble"))
+    registry.dispatch(_assemble_action(ready, "request.m26.retirement.assemble"))
     callbacks.pop()()
-    succeeded = _m26_read(registry, ready)
+    succeeded = _assembly_read(registry, ready)
 
     assert (succeeded.assembly.state, succeeded.assembly.failure_code) == ("succeeded", None)
     assert all(
@@ -2767,12 +2773,12 @@ def test_m26_assembly_retires_unreachable_reconstructions_from_a_full_persistent
     )
 
 
-def test_m26_store_backed_original_claims_remain_current_and_admissible_after_assembly(
+def test_assembly_store_backed_original_claims_remain_current_and_admissible_after_assembly(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # The route becomes available after generation: isolate original claim lifetime from Q05's
     # nonempty-preview publication failure without replacing any receipt or store authority.
-    registry, ready, callbacks, receipts = _m26_store_backed_publication(
+    registry, ready, callbacks, receipts = _assembly_store_backed_publication(
         tmp_path, monkeypatch, original_previews=False
     )
     entry = registry._entries[ready.workspace_handle]
@@ -2789,7 +2795,7 @@ def test_m26_store_backed_original_claims_remain_current_and_admissible_after_as
 
     before = claim(pairs)
     assert before[0].current()
-    registry.dispatch(_m26_assemble_action(ready, "request.m26.claims.assemble"))
+    registry.dispatch(_assemble_action(ready, "request.m26.claims.assemble"))
     callbacks.pop()()
     assert before[0].current(), "assembly must not revoke unchanged original ownership"
     after = claim(pairs)
@@ -2799,7 +2805,7 @@ def test_m26_store_backed_original_claims_remain_current_and_admissible_after_as
     assert after[0].output_handle == before[0].output_handle == pairs[0][1]
     with registry.authoring_output_commit_guard(before + after) as current:
         assert current
-    succeeded = _m26_read(registry, ready)
+    succeeded = _assembly_read(registry, ready)
     aggregate = next(output for output in succeeded.outputs if output.segment_id is None)
     with pytest.raises(ProductionWorkbenchError):
         claim(((receipts[0].segment_id, aggregate.output_handle),))
@@ -2808,13 +2814,13 @@ def test_m26_store_backed_original_claims_remain_current_and_admissible_after_as
     assert not after[0].current()
 
 
-def test_m26_store_backed_selection_preserves_assembly_but_requires_new_original_claim_cas(
+def test_assembly_store_backed_selection_preserves_assembly_but_requires_new_original_claim_cas(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    registry, ready, callbacks, receipts = _m26_store_backed_publication(tmp_path, monkeypatch)
-    registry.dispatch(_m26_assemble_action(ready, "request.m26.selection.assemble"))
+    registry, ready, callbacks, receipts = _assembly_store_backed_publication(tmp_path, monkeypatch)
+    registry.dispatch(_assemble_action(ready, "request.m26.selection.assemble"))
     callbacks.pop()()
-    succeeded = _m26_read(registry, ready)
+    succeeded = _assembly_read(registry, ready)
     entry = registry._entries[ready.workspace_handle]
     accepted_execution = entry.accepted_authorities.assembly_execution
     store = entry.artifact_store
@@ -2874,10 +2880,12 @@ def test_m26_store_backed_selection_preserves_assembly_but_requires_new_original
 
 
 @pytest.mark.parametrize("cancel", [False, True])
-def test_m26_store_backed_failed_or_cancelled_execution_keeps_original_authority(
+def test_assembly_store_backed_failed_or_cancelled_execution_keeps_original_authority(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cancel: bool
 ) -> None:
-    registry, ready, callbacks, _receipts = _m26_store_backed_publication(tmp_path, monkeypatch)
+    registry, ready, callbacks, _receipts = _assembly_store_backed_publication(
+        tmp_path, monkeypatch
+    )
     entry = registry._entries[ready.workspace_handle]
     original_authority = entry.accepted_authorities
     original_previews = entry.preview_sources
@@ -2889,16 +2897,16 @@ def test_m26_store_backed_failed_or_cancelled_execution_keeps_original_authority
         monkeypatch.setattr(
             production_workspace_module, "execute_m26_production_assembly", fail_execution
         )
-    planned = registry.dispatch(
-        _m26_assemble_action(ready, "request.m26.failure.assemble")
-    ).projection
+    planned = registry.dispatch(_assemble_action(ready, "request.m26.failure.assemble")).projection
     assert isinstance(planned, ProductionWorkbenchProjection)
     if cancel:
         registry.dispatch(
-            _m26_cancel_or_retry_action(planned, "request.m26.failure.cancel", "cancel_assembly")
+            _assembly_cancel_or_retry_action(
+                planned, "request.m26.failure.cancel", "cancel_assembly"
+            )
         )
     callbacks.pop()()
-    failed = _m26_read(registry, ready)
+    failed = _assembly_read(registry, ready)
     assert failed.assembly.state == "failed"
     assert failed.assembly.failure_code == (
         "cancelled" if cancel else "controlled_execution_failure"
@@ -2910,10 +2918,12 @@ def test_m26_store_backed_failed_or_cancelled_execution_keeps_original_authority
 
 
 @pytest.mark.parametrize("failure", ["projection", "preview"])
-def test_m26_store_backed_publication_failure_never_exposes_partial_success(
+def test_assembly_store_backed_publication_failure_never_exposes_partial_success(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: str
 ) -> None:
-    registry, ready, callbacks, _receipts = _m26_store_backed_publication(tmp_path, monkeypatch)
+    registry, ready, callbacks, _receipts = _assembly_store_backed_publication(
+        tmp_path, monkeypatch
+    )
     entry = registry._entries[ready.workspace_handle]
     original_authority = entry.accepted_authorities
     original_previews = entry.preview_sources
@@ -2937,10 +2947,10 @@ def test_m26_store_backed_publication_failure_never_exposes_partial_success(
             "build_media_preview_source_authority",
             reject_preview_authority,
         )
-    registry.dispatch(_m26_assemble_action(ready, "request.m26.publication_failure.assemble"))
+    registry.dispatch(_assemble_action(ready, "request.m26.publication_failure.assemble"))
     callbacks.pop()()
 
-    failed = _m26_read(registry, ready)
+    failed = _assembly_read(registry, ready)
     assert failed.assembly.state == "failed"
     assert failed.assembly.receipt_fingerprint is None
     assert entry.accepted_authorities is original_authority
@@ -2948,7 +2958,7 @@ def test_m26_store_backed_publication_failure_never_exposes_partial_success(
     assert failed.outputs == ready.outputs
 
 
-def test_m26_store_backed_cancel_after_preview_preparation_remains_cancelled(
+def test_assembly_store_backed_cancel_after_preview_preparation_remains_cancelled(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from comfyui_h3_context.adapters.media_preview_authority import (
@@ -2956,7 +2966,7 @@ def test_m26_store_backed_cancel_after_preview_preparation_remains_cancelled(
         build_media_preview_source_authority,
     )
 
-    registry, ready, callbacks, receipts = _m26_store_backed_publication(tmp_path, monkeypatch)
+    registry, ready, callbacks, receipts = _assembly_store_backed_publication(tmp_path, monkeypatch)
     entry = registry._entries[ready.workspace_handle]
     original_authority = entry.accepted_authorities
     original_previews = entry.preview_sources
@@ -2973,10 +2983,12 @@ def test_m26_store_backed_cancel_after_preview_preparation_remains_cancelled(
     def prepare_then_cancel(**kwargs: object) -> MediaPreviewSourceAuthority:
         source = build_media_preview_source_authority(**kwargs)  # type: ignore[arg-type]
         prepared_handles.append(source.opaque_output_handle)
-        running = _m26_read(registry, ready)
+        running = _assembly_read(registry, ready)
         assert running.assembly.state == "running"
         cancelled = registry.dispatch(
-            _m26_cancel_or_retry_action(running, "request.m26.prepared.cancel", "cancel_assembly")
+            _assembly_cancel_or_retry_action(
+                running, "request.m26.prepared.cancel", "cancel_assembly"
+            )
         ).projection
         assert isinstance(cancelled, ProductionWorkbenchProjection)
         assert cancelled.assembly.state == "cancelling"
@@ -2985,12 +2997,10 @@ def test_m26_store_backed_cancel_after_preview_preparation_remains_cancelled(
     monkeypatch.setattr(
         production_workspace_module, "build_media_preview_source_authority", prepare_then_cancel
     )
-    planned = registry.dispatch(
-        _m26_assemble_action(ready, "request.m26.prepared.assemble")
-    ).projection
+    planned = registry.dispatch(_assemble_action(ready, "request.m26.prepared.assemble")).projection
     assert planned is not None
     callbacks.pop()()
-    failed = _m26_read(registry, ready)
+    failed = _assembly_read(registry, ready)
     assert len(prepared_handles) == 1
     assert failed.assembly.state == "failed"
     assert failed.assembly.failure_code == "cancelled"
@@ -3006,30 +3016,30 @@ def test_m26_store_backed_cancel_after_preview_preparation_remains_cancelled(
         assert current
 
 
-def test_m26_production_action_publishes_derived_receipt_subject_as_succeeded(
+def test_assembly_production_action_publishes_derived_receipt_subject_as_succeeded(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    _context, _proposal, registry, imported, _authority, sequence, receipts = _m26_subject(
+    _context, _proposal, registry, imported, _authority, sequence, receipts = _assembly_subject(
         SegmentationPolicyV1.FIXED_15
     )
     callbacks: list[Callable[[], None]] = []
-    clock = _M26Clock()
+    clock = _AssemblyClock()
     artifact_store = PrivateSegmentArtifactStore(
         tmp_path / "artifacts",
         clock_ms=lambda: 2_000,
     )
 
     def runtime_provider(store: PrivateSegmentArtifactStore) -> M26ProductionAssemblyRuntime:
-        runtime, _bridge = _m26_runtime(tmp_path, store)
+        runtime, _bridge = _assembly_runtime(tmp_path, store)
         runtime.reconstruction_store._clock_ms = clock
         return runtime
 
     def successful_execution(**kwargs: object) -> M26ProductionAssemblyExecution:
         return execute_m26_production_assembly(
             **kwargs,  # type: ignore[arg-type]
-            low_level_executor=_m26_store_backed_low_level_executor,
-            source_factory=_M26OriginalSource,
+            low_level_executor=_assembly_store_backed_low_level_executor,
+            source_factory=_AssemblyOriginalSource,
         )
 
     registry._assembly_runtime_provider = runtime_provider
@@ -3056,7 +3066,7 @@ def test_m26_production_action_publishes_derived_receipt_subject_as_succeeded(
     monkeypatch.setattr(
         comfyui_media_preview, "ensure_media_preview_route_registered", lambda: True
     )
-    planned = registry.dispatch(_m26_assemble_action(ready, "request.m26.success")).projection
+    planned = registry.dispatch(_assemble_action(ready, "request.m26.success")).projection
     assert isinstance(planned, ProductionWorkbenchProjection)
     assert planned.assembly.state == "planned"
     callbacks.pop(0)()
@@ -3084,7 +3094,7 @@ def test_m26_production_action_publishes_derived_receipt_subject_as_succeeded(
     )
 
 
-def test_m26_missing_runtime_is_typed_unavailable_without_worker_or_file_effect(
+def test_assembly_missing_runtime_is_typed_unavailable_without_worker_or_file_effect(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -3094,7 +3104,7 @@ def test_m26_missing_runtime_is_typed_unavailable_without_worker_or_file_effect(
         "ThreadPoolExecutor",
         lambda **kwargs: allocations.append(kwargs),
     )
-    _context, _proposal, registry, imported, _authority, sequence, receipts = _m26_subject(
+    _context, _proposal, registry, imported, _authority, sequence, receipts = _assembly_subject(
         SegmentationPolicyV1.FIXED_15
     )
     artifact_store = PrivateSegmentArtifactStore(
@@ -3129,11 +3139,11 @@ def _late_assembly_subject(
     list[bool],
     list[PrivateSegmentArtifactStore],
 ]:
-    _context, _proposal, registry, imported, _authority, sequence, receipts = _m26_subject(
+    _context, _proposal, registry, imported, _authority, sequence, receipts = _assembly_subject(
         SegmentationPolicyV1.FIXED_15
     )
     store = PrivateSegmentArtifactStore(tmp_path / "artifacts", clock_ms=lambda: 2_000)
-    runtime, _bridge = _m26_runtime(tmp_path, store)
+    runtime, _bridge = _assembly_runtime(tmp_path, store)
     activated = [False]
     active_calls: list[PrivateSegmentArtifactStore] = []
 
@@ -3167,10 +3177,11 @@ def test_late_assembly_runtime_is_offered_on_the_first_read_after_activation(
 ) -> None:
     registry, cold, runtime, activated, calls = _late_assembly_subject(tmp_path)
     assert (
-        _m26_read_as(registry, cold, "cold").assembly.failure_code == "media_runtime_not_authorized"
+        _assembly_read_as(registry, cold, "cold").assembly.failure_code
+        == "media_runtime_not_authorized"
     )
     activated[0] = True
-    ready = _m26_read_as(registry, cold, "activated")
+    ready = _assembly_read_as(registry, cold, "activated")
     assert ready.assembly.failure_code is None
     assert "assemble_sequence" in ready.allowed_actions
     assert (ready.workspace_revision, ready.workspace_fingerprint) == (
@@ -3179,7 +3190,7 @@ def test_late_assembly_runtime_is_offered_on_the_first_read_after_activation(
     )
     assert registry._entries[cold.workspace_handle].assembly_runtime is runtime
     assert len(calls) == 1
-    assert _m26_read_as(registry, cold, "reused").assembly == ready.assembly
+    assert _assembly_read_as(registry, cold, "reused").assembly == ready.assembly
     assert len(calls) == 1
 
 
@@ -3191,7 +3202,7 @@ def test_late_assembly_runtime_is_refreshed_at_direct_assembly_admission(tmp_pat
     sequence = entry.accepted_authorities.generation_sequence
     automatic = entry.automatic_plan
     assert sequence is not None and automatic is not None
-    action = _m26_assemble_action(cold, "request.late.direct.assembly")
+    action = _assemble_action(cold, "request.late.direct.assembly")
     payload = cast(dict[str, object], action["payload"])
     payload.update(
         managed_sequence_fingerprint=canonical_fingerprint(sequence.to_wire()),
@@ -3225,7 +3236,7 @@ def test_concurrent_late_assembly_reads_attach_one_runtime(tmp_path: Path) -> No
 
     def read(index: int) -> ProductionWorkbenchProjection:
         barrier.wait(timeout=5)
-        return _m26_read_as(registry, cold, f"concurrent.{index}")
+        return _assembly_read_as(registry, cold, f"concurrent.{index}")
 
     with ThreadPoolExecutor(max_workers=8) as workers:
         futures = [workers.submit(read, index) for index in range(8)]
@@ -3248,35 +3259,38 @@ def test_late_assembly_provider_exception_remains_retryable_and_typed(tmp_path: 
         raise RuntimeError("synthetic unavailable runtime")
 
     registry._assembly_runtime_provider = failed_provider
-    failed = _m26_read_as(registry, cold, "provider.failed")
+    failed = _assembly_read_as(registry, cold, "provider.failed")
     assert "assembly_unavailable:media_runtime_not_authorized" in failed.blocker_codes
     assert registry._entries[cold.workspace_handle].assembly_runtime is None
     registry._assembly_runtime_provider = lambda _store: runtime
-    assert "assemble_sequence" in _m26_read_as(registry, cold, "provider.recovered").allowed_actions
+    assert (
+        "assemble_sequence"
+        in _assembly_read_as(registry, cold, "provider.recovered").allowed_actions
+    )
 
 
-def _m26_profile_registry(
+def _assembly_profile_registry(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     measurer: Callable[..., object],
 ) -> tuple[ProductionWorkspaceRegistry, ProductionWorkbenchProjection, list[Callable[[], None]]]:
-    _context, _proposal, registry, imported, _authority, sequence, receipts = _m26_subject(
+    _context, _proposal, registry, imported, _authority, sequence, receipts = _assembly_subject(
         SegmentationPolicyV1.FIXED_15
     )
     callbacks: list[Callable[[], None]] = []
-    clock = _M26Clock()
+    clock = _AssemblyClock()
     artifact_store = PrivateSegmentArtifactStore(tmp_path / "artifacts", clock_ms=lambda: 2_000)
 
     def runtime_provider(store: PrivateSegmentArtifactStore) -> M26ProductionAssemblyRuntime:
-        runtime, _bridge = _m26_runtime(tmp_path, store, bridge_mode="native")
+        runtime, _bridge = _assembly_runtime(tmp_path, store, bridge_mode="native")
         runtime.reconstruction_store._clock_ms = clock
         return runtime
 
     def successful_execution(**kwargs: object) -> M26ProductionAssemblyExecution:
         return execute_m26_production_assembly(
             **kwargs,  # type: ignore[arg-type]
-            low_level_executor=_m26_store_backed_low_level_executor,
-            source_factory=_M26OriginalSource,
+            low_level_executor=_assembly_store_backed_low_level_executor,
+            source_factory=_AssemblyOriginalSource,
             seam_measurer=cast(SeamMeasurer, measurer),
         )
 
@@ -3305,7 +3319,7 @@ def _m26_profile_registry(
     return registry, ready, callbacks
 
 
-def _m26_profile_action(
+def _assembly_profile_action(
     projection: ProductionWorkbenchProjection,
     request_id: str,
     output_profile_id: str,
@@ -3315,7 +3329,7 @@ def _m26_profile_action(
         item.output_profile_id: item.capability_fingerprint
         for item in projection.assembly.output_profiles
     }
-    action = _m26_assemble_action(projection, request_id)
+    action = _assemble_action(projection, request_id)
     payload = cast(dict[str, object], action["payload"])
     payload["output_profile_id"] = output_profile_id
     payload["assembly_capability_fingerprint"] = capabilities[
@@ -3324,7 +3338,7 @@ def _m26_profile_action(
     return action
 
 
-def _m26_read_as(
+def _assembly_read_as(
     registry: ProductionWorkspaceRegistry, projection: ProductionWorkbenchProjection, label: str
 ) -> ProductionWorkbenchProjection:
     read = registry.dispatch(
@@ -3339,12 +3353,12 @@ def _m26_read_as(
     return read
 
 
-def test_m26_workspace_assembles_the_chosen_profile_and_projects_its_seams(
+def test_assembly_workspace_assembles_the_chosen_profile_and_projects_its_seams(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    registry, ready, callbacks = _m26_profile_registry(
-        tmp_path, monkeypatch, _m26_measure(_seam(5_000, 0), "decode_budget")
+    registry, ready, callbacks = _assembly_profile_registry(
+        tmp_path, monkeypatch, _assembly_measure(_seam(5_000, 0), "decode_budget")
     )
     assert ready.assembly.output_profile_id == M26_OUTPUT_PROFILE_ID
     assert tuple(item.output_profile_id for item in ready.assembly.output_profiles) == (
@@ -3355,7 +3369,7 @@ def test_m26_workspace_assembles_the_chosen_profile_and_projects_its_seams(
     # A request pairing one profile with another profile's capability is refused.
     with pytest.raises(ProductionWorkbenchError, match="assembly_authority_mismatch"):
         registry.dispatch(
-            _m26_profile_action(
+            _assembly_profile_action(
                 ready,
                 "request.m26.crossed",
                 M26_NATIVE_OUTPUT_PROFILE_ID,
@@ -3365,7 +3379,7 @@ def test_m26_workspace_assembles_the_chosen_profile_and_projects_its_seams(
     assert callbacks == []
 
     planned = registry.dispatch(
-        _m26_profile_action(ready, "request.m26.native", M26_NATIVE_OUTPUT_PROFILE_ID)
+        _assembly_profile_action(ready, "request.m26.native", M26_NATIVE_OUTPUT_PROFILE_ID)
     ).projection
     assert isinstance(planned, ProductionWorkbenchProjection)
     native_capability = dict(
@@ -3380,7 +3394,7 @@ def test_m26_workspace_assembles_the_chosen_profile_and_projects_its_seams(
     assert planned.assembly.seams == ()
     callbacks.pop(0)()
 
-    succeeded = _m26_read_as(registry, ready, "native")
+    succeeded = _assembly_read_as(registry, ready, "native")
     assembly = succeeded.assembly
     assert (assembly.state, assembly.output_profile_id) == (
         "succeeded",
@@ -3402,12 +3416,12 @@ def test_m26_workspace_assembles_the_chosen_profile_and_projects_its_seams(
     assert execution.assembly_receipt.seam_report_fingerprint == execution.seam_report.fingerprint
 
 
-def test_m26_workspace_retry_keeps_the_failed_jobs_profile(
+def test_assembly_workspace_retry_keeps_the_failed_jobs_profile(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    registry, ready, callbacks = _m26_profile_registry(
-        tmp_path, monkeypatch, _m26_measure("metric_undefined")
+    registry, ready, callbacks = _assembly_profile_registry(
+        tmp_path, monkeypatch, _assembly_measure("metric_undefined")
     )
     # The attribute the registry fixture patched in; getattr because mypy sees no explicit export.
     succeed = getattr(production_workspace_module, "execute_m26_production_assembly")  # noqa: B009
@@ -3419,10 +3433,10 @@ def test_m26_workspace_retry_keeps_the_failed_jobs_profile(
         production_workspace_module, "execute_m26_production_assembly", fail_execution
     )
     registry.dispatch(
-        _m26_profile_action(ready, "request.m26.native.first", M26_NATIVE_OUTPUT_PROFILE_ID)
+        _assembly_profile_action(ready, "request.m26.native.first", M26_NATIVE_OUTPUT_PROFILE_ID)
     )
     callbacks.pop(0)()
-    failed = _m26_read_as(registry, ready, "native.failed")
+    failed = _assembly_read_as(registry, ready, "native.failed")
     assert (failed.assembly.state, failed.assembly.output_profile_id) == (
         "failed",
         M26_NATIVE_OUTPUT_PROFILE_ID,
@@ -3431,12 +3445,12 @@ def test_m26_workspace_retry_keeps_the_failed_jobs_profile(
 
     monkeypatch.setattr(production_workspace_module, "execute_m26_production_assembly", succeed)
     retried = registry.dispatch(
-        _m26_cancel_or_retry_action(failed, "request.m26.native.retry", "retry_assembly")
+        _assembly_cancel_or_retry_action(failed, "request.m26.native.retry", "retry_assembly")
     ).projection
     assert isinstance(retried, ProductionWorkbenchProjection)
     assert retried.assembly.output_profile_id == M26_NATIVE_OUTPUT_PROFILE_ID
     callbacks.pop(0)()
-    succeeded = _m26_read_as(registry, ready, "native.retried")
+    succeeded = _assembly_read_as(registry, ready, "native.retried")
     assert (succeeded.assembly.state, succeeded.assembly.output_profile_id) == (
         "succeeded",
         M26_NATIVE_OUTPUT_PROFILE_ID,
@@ -3444,8 +3458,8 @@ def test_m26_workspace_retry_keeps_the_failed_jobs_profile(
     assert [item.label for item in succeeded.assembly.seams] == ["unmeasured"] * 3
 
 
-class _SlowDerivedLease(_M26DerivedLease):
-    clock: _M26Clock
+class _SlowDerivedLease(_AssemblyDerivedLease):
+    clock: _AssemblyClock
 
     def inspect(
         self,
@@ -3463,14 +3477,14 @@ class _SlowDerivedLease(_M26DerivedLease):
         return replace(descriptor, inspected_at_ms=inspected, expires_at_ms=inspected + 60_000)
 
 
-class _SlowDeriveBridge(_M26MediaBridge):
-    def __init__(self, clock: _M26Clock, derive_ms: int) -> None:
+class _SlowDeriveBridge(_AssemblyMediaBridge):
+    def __init__(self, clock: _AssemblyClock, derive_ms: int) -> None:
         super().__init__()
         self.clock = clock
         self.derive_ms = derive_ms
         self.derive_ends: list[int] = []
 
-    def derive_m26_input(self, **kwargs: object) -> _M26DerivedLease:
+    def derive_m26_input(self, **kwargs: object) -> _AssemblyDerivedLease:
         lease = super().derive_m26_input(**kwargs)  # type: ignore[arg-type]
         lease.__class__ = _SlowDerivedLease
         cast(_SlowDerivedLease, lease).clock = self.clock
@@ -3479,18 +3493,18 @@ class _SlowDeriveBridge(_M26MediaBridge):
         return lease
 
 
-def test_m26_assembly_commits_when_the_derives_outlast_one_inspection_window(
+def test_assembly_commits_when_the_derives_outlast_one_inspection_window(
     tmp_path: Path,
 ) -> None:
     # Five 12 s segments whose derives take 15 s each (75 s in all). Every inspection must be taken
     # after the last derive, so the 60 s inspection window holds no encoding work; deriving and
     # inspecting in one loop let the first descriptor expire before the plan (inspection_stale).
-    _context, _proposal, _registry, _projection, authority, sequence, receipts = _m26_subject(
+    _context, _proposal, _registry, _projection, authority, sequence, receipts = _assembly_subject(
         SegmentationPolicyV1.FIXED_12
     )
     artifact_store = PrivateSegmentArtifactStore(tmp_path / "artifacts", clock_ms=lambda: 2_000)
-    runtime, _bridge = _m26_runtime(tmp_path, artifact_store)
-    clock = _M26Clock()
+    runtime, _bridge = _assembly_runtime(tmp_path, artifact_store)
+    clock = _AssemblyClock()
     bridge = _SlowDeriveBridge(clock, derive_ms=15_000)
     runtime = replace(runtime, media_bridge=bridge)
     authorization = mint_m26_assembly_authorization(
@@ -3513,8 +3527,8 @@ def test_m26_assembly_commits_when_the_derives_outlast_one_inspection_window(
         artifact_receipts=receipts,
         cut_boundary_receipts=authority.cut_boundary_receipts,
         clock_ms=clock,
-        low_level_executor=_m26_successful_low_level_executor,
-        source_factory=_M26OriginalSource,
+        low_level_executor=_assembly_successful_low_level_executor,
+        source_factory=_AssemblyOriginalSource,
     )
 
     assert len(bridge.derive_ends) == len(receipts) == 5
@@ -3522,7 +3536,7 @@ def test_m26_assembly_commits_when_the_derives_outlast_one_inspection_window(
     assert min(inspected) > max(bridge.derive_ends)
 
 
-def _m26_queued_assembly(
+def _queued_assembly(
     tmp_path: Path,
     *,
     issued_at_ms: int,
@@ -3532,12 +3546,12 @@ def _m26_queued_assembly(
 ) -> tuple[_SlowDeriveBridge, Callable[[], M26ProductionAssemblyExecution]]:
     # The authorization is minted at request time and the worker starts the job later: a job
     # queued behind another production's assembly starts after its mint by the whole wait.
-    _context, _proposal, _registry, _projection, authority, sequence, receipts = _m26_subject(
+    _context, _proposal, _registry, _projection, authority, sequence, receipts = _assembly_subject(
         SegmentationPolicyV1.FIXED_12
     )
     artifact_store = PrivateSegmentArtifactStore(tmp_path / "artifacts", clock_ms=lambda: 2_000)
-    runtime, _bridge = _m26_runtime(tmp_path, artifact_store)
-    clock = _M26Clock()
+    runtime, _bridge = _assembly_runtime(tmp_path, artifact_store)
+    clock = _AssemblyClock()
     clock.value = start_at_ms - 1
     bridge = _SlowDeriveBridge(clock, derive_ms=derive_ms)
     runtime = replace(runtime, media_bridge=bridge)
@@ -3562,16 +3576,16 @@ def _m26_queued_assembly(
             artifact_receipts=receipts,
             cut_boundary_receipts=authority.cut_boundary_receipts,
             clock_ms=clock,
-            low_level_executor=_m26_successful_low_level_executor,
-            source_factory=_M26OriginalSource,
+            low_level_executor=_assembly_successful_low_level_executor,
+            source_factory=_AssemblyOriginalSource,
         )
 
     return bridge, run
 
 
-def test_m26_assembly_window_starts_when_the_queued_job_starts(tmp_path: Path) -> None:
+def test_assembly_window_starts_when_the_queued_job_starts(tmp_path: Path) -> None:
     # Queued 700 s past the mint, then 5 x 15 s of derives: the 600 s run from the job's own start.
-    bridge, run = _m26_queued_assembly(
+    bridge, run = _queued_assembly(
         tmp_path, issued_at_ms=1_900, start_at_ms=1_900 + 700_000, derive_ms=15_000
     )
     execution = run()
@@ -3579,12 +3593,12 @@ def test_m26_assembly_window_starts_when_the_queued_job_starts(tmp_path: Path) -
     assert execution.embedded_approval.approved_at_ms > 1_900 + 600_000
 
 
-def test_m26_assembly_refuses_a_moved_workspace_after_any_wait(tmp_path: Path) -> None:
-    _context, _proposal, _registry, _projection, moved, _sequence, _receipts = _m26_subject(
+def test_assembly_refuses_a_moved_workspace_after_any_wait(tmp_path: Path) -> None:
+    _context, _proposal, _registry, _projection, moved, _sequence, _receipts = _assembly_subject(
         SegmentationPolicyV1.FIXED_15
     )
     for start_at_ms in (2_000, 1_900 + 700_000):
-        bridge, run = _m26_queued_assembly(
+        bridge, run = _queued_assembly(
             tmp_path / str(start_at_ms),
             issued_at_ms=1_900,
             start_at_ms=start_at_ms,
@@ -3596,10 +3610,10 @@ def test_m26_assembly_refuses_a_moved_workspace_after_any_wait(tmp_path: Path) -
         assert bridge.derive_ends == []
 
 
-def test_m26_assembly_window_still_bounds_the_job_own_run(tmp_path: Path) -> None:
+def test_assembly_window_still_bounds_the_job_own_run(tmp_path: Path) -> None:
     # Queued 700 s, then 5 x 150 s of derives: the job's own run passes start + 600 s, and the
     # check after the derives refuses it.
-    bridge, run = _m26_queued_assembly(
+    bridge, run = _queued_assembly(
         tmp_path, issued_at_ms=1_900, start_at_ms=1_900 + 700_000, derive_ms=150_000
     )
     with pytest.raises(M26ProductionAssemblyError, match="assembly_authorization_stale"):
@@ -3607,8 +3621,8 @@ def test_m26_assembly_window_still_bounds_the_job_own_run(tmp_path: Path) -> Non
     assert len(bridge.derive_ends) == 5
 
 
-def test_m26_assembly_refuses_a_start_before_the_mint(tmp_path: Path) -> None:
-    bridge, run = _m26_queued_assembly(
+def test_assembly_refuses_a_start_before_the_mint(tmp_path: Path) -> None:
+    bridge, run = _queued_assembly(
         tmp_path, issued_at_ms=5_000_000, start_at_ms=2_000, derive_ms=15_000
     )
     with pytest.raises(M26ProductionAssemblyError, match="assembly_authorization_stale"):
@@ -3618,7 +3632,7 @@ def test_m26_assembly_refuses_a_start_before_the_mint(tmp_path: Path) -> None:
 
 # --- F13: a continuous join is routed at the managed mint; the legacy path stays closed ---------
 #
-#  plan revision 7 (REPLY-1518). The managed assembly is the only assembly of a managed
+# plan revision 7. The managed assembly is the only assembly of a managed
 # plan. Its mint compares the submitted boundary receipts with the plan's own, so a continuation
 # receipt stands exactly where the proposal joins, and `_cut_evidence` places every boundary, a
 # continuous one included, as a cut of the finished files. The legacy continuity-receipt check
@@ -3665,7 +3679,7 @@ def _mint_joined_subject(
     receipts: tuple[SegmentArtifactReceipt, ...],
     boundaries: tuple[BoundaryReceipt, ...],
 ) -> M26AssemblyAuthorizationV1:
-    runtime, _bridge = _m26_runtime(
+    runtime, _bridge = _assembly_runtime(
         tmp_path, PrivateSegmentArtifactStore(tmp_path / "artifacts", clock_ms=lambda: 2_000)
     )
     return mint_m26_assembly_authorization(
@@ -3683,7 +3697,7 @@ def _mint_joined_subject(
 def test_assembly_every_cut_receipt_mints_exactly_as_before(tmp_path: Path) -> None:
     """(a) A plan whose every boundary is a cut mints the authorization it always did."""
 
-    _context, proposal, _registry, _projection, authority, sequence, receipts = _m26_subject(
+    _context, proposal, _registry, _projection, authority, sequence, receipts = _assembly_subject(
         SegmentationPolicyV1.FIXED_10, parts=_JOINED_PARTS
     )
     assert {item.join_policy for item in proposal.segments} == {"cut"}
@@ -3705,7 +3719,7 @@ def test_assembly_a_continuation_receipt_stands_only_at_a_continuous_join_and_as
 ) -> None:
     """(b) The joined plan mints with its own receipts, and its assembly places a cut there."""
 
-    _context, proposal, _registry, _projection, authority, sequence, receipts = _m26_subject(
+    _context, proposal, _registry, _projection, authority, sequence, receipts = _assembly_subject(
         SegmentationPolicyV1.FIXED_10, parts=_JOINED_PARTS, shots=_JOINED_SHOTS
     )
     joins = tuple(item.join_policy for item in proposal.segments)
@@ -3727,13 +3741,13 @@ def test_assembly_a_continuation_receipt_stands_only_at_a_continuous_join_and_as
     ]
 
     artifact_store = PrivateSegmentArtifactStore(tmp_path / "artifacts", clock_ms=lambda: 2_000)
-    runtime, _bridge = _m26_runtime(tmp_path, artifact_store)
-    execution = _m26_execute(
+    runtime, _bridge = _assembly_runtime(tmp_path, artifact_store)
+    execution = _assembly_execute(
         runtime=runtime,
         authority=authority,
         sequence=sequence,
         receipts=receipts,
-        clock=_M26Clock(),
+        clock=_AssemblyClock(),
     )
     # The finished files are concatenated at every boundary; the continuous join is never re-joined.
     assert tuple(item.join_policy for item in execution.outer_plan.source_contributions) == (
@@ -3746,7 +3760,7 @@ def test_assembly_a_continuation_receipt_stands_only_at_a_continuous_join_and_as
 def test_assembly_a_crossed_boundary_receipt_is_refused(crossed: str, tmp_path: Path) -> None:
     """(c) A continuation receipt on a cut boundary, and a cut receipt on a continuous one."""
 
-    _context, _proposal, _registry, _projection, authority, sequence, receipts = _m26_subject(
+    _context, _proposal, _registry, _projection, authority, sequence, receipts = _assembly_subject(
         SegmentationPolicyV1.FIXED_10, parts=_JOINED_PARTS, shots=_JOINED_SHOTS
     )
     first_cut, joined, last_cut = authority.cut_boundary_receipts
@@ -3779,7 +3793,7 @@ def test_assembly_a_crossed_boundary_receipt_is_refused(crossed: str, tmp_path: 
 def test_assembly_the_legacy_check_still_refuses_a_continuation_mode_receipt() -> None:
     """The legacy continuity-receipt check stays closed: a future producer comes through a plan."""
 
-    _context, _proposal, registry, projection, _authority, sequence, receipts = _m26_subject(
+    _context, _proposal, registry, projection, _authority, sequence, receipts = _assembly_subject(
         SegmentationPolicyV1.FIXED_10, parts=_JOINED_PARTS, shots=_JOINED_SHOTS
     )
     workspace = registry.claim_workspace_authority(
@@ -3853,10 +3867,10 @@ def test_a_replace_inside_a_joined_plan_drops_the_plan_and_its_assembly(tmp_path
         expected_plan_fingerprint=imported.projection.plan_fingerprint,
     )
     assert isinstance(authority, ProductionAutomaticPlanAuthorityV2)
-    sequence, receipts = _m26_ready_sequence(authority)
+    sequence, receipts = _assembly_ready_sequence(authority)
 
     def runtime_provider(store: PrivateSegmentArtifactStore) -> M26ProductionAssemblyRuntime:
-        runtime, _bridge = _m26_runtime(tmp_path, store)
+        runtime, _bridge = _assembly_runtime(tmp_path, store)
         return runtime
 
     callbacks: list[Callable[[], None]] = []
@@ -3911,7 +3925,7 @@ def test_a_replace_inside_a_joined_plan_drops_the_plan_and_its_assembly(tmp_path
     assert entry.automatic_plan is None
     assert "assemble_sequence" not in replaced.allowed_actions
     # A direct request bound to the new revision, with the old plan's receipts, is refused.
-    stale = _m26_assemble_action(ready, "production.assemble.after.replace")
+    stale = _assemble_action(ready, "production.assemble.after.replace")
     payload = cast(dict[str, object], stale["payload"])
     payload["expected_workspace_revision"] = replaced.workspace_revision
     payload["expected_workspace_fingerprint"] = replaced.workspace_fingerprint

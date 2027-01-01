@@ -1,4 +1,4 @@
-//  workspace body, laid out since in the four regions of the reference shell: the
+// workspace body, laid out since in the four regions of the reference shell: the
 // media bin (Media and Sequence tabs), the preview monitor, the inspector and the full-width
 // timeline. Everything reads the accepted Authoring/Production projections through the binding;
 // nothing here holds a second timeline model. The final-render card lives behind the chrome bar's
@@ -679,10 +679,10 @@ export function NleWorkspace({
     return () => clearTimeout(timer);
   }, [highlighted, actions]);
 
-  //  (R9): the save indicator's model. The top bar shows its label; the visually hidden
+  // (R9): the save indicator's model. The top bar shows its label; the visually hidden
   // live region below announces its sentence and carries the revision as an attribute only.
   const save = saveIndicatorModel(authoring, locale);
-  //  (one NLE): the retired compact editor was the only place to start a workspace. The
+  // (one NLE): the retired compact editor was the only place to start a workspace. The
   // empty timeline offers the same action for every state that has no workspace to show.
   const canStart =
     authoring.status === "absent" ||

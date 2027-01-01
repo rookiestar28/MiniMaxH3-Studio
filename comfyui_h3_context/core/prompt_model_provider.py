@@ -889,7 +889,7 @@ _REMOTE_QUALIFICATION_EVIDENCE_KEYS = frozenset(
         "repository_tree",
     }
 )
-#: added `basis` to both wire forms. The key sets are compared with exact equality, so the
+#: this added `basis` to both wire forms. The key sets are compared with exact equality, so the
 #: new member is a versioned set that accepts either, exactly as `_LOCAL_QUALIFICATION_EVIDENCE_V4`
 #: does for `kind`. An artifact or catalog entry without the key predates the reachability basis and
 #: can only ever have described a completion, which is what absence is read as.
@@ -1528,7 +1528,7 @@ def parse_exact_tags_row(payload: object, model_id: object) -> ExactTagsRow:
     if not isinstance(rows, Sequence) or isinstance(rows, str | bytes):
         _fail("readiness_tags")
     # SECURITY: bound the array before reading any row, so an oversized listing cannot be paid for
-    # one row at a time. : this is the same listing `_census` and `resolve_live_identity`
+    # one row at a time.: this is the same listing `_census` and `resolve_live_identity`
     # read, so it is bounded by the same name -- a private ceiling here silently outranked the
     # census one for every Ollama profile with more pulled models than it allowed.
     if len(rows) > MAX_DISCOVERY_ROWS:

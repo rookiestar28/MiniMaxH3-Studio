@@ -35,7 +35,7 @@ function response(
   };
 }
 
-describe("M23-29 source identity client", () => {
+describe("source identity client", () => {
   it("uses the backend 512 Unicode character locator boundary", async () => {
     const fetchApi = vi.fn().mockResolvedValue(response(receipt));
     const client = createInputGeometryClient({ fetchApi });

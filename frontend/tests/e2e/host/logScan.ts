@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { closeSync, fstatSync, openSync, readSync, statSync } from "node:fs";
 
 /**
- * The supplied-host log scan TEST_SOP section 4 requires after every host row.
+ * The supplied-host log scan the test procedure requires after every host row.
  *
  * A row can pass every browser assertion while an owned route raised on the server and the
  * frontend quietly handled the failure, so the log is a second, independent source of truth about
@@ -20,7 +20,7 @@ import { closeSync, fstatSync, openSync, readSync, statSync } from "node:fs";
 export const HOST_LOG_PATH_ENV = "H3_CONTEXT_HOST_LOG";
 
 /**
- * CRITICAL: these are the four phrases TEST_SOP section 4 names, and they are the contract with
+ * CRITICAL: these are the four phrases the test procedure names, and they are the contract with
  * the SOP rather than a convenience list. A phrase removed here silently stops failing rows that
  * the SOP says must fail, and the row still reports PASS -- which is the exact failure the scan
  * exists to prevent. Add to them when a host emits a new shape; never narrow them.
@@ -37,7 +37,7 @@ const OWNED_PACKAGE = "comfyui_h3_context";
 /**
  * The owned route prefix. Matching from `/h3-context/` rather than the full pathname is what
  * makes the token identical whether or not the host's `fetchApi` added its single `/api`
- * transport prefix, so this needs no equivalent of `normalizeM2508HostApiPath`.
+ * transport prefix, so this needs no equivalent of `normalizeHostApiPath`.
  */
 const OWNED_ROUTE_PREFIX = "/h3-context/";
 const OWNED_ROUTE_PATTERN = /\/h3-context\/[^\s"'?,)]*/g;
@@ -83,8 +83,8 @@ export interface HostLogScan {
   /**
    * Findings from the host or an unrelated installed pack.
    *
-   * GUARD: these are recorded, never fatal. TEST_SOP section 4 fails a row on a handler error
-   * that *names an owned route*, and 's AC45-08 says unrelated pre-existing pack messages
+   * GUARD: these are recorded, never fatal. The test procedure fails a row on a handler error
+   * that *names an owned route*, and the AC45-08 says unrelated pre-existing pack messages
    * are recorded separately -- so a caller that also throws on this list would fail owned rows for
    * another pack's defect, on a host the repository is required to tolerate as it finds it. The
    * throwaway runner this replaced did exactly that; it passed only because the hosts it ran on
@@ -487,7 +487,7 @@ export function assertOwnedHostLogClean(
 ): HostLogScan {
   if (mark === null)
     throw new Error(
-      `${row}: ${HOST_LOG_PATH_ENV} is required; TEST_SOP section 4 scans the host log after every supplied-host row`,
+      `${row}: ${HOST_LOG_PATH_ENV} is required; the host log is scanned after every supplied-host row`,
     );
   const scan = scanHostLogSince(mark);
   if (!scan.complete)

@@ -69,7 +69,7 @@ export function createManagedQualificationClient({
 
 /**
  * Whether the imported plan's start holds are exactly those an exact-plan managed qualification
- * resolves. IMPORTANT (B-M2522-START-01): every real planning context is pending managed
+ * resolves. IMPORTANT: every real planning context is pending managed
  * qualification, so a real plan always carries `managed_execution_qualification_pending` and
  * `startable: false`; the backend's authorization likewise refuses every other hold. Gating the
  * Start control on `plan.startable` leaves it permanently disabled on a real host. Never treat

@@ -7,8 +7,8 @@ from typing import Any, cast
 from unittest.mock import patch
 
 import pytest
-import test_m26_03_prepared_context as prepared_helpers
-from test_m26_03_context_materializer import _proposal
+import test_prepared_context as prepared_helpers
+from test_production_context_materializer import _proposal
 
 from comfyui_h3_context.adapters import managed_sequence_service as service_module
 from comfyui_h3_context.adapters.comfyui_sidebar_workspace import SidebarWorkspaceRegistry

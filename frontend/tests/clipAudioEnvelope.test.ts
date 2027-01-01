@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import table from "../../tests/fixtures/m25_77_clip_audio_envelope_v1.json";
+import table from "../../tests/fixtures/clip_audio_envelope_v1.json";
 import type { ClipAudio } from "../src/contracts/compositionCodec";
 import {
   CLIP_AUDIO_SAMPLES_PER_FRAME,
@@ -9,7 +9,7 @@ import {
 } from "../src/runtime/clipAudioEnvelope";
 
 // The preview's statement of the clip audio envelope, held to the table generated from the
-// Python statement (`scripts/_clip_audio_envelope_fixture.py`), and its schedule held to
+// Python statement (`scripts/clip_audio_envelope_fixture.py`), and its schedule held to
 // that statement at every sample frame through the Web Audio automation it writes.
 
 type Wire = Readonly<{

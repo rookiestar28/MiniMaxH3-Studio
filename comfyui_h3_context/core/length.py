@@ -181,7 +181,7 @@ class ResolvedLength:
     in either direction. Alignment only ever moves upward, but the rounding step
     can move downward, so a delivered duration shorter than the request is
     reachable and must be reported: at 4.46 s the raw and aligned lengths are both
-    107 frames, which is 4.458 s, and the pre- diagnostic was silent
+    107 frames, which is 4.458 s, and the earlier diagnostic was silent
     precisely because it compared the aligned value against the raw one instead of
     against the request.
     """

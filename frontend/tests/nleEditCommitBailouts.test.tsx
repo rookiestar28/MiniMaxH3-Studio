@@ -253,7 +253,7 @@ describe("monitor transport row", () => {
         '[data-h3-nle-control="transport.step_forward"]',
       )!,
     );
-    // B-M2544-05: a step while a seek is unpresented steps from that seek. A handler captured
+    // a step while a seek is unpresented steps from that seek. A handler captured
     // before the request would see no requested frame and step the session from the old one.
     expect(monitor.session.seek).toHaveBeenLastCalledWith(25);
     expect(monitor.session.step).not.toHaveBeenCalled();

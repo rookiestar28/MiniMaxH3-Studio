@@ -1,4 +1,4 @@
-"""M3-06 native MiniMax H3 wiring adapter tests."""
+"""native MiniMax H3 wiring adapter tests."""
 
 from __future__ import annotations
 
@@ -40,7 +40,7 @@ from comfyui_h3_context.nodes import (
 
 ROOT = Path(__file__).resolve().parents[1]
 CORE_MODULE = ROOT / "comfyui_h3_context" / "core" / "native_h3.py"
-FIXTURE = ROOT / "tests" / "fixtures" / "m3_06_native_h3_reference_workflow.json"
+FIXTURE = ROOT / "tests" / "fixtures" / "native_h3_reference_workflow.json"
 
 
 def _request(mode: TaskMode) -> RawContextRequest:

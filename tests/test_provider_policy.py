@@ -1,4 +1,4 @@
-"""M4-02 explicit provider selection, policy, and credential-boundary tests."""
+"""explicit provider selection, policy, and credential-boundary tests."""
 
 from __future__ import annotations
 

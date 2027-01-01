@@ -76,6 +76,8 @@ class Stage:
 
 
 WHOLE_TREE = ("*",)
+#: README.md, RELEASE_NOTES.md and docs/*.md.  `gate_backend.py` holds the same rule.
+PUBLIC_DOCUMENT = re.compile(r"(?:docs/.+|[^/]+)\.md")
 
 # Declarations are deliberate supersets.  Backend tests claim scripts/ because tests import from
 # it; E2E claims the built sidebar because that is what the browser loads.
@@ -325,11 +327,18 @@ def unattributed_paths(paths: list[str]) -> list[str]:
     """Tracked paths no narrow stage declares.
 
     These are folded into *every* stage's fingerprint.  A file the backend suite happens to read
-    but nobody declared -- anything under docs/ or examples/, say -- therefore invalidates the
+    but nobody declared -- anything under examples/, say -- therefore invalidates the
     backend stage rather than silently invalidating nothing.  Under-declaration fails safe.
+
+    Public documents are left out: no test may read one, so a changed sentence must not discard a
+    test result.  The stages that scan the whole tree (secrets, audit) still see them.
     """
     narrow = narrow_stages()
-    return [p for p in paths if not any(stage.claims(p) for stage in narrow)]
+    return [
+        p
+        for p in paths
+        if not PUBLIC_DOCUMENT.fullmatch(p) and not any(stage.claims(p) for stage in narrow)
+    ]
 
 
 def fingerprints(root: Path | None = None) -> dict[str, str]:

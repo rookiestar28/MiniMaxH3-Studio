@@ -38,7 +38,7 @@ function client(
   };
 }
 
-describe("M25-29 dedicated import client", () => {
+describe("dedicated import client", () => {
   it("posts the encoded request to the dedicated route and returns the joined response", async () => {
     const { client: subject, calls } = client(async () => ({
       status: 200,

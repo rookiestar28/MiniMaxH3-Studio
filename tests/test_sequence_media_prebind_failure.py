@@ -108,7 +108,7 @@ def test_prebind_failure_refuses_invalid_wire_or_authority_without_mutation(defe
 
 
 def t2va_prepared() -> tuple[m.ManagedSequenceService, m.ManagedSequenceMutationResultV1]:
-    from test_m26_04_managed_sequence_service import _fp, _service, _started
+    from test_managed_sequence_service import _fp, _service, _started
 
     def materialize(_authority: object, segment: str) -> m.ManagedSegmentMaterializationClaimV1:
         return m.ManagedSegmentMaterializationClaimV1(

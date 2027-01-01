@@ -30,7 +30,7 @@ def _wire(kind: str, *, duration: int = 6, start: int = 12, angle: int = 0) -> d
 
     root = Path(comfyui_h3_context.__file__).resolve().parents[1]
     wire: dict[str, Any] = json.loads(
-        (root / "tests/fixtures/m25_20_semantic_corpus_base_v1.json").read_text(encoding="utf-8")
+        (root / "tests/fixtures/semantic_corpus_base_v1.json").read_text(encoding="utf-8")
     )["snapshot"]
     for clip in wire["clips"]:
         if clip["clip_id"] in {"clip-image", "clip-title"}:

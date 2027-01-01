@@ -106,7 +106,7 @@ describe("managed Production create binding", () => {
   });
 });
 
-describe("M25-36 managed Production member binding", () => {
+describe("managed Production member binding", () => {
   const wires = managedLifecycleWires(graphFingerprint);
   const member = {
     workspaceHandle: String(wires.production.planned.workspace_handle),

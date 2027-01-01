@@ -7,7 +7,7 @@ from dataclasses import replace
 from typing import Any
 
 import pytest
-from test_m25_authoring_render_jobs import _plan, long_plan
+from test_authoring_render_jobs import _plan, long_plan
 
 from comfyui_h3_context.core.canonical import canonical_fingerprint
 from comfyui_h3_context.core.composition_contract import Transition

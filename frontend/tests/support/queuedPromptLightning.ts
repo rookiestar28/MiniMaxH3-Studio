@@ -1,5 +1,5 @@
 /**
- * A reader for the Lightning path of a queued prompt (, gate A3).
+ * A reader for the Lightning path of a queued prompt (gate A3).
  *
  * The template routes write the template's own Boolean and step value. What a user cares about is what
  * the host queues, so these helpers read the prompt, not the workflow: the model path of every guider

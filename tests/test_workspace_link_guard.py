@@ -515,8 +515,8 @@ def test_remove_worktree_mode_preserves_the_link_target(tmp_path: Path) -> None:
 # --------------------------------------------------------------------------------------------
 # teardown completion.
 #
-#  shipped `remove-worktree` as the sanctioned teardown path and it did not complete: it
-# left both M23 worktrees as deregistered husks.  The cause was probed rather than assumed, and
+# shipped `remove-worktree` as the sanctioned teardown path and it did not complete: it
+# left both worktrees as deregistered husks. The cause was probed rather than assumed, and
 # the first hypothesis -- that ignored build output blocks removal -- was refuted.  What actually
 # defeats git is an *internal* junction, which is how pnpm links every package.
 # --------------------------------------------------------------------------------------------
@@ -627,7 +627,7 @@ def test_git_worktree_remove_is_defeated_by_an_internal_junction(
 def test_ignored_build_output_alone_does_not_block_removal(tmp_path: Path) -> None:
     """The refuted hypothesis, asserted so it cannot quietly return.
 
-    's first plan blamed ignored build output and proposed forcing past it. Both halves
+    the first plan blamed ignored build output and proposed forcing past it. Both halves
     were wrong, and this arm is what says so.
     """
     repo, worktree, _ = _seed_repo_with_worktree(tmp_path, "node_modules/\n.venv/\n")
@@ -909,7 +909,7 @@ def test_the_walker_unlinks_a_reparse_point_instead_of_descending(tmp_path: Path
 
 
 # --------------------------------------------------------------------------------------------
-#  D1-D4: the teardown path must not prune globally, hop through a shell, or change the
+# D1-D4: the teardown path must not prune globally, hop through a shell, or change the
 # read-only attribute that a hard-linked file shares with its other names.
 # --------------------------------------------------------------------------------------------
 

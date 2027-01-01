@@ -37,7 +37,7 @@ type SetupReceipt = Readonly<{
   tabDelta: number;
 }>;
 
-test("M26-05 public assembly stays unavailable and effect-free on the supplied candidate", async ({
+test("public assembly stays unavailable and effect-free on the supplied candidate", async ({
   page,
   context,
 }, testInfo) => {
@@ -511,7 +511,7 @@ test("M26-05 public assembly stays unavailable and effect-free on the supplied c
     actualAssembly: "NOT_RUN_RUNTIME_NOT_AUTHORIZED",
     acceptedAssemblyReplay: "NOT_RUN_RUNTIME_NOT_AUTHORIZED",
   };
-  console.log(`M26_05_HOST_EVIDENCE=${JSON.stringify(evidence)}`);
+  console.log(`HOST_EVIDENCE=${JSON.stringify(evidence)}`);
   await testInfo.attach("production-assembly-qualification", {
     contentType: "application/json",
     body: JSON.stringify(evidence),

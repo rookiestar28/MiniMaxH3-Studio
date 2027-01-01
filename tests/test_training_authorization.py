@@ -18,8 +18,8 @@ from comfyui_h3_context.core import training_authorization as training
 
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = ROOT / "governance" / "contracts" / "training_authorization_v1.schema.json"
-FIXTURE = ROOT / "tests" / "fixtures" / "m14_07_training_authorization.json"
-GENERATOR = ROOT / "scripts" / "m14_07_training_authorization_fixture.py"
+FIXTURE = ROOT / "tests" / "fixtures" / "training_authorization.json"
+GENERATOR = ROOT / "scripts" / "training_authorization_fixture.py"
 MODULE = ROOT / "comfyui_h3_context" / "core" / "training_authorization.py"
 
 

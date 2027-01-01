@@ -7,7 +7,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from test_m25_authoring_initialization import action, initialize, insert_image_clip
+from test_authoring_initialization import action, initialize, insert_image_clip
 from test_sidebar_workspace_adapter import _authority
 
 from comfyui_h3_context.adapters import authoring_source_binding as binding

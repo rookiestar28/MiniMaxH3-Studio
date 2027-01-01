@@ -25,7 +25,7 @@ Usage:
 Writes one JSON document: `{"schema": "h3.context.nle_semantic_browser_wires.v2", "rows": [...]}`,
 each row `{"case_id": ..., "status": "READY", "wire": {...}, "prescription": {...}}` or, if a
 row's setup cannot be resolved, `{"case_id": ..., "status": "BLOCKED", "blocked_code": "..."}` --
-never a silently omitted row, matching TEST_SOP 3.6's "a stage that cannot reach a row reports
+never a silently omitted row, matching the test procedure's "a stage that cannot reach a row reports
 BLOCKED or NOT_RUN".
 
 The `prescription` is where the browser observer must look, derived from the row's composition by

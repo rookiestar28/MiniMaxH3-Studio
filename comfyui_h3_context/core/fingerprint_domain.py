@@ -66,7 +66,7 @@ class IdentityDomain(str, Enum):
     `core/generation_sequence.py` exports a `FingerprintDomain` whose members are `CONTEXT_SUBGRAPH`
     and `OUTPUT_PRODUCING_GRAPH` -- a different axis entirely: *which part of the graph* a recompute
     identity covers, where both members are semantic identities under this vocabulary.  Renaming an
-    accepted M17 public export for a naming preference is outside this item, so the collision is
+    accepted public export for a naming preference is outside this item, so the collision is
     recorded here and belongs to, which owns core public API and export reduction.
     """
 
@@ -134,7 +134,7 @@ def _consumer_id(value: object, field_name: str) -> str:
 
     `KNOWN_IDENTITY_NAMESPACES` is imported rather than restated: which URI namespaces this
     repository declares is one fact, and the inventory already owns it. A second copy here
-    would be exactly the redundant authority the M18 chain exists to remove, and it would drift the
+    would be exactly the redundant authority the chain exists to remove, and it would drift the
     first time a namespace is added.
     """
 

@@ -44,7 +44,7 @@ COMMIT = "0" * 40
 
 
 def _load_generator() -> Any:
-    name = "m18_06_closeout_matrix_generator"
+    name = "closeout_matrix_generator"
     spec = importlib.util.spec_from_file_location(
         name, REPO_ROOT / "scripts" / "closeout_matrix.py"
     )
@@ -514,9 +514,9 @@ class ChainCloseoutTests(unittest.TestCase):
         self.assertEqual(projected.to_wire(), v1.to_wire())
         self.assertEqual(projected.fingerprint, v1.fingerprint)
         # IMPORTANT: keep this independent literal pin; deriving it from v1 would
-        # hide public-surface drift. Repinned for 1.4.5: 's frame-guided sequences made
+        # hide public-surface drift. Repinned for 1.4.5: the frame-guided sequences made
         # mode.native_generation_i2va and mode.native_generation_l2va reachable. Repinned for
-        # 1.4.8: added the two continuation nodes to the public surface (28 to 30).
+        # 1.4.8: this stage added the two continuation nodes to the public surface (28 to 30).
         self.assertEqual(
             v1.fingerprint,
             "sha256:03f62793daa04415b6524041338bbe53fe1f34de8991bd37f5c1b90982d4d20e",
@@ -594,7 +594,10 @@ class ChainCloseoutTests(unittest.TestCase):
 class HistoricalReplayTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
-        require_history(REPO_ROOT, [GENERATOR.M18_01, GENERATOR.M18_04, GENERATOR.M18_05])
+        require_history(
+            REPO_ROOT,
+            [GENERATOR.CONTRACTS_FIRST, GENERATOR.CONTRACTS_FOURTH, GENERATOR.CONTRACTS_FINAL],
+        )
 
     def test_the_accepted_history_regenerates_byte_identically(self) -> None:
         self.assertEqual(
@@ -651,9 +654,9 @@ class SyntheticHistoryTests(unittest.TestCase):
             last = commit(root)
             with (
                 patch.object(GENERATOR, "ROOT", root),
-                patch.object(GENERATOR, "M18_01", first),
-                patch.object(GENERATOR, "M18_04", last),
-                patch.object(GENERATOR, "M18_05", last),
+                patch.object(GENERATOR, "CONTRACTS_FIRST", first),
+                patch.object(GENERATOR, "CONTRACTS_FOURTH", last),
+                patch.object(GENERATOR, "CONTRACTS_FINAL", last),
             ):
                 metrics = {row.metric_id: row for row in GENERATOR.build_metrics()}
                 undecided = metrics["contracts_with_undecided_disposition"]
@@ -664,7 +667,7 @@ class SyntheticHistoryTests(unittest.TestCase):
                 self.assertEqual(metrics["shipped_schema_files"].final, 1)
                 with self.assertRaises(subprocess.CalledProcessError):
                     GENERATOR.git_show(last, "absent.json")
-                with patch.object(GENERATOR, "M18_01", "0" * 40):
+                with patch.object(GENERATOR, "CONTRACTS_FIRST", "0" * 40):
                     with self.assertRaises(subprocess.CalledProcessError):
                         GENERATOR.build_matrix()
 

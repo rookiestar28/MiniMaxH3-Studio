@@ -1,6 +1,6 @@
 """Deterministic Base-mode timeline planning over the accepted pure-core contracts.
 
-The planner maps declared user intent, canonical frame-reference ownership, and optional M5-02
+The planner maps declared user intent, canonical frame-reference ownership, and optional
 observed evidence into a small typed shot vector. It never decodes media, infers semantics with a
 model, rewrites hard constraints, or selects a provider. Every returned graph is validated before
 it is wrapped in a renderable :class:`ContextPlan`.

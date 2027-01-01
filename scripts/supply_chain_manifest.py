@@ -545,7 +545,7 @@ def _build_input_paths() -> tuple[Path, ...]:
         # CRITICAL: Vite imports this package-owned authority from outside
         # frontend/src, so the source scan below cannot discover it.
         ROOT / "comfyui_h3_context" / "contracts" / "official_h3_assets_v2.json",
-        #  runtime source imports these package-owned host-seam authorities
+        # runtime source imports these package-owned host-seam authorities
         # from outside frontend/src, so the source scan cannot discover them.
         ROOT / "comfyui_h3_context" / "contracts" / "host_seam_census_v1.json",
         ROOT / "comfyui_h3_context" / "contracts" / "host_seam_shape_fixture_v1.json",

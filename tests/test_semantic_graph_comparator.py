@@ -25,7 +25,7 @@ from comfyui_h3_context.core import (
 )
 
 ROOT = Path(__file__).resolve().parents[1]
-FIXTURE = ROOT / "tests" / "fixtures" / "m14_03_semantic_graph_comparator.json.gz"
+FIXTURE = ROOT / "tests" / "fixtures" / "semantic_graph_comparator.json.gz"
 SCHEMA = ROOT / "governance" / "contracts" / "semantic_graph_comparator_v1.schema.json"
 
 

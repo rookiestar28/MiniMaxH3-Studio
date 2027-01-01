@@ -17,7 +17,7 @@ from dataclasses import fields
 from typing import Any
 
 import pytest
-from test_m26_03_planning_service import action, environment, prepared_proposal, selectors
+from test_planning_service import action, environment, prepared_proposal, selectors
 from test_production_storyboard import _admit_rows, _context, _rows
 
 from comfyui_h3_context.adapters.managed_sequence_service import (

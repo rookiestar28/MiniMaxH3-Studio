@@ -3,11 +3,11 @@
   "version": 1,
   "surface": "overlay_v1",
   "joined_sources": {
-    "control_coverage_manifest_sha256": "sha256:2dd750700ae6203879c2659772343892c2ac5a5da5c01bf9a5cbbab38e2f6382",
+    "control_coverage_manifest_sha256": "sha256:acd6cb7ef025d1f41e0dbcd5afbef70b76e988d5c7ece86b07c0de741b644e84",
     "sidebar_editor_ui_contract_sha256": "sha256:3a0bba2e967f413fafef6784b3a9691811a9fb390a271bac882ff8aadf68eede"
   },
   "fixtures": {
-    "smoke": "M25-16-overlay-v1-smoke",
+    "smoke": "overlay-v1-smoke",
     "stress": "NLE-STRESS-V1",
     "render": "NLE-STRESS-RENDER-V1",
     "ui_stress": "UI-CONTRACT-STRESS-V1"
@@ -1431,43 +1431,43 @@
     },
     {
       "measurement_id": "smoke.heap_growth",
-      "scope": "M25-16-overlay-v1-smoke",
+      "scope": "overlay-v1-smoke",
       "unit": "bytes",
       "threshold": {
         "op": "<=",
         "value": 134217728
       },
-      "evidence_id": "e2e/journeys/nleHardeningStress.spec.ts::M25-16-overlay-v1-smoke five-minute decoded playback stays within the smoke budgets"
+      "evidence_id": "e2e/journeys/nleHardeningStress.spec.ts::overlay-v1-smoke five-minute decoded playback stays within the smoke budgets"
     },
     {
       "measurement_id": "smoke.playback_advancing",
-      "scope": "M25-16-overlay-v1-smoke",
+      "scope": "overlay-v1-smoke",
       "unit": "ms",
       "threshold": {
         "op": ">=",
         "value": 300000
       },
-      "evidence_id": "e2e/journeys/nleHardeningStress.spec.ts::M25-16-overlay-v1-smoke five-minute decoded playback stays within the smoke budgets"
+      "evidence_id": "e2e/journeys/nleHardeningStress.spec.ts::overlay-v1-smoke five-minute decoded playback stays within the smoke budgets"
     },
     {
       "measurement_id": "smoke.nle_dom_nodes_max",
-      "scope": "M25-16-overlay-v1-smoke",
+      "scope": "overlay-v1-smoke",
       "unit": "count",
       "threshold": {
         "op": "<=",
         "value": 1500
       },
-      "evidence_id": "e2e/journeys/nleHardeningStress.spec.ts::M25-16-overlay-v1-smoke five-minute decoded playback stays within the smoke budgets"
+      "evidence_id": "e2e/journeys/nleHardeningStress.spec.ts::overlay-v1-smoke five-minute decoded playback stays within the smoke budgets"
     },
     {
       "measurement_id": "smoke.sidebar_commits_per_tick",
-      "scope": "M25-16-overlay-v1-smoke",
+      "scope": "overlay-v1-smoke",
       "unit": "count",
       "threshold": {
         "op": "==",
         "value": 0
       },
-      "evidence_id": "e2e/journeys/nleHardeningStress.spec.ts::M25-16-overlay-v1-smoke five-minute decoded playback stays within the smoke budgets"
+      "evidence_id": "e2e/journeys/nleHardeningStress.spec.ts::overlay-v1-smoke five-minute decoded playback stays within the smoke budgets"
     },
     {
       "measurement_id": "ui.function_switches",
@@ -1551,7 +1551,7 @@
     },
     {
       "measurement_id": "a11y.frame_step",
-      "scope": "M25-16-overlay-v1-smoke",
+      "scope": "overlay-v1-smoke",
       "unit": "frames",
       "threshold": {
         "op": "==",
@@ -1561,7 +1561,7 @@
     },
     {
       "measurement_id": "a11y.page_step",
-      "scope": "M25-16-overlay-v1-smoke",
+      "scope": "overlay-v1-smoke",
       "unit": "frames",
       "threshold": {
         "op": "==",

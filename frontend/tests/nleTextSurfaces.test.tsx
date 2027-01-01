@@ -1,7 +1,7 @@
 /**
  * The clip editor's text surfaces: the Sequence tab's rows as plates, the import status as a
  * notice, the hint step on the editor's explaining lines, the save state as a chip, and the rules
- * that draw them ( C1, C3).
+ * that draw them (C1, C3).
  */
 import { cleanup, render } from "@testing-library/react";
 import { readFileSync } from "node:fs";

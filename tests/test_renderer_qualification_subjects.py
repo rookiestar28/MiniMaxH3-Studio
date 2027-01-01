@@ -253,8 +253,8 @@ def test_a_missing_contract_has_no_fallback(
 
 
 def test_source_receipt_currentness_cannot_be_relabelled_as_public_subject() -> None:
-    from test_m25_authoring_render_jobs import _plan
-    from test_m25_authoring_render_receipts import _facts
+    from test_authoring_render_jobs import _plan
+    from test_authoring_render_receipts import _facts
 
     from comfyui_h3_context.core.authoring_render_jobs import request_for_render_plan
     from comfyui_h3_context.core.authoring_render_receipts import (

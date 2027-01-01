@@ -351,7 +351,7 @@ from dataclasses import replace
 from pathlib import Path
 
 sys.path.insert(0, str(Path.cwd() / 'tests'))
-from test_m25_authoring_render_receipts import _receipt
+from test_authoring_render_receipts import _receipt
 from comfyui_h3_context.adapters.authoring_render_store import RenderOutputStore
 from comfyui_h3_context.adapters.posix_storage_ops import PosixStorageOps
 

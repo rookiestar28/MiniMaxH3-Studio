@@ -130,7 +130,7 @@ class ExpectedRelationKind(str, Enum):
 
 
 class MissingRelationState(str, Enum):
-    """The only admitted official/agreement state after."""
+    """The only admitted official/agreement state after that stage."""
 
     MISSING = "MISSING"
 

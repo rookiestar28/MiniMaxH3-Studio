@@ -330,8 +330,8 @@ implementation.
 ## Contents
 
 - [Features](#features)
-- [Before you start](#before-you-start)
-- [Install and update](#install-and-update)
+- [Before you start](#before-you-start---click-to-expand)
+- [Install and update](#install-and-update---click-to-expand)
 - [Quick start](#quick-start)
 - [The sidebar at a glance](#the-sidebar-at-a-glance)
 - [Create a clip](#create-a-clip)
@@ -384,7 +384,7 @@ Public source and Registry packages include the test suites and their support fi
 [development and testing](docs/DEVELOPMENT.md) for environment setup and validation commands.
 
 <details>
-<summary><h2>Before you start</h2> Click to expand</summary>
+<summary><h2>Before you start - Click to expand</h2></summary>
 
 ### Requirements
 
@@ -465,7 +465,7 @@ see [opening ComfyUI from another address](docs/SECURITY_AND_PROVIDERS.md#openin
 </details>
 
 <details>
-<summary><h2>Install and update</h2> Click to expand</summary>
+<summary><h2>Install and update - Click to expand</h2></summary>
 
 ### Install
 

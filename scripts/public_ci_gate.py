@@ -31,7 +31,7 @@ EXPECTED_JOBS = Counter(
         "Hermetic browser (windows-latest)": 1,
     }
 )
-# CRITICAL: exactly this one job is advisory (, 2026-10-12). Its result is printed
+# CRITICAL: exactly this one job is advisory (2026-10-12). Its result is printed
 # for the release review but does not block publication. Adding any other job here lets
 # a real failure in that lane publish; the local Windows Full Gate remains the acceptance result.
 WINDOWS_BROWSER = "Hermetic browser (windows-latest)"

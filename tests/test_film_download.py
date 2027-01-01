@@ -21,10 +21,10 @@ from unittest.mock import patch
 import pytest
 import test_production_import as production_import
 from test_production_import import (
-    _m26_assemble_action,
-    _m26_read,
-    _m26_ready_sequence,
-    _m26_store_backed_publication,
+    _assemble_action,
+    _assembly_read,
+    _assembly_ready_sequence,
+    _assembly_store_backed_publication,
     _Materializer,
     _request,
 )
@@ -56,7 +56,7 @@ from comfyui_h3_context.core.production_workbench import (
 
 #: Captured before any test patches the module attribute the publication looks up.
 _REGISTER_ROUTES = routes_module.ensure_film_download_route_registered
-_BODY = b"bounded-m26-reconstruction-output"
+_BODY = b"bounded-reconstruction-output"
 
 
 @dataclass
@@ -100,10 +100,12 @@ def _assemble(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, routes: bool
 ) -> tuple[ProductionWorkspaceRegistry, ProductionWorkbenchProjection]:
     monkeypatch.setattr(routes_module, "ensure_film_download_route_registered", lambda: routes)
-    registry, ready, callbacks, _receipts = _m26_store_backed_publication(tmp_path, monkeypatch)
-    registry.dispatch(_m26_assemble_action(ready, "request.film.assemble"))
+    registry, ready, callbacks, _receipts = _assembly_store_backed_publication(
+        tmp_path, monkeypatch
+    )
+    registry.dispatch(_assemble_action(ready, "request.film.assemble"))
     callbacks.pop()()
-    projection = _m26_read(registry, ready)
+    projection = _assembly_read(registry, ready)
     assert projection.assembly.state == "succeeded"
     monkeypatch.setattr(subject, "_registry", lambda: registry)
     return registry, projection
@@ -233,7 +235,9 @@ def test_a_film_authority_cannot_follow_a_different_assembly(
 def test_a_projection_refuses_the_action_without_a_ready_film_row(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    _registry, ready, _callbacks, _receipts = _m26_store_backed_publication(tmp_path, monkeypatch)
+    _registry, ready, _callbacks, _receipts = _assembly_store_backed_publication(
+        tmp_path, monkeypatch
+    )
     assert all(row.segment_id is not None for row in ready.outputs)
     assert "download_film" not in ready.allowed_actions
     with pytest.raises(ProductionWorkbenchProjectionError, match="invalid_film_download"):
@@ -243,7 +247,7 @@ def test_a_projection_refuses_the_action_without_a_ready_film_row(
 async def _serve(scenario: Callable[[Any, str], Awaitable[None]]) -> None:
     web = pytest.importorskip("aiohttp.web")
     utilities = pytest.importorskip("aiohttp.test_utils")
-    from scripts.hc_09_host_seam_test_double import host_prompt_server_module
+    from scripts.host_seam_test_double import host_prompt_server_module
 
     table = web.RouteTableDef()
     with patch.dict(
@@ -587,7 +591,7 @@ def test_the_preview_of_a_removed_film_is_refused_before_any_media_process(
 ) -> None:
     web = pytest.importorskip("aiohttp.web")
     utilities = pytest.importorskip("aiohttp.test_utils")
-    from scripts.hc_09_host_seam_test_double import host_prompt_server_module
+    from scripts.host_seam_test_double import host_prompt_server_module
 
     table = web.RouteTableDef()
     with patch.dict(
@@ -679,11 +683,13 @@ def test_any_other_preview_failure_still_fails_the_assembly(
         raise AVStoreError("reconstruction_not_complete")
 
     monkeypatch.setattr(subject, "build_media_preview_source_authority", altered)
-    registry, ready, callbacks, _receipts = _m26_store_backed_publication(tmp_path, monkeypatch)
+    registry, ready, callbacks, _receipts = _assembly_store_backed_publication(
+        tmp_path, monkeypatch
+    )
 
-    registry.dispatch(_m26_assemble_action(ready, "request.film.preview-altered"))
+    registry.dispatch(_assemble_action(ready, "request.film.preview-altered"))
     callbacks.pop()()
-    assembly = _m26_read(registry, ready).assembly
+    assembly = _assembly_read(registry, ready).assembly
 
     assert assembly.state == "failed"
     assert assembly.failure_code == "assembly_publication_mismatch"
@@ -692,15 +698,15 @@ def test_any_other_preview_failure_still_fails_the_assembly(
 def test_a_second_assembly_in_the_project_refuses_the_first_film(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    build = production_import._m26_subject
+    build = production_import._assembly_subject
     built: list[Any] = []
 
     def recording(*args: Any, **kwargs: Any) -> Any:
         built.append(build(*args, **kwargs))
         return built[-1]
 
-    monkeypatch.setattr(production_import, "_m26_subject", recording)
-    execute = production_import._m26_successful_low_level_executor
+    monkeypatch.setattr(production_import, "_assembly_subject", recording)
+    execute = production_import._assembly_successful_low_level_executor
 
     def named_as_the_pipeline_names(**kwargs: object) -> Any:
         # The pipeline names its output after the transaction; this fixture has one fixed name.
@@ -717,7 +723,7 @@ def test_a_second_assembly_in_the_project_refuses_the_first_film(
         )
 
     monkeypatch.setattr(
-        production_import, "_m26_successful_low_level_executor", named_as_the_pipeline_names
+        production_import, "_assembly_successful_low_level_executor", named_as_the_pipeline_names
     )
     film = _publish(tmp_path, monkeypatch)
     context, proposal = built[0][0], built[0][1]
@@ -743,7 +749,7 @@ def test_a_second_assembly_in_the_project_refuses_the_first_film(
         expected_plan_fingerprint=imported.plan_fingerprint,
     )
     assert isinstance(authority, ProductionAutomaticPlanAuthorityV2)
-    sequence, receipts = _m26_ready_sequence(authority, artifact_store=artifacts)
+    sequence, receipts = _assembly_ready_sequence(authority, artifact_store=artifacts)
     ready = registry.replace_generation_authority(
         film.handle,
         expected_workspace_revision=imported.workspace_revision,
@@ -753,9 +759,9 @@ def test_a_second_assembly_in_the_project_refuses_the_first_film(
         artifact_receipts=receipts,
         artifact_store=artifacts,
     )
-    registry.dispatch(_m26_assemble_action(ready, "request.film.assemble-again"))
+    registry.dispatch(_assemble_action(ready, "request.film.assemble-again"))
     callbacks.pop()()
-    second = _m26_read(registry, ready)
+    second = _assembly_read(registry, ready)
     assert second.assembly.state == "succeeded"
     newest = registry._entries[film.handle].accepted_authorities.film_download
     assert newest is not None

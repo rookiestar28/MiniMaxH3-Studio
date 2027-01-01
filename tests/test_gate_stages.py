@@ -176,7 +176,9 @@ def repo(tmp_path: Path) -> Path:
         ("scripts/helper.py", "y = 2\n"),
         ("frontend/src/app.ts", "export const a = 1;\n"),
         ("pyproject.toml", "[project]\n"),
+        ("examples/sample.json", "{}\n"),
         ("docs/guide.md", "prose\n"),
+        ("README.md", "prose\n"),
         ("scripts/run_full_tests_windows.ps1", "# windows\n"),
         ("scripts/run_full_tests_linux.sh", "# linux\n"),
         ("scripts/gate_stages.py", "# table\n"),
@@ -228,15 +230,26 @@ def test_editing_frontend_source_invalidates_the_frontend_chain_and_not_backend(
 
 def test_a_file_no_narrow_stage_declares_invalidates_every_stage(repo: Path) -> None:
     """The containment for under-declared inputs. Without this, silence is the failure mode."""
-    assert "docs/guide.md" in unattributed_paths(tracked_files(repo))
+    assert "examples/sample.json" in unattributed_paths(tracked_files(repo))
 
     before = fingerprints(repo)
-    _write(repo, "docs/guide.md", "different prose\n")
+    _write(repo, "examples/sample.json", '{"changed": true}\n')
     after = fingerprints(repo)
 
     assert before, "fixture must produce fingerprints"
     for name, digest in before.items():
         assert digest != after[name], f"{name} should have been invalidated by an unattributed file"
+
+
+@pytest.mark.parametrize("document", ["README.md", "docs/guide.md"])
+def test_editing_a_public_document_keeps_every_test_result(repo: Path, document: str) -> None:
+    before = fingerprints(repo)
+    _write(repo, document, "different prose\n")
+    after = fingerprints(repo)
+
+    changed = {name for name, digest in before.items() if digest != after[name]}
+    # The scans of the whole tree look for secrets in every file, so they alone run again.
+    assert changed == {s.name for s in gate_stages.STAGES if s.inputs == WHOLE_TREE and s.cacheable}
 
 
 def test_the_catch_all_is_not_vacuous() -> None:

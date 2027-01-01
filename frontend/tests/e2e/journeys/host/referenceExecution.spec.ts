@@ -87,7 +87,7 @@ function modelFreePrompt(file: string, media: Media): Prompt {
   const program = [
     "import json,sys",
     "from pathlib import Path",
-    "from scripts.m3_08_host_e2e import build_model_free_prompt",
+    "from scripts.host_e2e import build_model_free_prompt",
     "fixture=json.loads(Path(sys.argv[1]).read_text(encoding='utf-8'))",
     "print(json.dumps(build_model_free_prompt(fixture)))",
   ].join("\n");

@@ -167,7 +167,7 @@ describe("unmounted final-output leaf", () => {
     expect(deps.client.cancel).not.toHaveBeenCalled();
   });
   it("steps the preview position itself when a page-wide hotkey cancels its native default", async () => {
-    // B-M2605-SEEK-02: ComfyUI-Easy-Use binds the arrows through hotkeys-js on `document`, which
+    // ComfyUI-Easy-Use binds the arrows through hotkeys-js on `document`, which
     // cancels the native step of every range input, so the preview seek lost its arrow keys.
     const Component = await component(),
       deps = dependencies(),

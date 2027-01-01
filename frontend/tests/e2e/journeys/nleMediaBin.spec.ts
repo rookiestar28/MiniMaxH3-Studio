@@ -118,14 +118,14 @@ test("card, range and Text controls each submit their canonical command once", a
   ]);
 });
 
-// B-M2564-10: every command disables the control that issued it while its transaction is pending,
+// every command disables the control that issued it while its transaction is pending,
 // the card's trigger included, and a menu its command closed hands focus to the timeline grid (the
 // dialog's focus keeper, `NleOverlay.tsx`). A keyboard user reaches the card's menu again once the
 // trigger is usable. The helper's keyboard path focused the trigger without waiting, and
 // `locator.focus()` -- unlike a click -- has no enabled check: inside the first command's busy
 // window the focus did nothing and Shift+F10 reached the timeline grid, so no menu opened.
 // `pendingMs` holds that window open, so the keyboard path lands in it every time.
-test("B-M2564-10: the keyboard reaches a card's menu once the previous command has settled", async ({
+test("the keyboard reaches a card's menu once the previous command has settled", async ({
   page,
 }) => {
   await routeGenericFixtureMedia(page);
@@ -201,7 +201,7 @@ test("pointer drag commits one bin insert at the accepted timeline lane", async 
   expect(commands?.[0]?.kind).toBe("insert_asset_clip");
 });
 
-// B-M2564-01: a command in flight disables the menu's items. The focused item drops focus, the
+// a command in flight disables the menu's items. The focused item drops focus, the
 // dialog's focus keeper parks it on the heading, and the bin menu's outside-focus dismissal then
 // closes a menu the user never left. The menu must hold focus itself while no item can take it
 // and hand it to its first item when the command settles. `pendingMs` holds the busy

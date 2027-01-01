@@ -18,8 +18,8 @@ from types import SimpleNamespace
 from typing import Any, cast
 
 import pytest
-from test_m25_authoring_render_process import expected_limits_verified, expected_membership
-from test_m25_render_job_leases import image_bound as image_bound
+from test_authoring_render_process import expected_limits_verified, expected_membership
+from test_render_job_leases import image_bound as image_bound
 
 from comfyui_h3_context.core.authoring_render_jobs import RenderJobLimits
 
@@ -505,7 +505,7 @@ def test_an_output_replaced_while_it_is_measured_is_refused(
 
 @contextmanager
 def _prepared_render(root: Path, bound: Any) -> Iterator[tuple[Any, Any]]:
-    from test_m25_render_job_leases import acquire
+    from test_render_job_leases import acquire
 
     from comfyui_h3_context.adapters.authoring_render_executor import prepare_render_assets
     from comfyui_h3_context.adapters.authoring_render_store import RenderOutputStore
@@ -540,8 +540,8 @@ def _with_inputs(stage: Any, prepared: Any, count: int) -> Any:
 
 def _replay_group(root: Path) -> tuple[str, ...]:
     """The arguments one replay input adds, as the graph builder writes them."""
-    from test_m25_authoring_render_graph import _sequential
-    from test_m25_render_job_leases import video_bound
+    from test_authoring_render_graph import _sequential
+    from test_render_job_leases import video_bound
 
     from comfyui_h3_context.adapters.authoring_render_graph import build_render_graph
 

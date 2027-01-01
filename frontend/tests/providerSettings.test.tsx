@@ -262,7 +262,7 @@ function renderSection(
   return { onIntent, ...utils };
 }
 
-describe("M22-06 the honest default state", () => {
+describe("the honest default state", () => {
   it("says there is nothing to select rather than showing an empty control", () => {
     renderSection(EMPTY);
     expect(screen.getByRole("status").textContent).toBe(
@@ -319,7 +319,7 @@ describe("M22-06 the honest default state", () => {
   });
 });
 
-describe("M22-06 every control reaches a backend intent", () => {
+describe("every control reaches a backend intent", () => {
   it("grants network consent without displaying repository fee ceilings", () => {
     renderSection(REMOTE);
     const disclosure = screen.getByLabelText(
@@ -514,7 +514,7 @@ describe("M22-06 every control reaches a backend intent", () => {
   });
 });
 
-describe("M22-06 the credential never lingers in the browser", () => {
+describe("the credential never lingers in the browser", () => {
   it("offers the session owner a synchronous DOM-and-state clear", () => {
     let clear: (() => void) | undefined;
     const { rerender } = render(
@@ -684,7 +684,7 @@ describe("M22-06 the credential never lingers in the browser", () => {
   });
 });
 
-describe("M22-06 the disclosure is shown before consent is given", () => {
+describe("the disclosure is shown before consent is given", () => {
   it("names the transfer boundary and the destination from the backend facts", () => {
     renderSection(REMOTE);
     const disclosure = screen.getByLabelText(
@@ -766,7 +766,7 @@ describe("M22-06 the disclosure is shown before consent is given", () => {
     });
     const { container } = renderSection(technicallyReady);
     expect(container.textContent).toContain(providerCopy("en").next.ready);
-    // B-M1605-COPY-01: the internal qualification state is not shown as copy.
+    // the internal qualification state is not shown as copy.
     expect(container.textContent).not.toContain("catalog_only");
     expect(container.textContent).toContain("not activated");
     expect(screen.queryByRole("button", { name: /optimize/i })).toBeNull();
@@ -803,7 +803,7 @@ describe("M22-06 the disclosure is shown before consent is given", () => {
   });
 });
 
-describe("M22-06 identity is rendered, not translated", () => {
+describe("identity is rendered, not translated", () => {
   it("renders the same identifiers byte-identically in all three locales", () => {
     const rendered = SUPPORTED_LOCALES.map((locale) => {
       const { container, unmount } = render(
@@ -839,7 +839,7 @@ describe("M22-06 identity is rendered, not translated", () => {
   });
 });
 
-describe("M25-21 Settings view retention", () => {
+describe("Settings view retention", () => {
   const scanned = Object.freeze({
     ...REMOTE,
     candidates: [
@@ -895,7 +895,7 @@ describe("M25-21 Settings view retention", () => {
   });
 });
 
-describe("M22-06 scan detail names candidates without offering them", () => {
+describe("scan detail names candidates without offering them", () => {
   const scanned = Object.freeze({
     ...REMOTE,
     candidates: [
@@ -936,7 +936,7 @@ describe("M22-06 scan detail names candidates without offering them", () => {
   });
 });
 
-describe("M22-11 candidate projection keeps model authority whole", () => {
+describe("candidate projection keeps model authority whole", () => {
   const filler = Array.from({ length: 24 }, (_, index) => ({
     identifier: `candidate.${index}`,
     reason: "unpinned" as const,
@@ -989,7 +989,7 @@ describe("M22-11 candidate projection keeps model authority whole", () => {
   });
 });
 
-describe("M22-06 an unobserved provider is not reported as silent", () => {
+describe("an unobserved provider is not reported as silent", () => {
   const unreachable = (observed: boolean) =>
     Object.freeze({
       ...REMOTE,
@@ -1037,7 +1037,7 @@ describe("M22-06 an unobserved provider is not reported as silent", () => {
   });
 });
 
-describe("M22-06 typed failures carry one remediation each", () => {
+describe("typed failures carry one remediation each", () => {
   it("renders the outcome from its identity and sends the user to the named control", () => {
     const failed = Object.freeze({
       ...REMOTE,
@@ -1204,7 +1204,7 @@ describe("M22-06 typed failures carry one remediation each", () => {
   });
 });
 
-describe("M22-06 the catalog covers every closed identity", () => {
+describe("the catalog covers every closed identity", () => {
   it("names every readiness state, rejection and scan reason in all three locales", () => {
     for (const locale of SUPPORTED_LOCALES) {
       const text = providerCopy(locale);
@@ -1220,7 +1220,7 @@ describe("M22-06 the catalog covers every closed identity", () => {
   });
 });
 
-describe("M22-06 the codec refuses a shape it does not recognise", () => {
+describe("the codec refuses a shape it does not recognise", () => {
   it("decodes a well-formed projection", () => {
     const decoded = decodeProviderSettingsProjection(
       JSON.parse(JSON.stringify(REMOTE)),
@@ -1444,7 +1444,7 @@ describe("M22-06 the codec refuses a shape it does not recognise", () => {
   });
 });
 
-describe("M22-06 the client treats a refusal as an answer", () => {
+describe("the client treats a refusal as an answer", () => {
   const answer = (
     status: number,
     accepted: boolean,
@@ -1522,7 +1522,7 @@ describe("M22-06 the client treats a refusal as an answer", () => {
   });
 });
 
-describe("M22-09 browser-session authority", () => {
+describe("browser-session authority", () => {
   const handle = "ps_" + "a".repeat(32);
 
   it("derives an opaque fixed-shape handle only from cryptographic bytes", () => {
@@ -1615,7 +1615,7 @@ describe("M22-09 browser-session authority", () => {
   });
 });
 
-describe("M22-06 there is exactly one settings surface", () => {
+describe("there is exactly one settings surface", () => {
   it("the provider section lives inside the existing Settings page", () => {
     const { container } = render(
       <SettingsPage
@@ -1649,7 +1649,7 @@ describe("M22-06 there is exactly one settings surface", () => {
   });
 });
 
-describe("M21-22 the provider sub-sections are disclosure rows", () => {
+describe("the provider sub-sections are disclosure rows", () => {
   const row = (container: HTMLElement, name: string) =>
     container.querySelector(`.h3s-pv-${name} > details`) as HTMLDetailsElement;
   const granted: ProviderSettingsProjection = Object.freeze({

@@ -15,7 +15,7 @@ async function openFilmstripWorkspace(page: Page, fail = false) {
   );
 }
 
-test("M25-56 replays the inherited smoke filmstrip caller and names invalid input", async ({
+test("replays the inherited smoke filmstrip caller and names invalid input", async ({
   page,
 }, testInfo) => {
   const pageErrors: string[] = [];
@@ -38,7 +38,7 @@ test("M25-56 replays the inherited smoke filmstrip caller and names invalid inpu
     (message) => message.includes("filmstrip paint input is invalid"),
   );
   const trace = {
-    schema: "M25-56D7FilmstripCallerTraceV1",
+    schema: "D7FilmstripCallerTraceV1",
     caller: "/nleShell.html?shape=smoke",
     pageErrors,
     consoleErrors,
@@ -48,11 +48,11 @@ test("M25-56 replays the inherited smoke filmstrip caller and names invalid inpu
         ? "NOT_REPRODUCED_EXACT_SMOKE_CALLER_CLEAN"
         : "RED_EXACT_SMOKE_CALLER_INVALID_FILMSTRIP_INPUT",
   };
-  await testInfo.attach("m25-56-d7-filmstrip-caller-trace", {
+  await testInfo.attach("d7-filmstrip-caller-trace", {
     contentType: "application/json",
     body: Buffer.from(JSON.stringify(trace)),
   });
-  console.log(`M25-56_D7_FILMSTRIP_CALLER=${JSON.stringify(trace)}`);
+  console.log(`D7_FILMSTRIP_CALLER=${JSON.stringify(trace)}`);
   expect(trace.caller).toBe("/nleShell.html?shape=smoke");
 });
 

@@ -38,7 +38,7 @@ const ownedReference = Object.freeze({
   anchorNodeId: "1",
   authoredWidgetNodeIds: Object.freeze([]),
 });
-// . `?video=mine` plans a film that continues the video of the Load Video node on the canvas,
+// `?video=mine` plans a film that continues the video of the Load Video node on the canvas,
 // and `?video=short` refuses that video at planning. Without the parameter the page is unchanged.
 const videoVariant = new URLSearchParams(location.search).get("video");
 // `?locale=` draws the page in one of the product's locales; without it the page is unchanged.
@@ -105,7 +105,7 @@ const engine = createManagedSequenceHarnessEngine({
   ownedProjectionFingerprint: observeOwnedGraph(canvasGraph(), ownedReference)
     .fingerprint,
 });
-//  (gates A4 and A6). `?fast=` chooses what the host answers when a managed Start asks about
+// (gates A4 and A6). `?fast=` chooses what the host answers when a managed Start asks about
 // fast generation: `on` (the stored setting is on and the plan's family can supply it), `off` (the
 // stored setting is off), `lora_missing` (on, but the Lightning LoRA is not installed) or `no_switch`
 // (on, but the template has no Lightning switch, the older pinned corpus). The setting goes through the

@@ -1483,7 +1483,7 @@ def _build_av_reconstruction_plan(
         ):
             raise AVReconstructionError("boundary_identity_mismatch")
         boundary_receipt = boundary.receipt
-        # SECURITY: cut/restart receipts do not self-bind a segment pair in ; the separate
+        # SECURITY: cut/restart receipts do not self-bind a segment pair in; the separate
         # accepted fingerprint mapping is therefore required before the process-local wrapper.
         if boundary_receipt.fingerprint != accepted_boundary_receipt_fingerprints[index]:
             raise AVReconstructionError("boundary_identity_mismatch")
@@ -1546,7 +1546,7 @@ def _build_m26_derived_av_reconstruction_plan(
 ) -> AVReconstructionPlan:
     """Mint the exact legacy executor plan for verified M26-derived inputs.
 
-    The M26 outer authority retains original artifact identities.  This embedded plan names only
+    The outer authority retains original artifact identities. This embedded plan names only
     the freshly cropped receipt/content identities so cropped bytes can never be mislabeled as an
     original generation artifact.
     """
@@ -1592,7 +1592,7 @@ def _build_m26_derived_av_reconstruction_plan(
         raise AVReconstructionError("adapter_capability_changed")
     _positive(planned_at_ms, "m26.planned_at_ms")
     native = target_profile != qualified_av_target_profile()
-    # IMPORTANT: legacy M26 normalizes every 24/32 contribution to 30/48; a native plan must pass
+    # IMPORTANT: legacy code normalizes every 24/32 contribution to 30/48; a native plan must pass
     # every exact contribution through untouched: the crop encodes the picture, the join copies
     # it, and the sound is encoded in both.
     required_operations = (
@@ -1627,7 +1627,7 @@ def _build_m26_derived_av_reconstruction_plan(
         ):
             raise AVReconstructionError("m26_derived_input_mismatch")
         operations, accounting = _assess_segment(descriptor, target_profile, capability)
-        # IMPORTANT: M26 admits a complete 24/32 contribution before normalization.  Silence,
+        # IMPORTANT: this stage admits a complete 24/32 contribution before normalization. Silence,
         # remux or any undeclared transform would hide a short/malformed source; a legacy
         # passthrough would skip the 30/48 normalization. A native plan's passthrough is exact
         # only because the accounting below forbids generated, dropped and inserted media.

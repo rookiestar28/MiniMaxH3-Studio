@@ -32,7 +32,7 @@ import {
   waitForNativeFrameStartup,
   type NativeFramePrompt,
 } from "../../host/frameModeSequence";
-import { normalizeM2508HostApiPath } from "../../host/m25_08RequestClassification";
+import { normalizeHostApiPath } from "../../host/requestClassification";
 import { createNativeCompileDiagnostics } from "../../host/nativeCompileDiagnostics";
 import {
   createOwnerCapture,
@@ -148,7 +148,7 @@ for (const row of frameSequenceRows) {
     });
     const productionResponses = new Set<Promise<void>>();
     page.on("response", (response) => {
-      const path = normalizeM2508HostApiPath(new URL(response.url()).pathname);
+      const path = normalizeHostApiPath(new URL(response.url()).pathname);
       if (
         response.request().method() === "POST" &&
         (path === MANAGED_SEQUENCE_ROUTE ||
@@ -235,7 +235,7 @@ for (const row of frameSequenceRows) {
         }
         return;
       }
-      if (normalizeM2508HostApiPath(new URL(response.url()).pathname) !== ROUTE)
+      if (normalizeHostApiPath(new URL(response.url()).pathname) !== ROUTE)
         return;
       const task = (async () => {
         const action = response.request().postDataJSON()?.action;

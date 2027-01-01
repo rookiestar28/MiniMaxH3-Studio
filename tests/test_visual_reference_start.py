@@ -12,13 +12,13 @@ from typing import Any, NoReturn, cast
 
 import pytest
 from test_frame_mode_sequence_start import frame_start_fixture
-from test_m26_03_context_materializer import _proposal
-from test_m26_04_managed_sequence_service import (
+from test_managed_sequence_service import (
     _authorization,
     _authorize_request,
     _ProductionRegistry,
     _qualification,
 )
+from test_production_context_materializer import _proposal
 from test_sequence_media_bindings import binding_wire
 from test_visual_reference_lowering import _public_registry, _publish_source
 

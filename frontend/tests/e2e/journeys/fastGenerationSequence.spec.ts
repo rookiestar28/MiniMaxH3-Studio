@@ -6,7 +6,7 @@ import {
   turboLoaderId,
 } from "../../support/fastGenerationTemplateFixture";
 
-//  gate A4, managed sequences, in the browser. The pages are the real production child resolver,
+// gate A4, managed sequences, in the browser. The pages are the real production child resolver,
 // App Mode controller and serial runner over a hermetic host: the sequence is authorized as lightning
 // at a chosen step count, each child's template carries the Lightning switch and a direct turbo loader,
 // and the queue double compiles what the controller produced. Each journey reads the compiled canvas of

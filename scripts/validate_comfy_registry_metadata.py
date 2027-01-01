@@ -76,7 +76,7 @@ STABLE_LEGACY_SCHEMA_IDS = {
 }
 PUBLIC_IDENTITY_PATHS = (
     ".github/workflows/publish.yml",
-    # IMPORTANT: prose stays outside content validation; TEST_SOP section 2 keeps it rewritable.
+    # IMPORTANT: prose stays outside content validation; the test procedure keeps it rewritable.
     "comfyui_h3_context/__init__.py",
     "governance/contracts/capability_manifest_v1.schema.json",
     "governance/contracts/contracts_v2.schema.json",
@@ -97,11 +97,11 @@ PUBLIC_IDENTITY_PATHS = (
     "frontend/buildMetadata.ts",
     "frontend/src/buildMetadata.ts",
     "pyproject.toml",
-    "scripts/m16_01_source_requalification.py",
+    "scripts/source_requalification.py",
     "scripts/roadmap_registry.py",
     "scripts/security_audit.py",
     "scripts/supply_chain_manifest.py",
-    "tests/fixtures/m16_01_source_requalification.json",
+    "tests/fixtures/source_requalification.json",
 )
 
 

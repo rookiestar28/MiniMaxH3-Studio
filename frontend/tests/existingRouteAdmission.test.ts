@@ -63,7 +63,7 @@ const rows: AppModeInputs[] = [
   },
 ];
 
-describe("M23-41 existing-route minimal compiled admission", () => {
+describe("existing-route minimal compiled admission", () => {
   it("validates only common Sidebar inputs, not existing media declarations", () => {
     expect(() => validateExistingInputs(rows[0]!)).not.toThrow();
     expect(() => validateExistingInputs(rows[1]!)).not.toThrow();
@@ -182,7 +182,7 @@ function preparedCompiledPrompt(
   return { output, workflow: {} };
 }
 
-describe("M26-03 prepared canonical prompt compiled admission", () => {
+describe("prepared canonical prompt compiled admission", () => {
   const inputs = rows[0]!;
   const lowering: ProductionCanonicalLowering = Object.freeze({
     schema: PRODUCTION_CANONICAL_LOWERING_SCHEMA,

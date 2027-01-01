@@ -1,4 +1,4 @@
-"""M7-06 compatibility, unsupported-profile, and co-installation contract tests."""
+"""compatibility, unsupported-profile, and co-installation contract tests."""
 
 from __future__ import annotations
 
@@ -31,7 +31,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SCHEMA_PATH = ROOT / "governance" / "contracts" / "compatibility_matrix_v1.schema.json"
 PACKAGE_MATRIX_PATH = ROOT / "governance" / "contracts" / "compatibility_matrix_v1.json"
 MATRIX_PATH = ROOT / "compatibility" / "compatibility_matrix_v1.json"
-SCRIPT_PATH = ROOT / "scripts" / "m7_06_compatibility.py"
+SCRIPT_PATH = ROOT / "scripts" / "compatibility.py"
 
 
 def observation_for(profile_id: str) -> CompatibilityObservation:

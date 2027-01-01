@@ -18,7 +18,7 @@ from typing import Any
 
 import pytest
 from test_clip_transition_service import Studio
-from test_m23_47_route_seam import _Headers, _ReadableContent, _Routes, _web
+from test_owned_route_edge import _Headers, _ReadableContent, _Routes, _web
 
 from comfyui_h3_context.adapters import clip_transition_service as service_module
 from comfyui_h3_context.adapters import composition_root
@@ -29,7 +29,7 @@ from comfyui_h3_context.core.clip_transition_protocol import (
     ROUTE,
     SavedOutput,
 )
-from scripts.hc_09_host_seam_test_double import host_prompt_server_module
+from scripts.host_seam_test_double import host_prompt_server_module
 
 #: Two descriptions whose words stand nowhere else in this product.
 MARKED = ("QQ-first a red kite over the harbour", "QQ-second a quiet library at dusk")

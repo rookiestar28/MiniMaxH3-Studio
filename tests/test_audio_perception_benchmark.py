@@ -19,7 +19,7 @@ from comfyui_h3_context.core import (
     build_default_audio_benchmark_plan,
     execute_audio_preprocess,
 )
-from scripts.m12_01_audio_extraction_fixture import _document, _request, run
+from scripts.audio_extraction_fixture import _document, _request, run
 
 ROOT = Path(__file__).resolve().parents[1]
 

@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import Any
 
-#: The default ComfyUI listener, and the one deployment every pre- fixture assumed.
+#: The default ComfyUI listener, and the one deployment every earlier fixture assumed.
 LOOPBACK_HOST = "127.0.0.1:8188"
 LOOPBACK_ORIGIN = "http://127.0.0.1:8188"
 LOOPBACK_SOCKNAME = ("127.0.0.1", 8188)

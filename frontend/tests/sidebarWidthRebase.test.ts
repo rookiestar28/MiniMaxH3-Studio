@@ -1,12 +1,12 @@
 // A4.5 rows (1) to (15) of amendment A4 (R-C): when the product holds the host's side panel at the
 // 704 px floor, Reka's own size for that panel must not sit below it, or the first part of a widening
-// drag is lost (the dead zone of REPORT-I126, observed by D2 and repaired by the sequence D3 proved).
+// drag is lost (the dead zone, observed by D2 and repaired by the sequence D3 proved).
 //
 // Reka's own size is invisible to the DOM-write rows of sidebarWidth.test.ts, which is why the defect
 // passed every row that ran. These rows pin the product's side of the contract with stubbed geometry
 // and a recording model of Reka's mouse registry; the host row stays the proof of Reka's side.
 //
-// A5 (REPLY-1108, REPLY-1109) adds rows (16) to (20) and rewrites the second row (6) from "per value" to "per key".
+// A5 adds rows (16) to (20) and rewrites the second row (6) from "per value" to "per key".
 // Window 5 showed the gap of the rows above: the model had no host restore on a container resize, and no row asked
 // where Reka's size ends, so row (6) pinned "one sequence per value" while the page's host restored the start value
 // once and left the panel in the dead zone. The model now has `restoreOnContainerResize` (the host's `usePanelSizing`
@@ -49,7 +49,7 @@ type HostOptions = {
    * host started at, one microtask later, before the controller's scheduled apply.
    */
   restoreOnContainerResize?: boolean;
-  /** Something outside R-C restores the start size after each drag ends (F1 of REPLY-1104: the ping-pong). */
+  /** Something outside R-C restores the start size after each drag ends (F1: the ping-pong). */
   restoreOnRelease?: boolean;
 };
 
@@ -653,7 +653,7 @@ describe("R-C: the host splitter's own layout meets the 704 px floor", () => {
     const [down, move, up] = mice(seen) as [Seen, Seen, Seen];
     // No pointer event of any kind: Reka reads infinite coordinates for them.
     expect(seen.every((event) => !event.type.startsWith("pointer"))).toBe(true);
-    // The init members are D3's probe exactly (planner, REPLY to REPORT-I135): D3 is the only evidence that
+    // The init members are D3's probe exactly (planner, REPLY): D3 is the only evidence that
     // Reka honours these events, so any other member would make it evidence for a different sequence.
     // D3: bubbles, cancelable and composed true, `view: window`, button 0, `buttons` 1, 1, 0, one `clientY`.
     const handleBox = host.handle.getBoundingClientRect();
@@ -876,7 +876,7 @@ describe("R-C: the host splitter's own layout meets the 704 px floor", () => {
   });
 
   it("(6) the caps hold per key: at one group width a host that restores a value after each sequence gets one sequence per value, and a trusted mouseup ends the cycle", async () => {
-    // F1 (planner, REPLY-1104), as amended by A5 (REPLY-1108). Something outside R-C restores Reka's size after each
+    // F1 (planner), as amended by A5. Something outside R-C restores Reka's size after each
     // sequence. The counters used to start again at every change of the observed value, so two alternating values were
     // not bounded at all; they are kept per key now, the pair (observed value, group width in whole px). This row holds
     // the group width fixed, so a key is a value here and the bound is the one F1 asked for.
@@ -1455,7 +1455,7 @@ describe("R-C: the host splitter's own layout meets the 704 px floor", () => {
       expect(sequencesIn(seen)).toBe(1);
     });
 
-    // (21) A6, RED on `9d198ec0`. The shape of window 6 on 1.61.7 (REPORT-I148), read from the host's own source and the
+    // (21) A6, RED on `9d198ec0`. The shape of window 6 on 1.61.7, read from the host's own source and the
     // width diagnostic of window 3: opening a sidebar tab flips the host's side toolbar from its floating to its connected
     // style, and the toolbar's `max-width` (`SideToolbar.vue`: `transition-[max-width,...] duration-300 ease-in-out`,
     // 48 px to 56 px) animates for 300 ms. The splitter group is its flex sibling, so the group narrows by the same 8 px

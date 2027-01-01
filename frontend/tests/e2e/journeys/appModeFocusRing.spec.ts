@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "../fixtures/h3Page";
 
-// Master plan D12 (planner ruling REPLY-2201): every button of the App Mode form draws the sidebar's
+// Master plan D12: every button of the App Mode form draws the sidebar's
 // accent focus ring, at 3:1 or more against the surface around it, when the keyboard focuses it.
 // Without the rule these buttons fall back to the browser's own ring.
 

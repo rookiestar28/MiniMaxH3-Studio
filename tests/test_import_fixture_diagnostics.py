@@ -4,7 +4,7 @@ import pytest
 
 from comfyui_h3_context.adapters.authoring_fonts import _ERROR_CODES as FONT_ERROR_CODES
 from comfyui_h3_context.adapters.comfyui_authoring_workspace import AuthoringWorkbenchError
-from scripts.m25_16_import_fixture import unexpected_reply
+from scripts.import_fixture import unexpected_reply
 
 
 def test_typed_bootstrap_code_is_preserved() -> None:

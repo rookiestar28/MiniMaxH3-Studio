@@ -26,7 +26,7 @@ import {
 import { OFFICIAL_ASSET_MANIFEST } from "../src/host/officialAssetResolution";
 
 /**
- *  phase 2. Two kinds of row live here on purpose.
+ * phase 2. Two kinds of row live here on purpose.
  *
  * The synthetic fixtures reproduce the two serialized shapes the pinned
  * templates use, so the rules are asserted on every machine. The real-bytes rows
@@ -523,7 +523,7 @@ function i2vaTemplateWithVisibleSizeBranch(): Json {
   return workflow;
 }
 
-describe("M17-20 template materialization", () => {
+describe("template materialization", () => {
   it("does not carry a second conditioning node into the template", () => {
     // The shipped Base Assistant subgraph contains its own
     // `MiniMaxH3ImageToVideo`; splicing that package would leave two anchors on
@@ -1469,7 +1469,7 @@ describe("prepared I2VA orphan selector", () => {
 });
 
 describe.runIf(corpusPresent)(
-  "M17-20 splice against the pinned template bytes",
+  "splice against the pinned template bytes",
   () => {
     it.each([
       ["video_minimax_h3_t2v", "t2va", true],
@@ -1562,93 +1562,213 @@ describe.runIf(corpusPresent)(
   },
 );
 
-describe.runIf(corpusPresent)(
-  "M17-20 media binding on the pinned bytes",
-  () => {
-    const loaderOf = (workflow: Json, id: number | undefined): Json =>
-      nodes(workflow).find((node) => Number(node.id) === id)!;
+describe.runIf(corpusPresent)("media binding on the pinned bytes", () => {
+  const loaderOf = (workflow: Json, id: number | undefined): Json =>
+    nodes(workflow).find((node) => Number(node.id) === id)!;
 
-    const inputLink = (workflow: Json, nodeId: number, name: string): Link => {
-      const node = nodes(workflow).find(
-        (entry) => Number(entry.id) === nodeId,
-      )!;
-      const input = (node.inputs as Json[]).find(
-        (entry) => entry.name === name,
-      )!;
-      return links(workflow).find((link) => link[0] === input.link)!;
-    };
+  const inputLink = (workflow: Json, nodeId: number, name: string): Link => {
+    const node = nodes(workflow).find((entry) => Number(entry.id) === nodeId)!;
+    const input = (node.inputs as Json[]).find((entry) => entry.name === name)!;
+    return links(workflow).find((link) => link[0] === input.link)!;
+  };
 
-    it("materializes t2va from the t2v bytes and binds no frame at all", () => {
-      // The two bases share a subgraph definition and an anchor family, so the
-      // only thing that separates them is whether a LoadImage reaches the promoted
-      // `first_frame`. Materializing t2va from the i2v bytes would ship a
-      // text-to-video request with the template's sample photograph wired into it.
-      expect(MODE_TEMPLATE.t2va).toBe("video_minimax_h3_t2v");
-      expect(MODE_TEMPLATE.i2va).toBe("video_minimax_h3_i2v");
-      expect(MODE_TEMPLATE.l2va).toBe("video_minimax_h3_i2v");
+  it("materializes t2va from the t2v bytes and binds no frame at all", () => {
+    // The two bases share a subgraph definition and an anchor family, so the
+    // only thing that separates them is whether a LoadImage reaches the promoted
+    // `first_frame`. Materializing t2va from the i2v bytes would ship a
+    // text-to-video request with the template's sample photograph wired into it.
+    expect(MODE_TEMPLATE.t2va).toBe("video_minimax_h3_t2v");
+    expect(MODE_TEMPLATE.i2va).toBe("video_minimax_h3_i2v");
+    expect(MODE_TEMPLATE.l2va).toBe("video_minimax_h3_i2v");
 
-      const result = spliceContextPipeline(
-        pinned(MODE_TEMPLATE.t2va!),
-        OPTIONS,
-      );
-      expect(result.mediaNodeIds).toEqual({
-        referenceImages: [],
-        referenceVideos: [],
-        referenceAudios: [],
-      });
-      expect(
-        nodes(result.workflow).some((node) => node.type === "LoadImage"),
-      ).toBe(false);
-      expect(
-        nodes(result.workflow).some(
-          (node) =>
-            node.type === "comfyui_h3_context.H3Context.ReferenceRegistry",
-        ),
-      ).toBe(false);
+    const result = spliceContextPipeline(pinned(MODE_TEMPLATE.t2va!), OPTIONS);
+    expect(result.mediaNodeIds).toEqual({
+      referenceImages: [],
+      referenceVideos: [],
+      referenceAudios: [],
     });
+    expect(
+      nodes(result.workflow).some((node) => node.type === "LoadImage"),
+    ).toBe(false);
+    expect(
+      nodes(result.workflow).some(
+        (node) =>
+          node.type === "comfyui_h3_context.H3Context.ReferenceRegistry",
+      ),
+    ).toBe(false);
+  });
 
-    it("moves the chosen image onto the template's own loader for i2va", () => {
-      const result = spliceContextPipeline(pinned(MODE_TEMPLATE.i2va!), {
-        ...OPTIONS,
-        taskMode: "i2va",
-        media: {
-          firstFrame: {
-            type: "LoadImage",
-            widgetValues: ["chosen.png", "image"],
-          },
+  it("moves the chosen image onto the template's own loader for i2va", () => {
+    const result = spliceContextPipeline(pinned(MODE_TEMPLATE.i2va!), {
+      ...OPTIONS,
+      taskMode: "i2va",
+      media: {
+        firstFrame: {
+          type: "LoadImage",
+          widgetValues: ["chosen.png", "image"],
         },
+      },
+    });
+    // The template ships exactly one LoadImage. Reusing it keeps one visible
+    // image node on the canvas instead of leaving a sample beside the choice.
+    const loaders = nodes(result.workflow).filter(
+      (node) => node.type === "LoadImage",
+    );
+    expect(loaders).toHaveLength(1);
+    expect(loaders[0]!.widgets_values).toEqual(["chosen.png", "image"]);
+    expect(Number(loaders[0]!.id)).toBe(result.mediaNodeIds.firstFrame);
+
+    const edge = inputLink(result.workflow, result.anchorNodeId, "first_frame");
+    expect(edge[1]).toBe(result.mediaNodeIds.firstFrame);
+    expect(edge[5]).toBe("IMAGE");
+    expect(result.mediaNodeIds.lastFrame).toBeUndefined();
+
+    const registry = nodes(result.workflow).find(
+      (node) => node.type === "comfyui_h3_context.H3Context.ReferenceRegistry",
+    )!;
+    expect((registry.inputs as Json[]).map((input) => input.name)).toEqual([
+      "first_frame",
+    ]);
+    expect(
+      inputLink(result.workflow, Number(registry.id), "first_frame").slice(
+        1,
+        3,
+      ),
+    ).toEqual(edge.slice(1, 3));
+    const plan = nodes(result.workflow).find(
+      (node) => node.type === "comfyui_h3_context.H3Context.Plan",
+    )!;
+    expect(
+      inputLink(result.workflow, Number(plan.id), "reference_registry").slice(
+        1,
+        3,
+      ),
+    ).toEqual([Number(registry.id), 0]);
+  });
+
+  it("keeps the published default when the caller chose nothing", () => {
+    // D2: an unresolved input is answered on the visible canvas widget, so the
+    // template's own value has to survive materialization untouched.
+    const template = pinned(MODE_TEMPLATE.i2va!);
+    const shipped = nodes(template).find((node) => node.type === "LoadImage")!;
+    const result = spliceContextPipeline(template, {
+      ...OPTIONS,
+      taskMode: "i2va",
+    });
+    expect(
+      loaderOf(result.workflow, result.mediaNodeIds.firstFrame).widgets_values,
+    ).toEqual(shipped.widgets_values);
+  });
+
+  it("rewires the single loader to last_frame for l2va", () => {
+    const result = spliceContextPipeline(pinned(MODE_TEMPLATE.l2va!), {
+      ...OPTIONS,
+      taskMode: "l2va",
+      media: {
+        lastFrame: { type: "LoadImage", widgetValues: ["tail.png", "image"] },
+      },
+    });
+    expect(result.mediaNodeIds.firstFrame).toBeUndefined();
+    const edge = inputLink(result.workflow, result.anchorNodeId, "last_frame");
+    expect(edge[1]).toBe(result.mediaNodeIds.lastFrame);
+
+    const registry = nodes(result.workflow).find(
+      (node) => node.type === "comfyui_h3_context.H3Context.ReferenceRegistry",
+    )!;
+    expect((registry.inputs as Json[]).map((input) => input.name)).toEqual([
+      "last_frame",
+    ]);
+    expect(
+      inputLink(result.workflow, Number(registry.id), "last_frame").slice(1, 3),
+    ).toEqual(edge.slice(1, 3));
+
+    // `first_frame` must be genuinely unbound, not merely pointing elsewhere.
+    const anchor = nodes(result.workflow).find(
+      (node) => Number(node.id) === result.anchorNodeId,
+    )!;
+    const first = (anchor.inputs as Json[]).find(
+      (input) => input.name === "first_frame",
+    )!;
+    expect(first.link).toBeNull();
+  });
+
+  it("adds the second loader fl2va needs and leaves no orphan behind", () => {
+    const result = spliceContextPipeline(pinned(MODE_TEMPLATE.fl2va!), {
+      ...OPTIONS,
+      taskMode: "fl2va",
+      media: {
+        firstFrame: {
+          type: "LoadImage",
+          widgetValues: ["head.png", "image"],
+        },
+        lastFrame: { type: "LoadImage", widgetValues: ["tail.png", "image"] },
+      },
+    });
+    const loaders = nodes(result.workflow).filter(
+      (node) => node.type === "LoadImage",
+    );
+    expect(loaders).toHaveLength(2);
+    expect(
+      loaders.map((node) => (node.widgets_values as unknown[])[0]).sort(),
+    ).toEqual(["head.png", "tail.png"]);
+    expect(
+      inputLink(result.workflow, result.anchorNodeId, "first_frame")[1],
+    ).toBe(result.mediaNodeIds.firstFrame);
+    expect(
+      inputLink(result.workflow, result.anchorNodeId, "last_frame")[1],
+    ).toBe(result.mediaNodeIds.lastFrame);
+    const registry = nodes(result.workflow).find(
+      (node) => node.type === "comfyui_h3_context.H3Context.ReferenceRegistry",
+    )!;
+    expect((registry.inputs as Json[]).map((input) => input.name)).toEqual([
+      "first_frame",
+      "last_frame",
+    ]);
+    for (const role of ["first_frame", "last_frame"] as const) {
+      expect(
+        inputLink(result.workflow, Number(registry.id), role).slice(1, 3),
+      ).toEqual(
+        inputLink(result.workflow, result.anchorNodeId, role).slice(1, 3),
+      );
+    }
+  });
+
+  it.each(["i2va", "l2va", "fl2va"] as const)(
+    "feeds the %s frame registry into Context Plan exactly once",
+    (taskMode) => {
+      const result = spliceContextPipeline(pinned(MODE_TEMPLATE[taskMode]!), {
+        ...OPTIONS,
+        taskMode,
+        media:
+          taskMode === "i2va"
+            ? {
+                firstFrame: {
+                  type: "LoadImage",
+                  widgetValues: ["head.png", "image"],
+                },
+              }
+            : taskMode === "l2va"
+              ? {
+                  lastFrame: {
+                    type: "LoadImage",
+                    widgetValues: ["tail.png", "image"],
+                  },
+                }
+              : {
+                  firstFrame: {
+                    type: "LoadImage",
+                    widgetValues: ["head.png", "image"],
+                  },
+                  lastFrame: {
+                    type: "LoadImage",
+                    widgetValues: ["tail.png", "image"],
+                  },
+                },
       });
-      // The template ships exactly one LoadImage. Reusing it keeps one visible
-      // image node on the canvas instead of leaving a sample beside the choice.
-      const loaders = nodes(result.workflow).filter(
-        (node) => node.type === "LoadImage",
-      );
-      expect(loaders).toHaveLength(1);
-      expect(loaders[0]!.widgets_values).toEqual(["chosen.png", "image"]);
-      expect(Number(loaders[0]!.id)).toBe(result.mediaNodeIds.firstFrame);
-
-      const edge = inputLink(
-        result.workflow,
-        result.anchorNodeId,
-        "first_frame",
-      );
-      expect(edge[1]).toBe(result.mediaNodeIds.firstFrame);
-      expect(edge[5]).toBe("IMAGE");
-      expect(result.mediaNodeIds.lastFrame).toBeUndefined();
-
       const registry = nodes(result.workflow).find(
         (node) =>
           node.type === "comfyui_h3_context.H3Context.ReferenceRegistry",
       )!;
-      expect((registry.inputs as Json[]).map((input) => input.name)).toEqual([
-        "first_frame",
-      ]);
-      expect(
-        inputLink(result.workflow, Number(registry.id), "first_frame").slice(
-          1,
-          3,
-        ),
-      ).toEqual(edge.slice(1, 3));
       const plan = nodes(result.workflow).find(
         (node) => node.type === "comfyui_h3_context.H3Context.Plan",
       )!;
@@ -1658,290 +1778,141 @@ describe.runIf(corpusPresent)(
           3,
         ),
       ).toEqual([Number(registry.id), 0]);
-    });
+    },
+  );
 
-    it("keeps the published default when the caller chose nothing", () => {
-      // D2: an unresolved input is answered on the visible canvas widget, so the
-      // template's own value has to survive materialization untouched.
-      const template = pinned(MODE_TEMPLATE.i2va!);
-      const shipped = nodes(template).find(
-        (node) => node.type === "LoadImage",
-      )!;
-      const result = spliceContextPipeline(template, {
-        ...OPTIONS,
-        taskMode: "i2va",
-      });
-      expect(
-        loaderOf(result.workflow, result.mediaNodeIds.firstFrame)
-          .widgets_values,
-      ).toEqual(shipped.widgets_values);
+  it("carries the reference set through the registry and the anchor alike", () => {
+    const result = spliceContextPipeline(pinned(MODE_TEMPLATE.ref2va!), {
+      ...OPTIONS,
+      taskMode: "ref2va",
+      media: {
+        referenceImages: [
+          { type: "LoadImage", widgetValues: ["ref-a.png", "image"] },
+        ],
+        referenceVideos: [{ type: "LoadVideo", widgetValues: ["clip.mp4"] }],
+        referenceAudios: [{ type: "LoadAudio", widgetValues: ["score.wav"] }],
+      },
     });
+    // The template ships two sample LoadImage nodes; one selected image means one
+    // survives and one is discarded, so the visible graph matches the request.
+    expect(
+      nodes(result.workflow).filter((node) => node.type === "LoadImage"),
+    ).toHaveLength(1);
+    expect(result.mediaNodeIds.referenceImages).toHaveLength(1);
+    expect(result.mediaNodeIds.referenceVideos).toHaveLength(1);
+    expect(result.mediaNodeIds.referenceAudios).toHaveLength(1);
 
-    it("rewires the single loader to last_frame for l2va", () => {
-      const result = spliceContextPipeline(pinned(MODE_TEMPLATE.l2va!), {
-        ...OPTIONS,
-        taskMode: "l2va",
-        media: {
-          lastFrame: { type: "LoadImage", widgetValues: ["tail.png", "image"] },
-        },
-      });
-      expect(result.mediaNodeIds.firstFrame).toBeUndefined();
-      const edge = inputLink(
+    const registry = nodes(result.workflow).find(
+      (node) => node.type === "comfyui_h3_context.H3Context.ReferenceRegistry",
+    )!;
+    // The registry owns canonical reference identity, so it must see exactly the
+    // same media the anchor does -- through the autogrow socket names the host
+    // serializes, not the group names the API prompt uses.
+    //
+    // that includes the reference video's own soundtrack. It used to
+    // reach the anchor without reaching the registry, so the registry derived
+    // no `ref_video_audio_*` binding for a graph that carried one.
+    expect((registry.inputs as Json[]).map((input) => input.name)).toEqual([
+      "images.image0",
+      "videos.video0",
+      "paired_audios.paired_audio0",
+      "audios.audio0",
+    ]);
+    expect(
+      inputLink(result.workflow, Number(registry.id), "images.image0")[1],
+    ).toBe(result.mediaNodeIds.referenceImages[0]);
+
+    // A reference video reaches the anchor as decomposed frames plus audio, and
+    // reaches the registry as the video itself.
+    const components = nodes(result.workflow).find(
+      (node) => node.type === "GetVideoComponents",
+    )!;
+    expect(inputLink(result.workflow, Number(components.id), "video")[1]).toBe(
+      result.mediaNodeIds.referenceVideos[0],
+    );
+    expect(
+      inputLink(
         result.workflow,
         result.anchorNodeId,
-        "last_frame",
-      );
-      expect(edge[1]).toBe(result.mediaNodeIds.lastFrame);
-
-      const registry = nodes(result.workflow).find(
-        (node) =>
-          node.type === "comfyui_h3_context.H3Context.ReferenceRegistry",
-      )!;
-      expect((registry.inputs as Json[]).map((input) => input.name)).toEqual([
-        "last_frame",
-      ]);
-      expect(
-        inputLink(result.workflow, Number(registry.id), "last_frame").slice(
-          1,
-          3,
-        ),
-      ).toEqual(edge.slice(1, 3));
-
-      // `first_frame` must be genuinely unbound, not merely pointing elsewhere.
-      const anchor = nodes(result.workflow).find(
-        (node) => Number(node.id) === result.anchorNodeId,
-      )!;
-      const first = (anchor.inputs as Json[]).find(
-        (input) => input.name === "first_frame",
-      )!;
-      expect(first.link).toBeNull();
-    });
-
-    it("adds the second loader fl2va needs and leaves no orphan behind", () => {
-      const result = spliceContextPipeline(pinned(MODE_TEMPLATE.fl2va!), {
-        ...OPTIONS,
-        taskMode: "fl2va",
-        media: {
-          firstFrame: {
-            type: "LoadImage",
-            widgetValues: ["head.png", "image"],
-          },
-          lastFrame: { type: "LoadImage", widgetValues: ["tail.png", "image"] },
-        },
-      });
-      const loaders = nodes(result.workflow).filter(
-        (node) => node.type === "LoadImage",
-      );
-      expect(loaders).toHaveLength(2);
-      expect(
-        loaders.map((node) => (node.widgets_values as unknown[])[0]).sort(),
-      ).toEqual(["head.png", "tail.png"]);
-      expect(
-        inputLink(result.workflow, result.anchorNodeId, "first_frame")[1],
-      ).toBe(result.mediaNodeIds.firstFrame);
-      expect(
-        inputLink(result.workflow, result.anchorNodeId, "last_frame")[1],
-      ).toBe(result.mediaNodeIds.lastFrame);
-      const registry = nodes(result.workflow).find(
-        (node) =>
-          node.type === "comfyui_h3_context.H3Context.ReferenceRegistry",
-      )!;
-      expect((registry.inputs as Json[]).map((input) => input.name)).toEqual([
-        "first_frame",
-        "last_frame",
-      ]);
-      for (const role of ["first_frame", "last_frame"] as const) {
-        expect(
-          inputLink(result.workflow, Number(registry.id), role).slice(1, 3),
-        ).toEqual(
-          inputLink(result.workflow, result.anchorNodeId, role).slice(1, 3),
-        );
-      }
-    });
-
-    it.each(["i2va", "l2va", "fl2va"] as const)(
-      "feeds the %s frame registry into Context Plan exactly once",
-      (taskMode) => {
-        const result = spliceContextPipeline(pinned(MODE_TEMPLATE[taskMode]!), {
-          ...OPTIONS,
-          taskMode,
-          media:
-            taskMode === "i2va"
-              ? {
-                  firstFrame: {
-                    type: "LoadImage",
-                    widgetValues: ["head.png", "image"],
-                  },
-                }
-              : taskMode === "l2va"
-                ? {
-                    lastFrame: {
-                      type: "LoadImage",
-                      widgetValues: ["tail.png", "image"],
-                    },
-                  }
-                : {
-                    firstFrame: {
-                      type: "LoadImage",
-                      widgetValues: ["head.png", "image"],
-                    },
-                    lastFrame: {
-                      type: "LoadImage",
-                      widgetValues: ["tail.png", "image"],
-                    },
-                  },
-        });
-        const registry = nodes(result.workflow).find(
-          (node) =>
-            node.type === "comfyui_h3_context.H3Context.ReferenceRegistry",
-        )!;
-        const plan = nodes(result.workflow).find(
-          (node) => node.type === "comfyui_h3_context.H3Context.Plan",
-        )!;
-        expect(
-          inputLink(
-            result.workflow,
-            Number(plan.id),
-            "reference_registry",
-          ).slice(1, 3),
-        ).toEqual([Number(registry.id), 0]);
-      },
-    );
-
-    it("carries the reference set through the registry and the anchor alike", () => {
-      const result = spliceContextPipeline(pinned(MODE_TEMPLATE.ref2va!), {
-        ...OPTIONS,
-        taskMode: "ref2va",
-        media: {
-          referenceImages: [
-            { type: "LoadImage", widgetValues: ["ref-a.png", "image"] },
-          ],
-          referenceVideos: [{ type: "LoadVideo", widgetValues: ["clip.mp4"] }],
-          referenceAudios: [{ type: "LoadAudio", widgetValues: ["score.wav"] }],
-        },
-      });
-      // The template ships two sample LoadImage nodes; one selected image means one
-      // survives and one is discarded, so the visible graph matches the request.
-      expect(
-        nodes(result.workflow).filter((node) => node.type === "LoadImage"),
-      ).toHaveLength(1);
-      expect(result.mediaNodeIds.referenceImages).toHaveLength(1);
-      expect(result.mediaNodeIds.referenceVideos).toHaveLength(1);
-      expect(result.mediaNodeIds.referenceAudios).toHaveLength(1);
-
-      const registry = nodes(result.workflow).find(
-        (node) =>
-          node.type === "comfyui_h3_context.H3Context.ReferenceRegistry",
-      )!;
-      // The registry owns canonical reference identity, so it must see exactly the
-      // same media the anchor does -- through the autogrow socket names the host
-      // serializes, not the group names the API prompt uses.
-      //
-      // that includes the reference video's own soundtrack. It used to
-      // reach the anchor without reaching the registry, so the registry derived
-      // no `ref_video_audio_*` binding for a graph that carried one.
-      expect((registry.inputs as Json[]).map((input) => input.name)).toEqual([
-        "images.image0",
-        "videos.video0",
-        "paired_audios.paired_audio0",
-        "audios.audio0",
-      ]);
-      expect(
-        inputLink(result.workflow, Number(registry.id), "images.image0")[1],
-      ).toBe(result.mediaNodeIds.referenceImages[0]);
-
-      // A reference video reaches the anchor as decomposed frames plus audio, and
-      // reaches the registry as the video itself.
-      const components = nodes(result.workflow).find(
-        (node) => node.type === "GetVideoComponents",
-      )!;
-      expect(
-        inputLink(result.workflow, Number(components.id), "video")[1],
-      ).toBe(result.mediaNodeIds.referenceVideos[0]);
-      expect(
-        inputLink(
-          result.workflow,
-          result.anchorNodeId,
-          "ref_videos.ref_video_0",
-        )[1],
-      ).toBe(Number(components.id));
-      expect(
-        inputLink(
-          result.workflow,
-          result.anchorNodeId,
-          "ref_video_audios.ref_video_audio_0",
-        ),
-      ).toEqual([
-        expect.any(Number),
-        Number(components.id),
-        1,
+        "ref_videos.ref_video_0",
+      )[1],
+    ).toBe(Number(components.id));
+    expect(
+      inputLink(
+        result.workflow,
         result.anchorNodeId,
-        expect.any(Number),
-        "AUDIO",
-      ]);
-    });
+        "ref_video_audios.ref_video_audio_0",
+      ),
+    ).toEqual([
+      expect.any(Number),
+      Number(components.id),
+      1,
+      result.anchorNodeId,
+      expect.any(Number),
+      "AUDIO",
+    ]);
+  });
 
-    it("grows the anchor's autogrow group past the sockets the template declared", () => {
-      const images = Array.from({ length: 5 }, (_unused, index) => ({
-        type: "LoadImage",
-        widgetValues: [`ref-${index}.png`, "image"],
-      }));
-      const result = spliceContextPipeline(pinned(MODE_TEMPLATE.ref2va!), {
+  it("grows the anchor's autogrow group past the sockets the template declared", () => {
+    const images = Array.from({ length: 5 }, (_unused, index) => ({
+      type: "LoadImage",
+      widgetValues: [`ref-${index}.png`, "image"],
+    }));
+    const result = spliceContextPipeline(pinned(MODE_TEMPLATE.ref2va!), {
+      ...OPTIONS,
+      taskMode: "ref2va",
+      media: { referenceImages: images },
+    });
+    expect(result.mediaNodeIds.referenceImages).toHaveLength(5);
+    const anchor = nodes(result.workflow).find(
+      (node) => Number(node.id) === result.anchorNodeId,
+    )!;
+    const bound = (anchor.inputs as Json[]).filter(
+      (input) =>
+        String(input.name).startsWith("ref_images.") && input.link !== null,
+    );
+    expect(bound).toHaveLength(5);
+  });
+
+  it("refuses a reference set larger than the registry admits", () => {
+    expect(() =>
+      spliceContextPipeline(pinned(MODE_TEMPLATE.ref2va!), {
         ...OPTIONS,
         taskMode: "ref2va",
-        media: { referenceImages: images },
+        media: {
+          referenceImages: Array.from({ length: 10 }, () => ({
+            type: "LoadImage",
+            widgetValues: ["x.png", "image"],
+          })),
+        },
+      }),
+    ).toThrow(TemplateSpliceError);
+  });
+
+  it("leaves no dangling link after any media rebind", () => {
+    for (const taskMode of ["t2va", "i2va", "l2va", "fl2va", "ref2va"]) {
+      const result = spliceContextPipeline(pinned(MODE_TEMPLATE[taskMode]!), {
+        ...OPTIONS,
+        taskMode,
       });
-      expect(result.mediaNodeIds.referenceImages).toHaveLength(5);
-      const anchor = nodes(result.workflow).find(
-        (node) => Number(node.id) === result.anchorNodeId,
-      )!;
-      const bound = (anchor.inputs as Json[]).filter(
-        (input) =>
-          String(input.name).startsWith("ref_images.") && input.link !== null,
+      const present = new Set(
+        nodes(result.workflow).map((node) => Number(node.id)),
       );
-      expect(bound).toHaveLength(5);
-    });
-
-    it("refuses a reference set larger than the registry admits", () => {
-      expect(() =>
-        spliceContextPipeline(pinned(MODE_TEMPLATE.ref2va!), {
-          ...OPTIONS,
-          taskMode: "ref2va",
-          media: {
-            referenceImages: Array.from({ length: 10 }, () => ({
-              type: "LoadImage",
-              widgetValues: ["x.png", "image"],
-            })),
-          },
-        }),
-      ).toThrow(TemplateSpliceError);
-    });
-
-    it("leaves no dangling link after any media rebind", () => {
-      for (const taskMode of ["t2va", "i2va", "l2va", "fl2va", "ref2va"]) {
-        const result = spliceContextPipeline(pinned(MODE_TEMPLATE[taskMode]!), {
-          ...OPTIONS,
-          taskMode,
-        });
-        const present = new Set(
-          nodes(result.workflow).map((node) => Number(node.id)),
-        );
-        for (const link of links(result.workflow)) {
-          expect(present.has(link[1])).toBe(true);
-          expect(present.has(link[3])).toBe(true);
-        }
-        // Every declared input link must resolve to a link that exists.
-        const ids = new Set(links(result.workflow).map((link) => link[0]));
-        for (const node of nodes(result.workflow))
-          for (const input of (node.inputs as Json[] | undefined) ?? [])
-            if (typeof input.link === "number")
-              expect(ids.has(input.link)).toBe(true);
+      for (const link of links(result.workflow)) {
+        expect(present.has(link[1])).toBe(true);
+        expect(present.has(link[3])).toBe(true);
       }
-    });
-  },
-);
+      // Every declared input link must resolve to a link that exists.
+      const ids = new Set(links(result.workflow).map((link) => link[0]));
+      for (const node of nodes(result.workflow))
+        for (const input of (node.inputs as Json[] | undefined) ?? [])
+          if (typeof input.link === "number")
+            expect(ids.has(input.link)).toBe(true);
+    }
+  });
+});
 
-describe("M17-20 D5 the sink writes where the run says it writes", () => {
+describe("D5 the sink writes where the run says it writes", () => {
   const options = {
     taskMode: "t2va",
     userIntent: "A red kite crosses the sky.",

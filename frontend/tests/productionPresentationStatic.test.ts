@@ -8,13 +8,13 @@ const css = readFileSync(join(process.cwd(), "src/styles/tokens.css"), "utf8");
 // removed, and a raw-text scan would report the fix as the defect.
 const declarations = css.replace(/\/\*[\s\S]*?\*\//g, "");
 
-describe("M17-12 frozen industrial presentation", () => {
+describe("frozen industrial presentation", () => {
   it("contains the exact dark/light palette and pairwise page identities", () => {
-    //  superseded the neutral ladder and identity hues under the
+    // superseded the neutral ladder and identity hues under the
     // user-accepted visual direction of 2026-08-18. The guard is unchanged in
     // kind -- an exact literal list plus the three page identities -- and pins
     // the new values; the contrast of every pair is audited separately in
-    // tests/m21_03VisualSystem.test.ts.
+    // tests/sidebarVisualSystem.test.ts.
     for (const literal of [
       "#17181b",
       "#f5f5f7",
@@ -37,7 +37,7 @@ describe("M17-12 frozen industrial presentation", () => {
   });
 
   it("freezes disjoint container boundaries and accessibility fallbacks", () => {
-    //  AC-01 removed the >= 641px two-column page grid, so that boundary
+    // AC-01 removed the >= 641px two-column page grid, so that boundary
     // is gone with it. The rest stay disjoint, and the absence is asserted
     // rather than left as a silently shorter list.
     for (const boundary of [
@@ -61,7 +61,7 @@ describe("M17-12 frozen industrial presentation", () => {
   it("keeps Production proposal rows vertical, bounded and directly operable", () => {
     expect(css).toMatch(/\.h3p-pr\s*\{[^}]*display:\s*grid;[^}]*gap:\s*8px;/s);
     expect(css).toMatch(/\.h3p-pr\s*>\s*li\s*\{[^}]*min-width:\s*0;/s);
-    // Changed assertions (; OWNER-360): the keys take the control height, board 05's.
+    // Changed assertions: the keys take the control height, board 05's.
     expect(css).toMatch(
       /\.h3p-pr button[^}]*min-height:\s*var\(--h3-control-height\);/s,
     );
@@ -95,7 +95,7 @@ describe("M17-12 frozen industrial presentation", () => {
   });
 });
 
-describe("M17-21 presentation redesign", () => {
+describe("presentation redesign", () => {
   it("resolves every custom property it references", () => {
     const defined = new Set(
       [...css.matchAll(/(--[a-z0-9-]+)\s*:/g)].map((match) => match[1]),
@@ -117,7 +117,7 @@ describe("M17-21 presentation redesign", () => {
   });
 
   it("publishes one button variant vocabulary for every page", () => {
-    //  reduced four treatments to three (AC--06). `quiet` rendered
+    // reduced four treatments to three (AC--06). `quiet` rendered
     // as a second kind of secondary beside the bare default, so it was removed
     // rather than redefined; the default now carries the secondary material.
     for (const variant of ["primary", "danger"])
@@ -128,7 +128,7 @@ describe("M17-21 presentation redesign", () => {
   });
 
   it("reserves the fault signal for destructive and failed affordances", () => {
-    //  split the two jobs the one warm value used to hold. The page
+    // split the two jobs the one warm value used to hold. The page
     // identity stays on `--h3-signal-orange`; the danger *state* becomes its own
     // audited tone, so a failed affordance no longer reads as "this is the
     // Production page". The invariant protected is unchanged and now
@@ -160,7 +160,7 @@ describe("M17-21 presentation redesign", () => {
         new RegExp(`\\.h3p-c\\[data-tone="${tone}"\\]\\s*\\{`),
       );
     expect(css).toMatch(/\.h3p-kv\s*>\s*div\s*\{[^}]*display:\s*grid;/s);
-    //  order 6 replaced the dashed empty box -- which mimicked a
+    // order 6 replaced the dashed empty box -- which mimicked a
     // disabled input -- with one quiet receding line, so the rule is gone
     // with its markup rather than left as unreachable CSS.
     expect(css).not.toContain(".h3p-e {");
@@ -170,7 +170,7 @@ describe("M17-21 presentation redesign", () => {
   });
 });
 
-describe("M17-22 host theme binding", () => {
+describe("host theme binding", () => {
   const lightSelector =
     ':root:not([data-theme]) .h3c[data-h3-host-theme="light"]';
   const lightBlock = css.slice(
@@ -326,7 +326,7 @@ describe("M17-22 host theme binding", () => {
   });
 });
 
-describe("M17-23 bounded segment presentation", () => {
+describe("bounded segment presentation", () => {
   it("bounds the segment region's height and lets it scroll", () => {
     // Windowing bounds elements, not pixels. A card is 203.5px at the 704px
     // product floor, so even a 32-card page is about 6 800px of column and the
@@ -368,7 +368,7 @@ describe("M17-23 bounded segment presentation", () => {
   });
 });
 
-describe("M21-17 action group headings", () => {
+describe("action group headings", () => {
   it("shares one heading column across the four rows, wider for Latin than for Han", () => {
     // The groups are interleaved with other content, so they cannot share a grid track; the one
     // token is what keeps the four headings on one x. 7.5rem holds "Compose from Context" at 11 px,
@@ -390,7 +390,7 @@ describe("M21-17 action group headings", () => {
   });
 
   it("no longer flows the groups inline", () => {
-    //  order 5 flowed the three groups in one row; board 05 stacks each under its heading.
+    // order 5 flowed the three groups in one row; board 05 stacks each under its heading.
     expect(declarations).not.toMatch(
       /\.h3p-l\s+\.h3p-a\s*\{[^}]*flex:\s*1 1 auto/,
     );

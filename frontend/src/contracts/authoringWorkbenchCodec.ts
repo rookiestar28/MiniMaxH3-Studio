@@ -1,5 +1,5 @@
-// the authoring-workbench wire codec. The backend domains ( reference set,
-//  timeline) stay canonical: this codec validates structure and internal consistency,
+// the authoring-workbench wire codec. The backend domains (reference set,
+// timeline) stay canonical: this codec validates structure and internal consistency,
 // and never recomputes a label, pairing, capacity or geometry rule — restating any of them
 // here would recreate the second authority the chain exists to prevent.
 
@@ -229,7 +229,7 @@ export function decodeAuthoringRefusal(value: unknown): string | undefined {
   }
   return record.code;
 }
-// The one frozen availability producer identity ( metadata); the backend
+// The one frozen availability producer identity (metadata); the backend
 // refuses any other value at its wire, and this constant is the only place the
 // frontend spells it.
 export const AUTHORING_AVAILABILITY_PRODUCER =

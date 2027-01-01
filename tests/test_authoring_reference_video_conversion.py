@@ -23,12 +23,12 @@ from unittest.mock import Mock
 
 import pytest
 from media_pin_fixture import semantic_media_pin
-from test_m25_75_generation_profile import _accepted_pin
-from test_m25_authoring_initialization import action, initialize
-from test_m25_authoring_video_facts import _probe_wire, _wire_with_video_ticks
-from test_m25_render_planner import _snapshot_wire
-from test_m25_render_source_currentness import TYPE_AUTHORITY, _file_video
+from test_authoring_initialization import action, initialize
+from test_authoring_video_facts import _probe_wire, _wire_with_video_ticks
+from test_derivative_encoder_settings import _accepted_pin
 from test_project_document import document_wire
+from test_render_planner import _snapshot_wire
+from test_render_source_currentness import TYPE_AUTHORITY, _file_video
 
 from comfyui_h3_context.adapters import authoring_render_source as render_source
 from comfyui_h3_context.adapters import authoring_source_binding as source_binding

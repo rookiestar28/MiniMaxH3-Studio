@@ -18,7 +18,7 @@ export type WaveformPaintAsset = Readonly<{
 
 export type WaveformPaintInput = Readonly<{
   asset: WaveformPaintAsset;
-  /** The timeline's rate: `clip.durationFrames` counts output frames at it (B-M2564-03). */
+  /** The timeline's rate: `clip.durationFrames` counts output frames at it. */
   outputFrameRate: Readonly<{ num: number; den: number }>;
   clip: Readonly<{ sourceStartFrame: number; durationFrames: number }>;
   bounds: Readonly<{ x: number; y: number; width: number; height: number }>;
@@ -88,7 +88,7 @@ function traceWaveformPaintCall(
 }
 
 /**
- * IMPORTANT (B-M2564-03): the source tick at an x inside the clip, by the core's audio rule
+ * IMPORTANT: the source tick at an x inside the clip, by the core's audio rule
  * (`semantic_conformance_expect._audio_windows`): the start landmark's pts plus the elapsed output
  * time converted into the source's time base. `sourceStartFrame` is a source identity and the
  * position is output time; walking the landmark table by output frames, as this painter once

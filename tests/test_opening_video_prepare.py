@@ -7,7 +7,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 
 import pytest
-from test_m26_04_managed_sequence_service import _fp
+from test_managed_sequence_service import _fp
 from test_opening_video_start import (
     LOCATOR,
     _Claimant,

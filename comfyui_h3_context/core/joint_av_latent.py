@@ -48,7 +48,7 @@ MAX_JOINT_AV_LATENT_TTL_MILLISECONDS = 30 * 24 * 60 * 60 * 1_000
 MAX_JOINT_AV_LATENT_PAYLOAD_BYTES = 2 * 1024 * 1024 * 1024
 MAX_JOINT_AV_LATENT_DIMENSION = 1_000_000
 
-#: Measured layout pins ( `joint_av_latent_descriptor`, `descriptor_measured_live`).
+#: Measured layout pins (`joint_av_latent_descriptor`, `descriptor_measured_live`).
 #: The pinned source allocates video `[B, 24, T, H/16, W/16]` and audio `[B, 32, 2, T40]`;
 #: the two domains do not share a rank.  A shape that does not carry these axes is not a
 #: value this family measured, whatever produced it.

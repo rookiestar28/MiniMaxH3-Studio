@@ -336,11 +336,11 @@ export function NleTimelineTracks({
                 }
                 aria-label={text.inspector.operations.roll_edit}
                 disabled={!draftable}
-                // IMPORTANT (, A62-4): under a fine pointer the 24 px roll target sits in
+                // IMPORTANT (A62-4): under a fine pointer the 24 px roll target sits in
                 // the lower half of the row, so the clip centres and the upper part of the
                 // 8 px grips on both sides of the cut stay their own targets. A coarse pointer
                 // keeps the centred 44 px target and the neighbour rule above.
-                // IMPORTANT (B-M2562-07): these buttons are positioned in the rows container,
+                // IMPORTANT: these buttons are positioned in the rows container,
                 // whose origin is the grid's left edge, not a lane's. Their x is the timeline x
                 // (header + lead-in + frame) with the pointer-dependent header width; the lane x
                 // drew every target one header width left of its cut.

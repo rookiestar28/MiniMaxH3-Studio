@@ -31,9 +31,9 @@ test("exact host registers, renders, updates, destroys, and stays network-local"
   const phaseSix = await runRegistrationPhaseSix(phaseFive);
   const phaseSeven = await runRegistrationPhaseSeven(phaseSix);
   // prettier-ignore
-  const { hostUrl, m23I2vaInputLocator, m23RealI2vaAuthorized, m23RealI2vaHostPython, m23RuntimeFailureAuthorized, m22ReadOnlyComposition, repositoryRoot, officialAssetManifest, candidateBackendMode, candidateBundle, candidateBackendRuntime, CANDIDATE_BUNDLE_RESOURCE_PATH, expectedCoInstallSidebarIds, repositoryUrl, candidateInjectionStates, candidateBundleResourceUrl, candidateInjectionCount, assertCandidateBundleInjection, setSupportedH3Language, HOST_PERSISTENCE_KEY_FAMILY, HOST_PERSISTENCE_SENTINEL_VALUE, layoutMatrix, layoutStateContracts, layoutStateCriteria, layoutDiagnostic, assertLayoutMeasurement, SAMPLE_AUTHORIZED, SAMPLE_UNET, SAMPLE_CLIP, instrumentHostGraphLoads, hostGraphLoads, resetHostGraphLoads, hostWorkflowAuthorityReceipt, supportedHostQueueCounts, monitorManagedRouteResponses, appModeQueueDiagnostic, waitForAppModeQueue, privateDiagnosticLeakReceipt, waitForHostGraphSettled, openH3AppModeTab, readVisibleGraph, subgraphNodes, compiledLoaderAssets, hostAssetResolutionReceipt, expectCompleteHostAssetResolution, watchHostExecution, sampleProgress, awaitHostExecution, reportedArtifactNames, preflightRealI2vaEnvironment, inspectRealI2vaArtifactUnsafe, inspectRealI2vaArtifact, monitorH3Network, monitorCandidateInitiatorNetwork, waitForH3Registration, beginSettledH3InteractionPhase, expectCandidateInteractionNetworkLocal, captureM17CanonicalIdentity } = phaseSeven.shared;
+  const { hostUrl, i2vaInputLocator, realI2vaAuthorized, realI2vaHostPython, runtimeFailureAuthorized, readOnlyComposition, repositoryRoot, officialAssetManifest, candidateBackendMode, candidateBundle, candidateBackendRuntime, CANDIDATE_BUNDLE_RESOURCE_PATH, expectedCoInstallSidebarIds, repositoryUrl, candidateInjectionStates, candidateBundleResourceUrl, candidateInjectionCount, assertCandidateBundleInjection, setSupportedH3Language, HOST_PERSISTENCE_KEY_FAMILY, HOST_PERSISTENCE_SENTINEL_VALUE, layoutMatrix, layoutStateContracts, layoutStateCriteria, layoutDiagnostic, assertLayoutMeasurement, SAMPLE_AUTHORIZED, SAMPLE_UNET, SAMPLE_CLIP, instrumentHostGraphLoads, hostGraphLoads, resetHostGraphLoads, hostWorkflowAuthorityReceipt, supportedHostQueueCounts, monitorManagedRouteResponses, appModeQueueDiagnostic, waitForAppModeQueue, privateDiagnosticLeakReceipt, waitForHostGraphSettled, openH3AppModeTab, readVisibleGraph, subgraphNodes, compiledLoaderAssets, hostAssetResolutionReceipt, expectCompleteHostAssetResolution, watchHostExecution, sampleProgress, awaitHostExecution, reportedArtifactNames, preflightRealI2vaEnvironment, inspectRealI2vaArtifactUnsafe, inspectRealI2vaArtifact, monitorH3Network, monitorCandidateInitiatorNetwork, waitForH3Registration, beginSettledH3InteractionPhase, expectCandidateInteractionNetworkLocal, captureCanonicalIdentity } = phaseSeven.shared;
   // prettier-ignore
-  const { allowedOrigin, networkAttribution, candidateNetworkAttribution, captureInteractionNetworkPhase, interactionErrors, initialInjectionCount, initialStorageKeys, registryEvidence, coInstallDefinitions, workflowTemplateDialog, appModeContainer, shellStatus, awaitAppModePhase, visualDirectory, snapshotHostStorage, snapshotHostPersistence, seedHostPersistenceSentinel, originalHostPersistence, initialHostStorage, hostPersistenceBefore, storageSentinelDigest, hostPersistenceBeforeDigest, snapshotHostOwner, layoutEvidence, captureManifest, visualPhase, candidateIdentity, hostReportPath, captureSettledScreenshot, applyLayoutCell, captureLayoutMatrix, projectedWorkspace, resetLayoutMatrixPresentation, networkAfterLayoutFixturePrep, cancelAction, preCancellationGraph, cancellationReason, cancellationReceipt, appModeQueueRequests, appModeNetworkShapes, appModeResponseShapes, appModeExecutedShapes, layoutTaskMode, layoutDuration, appModeEntry, appModePromptTypes, appModeGraph, metadata, githubLink, metadataStyles, networkAfterAppModeStart, fixture, prompt, executionPrompt, networkAfterDirectGraphLoad, response, responseBody, promptId, executionReceipt, projectionInventory, graphBeforeSetupEdit, executedBeforeSetupEdit, networkBeforeSetupEdit, networkAfterSetupEdit, networkAfterDirectPromptProjection, networkAfterProjectedLayoutMatrix, initialWorkspace, promptEditor, initialStageResponse, initialStageResult, initialStageBody, initialStageProjection, staleResponse, downloadEvent, download, downloadPath, transferText, transfer, networkAfterWorkspaceActions, appModePrompt, appModeResponse, appModeParity, repeatedPrompt, repeatedActionRequest, repeatedActionBody, networkAfterDirectProjection, subgraph, subgraphPrompt, subgraphDebug, subgraphResponse, executionParity, networkAfterSubgraphProjection, repeatedSetupLauncherCount, projectedPrompt, projectedReason, m17CanonicalIdentityBeforeLocale, performanceBeforeDestroy, m17CanonicalIdentityBeforeClose, ordinaryRefreshBeforeClose, restoredOwners, ownerRestored, selectedPageAfterProjectedRemount, ordinaryRefreshAfterReopen } = phaseSeven;
+  const { allowedOrigin, networkAttribution, candidateNetworkAttribution, captureInteractionNetworkPhase, interactionErrors, initialInjectionCount, initialStorageKeys, registryEvidence, coInstallDefinitions, workflowTemplateDialog, appModeContainer, shellStatus, awaitAppModePhase, visualDirectory, snapshotHostStorage, snapshotHostPersistence, seedHostPersistenceSentinel, originalHostPersistence, initialHostStorage, hostPersistenceBefore, storageSentinelDigest, hostPersistenceBeforeDigest, snapshotHostOwner, layoutEvidence, captureManifest, visualPhase, candidateIdentity, hostReportPath, captureSettledScreenshot, applyLayoutCell, captureLayoutMatrix, projectedWorkspace, resetLayoutMatrixPresentation, networkAfterLayoutFixturePrep, cancelAction, preCancellationGraph, cancellationReason, cancellationReceipt, appModeQueueRequests, appModeNetworkShapes, appModeResponseShapes, appModeExecutedShapes, layoutTaskMode, layoutDuration, appModeEntry, appModePromptTypes, appModeGraph, metadata, githubLink, metadataStyles, networkAfterAppModeStart, fixture, prompt, executionPrompt, networkAfterDirectGraphLoad, response, responseBody, promptId, executionReceipt, projectionInventory, graphBeforeSetupEdit, executedBeforeSetupEdit, networkBeforeSetupEdit, networkAfterSetupEdit, networkAfterDirectPromptProjection, networkAfterProjectedLayoutMatrix, initialWorkspace, promptEditor, initialStageResponse, initialStageResult, initialStageBody, initialStageProjection, staleResponse, downloadEvent, download, downloadPath, transferText, transfer, networkAfterWorkspaceActions, appModePrompt, appModeResponse, appModeParity, repeatedPrompt, repeatedActionRequest, repeatedActionBody, networkAfterDirectProjection, subgraph, subgraphPrompt, subgraphDebug, subgraphResponse, executionParity, networkAfterSubgraphProjection, repeatedSetupLauncherCount, projectedPrompt, projectedReason, canonicalIdentityBeforeLocale, performanceBeforeDestroy, canonicalIdentityBeforeClose, ordinaryRefreshBeforeClose, restoredOwners, ownerRestored, selectedPageAfterProjectedRemount, ordinaryRefreshAfterReopen } = phaseSeven;
   const coalescingProbe = await page.evaluate(async () => {
     const app = (window as unknown as { comfyAPI: { app: { app: any } } })
       .comfyAPI.app.app;
@@ -128,7 +128,7 @@ test("exact host registers, renders, updates, destroys, and stays network-local"
       { cause: error },
     );
   }
-  // Reconciled by : the decision copy for a canvas that already holds
+  // Reconciled by that stage: the decision copy for a canvas that already holds
   // nodes is the keep-or-replace sentence; the retired copy said "ambiguous".
   await expect(
     page.getByText("This canvas contains nodes", { exact: false }),
@@ -217,7 +217,7 @@ test("exact host registers, renders, updates, destroys, and stays network-local"
   const nativeIntent = appModeContainer.getByRole("textbox", {
     name: "Any good ideas?",
   });
-  await nativeIntent.fill("M17 native preference remount draft");
+  await nativeIntent.fill("native preference remount draft");
   await nativeIntent.focus();
   const nativeRefreshBeforeClose = await page.evaluate(() => {
     const app = (window as unknown as { comfyAPI: { app: { app: any } } })
@@ -232,7 +232,7 @@ test("exact host registers, renders, updates, destroys, and stays network-local"
     return extension.h3PerformanceReceipt().refresh_count;
   });
   const nativeCanonicalIdentityBeforeClose =
-    await captureM17CanonicalIdentity(page);
+    await captureCanonicalIdentity(page);
   await page.evaluate(() => {
     const app = (window as unknown as { comfyAPI: { app: { app: any } } })
       .comfyAPI.app.app;
@@ -249,7 +249,7 @@ test("exact host registers, renders, updates, destroys, and stays network-local"
   });
   await expect(
     appModeContainer.getByRole("textbox", { name: "Any good ideas?" }),
-  ).toHaveValue("M17 native preference remount draft");
+  ).toHaveValue("native preference remount draft");
   await expect(
     appModeContainer.locator('[data-h3-focus-key="app-intent"]'),
   ).toBeFocused();
@@ -276,22 +276,22 @@ test("exact host registers, renders, updates, destroys, and stays network-local"
     return extension.h3PerformanceReceipt().refresh_count;
   });
   expect(nativeRefreshAfterReopen - nativeRefreshBeforeClose).toBe(1);
-  expect(await captureM17CanonicalIdentity(page)).toEqual(
+  expect(await captureCanonicalIdentity(page)).toEqual(
     nativeCanonicalIdentityBeforeClose,
   );
   expect(
     await page.evaluate(() => {
       const runtime = window as unknown as {
         comfyAPI: { api: { api: { queuePrompt: Function } } };
-        __h3M17OriginalQueuePrompt?: Function;
-        __h3M17QueueCount?: number;
+        __h3ShellOriginalQueuePrompt?: Function;
+        __h3ShellQueueCount?: number;
       };
-      const count = runtime.__h3M17QueueCount ?? 0;
-      if (runtime.__h3M17OriginalQueuePrompt !== undefined)
+      const count = runtime.__h3ShellQueueCount ?? 0;
+      if (runtime.__h3ShellOriginalQueuePrompt !== undefined)
         runtime.comfyAPI.api.api.queuePrompt =
-          runtime.__h3M17OriginalQueuePrompt;
-      runtime.__h3M17OriginalQueuePrompt = undefined;
-      runtime.__h3M17QueueCount = undefined;
+          runtime.__h3ShellOriginalQueuePrompt;
+      runtime.__h3ShellOriginalQueuePrompt = undefined;
+      runtime.__h3ShellQueueCount = undefined;
       return count;
     }),
   ).toBe(0);

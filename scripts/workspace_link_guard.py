@@ -27,7 +27,7 @@ Modes::
     python scripts/workspace_link_guard.py check [ROOT]
     python scripts/workspace_link_guard.py remove-worktree PATH [--force] [--dry-run]
 
-``check`` is the gate stage and exits non-zero when an escaping link exists. Items, ;
+``check`` is the gate stage and exits non-zero when an escaping link exists. Items ;
  removed the shell hop, the global prune and every attribute change on shared files.
 """
 

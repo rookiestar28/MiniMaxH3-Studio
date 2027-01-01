@@ -217,7 +217,7 @@ class ProductShellNodeTests(unittest.TestCase):
         self.assertEqual(workspace["report_fingerprint"], result[1].report_fingerprint)
         self.assertEqual(workspace["correlation"], result[1].correlation.to_wire())
 
-    def test_optional_m17_authority_emits_one_correlated_transparency_payload(self) -> None:
+    def test_optional_proposal_authority_emits_one_correlated_transparency_payload(self) -> None:
         report = _report()
         wiring = build_native_h3_wiring(report)
         plan = RecomputePlan(

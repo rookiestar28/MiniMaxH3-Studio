@@ -4,7 +4,7 @@ import {
 } from "../src/components/plainReasons";
 import { sidebarCopy } from "../src/i18n/catalog";
 
-// B-M1605-SEQ-02: a start refused before any parent sequence exists must not poison the page
+// a start refused before any parent sequence exists must not poison the page
 // session. The runner marks itself started before its first request, so reusing that runner for
 // the next explicit Generate answered `already_started` until the page was reloaded.
 
@@ -104,7 +104,7 @@ function parentResult(
   });
 }
 
-describe("B-M1605-SEQ-02 managed serial restart", () => {
+describe("managed serial restart", () => {
   it.each(["sequence_media_changed", "sequence_media_unavailable"] as const)(
     "keeps the bounded AppMode failure %s in the session",
     async (code) => {
@@ -524,7 +524,7 @@ describe("managed serial compile reporting", () => {
   );
 });
 
-// . A refused Start leaves an authorized parent. The sidebar reads a fresh qualification
+// A refused Start leaves an authorized parent. The sidebar reads a fresh qualification
 // before every Start, so whatever the user repaired, the same runner could not start it again.
 describe("a Start refused after authorize, then repaired and started again", () => {
   const opening = (fingerprint: string) => ({

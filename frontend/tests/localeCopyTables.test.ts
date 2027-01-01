@@ -23,7 +23,7 @@ import {
  * source, hold 169 keys between them, and were guarded by author discipline
  * alone. This closes that gap.
  */
-describe("M17-26 copy-table locale parity", () => {
+describe("copy-table locale parity", () => {
   it("registers every locale table that exists in source", () => {
     const discovered = discoverLocaleTableFiles();
     const registered = [
@@ -70,7 +70,7 @@ describe("M17-26 copy-table locale parity", () => {
   });
 });
 
-describe("M17-26 parity comparator", () => {
+describe("parity comparator", () => {
   const locales = ["en", "zh-TW", "zh-CN"] as const;
   const complete = {
     en: { a: "A", nested: { b: "B" } },
@@ -126,7 +126,7 @@ describe("M17-26 parity comparator", () => {
   });
 });
 
-describe("M17-26 copy-table reader", () => {
+describe("copy-table reader", () => {
   it("reads literals, nesting, arrays and prettier string continuations", () => {
     const parsed = parseCopyTable(
       [

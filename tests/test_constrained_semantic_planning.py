@@ -268,7 +268,7 @@ def test_schema_fixture_is_closed_and_wire_bound() -> None:
     result = parse_semantic_proposal(_request(), _document(_request()))
     assert len(json.dumps(result.to_wire(), ensure_ascii=True).encode()) < 262_144
     fixture = json.loads(
-        (ROOT / "tests" / "fixtures" / "m13_08_constrained_semantic_planning.json").read_text(
+        (ROOT / "tests" / "fixtures" / "constrained_semantic_planning.json").read_text(
             encoding="utf-8"
         )
     )

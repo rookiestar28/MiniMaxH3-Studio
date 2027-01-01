@@ -1,4 +1,4 @@
-// compact icon actions for crowded planning rows. Each action is an icon tile (: on a
+// compact icon actions for crowded planning rows. Each action is an icon tile (on a
 // shared column grid that fills the row) whose accessible name is the full label; its concrete
 // description appears in one tooltip above the group on pointer hover (also over an unavailable
 // action) and on keyboard focus.
@@ -60,7 +60,7 @@ export type NleIconName =
   | "zoomIn"
   | "more"
   | "rebase"
-  //  redesign glyphs: drawn for this repository on the same 24-unit grid and stroke.
+  // redesign glyphs: drawn for this repository on the same 24-unit grid and stroke.
   | "close"
   | "check"
   | "warning"
@@ -154,7 +154,7 @@ export function NleIconGroup({
   >(null);
   const tipRef = useRef<HTMLDivElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  // IMPORTANT (B-M2561-07): the description is pointer-transparent (D-4, tokens.css: a tip over
+  // IMPORTANT: the description is pointer-transparent (D-4, tokens.css: a tip over
   // the ruler must not take the seek click after a toolbar click), so hit testing cannot tell that
   // the pointer rests on it or on the bridge above the row, and leaving the group used to hide it
   // halfway there. Resting is decided by geometry: a mouse or pen leaving the group into the box
@@ -495,7 +495,7 @@ function NleIconButtonView({
 export const NleIconButton = memo(NleIconButtonView);
 
 /**
- *  (plan 7.4): a tile that wraps a file input, the workspace import. The label keeps its
+ * (plan 7.4): a tile that wraps a file input, the workspace import. The label keeps its
  * text, hidden, so the input is still named by it, and the input stays the focus target. It shares
  * the group's description like an icon button: pointer hover on the slot, keyboard focus on the
  * input.
@@ -617,7 +617,7 @@ const PATHS: Record<NleIconName, readonly string[]> = {
   confirm: ["m5 12 5 5 9-10"],
   // return arrow: keep the workspace.
   keep: ["M9 14 4 9l5-5", "M4 9h10a6 6 0 0 1 0 12h-3"],
-  //  transport: the five monitor controls.
+  // transport: the five monitor controls.
   play: ["M8 5.5 19 12 8 18.5v-13Z"],
   pause: ["M9 5v14M15 5v14"],
   stepBack: ["M6 5v14", "M18 5.5 8 12l10 6.5v-13Z"],

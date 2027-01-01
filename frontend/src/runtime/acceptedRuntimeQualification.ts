@@ -12,9 +12,9 @@
 // precisely so a fabricated payload cannot recreate an `available` disposition. Refreshing the
 // receipt requires a new accepted -style qualification run and a new pinned fingerprint.
 //
-//  moved the runtime visual-compositor profile to `canvas2d_ladder_v2`, which changes
+// moved the runtime visual-compositor profile to `canvas2d_ladder_v2`, which changes
 // `RUNTIME_PROFILE_FINGERPRINT` and so the receipt that binds it. The values below come from a
-// fresh execution of `scripts/_runtime_qualification.mjs` against that profile (45 measured
+// fresh execution of `scripts/runtime_qualification.mjs` against that profile (45 measured
 // rows, stable subject, the same accepted browser/corpus identity and the same owner,
 // pending-operation, cancel, teardown and heap limits). Copying a changed fingerprint into the
 // previous receipt would not have been execution.

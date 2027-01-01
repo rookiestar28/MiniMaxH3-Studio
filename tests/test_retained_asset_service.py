@@ -13,7 +13,7 @@ from types import ModuleType, SimpleNamespace
 from typing import Any, NoReturn, cast
 
 import pytest
-from test_m25_29_production_authoring_import import _qualified_test_adapter
+from test_production_authoring_import import _qualified_test_adapter
 from test_retained_asset_source import OWNER, ready_claim
 
 from comfyui_h3_context.adapters.av_reconstruction_media import QualifiedAVMediaAdapter
@@ -380,7 +380,7 @@ def test_nonuniform_frame_timing_is_restorable_but_never_guessed_for_preview(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    import test_m25_29_production_authoring_import as fixtures
+    import test_production_authoring_import as fixtures
 
     uniform = fixtures._video_probe_wire
 

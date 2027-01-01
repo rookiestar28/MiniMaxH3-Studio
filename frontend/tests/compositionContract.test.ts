@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import fixture from "../../tests/fixtures/m25_10_composition_contract_v1.json";
+import fixture from "../../tests/fixtures/composition_contract_v1.json";
 import {
   BLOCKER_CODES,
   NLE_OPERATION_IDS,
@@ -58,7 +58,7 @@ function resolvedSceneWire(): Record<string, unknown> {
   };
 }
 
-describe("M25-10 public composition contract", () => {
+describe("public composition contract", () => {
   it.each(["present_bound", "absent", "unavailable"])(
     "admits measured %s overlay facts without rewriting their identity",
     (disposition) => {
@@ -177,7 +177,7 @@ describe("M25-10 public composition contract", () => {
     );
   });
 
-  it("admits the exact M25-09 CFR source clock without widening output rationals", () => {
+  it("admits the exact CFR source clock without widening output rationals", () => {
     const wire = snapshotWire();
     const asset = (wire.assets as Array<Record<string, unknown>>)[0]!;
     asset.source_time_base = { num: 1, den: 12_288 };

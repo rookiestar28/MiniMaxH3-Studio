@@ -1,4 +1,4 @@
-"""M6-02 bounded audio-analysis contracts without media or ASR runtimes."""
+"""bounded audio-analysis contracts without media or ASR runtimes."""
 
 from __future__ import annotations
 
@@ -568,7 +568,9 @@ class AudioAnalysisTests(unittest.TestCase):
             )
         )
         fixture = json.loads(
-            (ROOT / "tests" / "fixtures" / "m6_audio_analysis.json").read_text(encoding="utf-8")
+            (ROOT / "tests" / "fixtures" / "full_reference_audio_analysis.json").read_text(
+                encoding="utf-8"
+            )
         )
         self.assertEqual(fixture["schema"], AUDIO_ANALYSIS_SCHEMA)
         self.assertNotIn("bytes", json.dumps(fixture).casefold())

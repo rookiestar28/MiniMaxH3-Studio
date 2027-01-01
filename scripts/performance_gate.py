@@ -1,4 +1,4 @@
-"""Run the bounded, offline M15 performance qualification gate."""
+"""Run the bounded, offline performance qualification gate."""
 
 from __future__ import annotations
 

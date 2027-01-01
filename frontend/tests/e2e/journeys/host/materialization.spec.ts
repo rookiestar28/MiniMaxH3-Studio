@@ -29,10 +29,10 @@ import { CANDIDATE_BACKEND_HOST_ROOT_ENV, CANDIDATE_BUNDLE_PATH_ENV, CANDIDATE_B
 import { diffGraphSurroundings, type SurroundingsDiffReport, } from "../../../support/surroundingsDiff";
 
 // prettier-ignore
-import { hostUrl, m23I2vaInputLocator, m23RealI2vaAuthorized, m23RealI2vaHostPython, m23RuntimeFailureAuthorized, m22ReadOnlyComposition, repositoryRoot, officialAssetManifest, candidateBackendMode, candidateBundle, candidateBackendRuntime, CANDIDATE_BUNDLE_RESOURCE_PATH, expectedCoInstallSidebarIds, repositoryUrl, candidateInjectionStates, candidateBundleResourceUrl, candidateInjectionCount, assertCandidateBundleInjection, monitorH3Network, monitorCandidateInitiatorNetwork, waitForH3Registration, beginSettledH3InteractionPhase, expectCandidateInteractionNetworkLocal, captureM17CanonicalIdentity, setSupportedH3Language, HOST_PERSISTENCE_KEY_FAMILY, HOST_PERSISTENCE_SENTINEL_VALUE, layoutMatrix, layoutStateContracts, layoutStateCriteria, layoutDiagnostic, assertLayoutMeasurement, SAMPLE_AUTHORIZED, SAMPLE_UNET, SAMPLE_CLIP, instrumentHostGraphLoads, hostGraphLoads, resetHostGraphLoads, hostWorkflowAuthorityReceipt, supportedHostQueueCounts, monitorManagedRouteResponses, appModeQueueDiagnostic, waitForAppModeQueue, privateDiagnosticLeakReceipt, waitForHostGraphSettled, openH3AppModeTab, readVisibleGraph, subgraphNodes, compiledLoaderAssets, hostAssetResolutionReceipt, expectCompleteHostAssetResolution, watchHostExecution, sampleProgress, awaitHostExecution, reportedArtifactNames, preflightRealI2vaEnvironment, inspectRealI2vaArtifactUnsafe, inspectRealI2vaArtifact, type HostOfficialAssetManifest, type CandidateInjectionState, type FrontendPerformanceReceipt, type LayoutState, type AppModePhase, type LayoutGridKind, type LayoutVariant, type LayoutPlacement, type LayoutWidthMode, type LayoutLocale, type LayoutTheme, type LayoutLifecycle, type HostPersistenceSnapshot, type LayoutCaptureEvidence, type LayoutEvidenceJoin, type LayoutEvidenceRow, type LayoutCell, type LayoutStateContract, type LayoutRect, type LayoutOwnerStyle, type LayoutControlGeometry, type LayoutNavigationTab, type LayoutHeaderGeometry, type LayoutFocusTargetKind, type LayoutMeasurement, type SerializedGraph, type ManagedRouteReceipt, type HostAssetResolutionReceipt, type SampleProgress, type RealI2vaArtifactMetadata, type RealI2vaEnvironment, } from "../../host/environment";
+import { hostUrl, i2vaInputLocator, realI2vaAuthorized, realI2vaHostPython, runtimeFailureAuthorized, readOnlyComposition, repositoryRoot, officialAssetManifest, candidateBackendMode, candidateBundle, candidateBackendRuntime, CANDIDATE_BUNDLE_RESOURCE_PATH, expectedCoInstallSidebarIds, repositoryUrl, candidateInjectionStates, candidateBundleResourceUrl, candidateInjectionCount, assertCandidateBundleInjection, monitorH3Network, monitorCandidateInitiatorNetwork, waitForH3Registration, beginSettledH3InteractionPhase, expectCandidateInteractionNetworkLocal, captureCanonicalIdentity, setSupportedH3Language, HOST_PERSISTENCE_KEY_FAMILY, HOST_PERSISTENCE_SENTINEL_VALUE, layoutMatrix, layoutStateContracts, layoutStateCriteria, layoutDiagnostic, assertLayoutMeasurement, SAMPLE_AUTHORIZED, SAMPLE_UNET, SAMPLE_CLIP, instrumentHostGraphLoads, hostGraphLoads, resetHostGraphLoads, hostWorkflowAuthorityReceipt, supportedHostQueueCounts, monitorManagedRouteResponses, appModeQueueDiagnostic, waitForAppModeQueue, privateDiagnosticLeakReceipt, waitForHostGraphSettled, openH3AppModeTab, readVisibleGraph, subgraphNodes, compiledLoaderAssets, hostAssetResolutionReceipt, expectCompleteHostAssetResolution, watchHostExecution, sampleProgress, awaitHostExecution, reportedArtifactNames, preflightRealI2vaEnvironment, inspectRealI2vaArtifactUnsafe, inspectRealI2vaArtifact, type HostOfficialAssetManifest, type CandidateInjectionState, type FrontendPerformanceReceipt, type LayoutState, type AppModePhase, type LayoutGridKind, type LayoutVariant, type LayoutPlacement, type LayoutWidthMode, type LayoutLocale, type LayoutTheme, type LayoutLifecycle, type HostPersistenceSnapshot, type LayoutCaptureEvidence, type LayoutEvidenceJoin, type LayoutEvidenceRow, type LayoutCell, type LayoutStateContract, type LayoutRect, type LayoutOwnerStyle, type LayoutControlGeometry, type LayoutNavigationTab, type LayoutHeaderGeometry, type LayoutFocusTargetKind, type LayoutMeasurement, type SerializedGraph, type ManagedRouteReceipt, type HostAssetResolutionReceipt, type SampleProgress, type RealI2vaArtifactMetadata, type RealI2vaEnvironment, } from "../../host/environment";
 import { writeDefaultFastGeneration } from "../../host/fastGenerationSetting";
 
-test("M17-20 supported host qualifies every basis and materializes the pinned template", async ({
+test("supported host qualifies every basis and materializes the pinned template", async ({
   context,
   page,
 }, testInfo) => {
@@ -147,7 +147,7 @@ test("M17-20 supported host qualifies every basis and materializes the pinned te
 
   await instrumentHostGraphLoads(page);
   await waitForHostGraphSettled(page);
-  const container = await openH3AppModeTab(page, "h3-context-m17-20-container");
+  const container = await openH3AppModeTab(page, "h3-context-container");
   await beginSettledH3InteractionPhase(
     page,
     networkAttribution,
@@ -588,7 +588,7 @@ test("M17-20 supported host qualifies every basis and materializes the pinned te
     try {
       await waitForAppModeQueue(
         page,
-        "h3-context-m17-20-container",
+        "h3-context-container",
         "__h3QueueCount",
         1,
         60_000,
@@ -620,7 +620,7 @@ test("M17-20 supported host qualifies every basis and materializes the pinned te
           decodeFailure,
           surface: await appModeQueueDiagnostic(
             page,
-            "h3-context-m17-20-container",
+            "h3-context-container",
             "__h3QueueCount",
           ),
         })}`,
@@ -781,8 +781,8 @@ test("M17-20 supported host qualifies every basis and materializes the pinned te
         new CustomEvent("execution_error", {
           detail: {
             prompt_id: runtime.__h3ManagedPromptId,
-            exception_message: "m23-08-private-host-diagnostic",
-            traceback: ["m23-08-private-host-traceback"],
+            exception_message: "private-host-diagnostic",
+            traceback: ["private-host-traceback"],
             prompt: { private: true },
           },
         }),
@@ -795,7 +795,7 @@ test("M17-20 supported host qualifies every basis and materializes the pinned te
     await expect(container.getByRole("alert")).toContainText(
       "The H3 execution failed on the host.",
     );
-    await expect(container).not.toContainText("m23-08-private-host-diagnostic");
+    await expect(container).not.toContainText("private-host-diagnostic");
     await expect(
       container.getByRole("button", { name: "Retry H3 App Mode" }),
     ).toBeVisible();
@@ -827,7 +827,7 @@ test("M17-20 supported host qualifies every basis and materializes the pinned te
       ),
     ).toBe(1);
     expect(
-      await privateDiagnosticLeakReceipt(page, "h3-context-m17-20-container", [
+      await privateDiagnosticLeakReceipt(page, "h3-context-container", [
         "__h3QueueCount",
         "__h3QueuePhases",
         "__h3NativePromptReceipt",
@@ -836,7 +836,7 @@ test("M17-20 supported host qualifies every basis and materializes the pinned te
 
     // Exercise the same supported-host canvas through the existing route. Refuse
     // only the next Production creation after the one managed submission's
-    // ProductShell projection. (reconciled by): the existing route
+    // ProductShell projection. (reconciled by that stage): the existing route
     // validates a detached candidate and writes it exactly once into the captured
     // workflow object before the queue — one load, no new tab. Once queue
     // ownership crossed, user parameters stay on that workflow; a second load
@@ -890,7 +890,7 @@ test("M17-20 supported host qualifies every basis and materializes the pinned te
     );
     const existingRouteDiagnostic = await appModeQueueDiagnostic(
       page,
-      "h3-context-m17-20-container",
+      "h3-context-container",
       "__h3QueueCount",
     );
     if (
@@ -918,7 +918,7 @@ test("M17-20 supported host qualifies every basis and materializes the pinned te
       "managed_projection_call_through",
       "managed_projection_call_through",
     ]);
-    //  (reconciled by): the existing route writes its validated
+    // (reconciled by that stage): the existing route writes its validated
     // candidate exactly once, into the captured workflow object, so the one
     // recorded load targets that object and no tab is opened.
     const workflowAuthority = await hostWorkflowAuthorityReceipt(page);
@@ -985,7 +985,7 @@ test("M17-20 supported host qualifies every basis and materializes the pinned te
     )[0]!;
     expect(visibleAnchorNodeId).toMatch(/^\d{1,20}$/);
 
-    // IMPORTANT ( requalification): retain an executed surroundings diff and the direct
+    // IMPORTANT (requalification): retain an executed surroundings diff and the direct
     // anchor prompt-link check beside the queue/workflow receipts. An import-only helper or a
     // service-health probe recreates the false closeout this row is correcting.
     const surroundingsEvidence = await page.evaluate(diffGraphSurroundings, {
@@ -1001,8 +1001,8 @@ test("M17-20 supported host qualifies every basis and materializes the pinned te
       },
     });
     expect(surroundingsEvidence.counts.owned).toBe(0);
-    const m23Evidence = {
-      schema: "h3.context.m23_49_owned_identity_acceptance.v1",
+    const materializationEvidence = {
+      schema: "h3.context.materialization_identity_acceptance.v1",
       owned: {
         projectionFingerprint: firstPreparation.ownedProjectionFingerprint,
         nodeIds: firstPreparation.ownedNodeIds,
@@ -1022,11 +1022,11 @@ test("M17-20 supported host qualifies every basis and materializes the pinned te
       surroundings: surroundingsEvidence,
       packNames,
     };
-    const serializedEvidence = JSON.stringify(m23Evidence);
+    const serializedEvidence = JSON.stringify(materializationEvidence);
     expect(serializedEvidence).not.toMatch(/[A-Za-z]:[\\/]/);
     expect(serializedEvidence).not.toMatch(/(?:Users|home)[\\/]/i);
-    console.log(`H3_CONTEXT_M23_49_EVIDENCE=${serializedEvidence}`);
-    await testInfo.attach("m23-49-owned-identity-evidence", {
+    console.log(`H3_CONTEXT_MATERIALIZATION_EVIDENCE=${serializedEvidence}`);
+    await testInfo.attach("owned-identity-evidence", {
       body: Buffer.from(`${serializedEvidence}\n`, "utf8"),
       contentType: "application/json",
     });

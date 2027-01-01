@@ -704,7 +704,7 @@ class OllamaAdapterTests(unittest.TestCase):
         self.assertIn("process_identity_mismatch", report.diagnostics)
 
     def test_offline_model_fixture_is_deterministic_and_no_network(self) -> None:
-        command = [sys.executable, str(ROOT / "scripts" / "m10_03_model_fixture.py"), "--json"]
+        command = [sys.executable, str(ROOT / "scripts" / "model_fixture.py"), "--json"]
         first = subprocess.run(
             command, cwd=ROOT, capture_output=True, text=True, check=False, timeout=10
         )

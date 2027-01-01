@@ -1,4 +1,4 @@
-"""Bounded backend-owned projection for the transparent M15 product shell.
+"""Bounded backend-owned projection for the transparent product shell.
 
 The projection joins an exact validated report, its runtime-issued native wiring, the declarative
 binding manifest, the supported V1 host pair, and the accepted local-qualification disposition.

@@ -1,4 +1,4 @@
-"""M1-03 immutable hard-constraint contract tests."""
+"""immutable hard-constraint contract tests."""
 
 from __future__ import annotations
 

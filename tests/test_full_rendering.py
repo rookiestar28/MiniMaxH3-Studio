@@ -1,4 +1,4 @@
-"""M2-03 deterministic Full-Reference renderer tests."""
+"""deterministic Full-Reference renderer tests."""
 
 from __future__ import annotations
 

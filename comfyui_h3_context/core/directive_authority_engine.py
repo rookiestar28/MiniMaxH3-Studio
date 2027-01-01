@@ -1,6 +1,6 @@
 """authority, conflict, clarification, and abstention projection.
 
-The M6 directive resolver remains the source of action and precedence semantics.  This module only
+The directive resolver remains the source of action and precedence semantics. This module only
 projects that immutable result into a later-planning receipt; it does not interpret prose, resolve
 identity/causality, or execute provider output.
 """
@@ -140,7 +140,7 @@ def _enum(value: object, expected: type[Enum], field_name: str) -> Enum:
 
 @dataclass(frozen=True, slots=True)
 class DirectiveScope:
-    """A lossless typed scope projection of one M6 directive."""
+    """A lossless typed scope projection of one directive."""
 
     scope_id: str
     directive_id: str
@@ -470,7 +470,7 @@ def _validate_collection(
 
 @dataclass(frozen=True, slots=True)
 class DirectiveAuthorityReport:
-    """Inspectable, deterministic authority projection consumed by later M13 planning."""
+    """Inspectable, deterministic authority projection consumed by later planning."""
 
     status: DirectiveAuthorityEngineStatus
     input_fingerprint: str
@@ -660,7 +660,7 @@ def build_directive_authority_engine(
     role_graph: ReferenceRoleResolutionGraph | None = None,
     temporal_alignment: TemporalEventAlignment | None = None,
 ) -> DirectiveAuthorityReport:
-    """Project M6 decisions and optional M13 graph ceilings without making hidden choices."""
+    """Project decisions and optional graph ceilings without making hidden choices."""
 
     if not isinstance(resolved, ResolvedDirectiveSet):
         raise DirectiveAuthorityEngineError("resolved must be a ResolvedDirectiveSet")

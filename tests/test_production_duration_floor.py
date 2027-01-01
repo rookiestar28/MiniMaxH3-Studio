@@ -303,7 +303,7 @@ def test_a_sixty_second_one_shot_film_keeps_four_fifteen_second_parts() -> None:
 
 
 def test_a_required_cut_at_28_no_longer_leaves_a_five_second_remainder() -> None:
-    # The order before gave: the own example of the short remainder.
+    # The order before gave (15, 13, 15, 12, 5): the own example of the short remainder.
     assert _solve(60, SegmentCutConstraintsV1(required_cut_milliseconds=(28_000,))) == (
         15,
         13,

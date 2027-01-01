@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "comfyui-h3-context://contracts/nle_control_coverage_manifest_v1.schema.json",
   "title": "ComfyUI H3 context NLE control coverage manifest",
-  "description": "M25-16: the one-to-one map from every executable control of the expanded browser NLE workspace to its exact M25-11 command, accepted receipt/projection and preview/status observation, plus the typed non-command rows (local transport, derived embedded-audio effect, output action, deferred audio, Production import). Consumed by executable control-coverage checks; a canonical edit control with no exact command, or a supported command with no executable control row, fails acceptance.",
+  "description": "the one-to-one map from every executable control of the expanded browser NLE workspace to its exact command, accepted receipt/projection and preview/status observation, plus the typed non-command rows (local transport, derived embedded-audio effect, output action, deferred audio, Production import). Consumed by executable control-coverage checks; a canonical edit control with no exact command, or a supported command with no executable control row, fails acceptance.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -53,7 +53,7 @@
       "pattern": "^[a-z][a-z0-9_]*(?:\\.[a-z][a-z0-9_]*)*$"
     },
     "gesture": {
-      "description": "Schema v2 (M25-44): the primary gesture that issues the row's effect through `control_selector`. `activate` is a click, tap, Enter or Space on a control; `slider` adjusts a range; the drag gestures are the direct-manipulation rows of the reference NLE rebuild. Null only for a row with no control (a read-only observation or a deferred surface).",
+      "description": "Schema v2: the primary gesture that issues the row's effect through `control_selector`. `activate` is a click, tap, Enter or Space on a control; `slider` adjusts a range; the drag gestures are the direct-manipulation rows of the reference NLE rebuild. Null only for a row with no control (a read-only observation or a deferred surface).",
       "enum": [
         "activate",
         "slider",
@@ -69,7 +69,7 @@
       ]
     },
     "alternateSelectors": {
-      "description": "Schema v2 (M25-44): further owned controls that issue exactly the same effect as the canonical `control_selector` (a keyboard or click-only alternative to a drag, a menu item, a toolbar button). Never another row's canonical selector.",
+      "description": "Schema v2: further owned controls that issue exactly the same effect as the canonical `control_selector` (a keyboard or click-only alternative to a drag, a menu item, a toolbar button). Never another row's canonical selector.",
       "type": "array",
       "uniqueItems": true,
       "maxItems": 8,

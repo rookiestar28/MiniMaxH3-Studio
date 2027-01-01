@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 import test_managed_generation_publication_bridge as bridge_fixtures
-from test_m23_15_sequence_coordinator import _action, _fp, _observation, _required_response
+from test_sequence_coordinator import _action, _fp, _observation, _required_response
 
 from comfyui_h3_context.adapters.comfyui_sequence_coordinator import RELEASE_REQUEST_V2_SCHEMA
 from comfyui_h3_context.adapters.managed_sequence_service import (

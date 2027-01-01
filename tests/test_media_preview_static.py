@@ -19,7 +19,7 @@ import pytest
 from deployment_request_doubles import LOOPBACK_HOST, ListenerTransport
 
 import comfyui_h3_context.adapters.comfyui_media_preview as adapter
-from scripts.hc_09_host_seam_test_double import host_prompt_server_module
+from scripts.host_seam_test_double import host_prompt_server_module
 
 ROOT = Path(__file__).resolve().parents[1]
 ADAPTER = ROOT / "comfyui_h3_context" / "adapters" / "comfyui_media_preview.py"

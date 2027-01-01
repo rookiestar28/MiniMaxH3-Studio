@@ -6,7 +6,7 @@ import {
   AuthoringMediaSourceLeaseError,
   createAuthoringMediaSourceLeaseClient,
 } from "../src/host/authoringMediaSourceLease";
-import fixture from "../../tests/fixtures/m25_10_composition_contract_v1.json";
+import fixture from "../../tests/fixtures/composition_contract_v1.json";
 import {
   decodePublicCompositionSnapshot,
   decodeResolvedScene,
@@ -619,7 +619,7 @@ export const mediaSourceLeases = Object.freeze({
           sourceFrameCount: context.audioPeaks.asset.sourceFrameCount!,
           landmarks: context.audioPeaks.asset.landmarks,
         },
-        // B-M2564-03: the clip's duration counts output frames at the snapshot's rate (the codec
+        // the clip's duration counts output frames at the snapshot's rate (the codec
         // has validated it as a positive rational).
         outputFrameRate: audioSnapshot.output.frameRate as Readonly<{
           num: number;

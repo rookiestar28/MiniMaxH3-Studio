@@ -31,7 +31,7 @@ from comfyui_h3_context.core import (
     execute_speaker,
 )
 from comfyui_h3_context.core.errors import SpeakerPerceptionError
-from scripts.m12_03_speaker_fixture import _document, _request, run
+from scripts.speaker_fixture import _document, _request, run
 
 ROOT = Path(__file__).resolve().parents[1]
 

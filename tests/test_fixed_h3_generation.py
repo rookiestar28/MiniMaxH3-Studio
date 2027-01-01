@@ -22,7 +22,7 @@ from comfyui_h3_context.core import fixed_h3_generation as fixed
 
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = ROOT / "governance" / "contracts" / "fixed_h3_generation_v1.schema.json"
-FIXTURE = ROOT / "tests" / "fixtures" / "m14_05_fixed_h3_generation.json"
+FIXTURE = ROOT / "tests" / "fixtures" / "fixed_h3_generation.json"
 
 
 class ArmedString(str):

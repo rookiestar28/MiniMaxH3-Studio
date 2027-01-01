@@ -1,4 +1,4 @@
-"""M7-02 Reference assistant Subgraph UX and migration contract tests."""
+"""Reference assistant Subgraph UX and migration contract tests."""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ from comfyui_h3_context.core import (
 
 ROOT = Path(__file__).resolve().parents[1]
 SUBGRAPH = ROOT / "subgraphs" / "H3 Context Assistant - Reference.json"
-MIGRATION_FIXTURE = ROOT / "tests" / "fixtures" / "m7_02_reference_assistant_migration.json"
+MIGRATION_FIXTURE = ROOT / "tests" / "fixtures" / "reference_assistant_migration.json"
 
 
 def _load(path: Path) -> dict[str, Any]:

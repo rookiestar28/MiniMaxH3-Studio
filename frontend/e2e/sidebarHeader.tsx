@@ -1,4 +1,4 @@
-//  B3-D61: focused reproduction of the supplied-host layout-matrix cell that failed
+// B3-D61: focused reproduction of the supplied-host layout-matrix cell that failed
 // `metadataHorizontalContained`. The host row measures the sidebar inside a 422 CSS px panel at a
 // 480 px viewport (the `constrained-floor` variant) with zh-TW copy, reduced motion and forced
 // colours, after a remount. This harness reproduces exactly that geometry hermetically, because the
@@ -21,7 +21,7 @@ const panelWidth = Number(query.get("panel") ?? "422");
 const locale = (query.get("locale") ?? "zh-TW") as Locale;
 const provenanceDelayMs = Number(query.get("provenanceDelayMs") ?? "0");
 const mismatch = query.get("mismatch") === "1";
-//  (A2, A3, A5): `scroller=<px>` bounds the panel and lets it scroll, as the host's panel
+// (A2, A3, A5): `scroller=<px>` bounds the panel and lets it scroll, as the host's panel
 // does, so the sticky glass bar has content to float over; `theme=light` selects the light palette
 // through the same root attribute the product reads. Without them every existing caller is
 // unchanged: the panel clips and the dark palette applies.

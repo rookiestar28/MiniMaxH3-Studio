@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import parity from "../../tests/fixtures/m25_16_scene_resolver_parity_v1.json";
+import parity from "../../tests/fixtures/scene_resolver_parity_v1.json";
 import {
   CompositionContractError,
   decodePublicCompositionSnapshot,
@@ -33,7 +33,7 @@ function canonical(value: unknown): string {
   return JSON.stringify(value);
 }
 
-describe("M25-16 scene resolver parity", () => {
+describe("scene resolver parity", () => {
   const cases = (parity as { cases: readonly ParityCase[] }).cases;
 
   it("covers every derived backend variant", () => {

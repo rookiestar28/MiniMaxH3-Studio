@@ -27,7 +27,7 @@ const manifest = JSON.parse(
   }[];
 };
 
-// 's shell-invariant rows cite executable cases in the same `<file>::<name>` form, so they
+// the shell-invariant rows cite executable cases in the same `<file>::<name>` form, so they
 // are resolved by the same collection rather than by a second, weaker check that only asks whether
 // the file exists.
 const conformance = JSON.parse(

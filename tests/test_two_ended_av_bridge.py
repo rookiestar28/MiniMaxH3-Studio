@@ -66,13 +66,13 @@ def _accepted(bridge: CapabilityStatus = CapabilityStatus.SUPPORTED) -> Accepted
                 row="joint_av_latent_descriptor",
                 status=CapabilityStatus.SUPPORTED,
                 reason_code="descriptor_measured_live",
-                consumer="M20-04",
+                consumer="joint-av-latent",
             ),
             QualifiedRow(
                 row="dual_domain_av_mask",
                 status=CapabilityStatus.SUPPORTED,
                 reason_code="repo_owned_nested_mask_constructor_executes",
-                consumer="M20-06",
+                consumer="av-mask",
             ),
             QualifiedRow(
                 row="two_ended_av_bridge",
@@ -80,7 +80,7 @@ def _accepted(bridge: CapabilityStatus = CapabilityStatus.SUPPORTED) -> Accepted
                 reason_code=(
                     _BRIDGE_REASON if bridge is CapabilityStatus.SUPPORTED else "not_requalified"
                 ),
-                consumer="M20-07",
+                consumer="av-bridge",
             ),
         ),
     )

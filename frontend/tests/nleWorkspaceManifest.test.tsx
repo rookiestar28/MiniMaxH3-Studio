@@ -219,7 +219,7 @@ function revealControl(
     ].includes(operation) &&
     !open("Clip menu")
   ) {
-    //  (B-M2562-03): the inline trigger shows only on a selected clip of at least 96 px,
+    // the inline trigger shows only on a selected clip of at least 96 px,
     // so a narrower one opens its menu the way a mouse user does, with a context click.
     const trigger = container.querySelector<HTMLButtonElement>(
       `[data-h3-nle-clip="${clipId}"] [data-h3-nle-menu-trigger="clip"], ` +
@@ -235,7 +235,7 @@ function revealControl(
   }
 }
 
-describe("M25-16 control coverage manifest", () => {
+describe("control coverage manifest", () => {
   it("lists exactly the 34 profile commands once each", () => {
     expect(manifest.command_rows.map((row) => row.command).sort()).toEqual(
       [...NLE_OPERATION_IDS].sort(),

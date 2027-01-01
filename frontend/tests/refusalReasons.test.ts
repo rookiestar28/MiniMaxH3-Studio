@@ -7,7 +7,7 @@ import {
   sidebarCopy,
 } from "../src/i18n/catalog";
 
-describe("M23-22 typed refusal copy", () => {
+describe("typed refusal copy", () => {
   const reasons: readonly AppModeRefusalReason[] = [
     {
       kind: "anchor_missing",

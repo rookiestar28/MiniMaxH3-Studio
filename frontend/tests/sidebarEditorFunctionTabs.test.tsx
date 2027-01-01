@@ -49,7 +49,7 @@ function selectedFunction(): string | null {
   );
 }
 
-describe("M25 sidebar editor UI contract", () => {
+describe("sidebar editor UI contract", () => {
   it("freezes the one-page-shell, two-function and retention identities", () => {
     expect(SIDEBAR_EDITOR_UI_CONTRACT_V3).toEqual({
       schema: "h3.context.sidebar_editor_ui.v3",
@@ -178,7 +178,7 @@ describe("M25 sidebar editor UI contract", () => {
         name: "Start authoring from this context",
       }),
     ).toBeDefined();
-    //  (one NLE): the tab holds the summary, never a second editing surface.
+    // (one NLE): the tab holds the summary, never a second editing surface.
     expect(
       screen.getByRole("region", { name: "Clip editor project" }),
     ).toBeDefined();
@@ -232,7 +232,7 @@ describe("M25 sidebar editor UI contract", () => {
     ).toBe("true");
   });
 
-  //  section 14.4 supersedes 's mounted-view-only reset: the selected function
+  // section 14.4 supersedes the mounted-view-only reset: the selected function
   // survives view destroy/remount through the session store and resets only on full disposal.
   it("retains the function across view destroy and resets it only on full disposal", () => {
     const retention = createSidebarRetention();
@@ -279,7 +279,7 @@ describe("M25 sidebar editor UI contract", () => {
     expect(retention.size()).toBe(0);
   });
 
-  it("M25-44 summary starts, refreshes and releases the Authoring workspace without editing", () => {
+  it("summary starts, refreshes and releases the Authoring workspace without editing", () => {
     const onAuthoringIntent = vi.fn();
     const onStartAuthoring = vi.fn();
     const clipEditor = { id: "clip_editor" as const, generation: 1 };

@@ -19,7 +19,7 @@ from types import SimpleNamespace
 from typing import Any, cast
 
 import pytest
-from test_m25_29_production_authoring_import import (
+from test_production_authoring_import import (
     _authoring_action,
     _import_request,
     _registries_with_ready_output,

@@ -6,13 +6,13 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from test_m23_15_sequence_coordinator import (
+from test_production_import import _authorities, _Materializer, _production, _request
+from test_sequence_coordinator import (
     _action,
     _fp,
     _managed_start_resource_request,
     _observation,
 )
-from test_production_import import _authorities, _Materializer, _production, _request
 
 import comfyui_h3_context.adapters.comfyui_sequence_coordinator as coordinator_module
 from comfyui_h3_context.adapters.comfyui_production_workspace import (

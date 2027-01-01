@@ -68,7 +68,7 @@ from comfyui_h3_context.core.timeline_history import (
 )
 
 FP = "sha256:" + "0" * 64
-M25_FIXTURE_PATH = Path(__file__).parent / "fixtures" / "m25_10_composition_contract_v1.json"
+WORKSPACE_FIXTURE_PATH = Path(__file__).parent / "fixtures" / "composition_contract_v1.json"
 
 
 class _Clock:
@@ -139,7 +139,7 @@ def standard_seed() -> SidebarAuthoringSeed:
 
 
 def history_snapshot(workspace_handle: str) -> PublicCompositionSnapshot:
-    document = json.loads(M25_FIXTURE_PATH.read_text(encoding="utf-8"))
+    document = json.loads(WORKSPACE_FIXTURE_PATH.read_text(encoding="utf-8"))
     wire = copy.deepcopy(document["snapshot"])
     wire["workspace_handle"] = workspace_handle
     wire["workspace_fingerprint"] = canonical_fingerprint(

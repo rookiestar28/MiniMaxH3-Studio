@@ -18,7 +18,7 @@ type HostFixtures = Readonly<{
 // module once per worker, so a hook declared at its top level attaches only to the first spec
 // file that imports it; every later file in the same worker gets no hook, the candidate bundle
 // is never routed, and assertCandidateBundleInjection fails with an undefined state. Every
-// supplied-host journey must import `test` from this module (guarded by m17_00Static.test.ts).
+// supplied-host journey must import `test` from this module (guarded by architecturePrivacyStatic.test.ts).
 export const test = base.extend<HostFixtures>({
   hostLogWindow: [
     async ({}, use, testInfo) => {

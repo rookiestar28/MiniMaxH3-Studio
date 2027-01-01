@@ -1,4 +1,4 @@
-"""Bounded in-process store for the pin window of a continuous join ( section 3.3).
+"""Bounded in-process store for the pin window of a continuous join (section 3.3).
 
 The shown-end tail of segment N is captured inside the generation graph and read back by segment
 N+1's graph in the same host process. The bytes therefore never need a file, a path, a route or a
@@ -21,7 +21,7 @@ Properties the rest of the item relies on, each with a test:
   ``release_sequence``; nothing survives the process, so "next start" has nothing to clean.
 
 CRITICAL: do not give this store a directory. A tail directory inside a managed-artifact scope is
-foreign to the scope sweeper and would make the whole scope unreapable ( finding F14).
+foreign to the scope sweeper and would make the whole scope unreapable (finding F14).
 """
 
 from __future__ import annotations

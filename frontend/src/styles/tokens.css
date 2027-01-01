@@ -289,12 +289,12 @@
   min-block-size: 100%;
 }
 .h3c {
-  /* . The shipped ladder (#0a0a0b -> #111214 -> #181a1d -> #23262a) spans
+  /* The shipped ladder (#0a0a0b -> #111214 -> #181a1d -> #23262a) spans
      a narrow band of near-neutral black, so surfaces did not separate and every
      boundary had to be drawn as a line. The replacement is wider and slightly
      cool, which is what lets elevation carry structure and lets the line tokens
      become quiet. Every pair below is audited in
-     tests/m21_03VisualSystem.test.ts against the surfaces it actually sits on.
+     tests/sidebarVisualSystem.test.ts against the surfaces it actually sits on.
      The UI foundations moved the ladder to the neutral graphite of the approved
      redesign boards; the steps between canvas, group and nested panel stay above
      the audit's floor, and the raised faces carry the rest of the elevation. */
@@ -329,12 +329,12 @@
   --h3-text-muted: #c3c6cf;
   --h3-text-dim: #9a9ea9;
   --h3-text-disabled: #6f737d;
-  /*  semantic roles. The accepted visual direction allows exactly one
+  /* semantic roles. The accepted visual direction allows exactly one
      warm shell accent, so the red-orange signal keeps its two legitimate jobs:
      the Production page identity in the navigation, and destructive or failed
      affordances. It was removed from the page header bar, segment selection,
      the sequence track and proposal rows, which is what diluted it before. */
-  /*  re-tuned the identity hues against the new ladder. The warm signal
+  /* re-tuned the identity hues against the new ladder. The warm signal
      keeps its two jobs, but the danger *tone* is now its own value: on the
      Production page the identity appears exactly three times (tab underline,
      selected index chip and edge, selected sequence block), and a failed or
@@ -375,7 +375,7 @@
      floor required by the black/white-backdrop contrast audit. */
   --h3-plate-alpha: 28%;
   --h3-panel-alpha: 98%;
-  /*  (plan revision 10, C12): the base plate, the canvas at the panel alpha. The Settings
+  /* (plan revision 10, C12): the base plate, the canvas at the panel alpha. The Settings
      page reads it so that its section cards (`--h3-surface-1`) show; on `--h3-panel-1` a card is
      the plate's own colour. It keeps the panel alpha, so reduced transparency still makes it opaque. */
   --h3-panel-0: color-mix(
@@ -398,12 +398,12 @@
     var(--h3-surface-3) var(--h3-panel-alpha),
     transparent
   );
-  /*  (plan 8.2, 8.3): one glass material for the floating layer, read only through these
+  /* (plan 8.2, 8.3): one glass material for the floating layer, read only through these
      tokens. The fill follows the panels' alpha authority, so reduced transparency turns it opaque
      by one value. 80% is plan 8.3's start value: the bar's primary and secondary text hold 4.5:1,
      and its state dot 3:1, over a black and a white backdrop in both themes (the lowest passing
      step is 0.79 in dark, 0.76 in light). Tertiary text would need about 0.91 and never sits on
-     the glass. `m21_03VisualSystem.test.ts` audits it: if the audit fails, the alpha rises; the
+     the glass. `sidebarVisualSystem.test.ts` audits it: if the audit fails, the alpha rises; the
      rule does not bend. */
   --h3-glass-base: #222328;
   --h3-glass-alpha: 80%;
@@ -434,7 +434,7 @@
   --h3-hint-ink: #6ea8ff;
   --h3-accent-ink-raised: #8dbcff;
   --h3-danger-ink: #ffa39e;
-  /*  corrective, from the distinct review of 5156e41. This was
+  /* corrective, from the distinct review of 5156e41. This was
      `var(--error-text, #ff8585)`. On the pinned host `--error-text` is #ff4444
      and, like the other legacy host variables, does not change with the theme,
      so the panel silently rendered danger text in the host's red: 3.886 on
@@ -503,7 +503,7 @@
      it, so no variant paints a background of its own. The stops the boards do
      not draw (light hover and pressed, the key hover and pressed faces) are
      derived from the drawn ones. Every pair is audited in
-     tests/m21_03VisualSystem.test.ts. */
+     tests/sidebarVisualSystem.test.ts. */
   --h3-face-top: #3c3e45;
   --h3-face-bottom: #2c2d32;
   --h3-face-hover-top: #474950;
@@ -518,7 +518,7 @@
   --h3-press-shadow:
     inset 0 2px 4px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(0, 0, 0, 0.5);
   --h3-disabled-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
-  /* The select variant (OWNER-265): raised like a button, with less light and
+  /* The select variant: raised like a button, with less light and
      shadow, so a dropdown reads apart from the buttons. Every stop and alpha
      is under the button's, the ring is the button's, and every value is
      derived: the boards draw the select with the button face. */
@@ -598,7 +598,7 @@
   /* Tiles, between a control and a card; a padded surface's outer radius is its
      inner radius plus the padding. */
   --h3-radius-tile: 9px;
-  /*  D-B2. One state-layer strength for every hover tint, so a hover
+  /* D-B2. One state-layer strength for every hover tint, so a hover
      never becomes a per-control invention. 10% sits inside the 8-14% band the
      existing `--hv` already uses. */
   --h3-state-hover: 10%;
@@ -614,7 +614,7 @@
     var(--h3-surface) var(--h3-plate-alpha),
     transparent
   );
-  /*  (user decision, 2026-08-18): the decorative grid is removed. It was
+  /* (user decision, 2026-08-18): the decorative grid is removed. It was
      most visible exactly where the panel was empty and read as graph paper in
      light mode. Structure comes from elevation and type, not from texture. */
   font: var(--h3-t-body);
@@ -632,7 +632,7 @@
 
    One host reference survives and is stated rather than glossed: `--h3-operation`
    is `var(--p-primary-color, #d5a24b)`, whose shape is pinned by the accepted
-    contract in tests/m17_00Static.test.ts. It has no consumer anywhere in
+    contract in tests/architecturePrivacyStatic.test.ts. It has no consumer anywhere in
    this stylesheet, so it cannot affect a rendered colour; folding it away belongs
    to whichever item owns that contract, not here.
 
@@ -676,7 +676,7 @@
   --h3-page-outline-context: #3157b8;
   --h3-edit-target: #5b21b6;
   --h3-page-outline-settings: #59616c;
-  /*  re-audited every tone against the new light ladder: on the darkest
+  /* re-audited every tone against the new light ladder: on the darkest
      light surface (#e4e8ee) the shipped values scored 4.15-4.49, under AA. */
   --h3-tone-ok: #1b6e47;
   --h3-tone-info: #17629a;
@@ -692,7 +692,7 @@
      floor at 90.23% on surface 3; 91% is the smallest whole-number authority
      that clears every text step. */
   --h3-panel-alpha: 91%;
-  /*  (D14): the light glass edge and shadow are derived; the boards draw neither.
+  /* (D14): the light glass edge and shadow are derived; the boards draw neither.
      IMPORTANT: this block must not redeclare --h3-glass-alpha or --h3-glass-filter. Every
      selector here outranks the `.h3c` of the reduced-transparency media rule, so a value
      declared here would survive reduced transparency (the light panels' alpha already does). */
@@ -786,7 +786,7 @@
   --h3-stage-execute: #177444;
   --dg: #a32307;
 }
-/*  (plan 7.2): the page switch ends line 1 of the title bar, a segmented control in a
+/* (plan 7.2): the page switch ends line 1 of the title bar, a segmented control in a
    recessed track. The track is 34 px; each key's 44 px box overhangs it by 5 px above and below,
    inside the 48 px line, so the grid row and the line keep their heights. */
 /* The keys are auto-placed columns, not a fixed three: the registry can hold fewer pages (it
@@ -859,11 +859,11 @@
   gap: 0.75rem;
   min-width: 0;
 }
-/*  (plan 7.3): underline tabs, flat like a list row (plan 5.5), so the
+/* (plan 7.3): underline tabs, flat like a list row (plan 5.5), so the
    buttons are `data-h3-plain`. The selected tab has primary text and a 2 px
    underline in the accent ink; the 44 px targets stay.
    IMPORTANT: the row sits outside every page plate, so it carries the page ground's plate itself
-   (: copy never takes the unknown host ground; boards 05 and 06 draw the tabs on that ground,
+   (copy never takes the unknown host ground; boards 05 and 06 draw the tabs on that ground,
    with no card surface behind them). Without a plate the unselected label is the body ink on
    whatever the host paints, which measured unreadable on the harness's grey (L8, run 3). Flat does
    not mean transparent.
@@ -910,12 +910,12 @@
 .h3c *::after {
   box-sizing: border-box;
 }
-/*  (board 03; replaces 's two lines): the bar is one row of 48 px: dot, name,
+/* (board 03; replaces the two lines): the bar is one row of 48 px: dot, name,
    version, then the page switch and the GitHub link at the right. Where the sidebar is too narrow
    for the row, the switch and the link take a second line at the right, before anything
    overflows. */
 .h3-context-header {
-  /*  (plan 8.2): the bar floats as a glass capsule that content scrolls under. It sticks to
+  /* (plan 8.2): the bar floats as a glass capsule that content scrolls under. It sticks to
      the host's scrolling ancestor: `.h3c` sets no overflow, and nothing is written to a host
      element. If a host ancestor clips its overflow, that ancestor scrolls the bar with the content,
      as the solid bar did. The capsule sits 8 px in from the sidebar's edges, so the margins are the
@@ -937,7 +937,7 @@
   backdrop-filter: var(--h3-glass-filter);
   box-shadow: var(--h3-glass-edge), var(--h3-glass-shadow);
 }
-/*  (plan 8.2, A5): an element focused by keyboard scrolls clear of the sticky bar. Only the
+/* (plan 8.2, A5): an element focused by keyboard scrolls clear of the sticky bar. Only the
    sidebar's root has the bar. The clip editor and the crop dialog portal into their own `.h3c`
    roots, which carry no `data-shell-status`, so this must not match there. */
 .h3c[data-shell-status]
@@ -960,11 +960,11 @@
 .h3a {
   /* page-level copy must never inherit the unknown host ground through
      the translucent plate; nested cards may establish a stronger panel.
-     IMPORTANT (, boards 02 to 08): the plate is the base plate, or the cards on it
+     IMPORTANT (boards 02 to 08): the plate is the base plate, or the cards on it
      (`--h3-surface-1`) are the plate's own colour and vanish. */
   background: var(--h3-panel-0);
 }
-/* IMPORTANT (, C12): the Settings plate is the base plate, not `--h3-panel-1`, or its
+/* IMPORTANT (C12): the Settings plate is the base plate, not `--h3-panel-1`, or its
    section cards (`--h3-surface-1`) vanish into it. Still translucent like its siblings, and
    still never the bare host ground. */
 .h3s-p {
@@ -1000,7 +1000,7 @@
 .h3c[data-shell-status="error"] .h3-context-state-dot {
   background: var(--dg);
 }
-/* IMPORTANT ( B3-D61): this block must be able to shrink and wrap. When build provenance
+/* IMPORTANT (B3-D61): this block must be able to shrink and wrap. When build provenance
    loads it gains the `sources …` and `bundle …` tokens, and at the constrained-floor width its
    intrinsic width no longer fits the inline space left by the header's padding and the title beside
    it. With `flex: 0 0 auto` plus `white-space: nowrap` on the container it could do neither and
@@ -1045,7 +1045,7 @@
   max-width: 320px;
   height: 32px;
   border: 1px solid transparent;
-  /*  D-B3: this is a link the user clicks, so it takes the control shape.
+  /* D-B3: this is a link the user clicks, so it takes the control shape.
      The pill is reserved for badges, which is what makes a pill mean "not a
      control" anywhere in the panel. (board 03): it is a 32 px raised
      control with the shared face and lift, its text in the raised accent ink. */
@@ -1064,7 +1064,7 @@
     var(--h3-lift-shadow);
   white-space: nowrap;
   text-decoration: none;
-  /* IMPORTANT (QUESTION-I539 F3, probe of 2026-12-09): no background-color transition. The face
+  /* IMPORTANT (F3, probe of 2026-12-09): no background-color transition. The face
      differs by theme and the text colour snaps, so a fading face put the light ink on a mid-grey
      face for 160 ms after a theme switch (1.22:1, measured at 44 ms). Shared raised controls carry
      no transition either; only the border eases. */
@@ -1083,7 +1083,7 @@
   outline: 2px solid var(--h3-accent-ink);
   outline-offset: 2px;
 }
-/*  (boards 03 and 04): the status card. The chip takes the shared chip's tone. */
+/* (boards 03 and 04): the status card. The chip takes the shared chip's tone. */
 .h3c .h3-status-card {
   display: flex;
   flex-direction: column;
@@ -1165,7 +1165,7 @@
   margin: 0;
   overflow-wrap: anywhere;
 }
-/*  (plan 7.3, D4): five keys in a recessed track. The first, longest name takes the widest
+/* (plan 7.3, D4): five keys in a recessed track. The first, longest name takes the widest
    column, and a name breaks only at its slash. At the 704 px floor the first key leaves about
    130 px for its text, the others about 82 px; the longest parts measure 98 px ("Any good
    ideas? /") and 72 px ("Understand /") in Semibold 12 px. Do not move this rule into a
@@ -1319,7 +1319,7 @@
   display: grid;
   gap: 0.5rem;
 }
-/*  (boards 03 and 04): the Context page's sections are cards told apart by their fill. The
+/* (boards 03 and 04): the Context page's sections are cards told apart by their fill. The
    Task form keeps the one drawn boundary, so the panel around it steps out of the way. */
 .h3c .h3sp,
 .h3c .h3-context-actions {
@@ -1572,7 +1572,7 @@
   height: 1px;
   opacity: 0;
 }
-/*  (plan 7.4): the four workspace actions are one row of icon tiles across the block, with
+/* (plan 7.4): the four workspace actions are one row of icon tiles across the block, with
    the status line under it. The import tile is a label around the file input, so it takes the
    tile face here: the shared raised rule draws buttons and selects only. */
 .h3-context-actions > .h3-icon-group {
@@ -1780,7 +1780,7 @@
 .h3c .h3-app-mode-footer > button {
   flex: none;
 }
-/*  (board 03): form rows, a label column and the control over the rest. */
+/* (board 03): form rows, a label column and the control over the rest. */
 .h3c .h3-form-rows {
   gap: 8px;
 }
@@ -1836,7 +1836,7 @@
   color: var(--h3-muted);
   overflow-wrap: anywhere;
 }
-/*  (plan 7.5): the stage action sits in a button row, centred; it no longer starts at the
+/* (plan 7.5): the stage action sits in a button row, centred; it no longer starts at the
    left of the panel. */
 .h3-app-stage-panel-content button {
   max-width: 100%;
@@ -2016,7 +2016,7 @@
   /* Board chip `.c`: the chip face, 20px high. */
   font: var(--h3-t-chip);
   line-height: 20px;
-  /*  D7: state labels are a fixed vocabulary, so `anywhere` was wrong
+  /* D7: state labels are a fixed vocabulary, so `anywhere` was wrong
      here — it let "Independent" break to "Independ"/"ent". `break-word` still
      breaks a single token that genuinely cannot fit, which keeps the raw-code
      fallback from overflowing when the frontend has not learned a code yet. */
@@ -2046,7 +2046,7 @@
   color: var(--h3-tone-danger);
   background: color-mix(in srgb, var(--h3-tone-danger) 15%, transparent);
 }
-/*  order 1: the status band is one row, baseline-aligned, that reads
+/* order 1: the status band is one row, baseline-aligned, that reads
    left to right as name, where, what state, how far. The progress meter takes
    whatever width is left so the band never grows a second line at 704px. */
 .h3p-i {
@@ -2084,9 +2084,9 @@
      IMPORTANT: the danger chip's text sits on a 15 % tint of itself over this
      surface, and that composite must hold 4.5:1. The canvas gives 4.892 in dark
      and 5.343 in light. `--h3-surface-1` no longer holds it: the lighter dark
-     group surface of the UI foundations (#1f2024) gives 4.456 (QUESTION-I516).
+     group surface of the UI foundations (#1f2024) gives 4.456.
      Do not move the banner back to a surface without the composite row in
-     m21_03VisualSystem.test.ts passing. */
+     sidebarVisualSystem.test.ts passing. */
   background: var(--h3-canvas);
   list-style: none;
 }
@@ -2155,7 +2155,7 @@
   padding: 0;
   list-style: none;
 }
-/*  / AC--02. Windowing bounds the element cost but not the height:
+/* / AC--02. Windowing bounds the element cost but not the height:
    a card is 203.5px at the 704px product floor, so even a 32-card page is about
    6,800px of column. The region scrolls inside a declared maximum so the Run
    region and the action groups stay reachable without traversing the list. */
@@ -2194,12 +2194,12 @@
 .h3p-pr > li[data-proposal-state="stale"] {
   border-left-color: var(--h3-line-subtle);
 }
-/* OWNER-360: the action-row keys take board 05's height, the same as the Context page's. */
+/* the action-row keys take board 05's height, the same as the Context page's. */
 .h3p-pr button,
 .h3p-a button {
   min-height: var(--h3-control-height);
 }
-/*  D7: the segment card is its own query container. The state grid used
+/* D7: the segment card is its own query container. The state grid used
    to switch to two columns on a `h3-sidebar` query, but a card is narrower than
    the panel around it, so at the 704px product floor a card was given a query
    answer measured against 704 and deformed. The card must be measured, not the
@@ -2280,7 +2280,7 @@
   padding: 1px 5px;
   color: var(--h3-text-primary);
 }
-/* . The card shows the duration the segment will actually deliver, not an
+/* The card shows the duration the segment will actually deliver, not an
    echo of what was asked for. Tabular figures keep the column from shifting as
    the value changes. */
 .h3p-du {
@@ -2549,10 +2549,10 @@
   gap: 12px;
   width: 100%;
 }
-/*  (plan 7.4): the setting rows are a grouped list. A row is a label, an optional
+/* (plan 7.4): the setting rows are a grouped list. A row is a label, an optional
    description under it and one control at the right; adjacent rows join into one rounded group with
    a hairline between them. Nothing in a row moves in the DOM, and the `data-setting-id` order
-   stays. IMPORTANT (QUESTION-I539 F4): the control column has a fixed maximum, not `auto`. A
+   stays. IMPORTANT (F4): the control column has a fixed maximum, not `auto`. A
    fixed-maximum track grows to its maximum before the label's fr track takes the rest, so every
    row's control column is the same width and the controls of a group align; with `auto` each row
    sized its own column from its content, and the provider and model selects drifted apart. */
@@ -2615,7 +2615,7 @@
 .h3s-r > .h3ds {
   grid-column: 1 / -1;
 }
-/*  (plan 7.4, 5.5), widened by : a checkbox that has `role="switch"` is drawn as a
+/* (plan 7.4, 5.5), widened by that stage: a checkbox that has `role="switch"` is drawn as a
    switch, a recessed track and a lit knob, 34 x 18 like the editor's. The label is its target.
    Element, name and state are unchanged.
    IMPORTANT: this rule must out-rank four fixed-size rules on the checkbox. `.h3c .h3s-recovery-toggle
@@ -2763,7 +2763,7 @@
   margin: 0;
   padding: 0;
 }
-/*  C7: the recovery tiles follow the icon-row rule: as many equal columns as tiles, up to
+/* C7: the recovery tiles follow the icon-row rule: as many equal columns as tiles, up to
    five, edge to edge; six wrap to five and one. */
 .h3s-recovery-actions .h3-icon-button {
   flex: 1 1 max(44px, calc((100% - 4 * 8px) / 5 - 1px));
@@ -2814,7 +2814,7 @@
   .h3-context-header {
     margin: calc(8px - 0.75rem) calc(8px - 0.75rem) 0.75rem;
   }
-  /*  (L5): at 480 px a key's text column is narrow, so the badge stacks above the name and
+  /* (L5): at 480 px a key's text column is narrow, so the badge stacks above the name and
      the name is 11 px. With 2px sides a key after the first leaves about 72 px (the first is 1.4
      columns, so wider). Its widest Semibold part is at most 66 px in the Windows system face, and
      "Understand /" is 71.3 px in the Linux one, which the 68.6 px left by 4px sides overflowed. */
@@ -2834,7 +2834,7 @@
   .h3-stage-tab small {
     grid-column: 1;
   }
-  /* REPLY-1755 under L5: the App Mode tabs are five equal columns (C8), so at 480 px each leaves
+  /* under L5: the App Mode tabs are five equal columns (C8), so at 480 px each leaves
      about 79 px for text, less than "1. 有什麼好點子？/" (about 94 px) or "3. Understand /" (85).
      Only here may a part also wrap at its own spaces and between CJK characters; above 480 px a
      name still breaks at its slash only. */
@@ -2871,7 +2871,7 @@
     gap: 4px;
   }
 }
-/*  D7: two columns only once the card itself can hold them. The widest
+/* D7: two columns only once the card itself can hold them. The widest
    segment-card state label ("Full recompute required") measures 140px, and a
    two-column grid gives each value track (card - 2 * 5.5rem - 18px gaps) / 2,
    so the switch needs a 31rem card (>= 151px per value) rather than a 440px
@@ -2899,7 +2899,7 @@
     scroll-margin-top: calc(var(--h3-bar-height) + 44px + 16px);
   }
 }
-/*  AC-01: a 704px-wide, 950px-tall panel is a column, not a grid. The
+/* AC-01: a 704px-wide, 950px-tall panel is a column, not a grid. The
     bento split it into two unequal tracks, which is what produced the
    right-column voids; the page is one column at every width now, in the
    section 3.1 order. */
@@ -3121,7 +3121,7 @@
   );
   box-shadow: var(--h3-press-shadow);
 }
-/*  control state. Declared here on purpose.
+/* control state. Declared here on purpose.
 
    The shared material above ties or beats the nav and tab rules written before
    it, so their background, box-shadow and font-weight were already dead by the
@@ -3137,7 +3137,7 @@
      than a one-class rule and would shrink the keys to 32 px (visualEvidence: 41.9 px). */
   min-height: 44px;
 }
-/*  (plan 5.5, 7.3): a segmented key, page key or stage key, re-declares
+/* (plan 5.5, 7.3): a segmented key, page key or stage key, re-declares
    all six face tokens from the key family, so it never falls back to the
    neutral faces: a stage badge's number on the neutral hover top measures
    3.85. The key's shadow carries its own top light. */
@@ -3195,7 +3195,7 @@
    also a hover. This rule outranks the (0,4,1) `:active` rule above, so it
    excludes a held control by selector; without `:not(:active)` a pressed
    button or select keeps the hover face under the press shadow and the
-   pressed face never shows with a mouse (QUESTION-I509). Do not remove the
+   pressed face never shows with a mouse. Do not remove the
    exclusion as redundant, and do not move the pressed background into this
    rule: either one brings the defect back. */
 @media (hover: hover) {
@@ -3216,7 +3216,7 @@
     );
   }
 }
-/*  C6 (plan 7.3, R-4, D11): a selected page key or stage key is the
+/* C6 (plan 7.3, R-4, D11): a selected page key or stage key is the
    selected key face with a 1.5 px ring in the accent ink, never a hue fill;
    the face alone measures 1.40 against a resting key in dark. The rule only
    re-declares tokens, so the shared rule paints it (the page key's ::before
@@ -3272,7 +3272,7 @@
   color: var(--h3-text-primary);
   font: var(--h3-t-body);
 }
-/* IMPORTANT ( F6, a regression of 3bbbe680f): the shared control floor is
+/* IMPORTANT (F6, a regression of 3bbbe680f): the shared control floor is
    for single-line inputs only. `:is()` takes the specificity of its most specific
    argument, so a floor on the well rule above reached `textarea` at (0,3,1) and
    beat `.h3c textarea` and `.h3-app-mode-form textarea` (0,1,1): the idea box fell
@@ -3310,7 +3310,7 @@
   --h3-lift-shadow: var(--h3-primary-shadow);
   color: var(--h3-accent-text);
 }
-/* A dropdown is raised like a button with less depth (OWNER-265): it takes the
+/* A dropdown is raised like a button with less depth: it takes the
    select family through the same face tokens. Its text colour is set here
    because the native chevron is drawn in it; a select whose own rules set no
    colour would keep the browser's. The disabled block below outranks this rule
@@ -3336,7 +3336,7 @@
   color: var(--h3-text-disabled);
   box-shadow: var(--h3-disabled-shadow);
 }
-/* Board 03's thin chevron on the select's own face (OWNER-265 keeps the face). The glyph is a
+/* Board 03's thin chevron on the select's own face (keeps the face). The glyph is a
    second background layer, so it is listed for every face state. IMPORTANT: these selectors must
    stay after the shared face rules they tie, and forced colours, which drop background images,
    take the native arrow back. */
@@ -3389,7 +3389,7 @@
     background-image: none;
   }
 }
-/*  AC-08: the prompt highlight.
+/* AC-08: the prompt highlight.
 
    The overlay and the field must share every metric that decides where a glyph
    lands, or the highlight drifts from the text it marks. They are stacked in one
@@ -3461,7 +3461,7 @@
     caret-color: CanvasText;
   }
 }
-/*  AC-10: the one notice surface. A transient notice reads as a passing
+/* AC-10: the one notice surface. A transient notice reads as a passing
    report; a must-read one is the tinted warning plate and carries its own
    dismissal, because it is not finished until the user says so. */
 .h3-notices {
@@ -3577,7 +3577,7 @@
   .h3-director-tabs button[aria-selected="true"] {
     border-bottom: 2px solid Highlight;
   }
-  /*  brought the stage and App Mode tabs into the same selected state, so
+  /* brought the stage and App Mode tabs into the same selected state, so
      they join this rule rather than getting a later one that would silently
      shadow it. */
   .h3n button[aria-current="page"],
@@ -3628,7 +3628,7 @@
     border: 1px solid CanvasText;
     background: Canvas;
   }
-  /*  (plan 8.2, A3): forced colours draw the glass bar as a system surface with a visible
+  /* (plan 8.2, A3): forced colours draw the glass bar as a system surface with a visible
      edge. A backdrop filter would only smear the system colours behind it. The floating surfaces
      take the same form in the forced-colours block after their glass rule. */
   .h3-context-header {
@@ -3687,7 +3687,7 @@
   pointer-events: none;
 }
 
-/* . Forced colours discard the hover tint, so the hover state keeps a
+/* Forced colours discard the hover tint, so the hover state keeps a
    border step there -- a state that is colour-only is no state at all in this
    mode. Selection is handled with the other system-colour rules above. */
 @media (forced-colors: active) {
@@ -3698,7 +3698,7 @@
   }
 }
 
-/*  provider settings. The section lives inside the existing Settings page
+/* provider settings. The section lives inside the existing Settings page
    and inherits its control sizing; what it adds is spacing and the two blocks
    that carry consequence -- the disclosure and the consent controls -- which are
    set apart with a rule rather than a colour, so they survive forced-colors and
@@ -3713,7 +3713,7 @@
   border-block-start: 1px solid var(--h3-line-subtle);
   min-width: 0;
 }
-/*  (plan 7.4 and 5.3, REPLY-1761): on the Settings page each section is a card, the group
+/* (plan 7.4 and 5.3): on the Settings page each section is a card, the group
    role `--h3-surface-1` with the card radius, as board 07 draws it; the card replaces the hairline
    that separated the sections. Only the page's own sections: `MediaToolsCard` keeps `h3s-mt` where
    the Production workbench shows it, so the rule is scoped to direct children of `.h3s-p`. */
@@ -3851,7 +3851,7 @@
   color: var(--h3-text-primary);
   min-width: 0;
 }
-/*  Media tools card. It shares the provider card rhythm through the selector lists above but
+/* Media tools card. It shares the provider card rhythm through the selector lists above but
    keeps its own class names, so selectors written for the provider section never match it. A
    contextual card takes its own full-width row under the blocked action. */
 .h3s-mt progress {
@@ -3864,7 +3864,7 @@
   margin-block-start: 0.5rem;
 }
 /* the launcher and its unavailable status live in the sidebar; the expanded overlay carries
-   its own inline stylesheet. : the read-only project summary sits under the launcher. */
+   its own inline stylesheet.: the read-only project summary sits under the launcher. */
 .h3-nle-fallback,
 .h3-nle-launcher,
 .h3-nle-summary {
@@ -3906,7 +3906,7 @@
   font-size: 0.75rem;
 }
 /* compact icon actions for crowded planning rows. The function hue is never the only cue,
-   because the icon, the accessible name and the description tooltip carry it too. : the
+   because the icon, the accessible name and the description tooltip carry it too.: the
    actions tile the row to its right edge on 44 px tall tiles (the frozen target size) with an
    8 px gap. Scoped to `.h3c` so the sidebar and the overlay, whose root also carries `h3c`, render
    the same toolbar. */
@@ -4207,7 +4207,7 @@
     monospace;
   overflow-wrap: anywhere;
 }
-/* , rebuilt: the proposed plan list. Each segment is a card and each join is a strip between
+/* rebuilt: the proposed plan list. Each segment is a card and each join is a strip between
    two cards, holding the button that switches that join. The strip is a presentational item of the
    same list, so the list still counts one item per segment. */
 .h3c [data-h3-nle-region="proposal"] {
@@ -4282,7 +4282,7 @@
   position: relative;
   min-inline-size: 0;
 }
-/* IMPORTANT ( C7; the rule of 2026-12-08, which replaces the shared five columns of
+/* IMPORTANT (C7; the rule of 2026-12-08, which replaces the shared five columns of
    2026-09-17): a row of tiles reaches both edges. A row has as many equal columns as tiles, up to
    five; a block with more wraps at five, and its last row stretches the same way. Each slot grows
    from a fifth of the row less the gaps, so five fill a row and fewer share it equally; the 1 px
@@ -4298,7 +4298,7 @@
 .h3c .h3-icon-row > * {
   flex: 1 1 max(44px, calc((100% - 4 * 8px) / 5 - 1px));
 }
-/* IMPORTANT ( rule 7; OWNER-356, which replaces the centring rule of 2026-12-08): a single
+/* IMPORTANT (rule 7, which replaces the centring rule of 2026-12-08): a single
    button sits at the right, at its natural width; two or more share one row at equal widths, across
    the container; no button is centred. A primary action takes data-variant="primary", its companion
    stays secondary. A label never wraps inside its button: when the row cannot hold every label, the
@@ -4352,7 +4352,7 @@
   cursor: not-allowed;
 }
 /* Board 01's disabled tile: a flat face with its ring, so the tile keeps its shape while the
-   glyph keeps its hue, dimmed (QUESTION-I513). The face is drawn by the slot, because the
+   glyph keeps its hue, dimmed. The face is drawn by the slot, because the
    button's own opacity would dim it away with the glyph. */
 .h3c .h3-icon-slot:has(> .h3-icon-button:disabled),
 .h3c .h3-icon-slot:has(> .h3-icon-button[aria-disabled="true"]) {
@@ -4435,7 +4435,7 @@
    dispatches pointer events. `pointer-events: none` makes the slot the hit target in every engine;
    moving the hover handler onto the button silences exactly the actions that need explaining.
    IMPORTANT: an unavailable key draws the boards' grey glyph (`--h3-text-disabled`) at opacity 1,
-   never its hue (board 03 `.b:disabled`; REPLY-2176). Do not restore `color: var(--h3-icon-hue)`
+   never its hue (board 03 `.b:disabled`). Do not restore `color: var(--h3-icon-hue)`
    here: a dimmed hue reads as an available key of another colour. This rule ties the shared
    disabled block through `button` and comes later in the sheet; `--h3-icon-hue` stays assigned. */
 .h3c button.h3-icon-button:disabled {
@@ -4490,7 +4490,7 @@
 .h3c .h3-icon-tip[hidden] {
   display: none;
 }
-/*  (plan 8.1, 8.2, A4): the sidebar's own floating surfaces, an icon group's hover
+/* (plan 8.1, 8.2, A4): the sidebar's own floating surfaces, an icon group's hover
    description and the reference list, take the one glass material. Only the sidebar's root
    (`[data-shell-status]`) matches. The clip editor portals into its own `.h3c` root, and its hover
    descriptions and project menu stay solid (plan 4.6, 8.1). No glass surface contains another: the
@@ -4560,7 +4560,7 @@
   .h3c .h3s-p > :is(.h3s-mt, .h3s-recovery, .h3s-pv) {
     border: 1px solid CanvasText;
   }
-  /* IMPORTANT (, A3): the same selector as the glass rule for the floating surfaces above,
+  /* IMPORTANT (A3): the same selector as the glass rule for the floating surfaces above,
      and later, so the system surface wins. Moved into the earlier forced-colours block, it ties on
      specificity and loses to the glass rule, and the hover description keeps its filter. */
   .h3c[data-shell-status]
@@ -4617,7 +4617,7 @@
   padding: 0;
   background: none;
 }
-/* IMPORTANT ( touch floor, by the D6 technique): the editor launcher is a 44 px box and
+/* IMPORTANT (touch floor, by the D6 technique): the editor launcher is a 44 px box and
    the board's 38 px face is drawn inside it, on its ::before. The button is `data-h3-plain`, so the
    shared raised rules do not paint the whole box; every state of the primary face is therefore
    declared here. The negative block margin keeps the card at the board's height. Lowering the box
@@ -5040,7 +5040,7 @@
   transform: rotate(135deg);
 }
 
-/*  A5: the Audit stage as board 04 draws it. Every rule here is scoped to that stage. */
+/* A5: the Audit stage as board 04 draws it. Every rule here is scoped to that stage. */
 .h3c .h3-audit-editor .h3-reference-picker {
   display: flex;
   flex-wrap: wrap;
@@ -5166,7 +5166,7 @@
   --h3-icon-hue: var(--h3-tone-info);
 }
 
-/*  P2: the Production page follows board 05. Every rule here starts at the page (`.h3p`).
+/* P2: the Production page follows board 05. Every rule here starts at the page (`.h3p`).
    IMPORTANT: every card on this page takes the level-1 fill, as the board draws them; the run plate
    stays at surface 3, so it is still a step off its card. */
 .h3c .h3p {
@@ -5438,7 +5438,7 @@
 .h3c .h3p-kv dd {
   justify-content: flex-end;
 }
-/* OWNER-360: an output row's key is a Production action key and takes board 05's height. */
+/* an output row's key is a Production action key and takes board 05's height. */
 .h3c .h3p-o > li > button {
   min-height: var(--h3-control-height);
   margin-block-start: 0;
@@ -5525,7 +5525,7 @@
   grid-column: 1 / -1;
 }
 
-/*  (the boards' type roles, REPLY-2180 G5): supporting text `.m` is the meta face; a label `.l`
+/* (the boards' type roles, G5): supporting text `.m` is the meta face; a label `.l`
    and a field value `.f` are 12px; a card title `.t` is the title face. IMPORTANT: `.h3c p`,
    `.h3c label` (0,1,1) and the field rule (0,3,1) outrank a single role class, so each role is named
    here strongly enough to win; shortening a selector brings the 13px body face back. Han text keeps
@@ -5553,7 +5553,7 @@
   color: var(--h3-text-body);
   font: var(--h3-t-val);
 }
-/* IMPORTANT (OWNER-536, OWNER-537): in Chinese the notes, the field titles and the plan card's
+/* IMPORTANT: in Chinese the notes, the field titles and the plan card's
    title are 13px, because Han text reads small at 12px; the title token above is 700 for the
    section titles. A field title is never smaller than the note under it. Values in fields and
    Settings' labels keep their size. The card's title is a <small>: without a size of its own the

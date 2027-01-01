@@ -1,6 +1,6 @@
 """A continuous join gives its managed child the predecessor pair; a cut still carries none.
 
-Four guards, each a test below (planner REPLY-1468, conditions 1 to 4):
+Four guards, each a test below (planner, conditions 1 to 4):
 
 1. ``extend_recompute_plan`` keeps its default, and a plan with no dependency edge is byte-identical
    whichever way the new option is set.

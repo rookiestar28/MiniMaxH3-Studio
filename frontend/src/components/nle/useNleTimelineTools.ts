@@ -122,7 +122,7 @@ export function useNleTimelineTools({
     delete: decide({ kind: "delete" }),
     rebase: decide({ kind: "rebase" }),
   } as const;
-  // B-M2564-05: the tools that read the playhead; the others change only with rendered inputs.
+  // the tools that read the playhead; the others change only with rendered inputs.
   const playheadToolKey = (
     split: TimelineToolDecision,
     trimStart: TimelineToolDecision,

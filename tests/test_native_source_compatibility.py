@@ -43,7 +43,7 @@ from comfyui_h3_context.core.native_t2va_structure import (
     classify_native_t2va_source,
 )
 from comfyui_h3_context.core.product_shell import build_product_shell_projection
-from scripts.hc_09_host_seam_test_double import host_nodes_module
+from scripts.host_seam_test_double import host_nodes_module
 
 _CHANGED = "definition:MiniMaxH3ImageToVideo.execute"
 _NATIVE_CLASSES = (

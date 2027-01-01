@@ -12,7 +12,7 @@ from typing import Any
 from unittest.mock import patch
 
 import pytest
-from test_m26_08_reference_bearing_planning import (
+from test_reference_bearing_planning import (
     SINGLE,
     Source,
     _action,
@@ -432,7 +432,7 @@ def test_authored_frame_summary_is_carried_with_one_pass_local_labels(
     proposal = build_segmentation_proposal(context, admitted)
     assert isinstance(proposal, SegmentationProposalV2), "authored_summary_proposal"
     if canonical:
-        # REPLY-550 section 3 / REPLY-556: b7-stage-observation-01 confirms the canonical
+        # section 3 /: b7-stage-observation-01 confirms the canonical
         # shot binds the frame in both cuts. Global carry cannot project shot-local content.
         assert admitted.shots[0].asset_ids == ("first_frame_1", ordinary_id)
         expected = (

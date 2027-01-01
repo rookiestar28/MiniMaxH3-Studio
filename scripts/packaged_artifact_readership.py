@@ -1,6 +1,6 @@
 """Who reads each packaged artifact, computed from readers rather than from what it looks like.
 
-'s plan needs an exact disposition for every packaged contract and dynamically selected font
+the plan needs an exact disposition for every packaged contract and dynamically selected font
 artifact, because the governance-only set can only be moved once it is known which files are not
 governance-only. The question is easy to get wrong in a specific way, and the whole design of this
 script is a response to it.
@@ -236,9 +236,9 @@ def _search_roots() -> tuple[str, ...]:
 
 
 #: A document that *names* an artifact does not open it. Excluding prose is not a convenience: it
-#: is what keeps this record independent of documentation, and AGENTS.md section 5.1 requires that
+#: is what keeps this record independent of documentation, and the project policy requires that
 #: a prose document stay rewritable without a test turning red. Adding two artifact names to
-#: `tests/TEST_SOP.md` made this record stale before the suffixes were excluded, which means a
+#: the test procedure made this record stale before the suffixes were excluded, which means a
 #: paragraph of prose could fail `test_the_stored_record_matches_a_fresh_scan`.
 PROSE_SUFFIXES: tuple[str, ...] = (".md", ".txt", ".rst")
 

@@ -50,7 +50,7 @@ def _load_generator() -> Any:
     defining module by name while the class body is being processed.
     """
 
-    name = "m18_01_contract_inventory_generator"
+    name = "contract_inventory_generator"
     spec = importlib.util.spec_from_file_location(
         name, REPO_ROOT / "scripts" / "contract_inventory.py"
     )
@@ -444,7 +444,7 @@ class ScanBoundTests(unittest.TestCase):
                     # the eligibility record names every schema it judges, so indexing it
                     # would let the record supply the very evidence it exists to weigh.
                     "governance/contracts/retirement_eligibility_v1.json",
-                    # 's ownership record, generator and regression name the contracts
+                    # the ownership record, generator and regression name the contracts
                     # they describe; scanning them would manufacture runtime-reader evidence.
                     "governance/contracts/architecture_fitness_v1.json",
                     "scripts/architecture_fitness.py",
@@ -455,7 +455,7 @@ class ScanBoundTests(unittest.TestCase):
                     # broadest instance of the same defect, and the one that would quietly empty
                     # the no-reader population the retirement rule depends on.
                     "governance/contracts/packaged_artifact_readership_v1.json",
-                    "tests/test_m23_48_packaged_readership.py",
+                    "tests/test_packaged_readership.py",
                 }
             ),
         )
@@ -559,7 +559,7 @@ class CommittedArtifactTests(unittest.TestCase):
 
     def test_the_artifact_carries_no_content_and_no_private_path(self) -> None:
         raw = ARTIFACT.read_text(encoding="utf-8")
-        for forbidden in ("B:/", "B:\\", "A:/ComfyUI", "C:\\Users", "-----BEGIN", "Bearer "):
+        for forbidden in ("B:/", "B:\\", "A:/", "C:\\Users", "-----BEGIN", "Bearer "):
             with self.subTest(forbidden=forbidden):
                 self.assertNotIn(forbidden, raw)
         for entry in self.document["entries"]:
@@ -585,7 +585,7 @@ class KnownFindingTests(unittest.TestCase):
         self.assertIn("unresolved_owner", entry["blockers"])
         self.assertIn(entry["disposition"], {"NEED_EVIDENCE", "BLOCKED_CORRECTION_REQUIRED"})
 
-    def test_the_vlm_route_keeps_the_unreachability_m21_02_established(self) -> None:
+    def test_the_vlm_route_keeps_the_established_unreachability(self) -> None:
         entry = self.by_id["h3.vlm.observation.v1"]
         self.assertEqual(entry["boundary"], "untrusted_input")
         self.assertEqual(entry["reachability"], "unsupported")
@@ -632,11 +632,11 @@ PROSE_SUFFIXES = frozenset({".md", ".markdown", ".rst", ".txt", ".adoc"})
 class ProseIsNotAConsumerTests(unittest.TestCase):
     """A document that names a contract path is describing it, not reading it.
 
-     is the case that proves it. The scan indexed `.md`, so a sentence added to
-    `tests/TEST_SOP.md` naming `frontend/src/contracts/compositionCodec.ts` made that SOP a recorded
+    this stage is the case that proves it. The scan indexed `.md`, so a sentence added to
+    the test procedure naming `frontend/src/contracts/compositionCodec.ts` made that SOP a recorded
     consumer of the compositionCodec contract and the shipped artifact went stale on a pure prose
     edit -- discovered inside a Full Gate, in an item that had nothing to do with the inventory.
-    AGENTS.md section 5.1 forbids the condition outright: a prose document must stay rewritable
+    the project policy forbids the condition outright: a prose document must stay rewritable
     without a test turning red, and `contract_inventory.py --check` inside the gate is such a test.
 
     CRITICAL: the repair was to stop scanning prose, and it was proved by a manual mutation that

@@ -1,4 +1,4 @@
-"""M3-03 H3 Reference Registry V1 node adapter tests."""
+"""H3 Reference Registry V1 node adapter tests."""
 
 from __future__ import annotations
 

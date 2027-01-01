@@ -79,7 +79,7 @@ function wire() {
   };
 }
 
-describe("M17-12 Production workbench wire", () => {
+describe("Production workbench wire", () => {
   it("imports retained original rows after a completed automatic assembly", () => {
     const base = wire();
     const original = {
@@ -260,7 +260,7 @@ describe("M17-12 Production workbench wire", () => {
     });
   });
 
-  it("encodes ready M26 assembly from projected identities without locator authority", () => {
+  it("encodes ready assembly from projected identities without locator authority", () => {
     const base = wire();
     const candidate = {
       ...base,
@@ -520,7 +520,7 @@ describe("M17-12 Production workbench wire", () => {
     ).toThrow(/aggregate/i);
   });
 
-  // , distinct review finding: the duration consistency check was the one
+  // distinct review finding: the duration consistency check was the one
   // invariant this codec adds over its sibling, and only the sibling's copy of it
   // was tested. A backend that claimed a segment moved when it did not -- or that
   // it did not when it moved -- would have been decoded without complaint here.

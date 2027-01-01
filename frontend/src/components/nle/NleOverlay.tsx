@@ -1,4 +1,4 @@
-//  overlay root: the extension-owned `overlay_v1` dialog.
+// overlay root: the extension-owned `overlay_v1` dialog.
 //
 // It portals into one element this component appends to `document.body`, carries the `h3c`
 // token class and its own inline stylesheet, traps Tab inside the dialog, treats Escape
@@ -78,7 +78,7 @@ function nearestUsable(
 /**
  * Put the owned root in the browser's top layer, above every z-index on the page.
  *
- * IMPORTANT ( B-M2544-09): the dialog opens at the viewport's edges, where installed packs
+ * IMPORTANT: the dialog opens at the viewport's edges, where installed packs
  * float their own toolbars. One on the supplied host sets `z-index: 9999999999` (clamped to
  * 2147483647) at the top right and covered Export and Close, so no z-index this root chooses can
  * be trusted to win. A manual popover renders in the top layer without making the host inert,
@@ -113,7 +113,7 @@ type FocusKeeper = Readonly<{ restore(): void; release(): void }>;
  *
  * IMPORTANT: every command disables the control that issued it while its transaction is pending,
  * and Chromium's focus fixup then synchronously moves focus to `<body>` -- outside this modal
- * dialog, where neither the Tab trap nor Escape can reach it ( B3-D4). A virtualized or
+ * dialog, where neither the Tab trap nor Escape can reach it (B3-D4). A virtualized or
  * settled removal of the focused control does the same. So: remember the last focused element
  * inside the dialog. While its own command is pending, hold focus on the heading (inside the
  * dialog, reached by the Tab trap and Escape) and return it once the settle re-enables the
@@ -157,7 +157,7 @@ function keepFocusInside(
       parked = false;
     }
   };
-  // IMPORTANT ( B3-D46): a Tab is the user moving focus, exactly like the pointer press
+  // IMPORTANT (B3-D46): a Tab is the user moving focus, exactly like the pointer press
   // above, so forget the element it is leaving. Without this the keeper repairs a departure
   // nobody asked it to repair: Tab away from a trim grip cancels the keyboard draft, the
   // cancellation re-renders the grips, and the resulting mutation makes the keeper pull focus
@@ -374,7 +374,7 @@ export function NleOverlay({ binding }: { binding: NleWorkspaceBinding }) {
   }, [status, generation, actions]);
 
   // The same pending test the inspector disables its commands with, plus the dialog's other two
-  // request channels. IMPORTANT (, D-8): placed the import control inside this
+  // request channels. IMPORTANT (D-8): placed the import control inside this
   // dialog. It is `disabled` for the whole import request and again while the production
   // projection reloads after the reply (a refusal reloads it). The keeper parks focus the DOM
   // takes away only while the dialog is busy and hands it back when busy ends; when it is not
@@ -557,7 +557,7 @@ export function NleOverlay({ binding }: { binding: NleWorkspaceBinding }) {
     <div
       className="h3-nle-backdrop"
       data-h3-nle-generation={generation}
-      // IMPORTANT ( B3-D12): a press that lands on the modal backdrop itself must not move
+      // IMPORTANT (B3-D12): a press that lands on the modal backdrop itself must not move
       // focus. With no focusable ancestor, Chromium otherwise focuses `<body>`, outside the Tab
       // trap and Escape. Presses inside the dialog keep their default: see `tabIndex` below.
       onMouseDown={(event) => {

@@ -25,7 +25,7 @@ function sum(boxes: ReturnType<typeof resolveLayout>) {
   };
 }
 
-describe("M25-44 reference shell layout geometry", () => {
+describe("reference shell layout geometry", () => {
   it("chooses the tier from the workspace width at both boundaries", () => {
     expect(NLE_LAYOUT_FLOOR_WIDTH).toBe(688);
     expect(NLE_LAYOUT_FLOOR_HEIGHT).toBe(404);

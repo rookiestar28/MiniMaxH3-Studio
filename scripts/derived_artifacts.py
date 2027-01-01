@@ -1,7 +1,7 @@
 """The repository's derived artifacts, declared once and ordered from the declaration.
 
 Nineteen scripts under `scripts/` regenerate something, and the order they must run in is real,
-load-bearing and, until now, written down only as prose in `tests/TEST_SOP.md` section 3.3.4. Two
+load-bearing and, until now, written down only as prose in the test procedure. Two
 items got it wrong in one day despite that section existing: regenerated the contract
 inventory after the first provenance write, so the bundle embedded a `resolved_dependencies_sha256`
 that was already stale, and hand-edited a contract JSON that `frontend/src` imports without
@@ -54,7 +54,7 @@ from scripts.public_redaction import (  # noqa: E402
 #: Where a generator can run. `relocatable` needs only the tracked bytes and can therefore be run in
 #: a temporary tree and diffed, which is the only honest way to verify a candidate before it touches
 #: a final path. `in_repository` consults git history and cannot: giving a temporary work tree a
-#: `.git` that points at the real object store is exactly the arrangement AGENTS.md forbids around
+#: `.git` that points at the real object store is exactly the arrangement the policy forbids around
 #: worktrees and links, so those are computed against real history instead.
 Locus = Literal["relocatable", "in_repository"]
 
@@ -101,10 +101,10 @@ _SCANS_EVERYTHING = (
     "duration_resolution_contract",
     "fingerprint_domain",
     "localized_identity_registry",
-    "m16_01_source_requalification",
-    "m16_02_reconstruction_regression",
-    "m19_closeout",
-    "m25_16_scene_parity",
+    "source_requalification",
+    "reconstruction_regression",
+    "modularity_closeout",
+    "scene_parity",
     "managed_run_stategraph",
     "nle_hardening_manifest",
     "nle_semantic_conformance_manifest",
@@ -212,12 +212,12 @@ GENERATORS: tuple[Generator, ...] = (
         outputs=("tests/fixtures/canonical_cross_language_vectors.json",),
     ),
     Generator(
-        name="m25_16_scene_parity",
-        outputs=("tests/fixtures/m25_16_scene_resolver_parity_v1.json",),
+        name="scene_parity",
+        outputs=("tests/fixtures/scene_resolver_parity_v1.json",),
         reads=("core_public_surface",),
         notes=(
             "Shared scene-resolver parity vectors derived from the pure Python "
-            "`resolve_composition` over the accepted M25-10 composition fixture; the frontend "
+            "`resolve_composition` over the accepted composition fixture; the frontend "
             "resolver port is checked against the same file."
         ),
     ),
@@ -226,7 +226,7 @@ GENERATORS: tuple[Generator, ...] = (
         outputs=(GOVERNANCE + "nle_hardening_coverage_manifest_v1.json",),
         reads=(),
         notes=(
-            "M25-21 hardening coverage membership: the 34 canonical commands, the UI and action "
+            "hardening coverage membership: the 34 canonical commands, the UI and action "
             "rows, the recovery seams and the frozen measurements, each bound to the evidence id "
             "of the test that observes it. It reads nothing generated -- the membership is "
             "authored in the generator itself -- so it is ordered by name rather than by an input."
@@ -237,27 +237,27 @@ GENERATORS: tuple[Generator, ...] = (
         outputs=(GOVERNANCE + "nle_semantic_conformance_manifest_v1.json",),
         reads=("core_public_surface",),
         notes=(
-            "M25-20 conformance membership: the closed corpus joined to the authored M25-16 "
+            "conformance membership: the closed corpus joined to the authored "
             "control-coverage rows. It also reads two authored files no generator owns -- the "
             "control-coverage manifest and the sidebar shell contract -- and records their "
             "digests, so editing either one drifts this output rather than leaving the join stale."
         ),
     ),
     Generator(
-        name="m16_01_source_requalification",
-        outputs=("tests/fixtures/m16_01_source_requalification.json",),
+        name="source_requalification",
+        outputs=("tests/fixtures/source_requalification.json",),
         self_reading=True,
         notes="Its output path is `--ledger`; the declared path is that flag's default.",
     ),
     Generator(
-        name="m16_02_reconstruction_regression",
-        outputs=("tests/fixtures/m16_02_reconstruction_regression.json",),
+        name="reconstruction_regression",
+        outputs=("tests/fixtures/reconstruction_regression.json",),
         self_reading=True,
         notes="Its output path is `--matrix`; the declared path is that flag's default.",
     ),
     Generator(
-        name="m19_closeout",
-        outputs=(GOVERNANCE + "m19_closeout_v1.json",),
+        name="modularity_closeout",
+        outputs=(GOVERNANCE + "modularity_closeout_v1.json",),
         locus="in_repository",
         self_reading=True,
         notes="Resolves historical commits with `git rev-parse`.",
@@ -303,10 +303,10 @@ GENERATORS: tuple[Generator, ...] = (
             "cross_language_surface",
             "duration_resolution_contract",
             "localized_identity_registry",
-            "m16_01_source_requalification",
-            "m16_02_reconstruction_regression",
-            "m19_closeout",
-            "m25_16_scene_parity",
+            "source_requalification",
+            "reconstruction_regression",
+            "modularity_closeout",
+            "scene_parity",
             "managed_run_stategraph",
             "node_surface",
             "packaged_artifact_readership",
@@ -373,7 +373,7 @@ GENERATORS: tuple[Generator, ...] = (
 #: the provenance embeds the inventory's digest, and the supply-chain manifest hashes the provenance
 #: while the inventory indexes the manifest. No topological sort exists over these three.
 #:
-#: CRITICAL: `CYCLE_SEQUENCE` is not a modelling convenience, it is `tests/TEST_SOP.md` 3.3.4, and
+#: CRITICAL: `CYCLE_SEQUENCE` is not a modelling convenience, it is the test procedure, and
 #: the reason it converges is that `source_inputs_sha256` hashes `frontend/src` and the fixed build
 #: authorities but never the emitted bundle -- so the second provenance write is a fixed point
 #: rather than the start of a loop. Reordering these steps, or dropping the second provenance write,
@@ -620,7 +620,7 @@ def _is_link(path: Path) -> bool:
     """Whether a path is a symlink or a Windows directory junction.
 
     GUARD: `Path.is_symlink()` returns **False** for a junction, so it is not a sufficient test on
-    Windows and the reparse attribute has to be read directly. AGENTS.md section 3 records what
+    Windows and the reparse attribute has to be read directly. The project policy records what
     happens when a tool misses this: `git worktree remove` follows a junction and deletes the link
     target's contents with no diagnostic. `scripts/tooling_retirement.py::_is_reparse` is the same
     check for the same reason.
@@ -671,7 +671,7 @@ def _remove_tree(path: Path, *, tolerant: bool = False) -> None:
     The bits are cleared by walking rather than by `rmtree`'s error callback because that callback
     is spelled `onerror` before Python 3.12 and `onexc` from 3.12, and this package supports 3.10.
     The walk never descends through a link, and a link at `path` itself is refused outright: `chmod`
-    and `rmtree` both follow a resolved junction, and AGENTS.md is explicit that a link escaping a
+    and `rmtree` both follow a resolved junction, and the policy is explicit that a link escaping a
     scratch tree must never be followed by anything that then deletes.
     """
 
@@ -683,7 +683,7 @@ def _remove_tree(path: Path, *, tolerant: bool = False) -> None:
     # hands `shutil.rmtree` the link's target, and `rmtree` refuses a junction while deleting a
     # real directory happily. Resolving first therefore converts a safe refusal into a silent
     # delete of whatever the link points at. `.tmp/` is where this repository keeps its worktrees,
-    # and AGENTS.md section 3 records this exact failure for `git worktree remove`.
+    # and the project policy records this exact failure for `git worktree remove`.
     if _is_link(path):
         raise TransactionError(f"refusing to remove {path}: it is a link, not a directory")
     path = path.resolve()
@@ -717,9 +717,9 @@ def _seed(destination: Path) -> None:
     CRITICAL: the history comes from `git clone --local`, which makes an independent repository.
     Pointing a temporary work tree at the real `.git` instead -- through a `gitdir:` file or
     `GIT_DIR` -- would let anything running in the copy write to the real object store, and is the
-    same class of arrangement AGENTS.md forbids around worktrees and links. The clone is also what
-    makes `build_provenance`, `closeout_matrix` and `m19_closeout` runnable here at all: without
-    history they fail before producing anything.
+    same class of arrangement the policy forbids around worktrees and links. The clone is also what
+    makes `build_provenance`, `closeout_matrix` and `modularity_closeout` runnable here at all:
+    without history they fail before producing anything.
     """
 
     _remove_tree(destination)
@@ -899,7 +899,7 @@ def bundle_rebuild_reasons(
             # import scan nor the path prefix sees it -- and it is compiled in all the same, through
             # `frontend/buildProvenance.ts`. Its `resolved_dependencies_sha256` covers the contract
             # inventory, so a change anywhere upstream of that inventory reaches the bundle by this
-            # route and no other. Dropping this branch is how 's defect returns.
+            # route and no other. Dropping this branch is how the defect returns.
             reasons.append(
                 f"{candidate.path} changed, and the bundle compiles its embedded identity in"
             )

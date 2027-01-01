@@ -22,10 +22,10 @@ import {
   waitForHostGraphSettled,
 } from "../../host/environment";
 import {
-  ensureM2508CapturedWorkflowAuthority,
-  materializeM2508VisiblePromptInCapturedWorkflow,
-} from "../../host/m25_08Bootstrap";
-import { normalizeM2508HostApiPath } from "../../host/m25_08RequestClassification";
+  ensureCapturedWorkflowAuthority,
+  materializeVisiblePromptInCapturedWorkflow,
+} from "../../host/hostBootstrap";
+import { normalizeHostApiPath } from "../../host/requestClassification";
 import {
   installProductionRuntimeProducer,
   type ProductionRuntimeProducerHandle,
@@ -85,7 +85,7 @@ test("managed copies use private storage across an explicit owned restart", asyn
   const responseTasks: Promise<void>[] = [];
   const responseErrors: unknown[] = [];
   const observe = (response: Response) => {
-    const path = normalizeM2508HostApiPath(new URL(response.url()).pathname);
+    const path = normalizeHostApiPath(new URL(response.url()).pathname);
     if (
       [PRODUCTION, COORDINATOR, "/h3-context/v1/managed-sequences"].includes(
         path,
@@ -125,8 +125,7 @@ test("managed copies use private storage across an explicit owned restart", asyn
     if (
       // CRITICAL: the official host facade prefixes API routes. Comparing the raw
       // pathname loses a real create response and its required cleanup authority.
-      normalizeM2508HostApiPath(new URL(response.url()).pathname) !==
-        PRODUCTION ||
+      normalizeHostApiPath(new URL(response.url()).pathname) !== PRODUCTION ||
       response.request().method() !== "POST"
     )
       return;
@@ -250,7 +249,7 @@ test("managed copies use private storage across an explicit owned restart", asyn
     // CRITICAL: registration precedes workflow activation. Settle the real tracked
     // lifecycle before capturing authority; an in-flight tracker is not an owned graph.
     await waitForHostGraphSettled(page);
-    await page.evaluate(ensureM2508CapturedWorkflowAuthority);
+    await page.evaluate(ensureCapturedWorkflowAuthority);
     if (fixture.phase === "after") {
       const prior = JSON.parse(await readFile(operational, "utf8")) as {
         workspaceHandle: string;
@@ -288,11 +287,11 @@ test("managed copies use private storage across an explicit owned restart", asyn
     bootstrap["1"].inputs.duration_seconds = 15;
     bootstrap["1"].inputs.user_intent =
       `Synthetic color video. ${fixture.runPrefix}.`;
-    await page.evaluate(materializeM2508VisiblePromptInCapturedWorkflow, {
+    await page.evaluate(materializeVisiblePromptInCapturedWorkflow, {
       ...bootstrap,
       "7": source.prompt["7"],
     });
-    await page.evaluate(ensureM2508CapturedWorkflowAuthority);
+    await page.evaluate(ensureCapturedWorkflowAuthority);
     await waitForHostGraphSettled(page);
     const promptId = await page.evaluate(async (prompt) => {
       const runtime = window as any;

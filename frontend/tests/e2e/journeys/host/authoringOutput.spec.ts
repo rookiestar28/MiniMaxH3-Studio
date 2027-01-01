@@ -29,7 +29,10 @@ test("supplied host final output status preview cancel and native download", asy
   // allow the declared 900-second renderer deadline plus bounded preview/cleanup.
   test.setTimeout(1_080_000);
   if (!hostUrl) throw new Error("supplied host required");
-  const evidence = resolve(repositoryRoot, ".planning/evidence/260906-M25-19");
+  const evidence = resolve(
+    repositoryRoot,
+    process.env.H3_OUTPUT_HOST_EVIDENCE ?? ".tmp/output-host-sample",
+  );
   const fixture = JSON.parse(
     await readFile(resolve(evidence, "host-output-fixture.json"), "utf8"),
   );
@@ -85,7 +88,7 @@ test("supplied host final output status preview cancel and native download", asy
     const workflow = app.extensionManager.workflow;
     if (!Array.isArray(workflow?.openWorkflows))
       throw new Error("host workflow store unavailable");
-    (window as any).__m19Workflow = {
+    (window as any).__outputWorkflow = {
       active: workflow.activeWorkflow,
       count: workflow.openWorkflows.length,
     };
@@ -94,14 +97,14 @@ test("supplied host final output status preview cancel and native download", asy
   const pagesBefore = context.pages().length;
   const leaf = await context.newPage();
   await leaf.route(
-    (url) => url.origin === origin && url.pathname === "/__m19_leaf",
+    (url) => url.origin === origin && url.pathname === "/__output_leaf",
     (route) =>
       route.fulfill({
         contentType: "text/html",
-        body: '<!doctype html><div id="output-harness"></div><script src="/__m19_leaf.js"></script>',
+        body: '<!doctype html><div id="output-harness"></div><script src="/__output_leaf.js"></script>',
       }),
   );
-  await leaf.route(origin + "/__m19_leaf.js", (route) =>
+  await leaf.route(origin + "/__output_leaf.js", (route) =>
     route.fulfill({ contentType: "text/javascript", body: bundle }),
   );
   await leaf.route(origin + "/__output_fixture/bootstrap", (route) =>
@@ -146,7 +149,7 @@ test("supplied host final output status preview cancel and native download", asy
         .catch(() => undefined);
   });
   try {
-    await leaf.goto(origin + "/__m19_leaf?qualified=1");
+    await leaf.goto(origin + "/__output_leaf?qualified=1");
     const creation = leaf.waitForResponse(
       (response) =>
         new URL(response.url()).pathname ===
@@ -230,7 +233,7 @@ test("supplied host final output status preview cancel and native download", asy
     const after = await page.evaluate(() => {
       const app = (window as any).comfyAPI.app.app,
         workflow = app.extensionManager.workflow;
-      const saved = (window as any).__m19Workflow;
+      const saved = (window as any).__outputWorkflow;
       return {
         activeStable: workflow.activeWorkflow === saved.active,
         openDelta: workflow.openWorkflows.length - saved.count,
@@ -256,7 +259,7 @@ test("supplied host final output status preview cancel and native download", asy
         receipt,
         JSON.stringify(
           {
-            schema: "M25OutputHostSampleV1",
+            schema: "OutputHostSampleV1",
             scope:
               "unmounted leaf, actual supplied-host routes, genuine full-extent source workspace",
             hostCatalogue: before.tabs,

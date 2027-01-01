@@ -11,18 +11,18 @@ import {
 } from "../../host/candidate";
 import {
   waitForH3Registration,
-  captureM17CanonicalIdentity,
+  captureCanonicalIdentity,
 } from "../../host/network";
 import { diffGraphSurroundings } from "../../../support/surroundingsDiff";
 import type { RuntimeCapabilityObservation } from "../../../../src/runtime/mediaCapabilities";
 
-test("M25-12 observes supplied-host capability without adding a product surface", async ({
+test("observes supplied-host capability without adding a product surface", async ({
   page,
   context,
 }, testInfo) => {
   if (!hostUrl || !process.env.H3_CONTEXT_HOST_ROOT || candidateBundle === null)
     throw new Error(
-      "M25-12 requires an explicitly supplied pinned host and exact candidate bundle",
+      "requires an explicitly supplied pinned host and exact candidate bundle",
     );
   const built = await build({
     configFile: false,
@@ -51,7 +51,7 @@ test("M25-12 observes supplied-host capability without adding a product surface"
   const response = await page.goto(hostUrl, { waitUntil: "domcontentloaded" });
   await waitForH3Registration(page);
   await assertCandidateBundleInjection(page, context, injectionBefore);
-  const graphBefore = await captureM17CanonicalIdentity(page);
+  const graphBefore = await captureCanonicalIdentity(page);
   const pageCount = context.pages().length;
   let queueCalls = 0;
   const countQueue = (request: { method(): string; url(): string }) => {
@@ -95,7 +95,7 @@ test("M25-12 observes supplied-host capability without adding a product surface"
     installedSidebarCensus: string[];
   };
   page.off("request", countQueue);
-  const graphAfter = await captureM17CanonicalIdentity(page);
+  const graphAfter = await captureCanonicalIdentity(page);
   const surroundings = diffGraphSurroundings({
     beforeValue: JSON.parse(graphBefore.graph),
     afterValue: JSON.parse(graphAfter.graph),
@@ -122,10 +122,10 @@ test("M25-12 observes supplied-host capability without adding a product surface"
   ).toBe(true);
   expect(context.pages().length).toBe(pageCount);
   expect(queueCalls).toBe(0);
-  await testInfo.attach("m25-12-host-capability", {
+  await testInfo.attach("host-capability", {
     contentType: "application/json",
     body: JSON.stringify({
-      schema: "h3.context.m25_12.host_capability.v1",
+      schema: "h3.context.host_capability.v1",
       ...measured,
       queueCalls,
       pageCountStable: true,

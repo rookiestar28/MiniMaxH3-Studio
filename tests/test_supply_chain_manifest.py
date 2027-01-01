@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # IMPORTANT: move this pin only with the rebuilt bundle and supply-chain manifest; otherwise HEAD
 # fails its own deterministic runtime-parity contract.
 RUNTIME_BUNDLE_SHA256 = (
-    "734a08839c0b421c416e2cebba915bbee419c1cd6288a2b8d24b0746e5abce81"  # pragma: allowlist secret
+    "8fa40195e6ed703a880d141899574e6964e695e46b01a12ad1fe61bb311f5062"  # pragma: allowlist secret
 )
 RUNTIME_BUNDLE_SIZE = 4307341
 

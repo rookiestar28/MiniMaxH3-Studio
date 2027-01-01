@@ -22,7 +22,7 @@ from comfyui_h3_context.core import (
     fuse_visual_evidence,
 )
 from comfyui_h3_context.core.errors import VisualEvidenceFusionError
-from scripts.m11_07_visual_fusion_fixture import _request, run
+from scripts.visual_fusion_fixture import _request, run
 
 ROOT = Path(__file__).resolve().parents[1]
 

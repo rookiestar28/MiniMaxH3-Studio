@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import limits from "../../tests/fixtures/authoring_asset_limits.json";
-import fixture from "../../tests/fixtures/m25_10_composition_contract_v1.json";
+import fixture from "../../tests/fixtures/composition_contract_v1.json";
 import {
   MAX_LANDMARKS,
   MAX_LANDMARKS_PER_ASSET,

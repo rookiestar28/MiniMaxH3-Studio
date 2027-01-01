@@ -192,7 +192,7 @@ def test_a_calibration_edit_is_admitted_by_the_contract_and_opens_what_it_claims
     case: wide_edits.Case,
 ) -> None:
     tracks, clips, length = wide_edits.layout(case.name)
-    fixture = common.ROOT / "tests/fixtures/m25_10_composition_contract_v1.json"
+    fixture = common.ROOT / "tests/fixtures/composition_contract_v1.json"
     wire = json.loads(fixture.read_bytes())["snapshot"]
     wire["assets"] = [
         *(_video_asset(number) for number in (1, 2, 3)),

@@ -1,4 +1,4 @@
-"""M1-06 intent graph and audiovisual timeline contract tests."""
+"""intent graph and audiovisual timeline contract tests."""
 
 from __future__ import annotations
 

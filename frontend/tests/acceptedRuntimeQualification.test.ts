@@ -25,8 +25,8 @@ const supportedObservation: RuntimeCapabilityObservation = Object.freeze({
   crossOriginIsolated: false,
 });
 
-describe("M25-16 packaged runtime qualification", () => {
-  it("carries the accepted M25-12 receipt whose payload digest matches its pinned fingerprint", () => {
+describe("packaged runtime qualification", () => {
+  it("carries the accepted receipt whose payload digest matches its pinned fingerprint", () => {
     const { receiptFingerprint, ...payload } = ACCEPTED_RUNTIME_QUALIFICATION;
     expect(runtimeQualificationFingerprint(payload)).toBe(receiptFingerprint);
     expect(

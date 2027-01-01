@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
-// IMPORTANT ( B3-D60): this module re-exports its siblings with `export *` and otherwise
+// IMPORTANT (B3-D60): this module re-exports its siblings with `export *` and otherwise
 // imports only types, so nothing here brings `expect` into scope the way `candidate.ts` and
 // `layout.ts` do. Its single assertion -- the host-persistence comparison in `captureLayoutMatrix`
 // -- is reached only on one layout-matrix branch, so an absent import survives every run that does
@@ -16,7 +16,7 @@ export * from "./layout";
 export * from "./managed";
 export * from "./assets";
 export * from "./execution";
-//  registration phase Two.
+// registration phase Two.
 // prettier-ignore
 import type { HostOfficialAssetManifest, CandidateInjectionState } from "./candidate";
 import {
@@ -41,7 +41,7 @@ export async function runRegistrationPhaseTwo(
   state: Awaited<ReturnType<typeof runRegistrationPhaseOne>>,
 ) {
   // prettier-ignore
-  const { hostUrl, m23I2vaInputLocator, m23RealI2vaAuthorized, m23RealI2vaHostPython, m23RuntimeFailureAuthorized, m22ReadOnlyComposition, repositoryRoot, officialAssetManifest, candidateBackendMode, candidateBundle, candidateBackendRuntime, CANDIDATE_BUNDLE_RESOURCE_PATH, expectedCoInstallSidebarIds, repositoryUrl, candidateInjectionStates, candidateBundleResourceUrl, candidateInjectionCount, assertCandidateBundleInjection, setSupportedH3Language, HOST_PERSISTENCE_KEY_FAMILY, HOST_PERSISTENCE_SENTINEL_VALUE, layoutMatrix, layoutStateContracts, layoutStateCriteria, layoutDiagnostic, assertLayoutMeasurement, SAMPLE_AUTHORIZED, SAMPLE_UNET, SAMPLE_CLIP, instrumentHostGraphLoads, hostGraphLoads, resetHostGraphLoads, hostWorkflowAuthorityReceipt, supportedHostQueueCounts, monitorManagedRouteResponses, appModeQueueDiagnostic, waitForAppModeQueue, privateDiagnosticLeakReceipt, waitForHostGraphSettled, openH3AppModeTab, readVisibleGraph, subgraphNodes, compiledLoaderAssets, hostAssetResolutionReceipt, expectCompleteHostAssetResolution, watchHostExecution, sampleProgress, awaitHostExecution, reportedArtifactNames, preflightRealI2vaEnvironment, inspectRealI2vaArtifactUnsafe, inspectRealI2vaArtifact, monitorH3Network, monitorCandidateInitiatorNetwork, waitForH3Registration, beginSettledH3InteractionPhase, expectCandidateInteractionNetworkLocal, captureM17CanonicalIdentity } = state.shared;
+  const { hostUrl, i2vaInputLocator, realI2vaAuthorized, realI2vaHostPython, runtimeFailureAuthorized, readOnlyComposition, repositoryRoot, officialAssetManifest, candidateBackendMode, candidateBundle, candidateBackendRuntime, CANDIDATE_BUNDLE_RESOURCE_PATH, expectedCoInstallSidebarIds, repositoryUrl, candidateInjectionStates, candidateBundleResourceUrl, candidateInjectionCount, assertCandidateBundleInjection, setSupportedH3Language, HOST_PERSISTENCE_KEY_FAMILY, HOST_PERSISTENCE_SENTINEL_VALUE, layoutMatrix, layoutStateContracts, layoutStateCriteria, layoutDiagnostic, assertLayoutMeasurement, SAMPLE_AUTHORIZED, SAMPLE_UNET, SAMPLE_CLIP, instrumentHostGraphLoads, hostGraphLoads, resetHostGraphLoads, hostWorkflowAuthorityReceipt, supportedHostQueueCounts, monitorManagedRouteResponses, appModeQueueDiagnostic, waitForAppModeQueue, privateDiagnosticLeakReceipt, waitForHostGraphSettled, openH3AppModeTab, readVisibleGraph, subgraphNodes, compiledLoaderAssets, hostAssetResolutionReceipt, expectCompleteHostAssetResolution, watchHostExecution, sampleProgress, awaitHostExecution, reportedArtifactNames, preflightRealI2vaEnvironment, inspectRealI2vaArtifactUnsafe, inspectRealI2vaArtifact, monitorH3Network, monitorCandidateInitiatorNetwork, waitForH3Registration, beginSettledH3InteractionPhase, expectCandidateInteractionNetworkLocal, captureCanonicalIdentity } = state.shared;
   // prettier-ignore
   const { context, page, testInfo, allowedOrigin, networkAttribution, candidateNetworkAttribution, captureInteractionNetworkPhase, interactionErrors, initialInjectionCount, initialStorageKeys, registryEvidence, coInstallDefinitions, workflowTemplateDialog, appModeContainer, shellStatus, awaitAppModePhase, visualDirectory, snapshotHostStorage, snapshotHostPersistence, seedHostPersistenceSentinel, originalHostPersistence, initialHostStorage, hostPersistenceBefore, storageSentinelDigest, hostPersistenceBeforeDigest, snapshotHostOwner, layoutEvidence, captureManifest, visualPhase, candidateIdentity, hostReportPath, captureSettledScreenshot, applyLayoutCell } = state;
   const captureLayoutMatrix = async (state: LayoutState): Promise<void> => {
@@ -83,7 +83,7 @@ export async function runRegistrationPhaseTwo(
         if (visualDirectory === undefined) return null;
         const capturePath = resolve(
           visualDirectory,
-          `m15-19-${phase}-sidebar-${state}-${captureCell.variant}-${captureCell.viewportWidth}x${captureCell.panelWidth}-requested${captureCell.requestedPanelWidth}-${captureCell.placement}-${captureCell.widthMode}-${captureCell.locale}-${captureCell.theme}-${captureCell.lifecycle}.png`,
+          `${phase}-sidebar-${state}-${captureCell.variant}-${captureCell.viewportWidth}x${captureCell.panelWidth}-requested${captureCell.requestedPanelWidth}-${captureCell.placement}-${captureCell.widthMode}-${captureCell.locale}-${captureCell.theme}-${captureCell.lifecycle}.png`,
         );
         await captureSettledScreenshot(container.locator(".h3c"), capturePath);
         const captureDigest = createHash("sha256")
@@ -143,7 +143,7 @@ export async function runRegistrationPhaseTwo(
           throw new Error("host panel width owners are absent");
         // IMPORTANT: never rewrite the content wrapper's width here. It is the host's value that
         // the product width controller must leave alone; resetting it erased the controller's
-        // 704 px pin before every measurement ( B-M2543-03).
+        // 704 px pin before every measurement.
         mount.style.width = "100%";
         mount.style.maxWidth = "100%";
         panelElement.scrollTop = 0;
@@ -462,7 +462,7 @@ export async function runRegistrationPhaseTwo(
             const lineTops = new Set(
               lineRects.map((value) => Math.round(value.top)),
             );
-            //  C8 (D4): a stage name may break only at its slash, so
+            // C8 (D4): a stage name may break only at its slash, so
             // each part of it must stay on one line. A label without parts
             // (an App Mode tab) is one part.
             const parts = [
@@ -507,7 +507,7 @@ export async function runRegistrationPhaseTwo(
             );
           const headerElement =
             sidebar.querySelector<HTMLElement>(".h3-context-header");
-          //  L1 (plan 7.2): the page switch sits on the bar's first line
+          // L1 (plan 7.2): the page switch sits on the bar's first line
           // and the metadata block fills its second.
           const headingElement = sidebar.querySelector<HTMLElement>(
             ".h3-context-heading",
@@ -541,7 +541,7 @@ export async function runRegistrationPhaseTwo(
           const headerStyle = getComputedStyle(headerElement);
           // measure what `--h3-glass-fill` actually resolves to inside
           // the header, rather than pinning the colour one host and one theme
-          // happen to produce ( C9: the bar is the glass layer). Both
+          // happen to produce (C9: the bar is the glass layer). Both
           // sides then come from getComputedStyle, so they compare without
           // parsing colour syntax.
           const backgroundProbe = document.createElement("div");
@@ -621,7 +621,7 @@ export async function runRegistrationPhaseTwo(
               : target.requiredGridSelector !== null &&
                 sidebar.querySelector(target.requiredGridSelector) !== null;
           // IMPORTANT: the page only reports computed strings; `boundaryContrast.ts` judges them
-          // (planner ruling REPLY-2197). Keep this after every focus read above: it moves focus
+          // Keep this after every focus read above: it moves focus
           // to see each raised control's ring and then puts it back.
           const form = sidebar.querySelector<HTMLElement>(".h3-app-mode-form");
           const surfaceBehind = (element: Element): string[] => {
@@ -665,7 +665,7 @@ export async function runRegistrationPhaseTwo(
             };
             const before = document.activeElement as HTMLElement | null;
             // A control that already holds focus does not turn `:focus-visible` on a second
-            // focus(), so it is blurred first (planner ruling REPLY-2201).
+            // focus, so it is blurred first.
             const probed = raised && !rest.disabled;
             if (probed) {
               control.blur();
@@ -740,7 +740,7 @@ export async function runRegistrationPhaseTwo(
             focusContainedInPanel:
               focusBounds !== undefined && containedInPanel(focusBounds),
             focusBounds: focusBounds === undefined ? null : rect(focusBounds),
-            //  B3-D62: whether the PRODUCTION client accepted the shipped bundle/record
+            // B3-D62: whether the PRODUCTION client accepted the shipped bundle/record
             // pair, not whether a fixture was injected. `buildProvenanceClient` throws when the
             // bundle's compiled-in identity disagrees with the served record, leaving
             // `buildProvenance` undefined and these two spans unrendered -- which shrinks the
@@ -761,9 +761,9 @@ export async function runRegistrationPhaseTwo(
               metadataBounds !== undefined &&
               !metadataInPanelViewport &&
               (panelElement.scrollTop > 0 || sidebar.scrollTop > 0),
-            // IMPORTANT: the App Mode strip also carries `.h3-stage-tabs` (, board 03). The
-            // legacy measure must still read only the workspace's stage strip (planner ruling
-            // on READY-I1008, 2026-12-14; no assertion changes).
+            // IMPORTANT: the App Mode strip also carries `.h3-stage-tabs` (board 03). The
+            // legacy measure must still read only the workspace's stage strip (as decided
+            // 2026-12-14; no assertion changes).
             legacyStageColumnCount: gridColumns(
               ".h3-stage-tabs:not(.h3-app-mode-tabs)",
             ),
@@ -810,7 +810,7 @@ export async function runRegistrationPhaseTwo(
             placement: target.placement,
             widthMode: target.widthMode,
             oppositePanel: target.oppositePanel,
-            // Read from the rendered root, never echoed from the cell (REPLY-2201).
+            // Read from the rendered root, never echoed from the cell.
             locale: sidebar.getAttribute("lang") as LayoutLocale,
             theme: sidebar.getAttribute("data-h3-host-theme") as LayoutTheme,
             lifecycle: target.lifecycle,
@@ -846,14 +846,14 @@ export async function runRegistrationPhaseTwo(
         storageUnchanged:
           JSON.stringify(initialHostStorage) ===
           JSON.stringify(finalHostStorage),
-        // The ratios travel with the row into the attached matrix (planner ruling REPLY-2197).
+        // The ratios travel with the row into the attached matrix.
         boundaries: judgeBoundaries(measurement.boundarySamples),
         hostOwnerBefore,
         hostOwnerAfter,
       };
       assertLayoutMeasurement(state, cell, enrichedMeasurement);
       const row: LayoutEvidenceRow = {
-        testId: `M15-19-HOST-${state}-${cell.variant}-${cell.placement}-${cell.widthMode}`,
+        testId: `HOST-${state}-${cell.variant}-${cell.placement}-${cell.widthMode}`,
         criteria: layoutStateCriteria[state],
         observerCleanup: false,
         ownerRestored: false,
@@ -886,7 +886,7 @@ export async function runRegistrationPhaseTwo(
       row.evidenceJoin!.hostPersistence.afterDigest =
         hostPersistenceAfterDigest;
     }
-    await testInfo.attach(`m15-19-${state}-container-matrix`, {
+    await testInfo.attach(`${state}-container-matrix`, {
       body: JSON.stringify(layoutEvidence.filter((row) => row.state === state)),
       contentType: "application/json",
     });

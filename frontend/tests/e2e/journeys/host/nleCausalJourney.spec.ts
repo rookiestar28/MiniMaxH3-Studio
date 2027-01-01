@@ -32,11 +32,11 @@ import { observeOwnedGraph } from "../../../../src/host/ownedGraphIdentity";
 import { diffGraphSurroundings } from "../../../support/surroundingsDiff";
 import { openExportPanel } from "../../helpers/nleExport";
 import { startProcessAudioObserver } from "../../host/audioObserver";
-import { normalizeM2508HostApiPath } from "../../host/m25_08RequestClassification";
+import { normalizeHostApiPath } from "../../host/requestClassification";
 import {
-  ensureM2508CapturedWorkflowAuthority,
-  materializeM2508VisiblePromptInCapturedWorkflow,
-} from "../../host/m25_08Bootstrap";
+  ensureCapturedWorkflowAuthority,
+  materializeVisiblePromptInCapturedWorkflow,
+} from "../../host/hostBootstrap";
 import {
   installProductionRuntimeProducer,
   type ProductionRuntimeProducerHandle,
@@ -117,7 +117,7 @@ async function returnH3View(page: Page, containerId: string, away: AwayView) {
   return openH3AppModeTab(page, containerId);
 }
 
-//  T1: the single formal four-child causal interval, from real source context through
+// T1: the single formal four-child causal interval, from real source context through
 // UI planning, the product's own Start and B1 leave/return, explicit assembly, a proper-subset
 // original import, separate insertion, real edits and transport, render, preview and download.
 // T2 then retains that view across native Sidebar collapse/expand and tab leave/return, and T3
@@ -287,7 +287,7 @@ test("four real children flow from UI planning through B1, assembly, import, edi
     phaseMarks,
   };
   const onRequest = (request: Request) => {
-    const path = normalizeM2508HostApiPath(new URL(request.url()).pathname);
+    const path = normalizeHostApiPath(new URL(request.url()).pathname);
     const method = request.method();
     if (path.startsWith("/h3-context/")) counters.ownedRequests++;
     if (method === "POST" && path === "/prompt") counters.promptPosts++;
@@ -307,11 +307,11 @@ test("four real children flow from UI planning through B1, assembly, import, edi
       if (path.endsWith("/preview")) counters.outputPreviews++;
     }
   };
-  // IMPORTANT (B-M2522-SPEC-03): an `<a download>` request goes to the browser's download
+  // IMPORTANT: an `<a download>` request goes to the browser's download
   // manager and never raises a page `request` event, so a request-path counter reads 0 after a
   // real download. Count the browser's own download events for the owned output route instead.
   const onDownload = (download: Download) => {
-    const path = normalizeM2508HostApiPath(new URL(download.url()).pathname);
+    const path = normalizeHostApiPath(new URL(download.url()).pathname);
     if (
       path.startsWith(`${OUTPUT_CAPABILITY.output_path}/`) &&
       path.endsWith("/download")
@@ -319,7 +319,7 @@ test("four real children flow from UI planning through B1, assembly, import, edi
       counters.outputDownloads++;
   };
   const onRequestFailed = (request: Request) => {
-    const path = normalizeM2508HostApiPath(new URL(request.url()).pathname);
+    const path = normalizeHostApiPath(new URL(request.url()).pathname);
     if (path.startsWith("/h3-context/") && ownedFailures.length < 64)
       ownedFailures.push({
         at: Date.now() - journeyStartedAt,
@@ -339,7 +339,7 @@ test("four real children flow from UI planning through B1, assembly, import, edi
       });
   };
   const onResponse = (response: Response) => {
-    const path = normalizeM2508HostApiPath(new URL(response.url()).pathname);
+    const path = normalizeHostApiPath(new URL(response.url()).pathname);
     const method = response.request().method();
     if (
       path.startsWith("/h3-context/") &&
@@ -410,7 +410,7 @@ test("four real children flow from UI planning through B1, assembly, import, edi
       !(method === "POST" && path === OUTPUT_CAPABILITY.job_path)
     )
       return;
-    // IMPORTANT (B-M2522-SPEC-05): an owned refusal can be bodiless (a released Production
+    // IMPORTANT: an owned refusal can be bodiless (a released Production
     // workspace reads 410 with no body). Parse only success bodies strictly; a refusal keeps its
     // status with a null body, or cleanup reports a JSON error for a correct refusal.
     const bodyOf = async (): Promise<any> => {
@@ -562,7 +562,7 @@ test("four real children flow from UI planning through B1, assembly, import, edi
   page.on("requestfailed", onRequestFailed);
   page.on("pageerror", onPageError);
   page.on("download", onDownload);
-  await page.exposeFunction("__h3M2522MonitorStatus", (status: unknown) => {
+  await page.exposeFunction("__h3MonitorStatus", (status: unknown) => {
     if (typeof status === "string" && monitorTimeline.length < 96)
       monitorTimeline.push({
         at: Date.now() - journeyStartedAt,
@@ -582,8 +582,8 @@ test("four real children flow from UI planning through B1, assembly, import, edi
       if (status === last) return;
       last = status;
       void (
-        window as unknown as { __h3M2522MonitorStatus(value: string): void }
-      ).__h3M2522MonitorStatus(status);
+        window as unknown as { __h3MonitorStatus(value: string): void }
+      ).__h3MonitorStatus(status);
     };
     new MutationObserver(read).observe(document, {
       subtree: true,
@@ -669,11 +669,11 @@ test("four real children flow from UI planning through B1, assembly, import, edi
       );
     // IMPORTANT: ComfyUI's existing workflow tracker can erase a raw loadApiJson graph
     // during activation. Materialize through the captured workflow before execution.
-    await page.evaluate(materializeM2508VisiblePromptInCapturedWorkflow, {
+    await page.evaluate(materializeVisiblePromptInCapturedWorkflow, {
       ...bootstrap,
       "7": sourceFixture.prompt["7"],
     });
-    await page.evaluate(ensureM2508CapturedWorkflowAuthority);
+    await page.evaluate(ensureCapturedWorkflowAuthority);
     await waitForHostGraphSettled(page);
     const bootstrapPrompt = await page.evaluate(async (bootstrap) => {
       const runtime = window as unknown as {
@@ -1019,7 +1019,7 @@ test("four real children flow from UI planning through B1, assembly, import, edi
       if ((await checkbox.isChecked()) === wanted) continue;
       const selected = page.waitForResponse(
         (response) =>
-          normalizeM2508HostApiPath(new URL(response.url()).pathname) ===
+          normalizeHostApiPath(new URL(response.url()).pathname) ===
             PRODUCTION_ROUTE &&
           response.request().postDataJSON()?.action === "set_selection",
       );
@@ -1112,7 +1112,7 @@ test("four real children flow from UI planning through B1, assembly, import, edi
     );
     const insertResponse = page.waitForResponse(
       (response) =>
-        normalizeM2508HostApiPath(new URL(response.url()).pathname) ===
+        normalizeHostApiPath(new URL(response.url()).pathname) ===
           AUTHORING_ROUTE &&
         response.request().postDataJSON()?.action ===
           "apply_timeline_transaction",
@@ -1328,8 +1328,8 @@ test("four real children flow from UI planning through B1, assembly, import, edi
       onsets: audio.onsets.length,
     };
     expect(audible.length).toBeGreaterThan(0);
-    // IMPORTANT (B-M2522-SPEC-02): the observer's onset rule (amplitude > 0.1) belongs to the
-    //  click fixtures. These producer inputs are lavfi sine tones at the default 1/8
+    // IMPORTANT: the observer's onset rule (amplitude > 0.1) belongs to the
+    // click fixtures. These producer inputs are lavfi sine tones at the default 1/8
     // amplitude, -20.8 dBFS (about 0.091) after AAC, so they can never register an onset. Judge
     // audibility with the tone floor `verify_causal_media.py` applies to the same inputs (0.01).
     expect(audiblePeak).toBeGreaterThan(0.01 * 32768);
@@ -1384,7 +1384,7 @@ test("four real children flow from UI planning through B1, assembly, import, edi
       const url = new URL(response.url());
       return (
         response.request().method() === "GET" &&
-        normalizeM2508HostApiPath(url.pathname) ===
+        normalizeHostApiPath(url.pathname) ===
           `${OUTPUT_CAPABILITY.output_path}/${outputStatus.output_handle}/preview` &&
         url.searchParams.get("workspace_handle") === authoringHandle
       );
@@ -1759,7 +1759,7 @@ test("four real children flow from UI planning through B1, assembly, import, edi
     expect(released.status).toBe(204);
     productionReleasedByT3 = true;
     stage = "t3_preview";
-    // IMPORTANT (B-M2522-SPEC-04): the restore asks for the retained frame's source inside the
+    // IMPORTANT: the restore asks for the retained frame's source inside the
     // edited clip, and the revoked source then blocks the monitor at any moment, disabling the
     // transport and showing "Frame unavailable" rather than that frame. Open the surface without
     // requiring an enabled or stable transport: the typed refusal of that ask and the undrawn

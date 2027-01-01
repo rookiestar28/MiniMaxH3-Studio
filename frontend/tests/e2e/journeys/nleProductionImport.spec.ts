@@ -1,6 +1,6 @@
-//  corrective F4 / parent plan AC11: the causal Production-to-Authoring import journeys on
+// corrective F4 / parent plan AC11: the causal Production-to-Authoring import journeys on
 // the REAL integrated shell (frontend/e2e/nleShell.tsx, `import=1`) against the real registries
-// and the real import service (`scripts/_import_fixture.py`). Activation by pointer and by
+// and the real import service (`scripts/import_fixture.py`). Activation by pointer and by
 // keyboard; first target creation counted separately from the import; existing target reuse;
 // consumed-claim refusal; catalog refresh that leaves the timeline revision alone and highlights
 // the imported asset-bin row; a separate explicit insertion that changes only the timeline
@@ -137,7 +137,7 @@ async function expectImport(
 /**
  * The reads the session issues after it published the import outcome.
  *
- * IMPORTANT ( B-M2544-07): a succeeded import is published first, and the history read and
+ * IMPORTANT: a succeeded import is published first, and the history read and
  * the catalog `read_projection` run after it (`nleWorkspaceImport.ts`: they can never relabel an
  * applied import). Comparing the fixture's action lists at the instant `succeeded` is visible races
  * those reads; wait for the recorded list instead of sampling it once.
@@ -172,12 +172,12 @@ test.describe("AC11 causal import journeys", () => {
     fixture = undefined;
   });
 
-  test("M25-56 serves imported playback bytes only through the live timeline source lease", async ({
+  test("serves imported playback bytes only through the live timeline source lease", async ({
     page,
   }) => {
-    fixture = await openImportShell(page, "absent", {}, "m25_56_tone124");
+    fixture = await openImportShell(page, "absent", {}, "tone124");
     expect(fixture.bootstrap()).toMatchObject({
-      media: "m25_56_tone124",
+      media: "tone124",
       sourceFingerprint: expect.stringMatching(/^sha256:[0-9a-f]{64}$/),
       sourceByteLength: expect.any(Number),
     });
@@ -269,12 +269,12 @@ test.describe("AC11 causal import journeys", () => {
       .toBeGreaterThan(0);
   });
 
-  test("M25-56 classifies the two-source duration, ruler zoom, and clip-selection baseline", async ({
+  test("classifies the two-source duration, ruler zoom, and clip-selection baseline", async ({
     page,
   }, testInfo) => {
     fixture = await startImportFixture(page);
     await page.goto(
-      "/nleShell.html?import=1&target=absent&segments=2&importMedia=m25_56_tone124",
+      "/nleShell.html?import=1&target=absent&segments=2&importMedia=tone124",
     );
     await expectImportBootstrap(fixture);
     await productionStage(page);
@@ -371,7 +371,7 @@ test.describe("AC11 causal import journeys", () => {
       .locator(".h3-nle-ruler-mark")
       .allTextContents();
     const classified = {
-      schema: "M25-56NleUxBaselineTraceV1",
+      schema: "NleUxBaselineTraceV1",
       fixture: {
         media: fixture.bootstrap()?.media,
         sourceFingerprint: fixture.bootstrap()?.sourceFingerprint,
@@ -430,13 +430,13 @@ test.describe("AC11 causal import journeys", () => {
               : "RED_SELECTION_REPLACEMENT_CHANGED_FRAME_UNEXPECTEDLY",
       },
     };
-    await testInfo.attach("m25-56-nle-ux-baseline-trace", {
+    await testInfo.attach("nle-ux-baseline-trace", {
       contentType: "application/json",
       body: Buffer.from(JSON.stringify(classified)),
     });
-    console.log(`M25-56_NLE_UX_BASELINE=${JSON.stringify(classified)}`);
+    console.log(`NLE_UX_BASELINE=${JSON.stringify(classified)}`);
     expect(classified.fixture).toMatchObject({
-      media: "m25_56_tone124",
+      media: "tone124",
       sourceFingerprint: expect.stringMatching(/^sha256:[0-9a-f]{64}$/),
       sourceByteLength: expect.any(Number),
     });
@@ -791,7 +791,7 @@ test.describe("AC11 causal import journeys", () => {
       );
       // The Media-bin decoration path owns no runtime setup or final-output capability side effect;
       // the V2 surface performs only its read-only media-runtime status probe. That probe is one
-      // read per page session, issued when the first Production media surface mounts ( D1),
+      // read per page session, issued when the first Production media surface mounts (D1),
       // which is before this journey's first snapshot. So it is counted over the whole session
       // (none, or a repeat after an edit or a remount, fails), and everything else foreign is
       // counted over the window after that snapshot.
@@ -811,7 +811,7 @@ test.describe("AC11 causal import journeys", () => {
     }
   });
 
-  //  AC40-03, integrated with the real registries: a concurrent Production change makes the
+  // AC40-03, integrated with the real registries: a concurrent Production change makes the
   // captured revision stale, so the real import route refuses with 409. The session reconciles
   // once (Production read, same-project editor ensure and history read), recaptures the exact
   // same output and editor with the moved revision, and imports under a new request identity.
@@ -823,7 +823,7 @@ test.describe("AC11 causal import journeys", () => {
       beforeDispatch: async (kind, index, control) => {
         if (kind === "import" && index === 0)
           touched.push(await control.touchProduction());
-        // B-M2544-07: hold the history read that follows the accepted import, so the catalog
+        // hold the history read that follows the accepted import, so the catalog
         // read after it always lands well after `succeeded` is visible. The expectations below
         // must wait for those reads rather than sample the lists when the outcome appears.
         if (kind === "authoring" && index === 4)
@@ -890,7 +890,7 @@ test.describe("AC11 causal import journeys", () => {
 
     const imported = await shellSnapshot(page);
     const o1Evidence = {
-      schema: "M25-56O1CorrelatedImportTraceV1",
+      schema: "O1CorrelatedImportTraceV1",
       intent: "explicit_production_output_import",
       attempts,
       finalNotice: {
@@ -900,11 +900,11 @@ test.describe("AC11 causal import journeys", () => {
       disposition:
         "NOT_REPRODUCED_MATCHED_REFUSAL_SUPERSEDED_BY_MATCHED_SUCCESS",
     };
-    await testInfo.attach("m25-56-o1-correlated-import-trace", {
+    await testInfo.attach("o1-correlated-import-trace", {
       contentType: "application/json",
       body: Buffer.from(JSON.stringify(o1Evidence)),
     });
-    console.log(`M25-56_O1_TRACE=${JSON.stringify(o1Evidence)}`);
+    console.log(`O1_TRACE=${JSON.stringify(o1Evidence)}`);
     expect(imported.importStatus).toBe("succeeded");
     expect(imported.importRefusal).toBeNull();
     expect(imported.highlightedAssetIds).toHaveLength(1);
@@ -924,7 +924,7 @@ test.describe("AC11 causal import journeys", () => {
     );
   });
 
-  //  AC40-03 negative: when the recaptured request is refused again, recovery is spent.
+  // AC40-03 negative: when the recaptured request is refused again, recovery is spent.
   // There is no third import, no recursive refresh loop and no new identity without a new
   // explicit action; the refusal stays visible and the editor holds no imported asset.
   test("a second known refusal ends recovery without a third import or a loop", async ({

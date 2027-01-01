@@ -21,7 +21,7 @@ import {
   decodeOutputStatus,
   OUTPUT_CAPABILITY,
 } from "../../../../src/contracts/authoringOutputCodec";
-import { normalizeM2508HostApiPath } from "../../host/m25_08RequestClassification";
+import { normalizeHostApiPath } from "../../host/requestClassification";
 import {
   AUTHORING_MEDIA_LEASE_ROUTE,
   AUTHORING_MEDIA_LEASE_OPEN_ROUTE,
@@ -38,9 +38,9 @@ import {
   readReadyPreviewBytes,
 } from "../../host/productionRuntimeRow";
 import {
-  ensureM2508CapturedWorkflowAuthority,
-  materializeM2508VisiblePromptInCapturedWorkflow,
-} from "../../host/m25_08Bootstrap";
+  ensureCapturedWorkflowAuthority,
+  materializeVisiblePromptInCapturedWorkflow,
+} from "../../host/hostBootstrap";
 import { openExportPanel } from "../../helpers/nleExport";
 import { expect, test } from "../../host/fixture";
 import {
@@ -150,7 +150,7 @@ test("automatic assembly retains original outputs for explicit NLE import and re
       productionWrites.push(String(request.postDataJSON()?.action));
   };
   const onResponse = (response: import("@playwright/test").Response) => {
-    const path = normalizeM2508HostApiPath(new URL(response.url()).pathname);
+    const path = normalizeHostApiPath(new URL(response.url()).pathname);
     if (
       ![
         route,
@@ -327,11 +327,11 @@ test("automatic assembly retains original outputs for explicit NLE import and re
       );
     // IMPORTANT: ComfyUI's existing workflow tracker can erase a raw loadApiJson graph
     // during activation. Materialize through the captured workflow before execution.
-    await page.evaluate(materializeM2508VisiblePromptInCapturedWorkflow, {
+    await page.evaluate(materializeVisiblePromptInCapturedWorkflow, {
       ...bootstrap,
       "7": sourceFixture.prompt["7"],
     });
-    await page.evaluate(ensureM2508CapturedWorkflowAuthority);
+    await page.evaluate(ensureCapturedWorkflowAuthority);
     await waitForHostGraphSettled(page);
     observations.contextGraphBeforeQueue = observeOwnedGraph(
       await readVisibleGraph(page),
@@ -875,7 +875,7 @@ test("automatic assembly retains original outputs for explicit NLE import and re
       const url = new URL(response.url());
       return (
         response.request().method() === "GET" &&
-        normalizeM2508HostApiPath(url.pathname) ===
+        normalizeHostApiPath(url.pathname) ===
           `${OUTPUT_CAPABILITY.output_path}/${outputStatus.output_handle}/preview` &&
         url.searchParams.get("workspace_handle") === authoringHandle
       );

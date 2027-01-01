@@ -1,4 +1,4 @@
-"""M5-01 optional local adapter boundary, lazy loading, and budget tests."""
+"""optional local adapter boundary, lazy loading, and budget tests."""
 
 from __future__ import annotations
 

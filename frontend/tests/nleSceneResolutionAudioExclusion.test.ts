@@ -1,4 +1,4 @@
-//  corrective: the browser stage could not present one corpus composition at all. The monitor
+// corrective: the browser stage could not present one corpus composition at all. The monitor
 // read "Monitor unavailable: invalid contract.", with no console error, no page error and no failed
 // request, so it was not a media-load problem. This pins the failure where it actually happens --
 // in the pure resolver and its own decoder -- instead of through a browser, and it names the frame.
@@ -21,7 +21,7 @@ import { resolveCompositionScene } from "../src/runtime/sceneResolver";
 const WIRE_PATH = join(
   __dirname,
   "fixtures",
-  "m25_20_primary_without_audio_snapshot.json",
+  "primary_without_audio_snapshot.json",
 );
 
 const snapshotWire = JSON.parse(readFileSync(WIRE_PATH, "utf8")) as unknown;

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "comfyui-h3-context://contracts/nle_semantic_conformance_manifest_v1.schema.json",
   "title": "ComfyUI H3 context NLE semantic conformance manifest",
-  "description": "M25-20: the closed membership of the preview/final semantic conformance corpus, expanded from the accepted M25-10 contract domains and the 34 M25-11 command identifiers and joined to the M25-16 control-coverage rows on the backend command, never on a display operation identifier. Row classes are separate and are never summed into a single coverage figure. The manifest carries no runtime pin and no result: execution facts and dispositions belong to the report a qualification run emits.",
+  "description": "the closed membership of the preview/final semantic conformance corpus, expanded from the accepted contract domains and the 34 command identifiers and joined to the control-coverage rows on the backend command, never on a display operation identifier. Row classes are separate and are never summed into a single coverage figure. The manifest carries no runtime pin and no result: execution facts and dispositions belong to the report a qualification run emits.",
   "type": "object",
   "additionalProperties": false,
   "required": [

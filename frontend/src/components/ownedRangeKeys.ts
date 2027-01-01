@@ -42,7 +42,7 @@ export function nativeRangeKeyTarget(
 }
 
 /**
- * Performs a range key itself. IMPORTANT (B-M2605-SEEK-02): a page-wide hotkey can cancel the
+ * Performs a range key itself. IMPORTANT: a page-wide hotkey can cancel the
  * native default of every range input -- ComfyUI-Easy-Use binds the arrows through hotkeys-js on
  * `document`, which does not exempt ranges -- so a range left to its native step silently loses
  * those keys on such a host. The range applies the value and stops the consumed key, so it does

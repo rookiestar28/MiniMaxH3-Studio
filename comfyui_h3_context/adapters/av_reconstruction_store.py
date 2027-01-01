@@ -462,7 +462,7 @@ def _hash_regular_file(path: Path, *, maximum_bytes: int) -> tuple[int, str]:
             admitted = validate_regular_file(path, maximum_bytes=maximum_bytes)
             # CRITICAL: every raw call below takes the syscall operand. Without long
             # paths a 248-character directory or 260-character file fails, which ended the R-D
-            # hold of at `begin` with a 249-character transaction directory (REPLY-1757).
+            # hold of at `begin` with a 249-character transaction directory.
             # The logical path stays ordinary; never store or compare the converted spelling.
             before = _native_io_path(admitted).lstat()
         except (UnsafePathError, OSError) as exc:
@@ -864,7 +864,7 @@ class PrivateAVReconstructionStore:
             path = self._transaction_path(transaction)
             with _validated_directories(self._root, self._staging):
                 try:
-                    # CRITICAL: the REPLY-1757 failure site; the plain spelling refuses a
+                    # CRITICAL: the failure site; the plain spelling refuses a
                     # 249-character directory when long paths are off.
                     _native_io_path(path).mkdir(mode=0o700, exist_ok=False)
                     validate_directory(path)
@@ -1373,7 +1373,7 @@ class PrivateAVReconstructionStore:
     ) -> int:
         """Remove complete reconstructions that no live owner references any more.
 
-        IMPORTANT (B-M2522-STORE-01): a committed receipt counts against `max_transactions` and
+        IMPORTANT: a committed receipt counts against `max_transactions` and
         the byte quota for the life of the root, which outlives every process-local owner, so
         without retirement the store refuses all work once the quota fills. The caller passes
         the complete set of transactions its live owners can still reach, taken at

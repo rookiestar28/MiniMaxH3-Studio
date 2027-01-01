@@ -15,7 +15,7 @@ export type FilmstripPaintAsset = Readonly<{
 
 export type FilmstripPaintInput = Readonly<{
   asset: FilmstripPaintAsset;
-  /** The timeline's rate: `clip.durationFrames` counts output frames at it (B-M2563-05). */
+  /** The timeline's rate: `clip.durationFrames` counts output frames at it. */
   outputFrameRate: Readonly<{ num: number; den: number }>;
   clip: Readonly<{ sourceStartFrame: number; durationFrames: number }>;
   bounds: Readonly<{ x: number; y: number; width: number; height: number }>;
@@ -70,7 +70,7 @@ function filmstripSourceTickAtFrame(
 }
 
 /**
- * IMPORTANT (B-M2563-05): the source tick an output frame shows, by the core's rule
+ * IMPORTANT: the source tick an output frame shows, by the core's rule
  * (`composition_contract._source_target_tick`): the start landmark's pts plus the elapsed output
  * time converted into the source's time base, floored. `sourceStartFrame` is a source identity
  * and `elapsed` is output time; adding the two, as this painter once did, is only right when the

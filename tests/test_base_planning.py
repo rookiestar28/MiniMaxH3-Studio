@@ -1,4 +1,4 @@
-"""M5-03 deterministic Base-mode timeline planner tests."""
+"""deterministic Base-mode timeline planner tests."""
 
 from __future__ import annotations
 

@@ -623,7 +623,7 @@
       ]
     },
     {
-      "description": "inside the code-point limit and outside the UTF-16 limit: the M18-02 split",
+      "description": "inside the code-point limit and outside the UTF-16 limit: the split",
       "name": "astral_over_utf16_limit_only",
       "python_accepted": false,
       "segments": [

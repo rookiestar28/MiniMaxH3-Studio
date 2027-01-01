@@ -42,7 +42,7 @@ what each kind means):
 - The three ``history_currentness`` rows whose ``refusal_layer`` is ``"currentness"``: refused by
   ``render_planner.revalidate_render_plan_currentness`` when a bound plan's currentness claim no
   longer matches, never by the snapshot decoder. A minimal accepted plan is built once (mirroring
-  the accepted ``tests/test_m25_render_planner.py`` fixture shape) and revalidated against a
+  the accepted ``tests/test_render_planner.py`` fixture shape) and revalidated against a
   confirmation perturbed in exactly the field the row declares stale.
 - The two ``edge_trim`` rows whose refusal is command-layer but which declare no command payload
   (the refusal is of a live UI "draft" state, never built as a discrete command here): ``BLOCKED``.
@@ -262,7 +262,7 @@ def _browser_scope_row(recipe: CaseRecipe) -> QualifyRow:
 AUDIO_COMMAND_NAMESPACE: Final = "h3.authoring.audio.command.v1"
 
 #: What the deferred seam must declare, field by field. Written from
-#: `tests/fixtures/_composition_contract_v1.json`'s accepted `audio_extension` section, not
+#: `tests/fixtures/composition_contract_v1.json`'s accepted `audio_extension` section, not
 #: read back from it at runtime: a check that reads its own expectation proves nothing.
 DEFERRED_AUDIO_SEAM: Final = {
     "track_profile": "none_v1",
@@ -410,7 +410,7 @@ def _snapshot_layer_row(recipe: CaseRecipe) -> QualifyRow:
 
 # ---------------------------------------------------------------------------------------------
 # Command-layer rows: `command_refusal` and `command_effect`, driven through the real timeline
-# transaction decoder, in the same shape `tests/test__conformance_cases.py` asserts.
+# transaction decoder, in the same shape `tests/test_conformance_cases.py` asserts.
 # ---------------------------------------------------------------------------------------------
 
 
@@ -486,7 +486,7 @@ def _command_effect_row(recipe: CaseRecipe) -> QualifyRow:
 
 # ---------------------------------------------------------------------------------------------
 # Currentness rows: refused by the render planner when a bound plan is revalidated, never by the
-# snapshot decoder. The fixture shape mirrors the accepted `tests/test_m25_render_planner.py`
+# snapshot decoder. The fixture shape mirrors the accepted `tests/test_render_planner.py`
 # helpers exactly, kept local so this script never imports from `tests/`.
 # ---------------------------------------------------------------------------------------------
 

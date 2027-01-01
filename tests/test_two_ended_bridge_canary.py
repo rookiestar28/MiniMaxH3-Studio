@@ -63,13 +63,13 @@ def _rows(bridge_status: str = "supported") -> list[dict[str, str]]:
             "row": "joint_av_latent_descriptor",
             "status": "supported",
             "reason_code": "descriptor_measured_live",
-            "consumer": "M20-04",
+            "consumer": "joint-av-latent",
         },
         {
             "row": "dual_domain_av_mask",
             "status": "supported",
             "reason_code": "repo_owned_nested_mask_constructor_executes",
-            "consumer": "M20-06",
+            "consumer": "av-mask",
         },
         {
             "row": "two_ended_av_bridge",
@@ -79,7 +79,7 @@ def _rows(bridge_status: str = "supported") -> list[dict[str, str]]:
                 if bridge_status == "supported"
                 else "not_requalified"
             ),
-            "consumer": "M20-07",
+            "consumer": "av-bridge",
         },
     ]
 

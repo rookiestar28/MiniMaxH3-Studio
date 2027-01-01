@@ -16,7 +16,7 @@ import {
 import { observeOwnedGraph } from "../../../../src/host/ownedGraphIdentity";
 import { diffGraphSurroundings } from "../../../support/surroundingsDiff";
 
-test("M26-03 real planning actions import canonical and reviewed rows without queue effects", async ({
+test("real planning actions import canonical and reviewed rows without queue effects", async ({
   page,
   context,
 }, testInfo) => {
@@ -314,7 +314,7 @@ test("M26-03 real planning actions import canonical and reviewed rows without qu
   };
   // The host lane intentionally discards browser artifacts; retain only this content-free
   // receipt in its command log, never a workflow, response payload or prompt.
-  console.log(`M26_03_HOST_EVIDENCE=${JSON.stringify(evidence)}`);
+  console.log(`HOST_EVIDENCE=${JSON.stringify(evidence)}`);
   await testInfo.attach("production-planning-receipt", {
     contentType: "application/json",
     body: JSON.stringify(evidence),

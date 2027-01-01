@@ -1,4 +1,4 @@
-"""Generate and verify the deterministic contract-surface inventory for.
+"""Generate and verify the deterministic contract-surface inventory.
 
 The generator reads files as data. It imports exactly two repository authorities that resolve names
 at runtime -- the node contract registry and the declared workflow fixtures -- because a contract
@@ -64,7 +64,7 @@ SELF_DESCRIBING_PATHS = frozenset(
         ARTIFACT_PATH.as_posix(),
         "tests/test_contract_inventory.py",
         "governance/contracts/fingerprint_domain_v1.json",
-        # 's eligibility record names every inventoried schema, so leaving it indexed
+        # the eligibility record names every inventoried schema, so leaving it indexed
         # would give every one of them one more apparent reader -- and the reader would be
         # the record deciding whether they have readers.  Third artifact to need this
         # exclusion; the shape is always the same: a record *about* the contracts is not a
@@ -76,13 +76,13 @@ SELF_DESCRIBING_PATHS = frozenset(
         "governance/contracts/architecture_fitness_v1.json",
         "scripts/architecture_fitness.py",
         "tests/test_architecture_fitness.py",
-        # Fourth instance,, and the broadest: the readership record lists *every*
+        # Fourth instance, and the broadest: the readership record lists *every*
         # packaged artifact by path, so indexing it would hand a fresh consumer to all of them at
         # once -- including the schemas whose only question is whether anyone consumes them. Its
         # test pins the two retained classes by path for the same reason, and is excluded on the
         # same grounds: naming a contract in order to state who reads it is not reading it.
         "governance/contracts/packaged_artifact_readership_v1.json",
-        "tests/test_m23_48_packaged_readership.py",
+        "tests/test_packaged_readership.py",
     }
 )
 #: Both contracts roots. moved every artifact with no runtime or bundle reader out
@@ -113,7 +113,7 @@ EXCLUDED_DIRECTORIES = frozenset(
 #: CRITICAL: Markdown is deliberately absent.  The scan indexes path-like tokens, so a prose
 #: document that *mentions* a contract path -- which every SOP and matrix does, because that is
 #: what describing a process looks like -- was recorded as a consumer of it, and the artifact
-#: then went stale on a pure prose edit.  AGENTS.md section 5.1 forbids exactly that: a prose
+#: then went stale on a pure prose edit. The project policy forbids exactly that: a prose
 #: document must stay rewritable without a test turning red, and `--check` inside the gate is
 #: such a test.  This is the same shape `SELF_DESCRIBING_PATHS` exists for -- a record *about*
 #: the contracts is not a *consumer* of them -- but stated once by construction rather than as a

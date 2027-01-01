@@ -72,7 +72,7 @@ class ReachabilityTests(unittest.TestCase):
 
     def test_static_task_mode_fixture_matches_the_matrix(self) -> None:
         fixture = json.loads(
-            (ROOT / "tests/fixtures/m10_06_task_mode_matrix.json").read_text(encoding="utf-8")
+            (ROOT / "tests/fixtures/task_mode_matrix.json").read_text(encoding="utf-8")
         )
         self.assertEqual(fixture["fixture_status"], "static_model_free_contract")
         manifest = build_default_reachability_manifest()

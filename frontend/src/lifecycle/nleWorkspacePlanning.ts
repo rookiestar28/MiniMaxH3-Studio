@@ -1,7 +1,7 @@
-// M26 NLE workspace planning slice: the whole-video target and policy, Context preparation,
+// NLE workspace planning slice: the whole-video target and policy, Context preparation,
 // storyboard review and admission, the proposal and its explicit approval and import to
 // Production. Split from `nleWorkspaceSession.ts` to keep every lifecycle module within the
-//  line budget; it owns nothing beyond the in-flight planning transport and reads shared
+// line budget; it owns nothing beyond the in-flight planning transport and reads shared
 // session state only through the core it is given.
 //
 // Every step is one existing accepted planning action; nothing here decides segmentation,
@@ -413,7 +413,7 @@ export function createNleWorkspacePlanning(core: NlePlanningSessionCore) {
           try {
             return await prepare(expectedPlanningRevision, signal);
           } catch (error) {
-            // IMPORTANT (B-M1605-PLAN-01): the server forgets a planning binding when its TTL
+            // IMPORTANT: the server forgets a planning binding when its TTL
             // lapses (or the host restarts) and then admits only a first prepare, revision 0. The
             // refusal carries no body, so the browser cannot tell that from a genuinely stale
             // revision; it asks once more as a first prepare. Without this, every Prepare after

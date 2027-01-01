@@ -13,8 +13,8 @@ from pathlib import Path
 from typing import Any, NoReturn, cast
 
 import pytest
-from test_m26_04_managed_sequence_service import _child_correlation, _child_observation
 from test_managed_child_response import _original_child
+from test_managed_sequence_service import _child_correlation, _child_observation
 from test_sequence_media_bindings import set_wire
 from test_visual_reference_start import visual_start_fixture, visual_wire
 

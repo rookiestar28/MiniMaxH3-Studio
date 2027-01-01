@@ -1,4 +1,4 @@
-"""M1-01 versioned vocabulary and pure-core contract tests."""
+"""versioned vocabulary and pure-core contract tests."""
 
 from __future__ import annotations
 

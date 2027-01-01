@@ -88,7 +88,7 @@ async function openClipMenu(page: Page, clipId: string) {
     `[data-h3-nle-clip="${clipId}"] [data-h3-nle-menu-trigger="clip"], ` +
       `.h3-nle-trim-rail[data-h3-nle-trim-clip="${clipId}"] [data-h3-nle-menu-trigger="clip"]`,
   );
-  //  (B-M2562-03): this spec runs under a fine pointer, where a selected clip narrower than
+  // this spec runs under a fine pointer, where a selected clip narrower than
   // 96 px has no inline trigger and opens its menu by a context click.
   if ((await trigger.count()) === 0)
     await page
@@ -430,7 +430,7 @@ for (const completed of [false, true]) {
     await reattachReadOnly(page, before, completed);
     const resume = page.locator('[data-h3-nle-control="sequence.resume"]');
     if (completed) {
-      // IMPORTANT (B-M2522-RESUME-02): a recreated runner never bound a child, so it holds no
+      // IMPORTANT: a recreated runner never bound a child, so it holds no
       // workflow label and cannot revalidate the canvas. Resume is refused as a typed state
       // with no parent mutation and no queue, never guessed from a fresh canvas hash.
       await expect(resume).toBeEnabled();
@@ -645,7 +645,7 @@ for (const shape of ["smoke", "virtualized"]) {
         return frame === null ? -1 : Number(frame);
       })
       .toBeGreaterThan(0);
-    // B-M2544-06: the monitor layout holds still while it plays. The picture row absorbs the rows
+    // the monitor layout holds still while it plays. The picture row absorbs the rows
     // under it, and a status row whose height followed the live audio state moved the picture and
     // the transport 25 px on every frame (and kept Pause from being clickable until playback had
     // run into the fixture's gap after frame 48).
@@ -874,7 +874,7 @@ for (const row of [
     const needsSourceRoom =
       row.control === "clip.slip" || row.control === "asset.replace";
     if (needsSourceRoom) {
-      //  (R7): clip-0 is wide enough for its inline grips; a narrow one uses the rail.
+      // (R7): clip-0 is wide enough for its inline grips; a narrow one uses the rail.
       const endGrip = page.locator(
         '[data-h3-nle-clip="clip-0"] .h3-nle-grip[data-h3-nle-trim-edge="end"]:not([hidden]), ' +
           '.h3-nle-trim-rail[data-h3-nle-trim-clip="clip-0"] [data-h3-nle-trim-edge="end"]',
@@ -893,7 +893,7 @@ for (const row of [
         .click();
       await page.locator('[data-h3-nle-control="clip.move"]').click();
     } else if (row.control === "clip.trim") {
-      //  (R7): clip-0 is wide enough for its inline grips; a narrow one uses the rail.
+      // (R7): clip-0 is wide enough for its inline grips; a narrow one uses the rail.
       const endGrip = page.locator(
         '[data-h3-nle-clip="clip-0"] .h3-nle-grip[data-h3-nle-trim-edge="end"]:not([hidden]), ' +
           '.h3-nle-trim-rail[data-h3-nle-trim-clip="clip-0"] [data-h3-nle-trim-edge="end"]',
@@ -1214,7 +1214,7 @@ test("decoded discrete edits stay within the frozen render and handler budgets",
       name: "Position X (%)",
       exact: true,
     });
-    //  (R10): 1 % is the 100 bp this series has always alternated with 0.
+    // (R10): 1 % is the 100 bp this series has always alternated with 0.
     await input.fill(index % 2 === 0 ? "1" : "0");
     await page.waitForTimeout(100);
     await page.evaluate(() => window.nleWorkspaceHarness.resetMeasurements());
@@ -1962,8 +1962,8 @@ test("virtualized row marquees stay off the scrollbar and each commit", async ({
 });
 
 test.describe("coarse pointer", () => {
-  //  (R2, R7): the 44 px rail is the coarse-pointer rule, so this case runs under touch.
-  // The fine rail (30 px, below 24 px clips) is pinned by m25_62TimelineSurface A62-4.
+  // (R2, R7): the 44 px rail is the coarse-pointer rule, so this case runs under touch.
+  // The fine rail (30 px, below 24 px clips) is pinned by timelineSurface A62-4.
   test.use({ hasTouch: true });
 
   test("short clip click-only navigation and selection zoom keep reachable 44px trim rails", async ({
@@ -1990,7 +1990,7 @@ test.describe("coarse pointer", () => {
       expect(box.width).toBeGreaterThanOrEqual(44);
       expect(box.height).toBeGreaterThanOrEqual(44);
     }
-    // B-M2563-09: with the rail under the surface, the lanes stay clear of the 44 px grip. The
+    // with the rail under the surface, the lanes stay clear of the 44 px grip. The
     // More menu, still open from selection.next, would itself cover the lanes' corner.
     await closeTimelineMore(page);
     await expectGripClearOfLanes(page);
@@ -2218,7 +2218,7 @@ test("click-only group move refuses 33 members without truncation or a request",
   await page
     .getByRole("button", { name: "Move later by one grid step" })
     .click();
-  // B-M2561-08: the refusal was cancelled as `owner_removed` whenever the draft's first origin
+  // the refusal was cancelled as `owner_removed` whenever the draft's first origin
   // was virtualized out of the view, which depended on the header width and the scroll the
   // selection walk left. Scroll to the end so clip-0 is certainly unmounted before applying.
   const horizontalScroll = page.locator(
@@ -2636,7 +2636,7 @@ test("keyboard draft whose row is scrolled out of the virtual window is cancelle
 });
 
 test.describe("coarse pointer", () => {
-  //  (R2, R7): 44 px rail targets and a touch drag are the coarse-pointer rule.
+  // (R2, R7): 44 px rail targets and a touch drag are the coarse-pointer rule.
   test.use({ hasTouch: true });
 
   test("narrow selected clip exposes two nonoverlapping 44px touch targets", async ({
@@ -2689,7 +2689,7 @@ test("canonical selection, trim and undo update the accepted geometry once", asy
   let initial: unknown;
   const replay = () =>
     JSON.parse(
-      execFileSync(python, [join(root, "scripts/m25_16_timeline_fixture.py")], {
+      execFileSync(python, [join(root, "scripts/timeline_fixture.py")], {
         input: JSON.stringify({ snapshot: initial, transactions }),
         encoding: "utf8",
         timeout: 15_000,

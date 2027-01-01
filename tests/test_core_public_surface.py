@@ -17,7 +17,7 @@ POLICY_PATH = ROOT / "governance" / "contracts" / "package_compatibility_policy_
 
 
 def _load_tool() -> ModuleType:
-    spec = importlib.util.spec_from_file_location("_hc12_core_public_surface", TOOL_PATH)
+    spec = importlib.util.spec_from_file_location("_core_public_surface", TOOL_PATH)
     if spec is None or spec.loader is None:
         raise RuntimeError("cannot load the core-public-surface tool")
     module = importlib.util.module_from_spec(spec)

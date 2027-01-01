@@ -83,7 +83,7 @@ def _blend_spec(overlap: int, *, master: str = "master.audio") -> AVSeamSpec:
 
 
 class TestDerivedConstants:
-    def test_grid_derives_from_the_m20_01_exact_rate_law(self) -> None:
+    def test_grid_derives_from_the_exact_rate_law(self) -> None:
         assert TARGET_FRAMES_PER_SECOND == 30
         assert SAMPLES_PER_TARGET_FRAME == 1600
         assert SEAM_OVERLAP_GRID_TARGET_FRAMES == 15

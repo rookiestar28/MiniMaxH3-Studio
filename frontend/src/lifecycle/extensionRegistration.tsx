@@ -1,6 +1,6 @@
 // Extension registration: builds the one `registerExtension` payload (setup, configure hooks,
 // performance receipt and disposal) from the session and feature handles. `entry.tsx` registers
-// it exactly once ( split of entry.tsx).
+// it exactly once (split of entry.tsx).
 
 import { graphFingerprint as appModeFingerprint } from "../host/appMode";
 import { createFastGenerationSettings } from "../host/fastGenerationSettings";
@@ -57,7 +57,7 @@ export function createExtensionRegistration(ctx: ShellRuntime) {
     else actions.projectRecoveryLeave?.();
   };
 
-  // CRITICAL ( section 14.4): view release is host collapse, hide or takeover, not the end of
+  // CRITICAL (section 14.4): view release is host collapse, hide or takeover, not the end of
   // the session. It stops owned playback, polling, leases, requests and listeners, and it must
   // leave `session.retention` alone. Clearing it here to "clean up" silently throws away the
   // user's unsent drafts and view settings on every collapse. Only `disposeExtension` clears it.

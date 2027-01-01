@@ -67,7 +67,7 @@ const OWNED_RESULT_IDENTITY = Object.freeze({
 /**
  * The generation admission seam, scripted answer by answer.
  *
- *  D1 makes admission a backend decision the shell asks for, so how the
+ * D1 makes admission a backend decision the shell asks for, so how the
  * shell *remembers* the answer is its own behaviour and is what these rows
  * check.
  */
@@ -99,7 +99,7 @@ const appModeConnectHarness = vi.hoisted(() => ({
 /**
  * The seam the entry uses to declare a canvas write as App Mode's own.
  *
- *  D11 materializes through the host's graph-load seam, which makes the
+ * D11 materializes through the host's graph-load seam, which makes the
  * host announce a configure to every extension -- including this one. The rows
  * below drive that announcement from inside and outside the declaration,
  * because only the real host fires it and the difference decides whether a run
@@ -1699,7 +1699,7 @@ describe("entry canvas preparation readiness", () => {
 
   // A3 R-B. A hermetic double of a 1.61-shaped host: after the prepare resolves, the host
   // delivers one more graph refresh (here the extension's `loadedGraphNode` hook). Frontend 1.61.7
-  // did so on the supplied host and the shell lost its "Canvas ready" cue (REPORT-I121, E10). The
+  // did so on the supplied host and the shell lost its "Canvas ready" cue (E10). The
   // rows run through the real session, reducer and structure identity; only the host, the
   // prepare's write and the trigger are doubles. The double fixes a trigger shape, not the
   // trigger: the stage-1 probe supplies the real one.
@@ -1784,7 +1784,7 @@ describe("entry canvas preparation readiness", () => {
     expect(reasonOf(container)).toBe("canvas_ready");
   });
 
-  // REPLY-1091 A3-F2: the source reminder follows the structure identity now, so a refresh that
+  // A3-F2: the source reminder follows the structure identity now, so a refresh that
   // differs only in `extra.ds` keeps it on every host (before, the whole-graph digest dropped it).
   it("keeps the source reminder through a camera-only rescan", async () => {
     const { fixture, container } = await loadPreparedCanvas();
@@ -1833,7 +1833,7 @@ describe("entry canvas preparation readiness", () => {
   });
 });
 
-// . A single clip takes its fast-generation request from the stored setting at the moment the
+// A single clip takes its fast-generation request from the stored setting at the moment the
 // user starts, never from load time, and never from the session: a managed child reaches the same
 // start function with the value its parent was authorized with, so a default there would let a
 // child read the live setting instead.
@@ -1966,7 +1966,7 @@ describe("entry fast generation start request", () => {
   });
 });
 
-// . The status line states what the next run will do, from the stored setting and the host's
+// The status line states what the next run will do, from the stored setting and the host's
 // Lightning LoRA status, and with a run's result it states what that run got. It never blocks.
 describe("entry fast generation status line", () => {
   const line = (container: HTMLElement) =>
@@ -3730,7 +3730,7 @@ describe("entry managed App Mode Production lifecycle", () => {
     );
   });
 
-  describe("M23-92 a recorded success without an artifact always has an exit", () => {
+  describe("a recorded success without an artifact always has an exit", () => {
     const savedLocator = {
       filename: "managed_00001_.mp4",
       subfolder: "video/h3-context",
@@ -4942,7 +4942,7 @@ describe("entry managed App Mode Production lifecycle", () => {
     ]);
   });
 
-  it("B-M1605-EXIST-02 submits an existing I2VA graph queued with the Sidebar default task mode", async () => {
+  it("submits an existing I2VA graph queued with the Sidebar default task mode", async () => {
     const coordinatorActions: string[] = [];
     let managedFixture!: ReturnType<typeof managedEntryFixture>;
     let submitted!: EntryGenerationSequenceWire;
@@ -5888,7 +5888,7 @@ describe("entry projected workspace remount", () => {
 
   it("keeps the prior Production revision truthful while setup editing is active", async () => {
     const { fixture, container } = await loadGenerationReadyEntry();
-    //  renders the revision as a labelled badge instead of a bare "R1".
+    // renders the revision as a labelled badge instead of a bare "R1".
     const revision = () =>
       container.querySelector('[aria-label="revision 1"]')?.textContent;
     expect(revision()).toContain("1");
@@ -6912,7 +6912,7 @@ describe("entry graph configure ownership", () => {
   });
 
   /**
-   *  admission runs against the detached candidate. A refusal must retain
+   * admission runs against the detached candidate. A refusal must retain
    * the error and the pre-run canvas; it cannot surface an apply-current action
    * for a candidate that was never installed.
    */
@@ -7316,10 +7316,10 @@ describe("entry host interruption and canvas replacement", () => {
   });
 });
 
-//  section 14.4 through the registered extension: the host's own tab destroy/render is the
+// section 14.4 through the registered extension: the host's own tab destroy/render is the
 // view release, and whole-extension disposal is the only reset. Remount may re-read currentness;
 // it never re-sends an edit, Start, generation, queue or provider action.
-describe("M25-21 Sidebar retention across the real view lifecycle", () => {
+describe("Sidebar retention across the real view lifecycle", () => {
   const productionActions = (fixture: EntryHostFixture): string[] =>
     fixture.productionFetchBodies().map((body) => String(body.action));
   const relation = () =>

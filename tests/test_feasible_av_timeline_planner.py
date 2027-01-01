@@ -320,7 +320,7 @@ def test_deterministic_fingerprint_and_schema_fixture() -> None:
         "comfyui-h3-context://contracts/feasible_av_timeline_planner_v1.schema.json"
     )
     fixture = json.loads(
-        (ROOT / "tests/fixtures/m13_06_feasible_av_timeline.json").read_text(encoding="utf-8")
+        (ROOT / "tests/fixtures/feasible_av_timeline.json").read_text(encoding="utf-8")
     )
     assert fixture["fixture_status"] == "static_feasible_timeline_contract"
     assert fixture["plan"]["schema"] == "h3.feasible_av_timeline_planner.v1"

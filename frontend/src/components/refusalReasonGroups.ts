@@ -1,4 +1,4 @@
-// The copy groups of a refused editor request ( D6): each code of the refusal vocabulary
+// The copy groups of a refused editor request (D6): each code of the refusal vocabulary
 // belongs to exactly one group and each group has one sentence per locale, so a code can never
 // exist without a sentence. `other` keeps the existing fallback sentence of each locale.
 

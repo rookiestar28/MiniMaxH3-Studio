@@ -1,4 +1,4 @@
-"""M1-08 canonical serialization and material fingerprint tests."""
+"""canonical serialization and material fingerprint tests."""
 
 from __future__ import annotations
 

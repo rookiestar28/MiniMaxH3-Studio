@@ -15,15 +15,15 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-import test_m26_03_prepared_context as prepared_fixture
-import test_m26_04_managed_sequence_service as service_fixture
+import test_managed_sequence_service as service_fixture
+import test_prepared_context as prepared_fixture
 from test_canvas_parameters import (
     MEMBER,
     _authorize_action,
     _prepared_wire,
     _standard_body,
 )
-from test_m26_04_managed_sequence_route import _authorization
+from test_managed_sequence_route import _authorization
 
 from comfyui_h3_context.adapters.managed_sequence_service import ManagedSequenceServiceError
 from comfyui_h3_context.core.canonical import binary64_token, canonical_bytes

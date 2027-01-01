@@ -53,6 +53,168 @@ def test_line_rules_preserve_useful_text(comment: str, expected: str) -> None:
     assert implementation().redact_blob("scripts/example.py", public) == public
 
 
+# Joined here, so that this file holds no record form itself.
+_REPLY, _OWNER, _READY, _BLOCKER = (
+    "-".join(parts)
+    for parts in (
+        ("REPLY", "9901"),
+        ("OWNER", "990"),
+        ("READY", "I9908"),
+        ("B", "M9911", "SEEK", "02"),
+    )
+)
+
+
+@pytest.mark.parametrize(
+    ("comment", "expected"),
+    [
+        (f"# Keep the invariant ({_REPLY}).", "# Keep the invariant."),
+        (f"# {_OWNER}: Keep the invariant.", "# Keep the invariant."),
+        (f"# {_BLOCKER}: Keep the invariant.", "# Keep the invariant."),
+        (f"# GUARD ({_BLOCKER}): Keep it.", "# GUARD: Keep it."),
+        (f"# Changed (planner ruling on {_READY}, 2099-12-14): the bar.", "# Changed: the bar."),
+        (
+            f"# Changed (board 05; planner ruling {_REPLY}): it.",
+            "# Changed (board 05; decided): it.",
+        ),
+        (
+            f"# Changed (M99-22; {_OWNER}, which replaces it): it.",
+            "# Changed (which replaces it): it.",
+        ),
+        (f"# It failed ({_REPLY}, a long path).", "# It failed (a long path)."),
+        (f"# {_REPLY}'s failure family.", "# the failure family."),
+        ("# This reopens M99-23's gap.", "# This reopens the gap."),
+        (f"# Rows (16) to (20) follow ({_REPLY}).", "# Rows (16) to (20) follow."),
+        (f"# M99-22 {_BLOCKER}: Keep it.", "# Keep it."),
+        (f"# {_BLOCKER} and {_REPLY}: Keep it.", "# Keep it."),
+        (f"# ({_REPLY}). Keep it.", "# Keep it."),
+        (f"# (board 05, {_REPLY}; the bar).", "# (board 05; the bar)."),
+        (f"# The gap (F1 of {_REPLY}: the bar).", "# The gap (F1: the bar)."),
+        ("# (M99-22). Keep it.", "# Keep it."),
+        ("#: M99-22: Keep it.", "#: Keep it."),
+        (
+            "# The review-2 word and an owner-3 word stay.",
+            "# The review-2 word and an owner-3 word stay.",
+        ),
+        (
+            "# An edge ( , written so) stays without a reference.",
+            "# An edge ( , written so) stays without a reference.",
+        ),
+    ],
+)
+def test_a_record_leaves_with_its_words_and_no_torn_edge(comment: str, expected: str) -> None:
+    source = (comment + "\nvalue = 7\n").encode()
+    public = implementation().redact_blob("scripts/example.py", source)
+    assert public == (expected + "\nvalue = 7\n").encode()
+    assert implementation().redact_blob("scripts/example.py", public) == public
+
+
+@pytest.mark.parametrize(
+    ("comment", "expected"),
+    [
+        ("# frozen vectors.", "# frozen vectors."),
+        ("# The probe is retired.", "# The probe is retired."),
+        ("# The numbering belongs to M9-91.", "# The numbering belongs to that stage."),
+        ("# The model seam for M99-11.", "# The model seam."),
+        (
+            "# It is not a lease. M99-11 must supply one.",
+            "# It is not a lease. This stage must supply one.",
+        ),
+        ("# One M99 runtime is kept.", "# One runtime is kept."),
+        ("# An entry is kept for an M99 child.", "# An entry is kept for a child."),
+        ("# M99's embedded executor.", "# the embedded executor."),
+        ("# The pre-M99-11 warning stays.", "# The earlier warning stays."),
+        ("# IMPORTANT: legacy M99 admits it.", "# IMPORTANT: the legacy path admits it."),
+        ("# `tests/TEST_SOP.md` section 4's list.", "# the test procedure's list."),
+        ("# AGENTS.md section 3 forbids it.", "# the project policy forbids it."),
+        ("# It binds (the planner's ruling on the cap): keep it.", "# It binds: keep it."),
+        (
+            "# Changed (board 01; planner ruling, 2099-12-14): it.",
+            "# Changed (board 01; decided, 2099-12-14): it.",
+        ),
+        ("# --output .planning/990101-M99-11_MATRIX.json", "# --output <file>"),
+        ("# The maxima (research `990101_SOME_RESEARCH.md` §3): four.", "# The maxima: four."),
+        (
+            "# The M99 file workflows/m9_91_sample_graph.json stays.",
+            "# The file workflows/m9_91_sample_graph.json stays.",
+        ),
+        ("# Mutation: mutation M9 and the MP4, M4A and UTF-8 words stay.",) * 2,
+    ],
+)
+def test_every_internal_form_leaves_a_whole_sentence(comment: str, expected: str) -> None:
+    source = (comment + "\nvalue = 7\n").encode()
+    public = implementation().redact_blob("scripts/example.py", source)
+    assert public == (expected + "\nvalue = 7\n").encode()
+    assert implementation().redact_blob("scripts/example.py", public) == public
+
+
+@pytest.mark.parametrize("room", [0, 3, 6])
+@pytest.mark.parametrize(
+    ("row", "expected"),
+    [
+        ("# M99-11 adds the owner of {}", "# this adds the owner of {}"),
+        ("value = 7  # M99-11 adds the owner of {}", "value = 7  # this adds the owner of {}"),
+        ('"""M99-11 adds the owner of {}"""', '"""this adds the owner of {}"""'),
+    ],
+)
+def test_a_neutral_noun_never_pushes_a_row_over_the_lint_limit(
+    row: str, expected: str, room: int
+) -> None:
+    fill = "x" * (100 - room - len(row) + 2)
+    public = implementation().redact_blob("scripts/example.py", (row.format(fill) + "\n").encode())
+    assert len(public.decode().rstrip("\n")) <= 100
+    wide = expected.replace("this adds", "this stage adds")
+    assert public.decode() == (expected if room < 4 else wide).format(fill) + "\n"
+
+
+def test_a_row_without_a_shorter_word_is_refused_before_a_push() -> None:
+    module = implementation()
+    with pytest.raises(module.RedactionRefusal) as refusal:
+        module._fit_row("scripts/example.py", 7, "# short", "# " + "x" * 120, 0)
+    assert (refusal.value.line, refusal.value.reason) == (7, "P10_ROW_TOO_LONG")
+    assert module._fit_row("frontend/src/a.ts", 7, "// short", "// " + "x" * 120, 0)
+
+
+def test_the_certified_files_keep_the_rules_their_hashes_were_issued_with() -> None:
+    module = implementation()
+    for path in module.CERTIFIED_RULE_PATHS:
+        source = b"# One M99 run of see AGENTS.md section 3 (M99-11).\nvalue = 7\n"
+        public = b"# One M99 run of see AGENTS.md section 3.\nvalue = 7\n"
+        assert module.redact_blob(path, source) == public
+
+
+@pytest.mark.parametrize(
+    "form",
+    ["OWNER", "REPLY", "REPORT", "ASSIGN", "QUESTION", "ACCEPT", "REVIEW", "READY", "B-M9911-SEEK"],
+)
+def test_a_record_form_in_code_refuses_with_its_line(form: str) -> None:
+    source = f'first = 1\ntitle = "keeps it ({form}-9901)"\n'.encode()
+    with pytest.raises(implementation().RedactionRefusal) as refusal:
+        implementation().redact_blob("tests/test_example.py", source)
+    assert (refusal.value.line, refusal.value.reason) == (2, "P7_TRANSFORM_REFUSED")
+
+
+def test_certified_files_keep_the_rules_their_subjects_were_issued_with() -> None:
+    """The next certification empties the list and this row.
+
+    Until then it grows only by a certified file whose public bytes a wider rule would change.
+    """
+    module = implementation()
+    left = {}
+    for path in module.CERTIFIED_RULE_PATHS:
+        data = (ROOT / path).read_bytes()
+        public = module.redact_blob(path, data).decode("utf-8")
+        left[path.rsplit("/", 1)[1]] = len(module.RECORD_FORM.findall(public))
+    assert left == {
+        "authoring_render_process.py": 1,
+        "authoring_render_store.py": 1,
+        "av_reconstruction_media.py": 1,
+        "render_planner.py": 0,
+        "safe_paths.py": 0,
+        "timeline_authoring.py": 0,
+    }
+
+
 def test_dated_document_clause_is_removed_without_touching_literal() -> None:
     source = (
         b"# See `reference/docs/260101-ZZ99_SAMPLE_PLAN.md`; keep the invariant.\n"

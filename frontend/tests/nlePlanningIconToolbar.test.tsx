@@ -1,4 +1,4 @@
-//  whole-video sequence planning toolbar: every planning action is an icon-only button
+// whole-video sequence planning toolbar: every planning action is an icon-only button
 // whose accessible name is the full label, whose concrete description appears in one tooltip on
 // hover (also over an unavailable action) and on keyboard focus, and whose gating and dispatch are
 // unchanged. The crowded text-button layout this replaces fails every case below.
@@ -71,7 +71,7 @@ function subject(locale: Locale = "en", prepared = false, review = false) {
   return { binding, view, control, visibleTips };
 }
 
-describe("M25-41 planning icon toolbar", () => {
+describe("planning icon toolbar", () => {
   it.each(["en", "zh-TW", "zh-CN"] as const)(
     "renders icon-only buttons named by their labels in %s",
     (locale) => {
@@ -281,7 +281,7 @@ describe("M25-41 planning icon toolbar", () => {
   });
 });
 
-// B-M2561-07: the description is pointer-transparent (D-4), so resting on it is decided by
+// the description is pointer-transparent (D-4), so resting on it is decided by
 // geometry. jsdom has no layout; the boxes are stubbed as the browser measured them at 480 px
 // (row y 474-518, description 420-468, a 6 px bridge between them).
 describe("resting on a description", () => {

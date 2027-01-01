@@ -260,8 +260,8 @@ def main() -> int:
             [
                 str(python),
                 "-c",
-                "import aiohttp; import scripts.m25_16_timeline_fixture; "
-                "import scripts.m25_16_import_fixture; import scripts.m25_16_service_loopback",
+                "import aiohttp; import scripts.timeline_fixture; "
+                "import scripts.import_fixture; import scripts.service_loopback",
             ],
             cwd=ROOT,
             check=True,

@@ -11,7 +11,7 @@ from typing import Any
 from historical_prompt_model_fixtures import (
     load_historical_direct_call_catalog as load_prompt_model_catalog,
 )
-from test_m22_14_remote_provider_activation import _Connection, _Response, request_for
+from test_remote_provider_activation import _Connection, _Response, request_for
 
 from comfyui_h3_context.adapters.assisted_draft_execution import _decode_candidate
 from comfyui_h3_context.adapters.prompt_model_transport import (

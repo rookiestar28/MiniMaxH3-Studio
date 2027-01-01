@@ -210,7 +210,7 @@ export function createManagedSequenceHarnessEngine(
         return mutation("paused_client_absent");
       }
       if (action === "resume_sequence") {
-        // IMPORTANT (B-M2522-RESUME-01): fence resume exactly as the backend does. An engine that
+        // IMPORTANT: fence resume exactly as the backend does. An engine that
         // ignored this identity let a whole-graph hash pass here while the real parent refused it.
         if (
           payload.active_workflow_fingerprint !== boundWorkflowLabel ||

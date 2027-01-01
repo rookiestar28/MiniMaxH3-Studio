@@ -11,7 +11,7 @@ from typing import Any, cast
 
 import pytest
 from deployment_request_doubles import LOOPBACK_HOST, LOOPBACK_ORIGIN, ListenerTransport
-from test_m25_render_planner import _snapshot_wire
+from test_render_planner import _snapshot_wire
 
 from comfyui_h3_context.adapters import authoring_render_executor as executor
 from comfyui_h3_context.adapters import authoring_render_source as source

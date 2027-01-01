@@ -496,7 +496,7 @@ export const hostSeamFixture = bindFrontendHostSeamFixture({
 
 // D13 host behaviour (observed on frontend 1.51.9): `app.graph` returns `undefined` until the
 // host has created its root graph, and extension modules are evaluated before that point.
-//  models it here so module-evaluation-time reads are visible to the hermetic lane.
+// models it here so module-evaluation-time reads are visible to the hermetic lane.
 let graphInitialized = true;
 export function setGraphInitialized(initialized: boolean): void {
   graphInitialized = initialized;

@@ -1,6 +1,6 @@
 import { Profiler, useState } from "react";
 import { createRoot } from "react-dom/client";
-import compositionFixture from "../../tests/fixtures/m25_10_composition_contract_v1.json";
+import compositionFixture from "../../tests/fixtures/composition_contract_v1.json";
 
 import {
   CompositionPreview,

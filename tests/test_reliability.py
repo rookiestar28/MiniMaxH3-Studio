@@ -1,4 +1,4 @@
-"""M7-05 bounded progress, cancellation, retry, and recovery regressions."""
+"""bounded progress, cancellation, retry, and recovery regressions."""
 
 from __future__ import annotations
 

@@ -4,7 +4,7 @@ import { nativeRangeKeyTarget } from "../src/components/ownedRangeKeys";
 // The expected values restate the native horizontal range keyboard model (Chromium
 // RangeInputType): arrows move one step, PageUp/PageDown move max(step, span / 10), Home and End
 // go to the bounds, and every result is clamped and aligned to the step from the minimum.
-describe("B-M2605-SEEK-02 owned range keys", () => {
+describe("owned range keys", () => {
   const bounds = { value: 40, min: 0, max: 480, step: 1 };
 
   it("steps arrows by one step in either axis", () => {

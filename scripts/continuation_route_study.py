@@ -40,7 +40,7 @@ from comfyui_h3_context.adapters.seam_observation_media import (  # noqa: E402
     scaled_height,
 )
 from comfyui_h3_context.core import seam_observation as so  # noqa: E402
-from scripts.m19_08.runs import (  # noqa: E402
+from scripts.latent_requalification.runs import (  # noqa: E402
     ProbeError,
     WeightDesignation,
     assert_queue_idle,

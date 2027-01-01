@@ -66,7 +66,7 @@ TOKEN = re.compile(r"[A-Za-z][A-Za-z0-9_]{2,127}")
 SELF_DESCRIBING_PATHS = frozenset(
     {
         # CRITICAL: a record that *describes* which tool consumes what is not itself a consumer.
-        #  gave the fitness artifact a `source_reachability.owners` field naming the exact
+        # gave the fitness artifact a `source_reachability.owners` field naming the exact
         # scripts that reach each module, which made every fixture script look referenced and
         # emptied the manual-retention population. A tool must not be kept alive by an artifact
         # whose only statement about it is that nothing else uses it.
@@ -75,7 +75,7 @@ SELF_DESCRIBING_PATHS = frozenset(
         "comfyui_h3_context/contracts/contract_inventory_v1.json",
         "governance/contracts/fingerprint_domain_v1.json",
         # The review found the same defect already live here: an `internal_consumers`
-        # field names `scripts/_fixed_h3_fixture.py`, and it was that tool's *only* tracked
+        # field names `scripts/fixed_h3_fixture.py`, and it was that tool's *only* tracked
         # mention, so the census silently called it referenced.
         "governance/contracts/retirement_eligibility_v1.json",
         # Same shape again, the readership record lists, per packaged artifact, every
@@ -83,13 +83,13 @@ SELF_DESCRIBING_PATHS = frozenset(
         # generator whose only mention is "this record observed it" would count as referenced.
         "governance/contracts/packaged_artifact_readership_v1.json",
         "scripts/tooling_retirement.py",
-        #  found the same shape a fourth time, and this one is a test rather than a record.
+        # found the same shape a fourth time, and this one is a test rather than a record.
         # `tests/test_script_modules_import.py` discovers every script by glob and names a module
         # literally only in `REFUSES_TO_IMPORT`, its exemption list -- whose entire statement about
         # a module is "this one refuses to import outside its host". That is a description, not a
         # consumption: an import-smoke test cannot establish that any entry point is still needed,
         # and counting it as a reader would let the census call a dead tool referenced. It broke
-        # exactly that way when `06eca16e` landed, taking `scripts/_supported_host_smoke.py`
+        # exactly that way when `06eca16e` landed, taking `scripts/supported_host_smoke.py`
         # out of the manual-retention population and failing seven of this suite's cases.
         "tests/test_script_modules_import.py",
     }
@@ -102,34 +102,34 @@ MANUAL_RETENTIONS: Mapping[str, str] = {
     "scripts/audit_official_oracle_decision.py": (
         "manual content-free audit entry point for explicitly authorized official-oracle decisions"
     ),
-    "scripts/m14_05_fixed_h3_fixture.py": (
+    "scripts/fixed_h3_fixture.py": (
         "sole current byte-identical generator and check for the fixed-H3 terminal record "
         "fixture and its exact portable schema"
     ),
-    "scripts/m14_03_semantic_graph_fixture.py": (
+    "scripts/semantic_graph_fixture.py": (
         "sole current byte-identical generator and check for the compressed semantic-graph fixture"
     ),
-    # GUARD: `scripts/_supported_host_smoke.py` is absent on purpose. A tracked test loads it
+    # GUARD: `scripts/supported_host_smoke.py` is absent on purpose. A tracked test loads it
     # and calls its fixed-video helper, so it has a real reader and the census classifies it as
     # referenced; keeping an entry here makes the population check fail with `stale`. If that
     # reader is ever removed the check fails with `missing`, and the entry returns with the reason
     # "bounded supported-host continuity smoke retained for pinned-host requalification".
-    "scripts/m19_07_temporal_qualification.py": (
+    "scripts/temporal_qualification.py": (
         "modular temporal qualification entry point retained for reproducible "
         "pinned-source evidence"
     ),
-    "scripts/m19_08_build_matrix.py": (
+    "scripts/latent_requalification_matrix.py": (
         "bounded builder for the retained latent-row qualification matrix and evidence inputs"
     ),
-    "scripts/m19_08_latent_row_requalification.py": (
+    "scripts/latent_row_requalification.py": (
         "weight-backed latent-row qualification entry point retained for reproducible "
         "model evidence"
     ),
-    "scripts/m20_07_bridge_qualification.py": (
+    "scripts/bridge_qualification.py": (
         "supported-host bridge qualification harness retained for masked-continuation "
         "reproducibility"
     ),
-    "scripts/m22_10_source_drift_fixture.py": (
+    "scripts/source_drift_fixture.py": (
         "current byte-identical generator and check for the source-drift v2 fixture"
     ),
     "scripts/render_qualification/run_corpus.py": (
@@ -141,61 +141,16 @@ MANUAL_RETENTIONS: Mapping[str, str] = {
 # A later provider item consumes this capability even though the item that introduced the script is
 # closed. Required capability beats item-name ownership and ordinary reference counts.
 REQUIRED_RETENTIONS: Mapping[str, str] = {
-    "scripts/m22_14_remote_qualification.py": (
+    "scripts/remote_qualification.py": (
         "only live remote qualification entry point that emits the typed receipt required "
         "for catalog promotion"
     )
 }
 
-RETIRED_PATHS = (
-    "scripts/m10_04_coordinator_fixture.py",
-    "scripts/m13_02_reference_role_fixture.py",
-    "scripts/m13_03_temporal_event_alignment_fixture.py",
-    "scripts/m13_04_directive_authority_fixture.py",
-    "scripts/m13_05_task_mode_retention_fixture.py",
-    "scripts/m13_06_feasible_av_timeline_fixture.py",
-    "scripts/m13_07_hierarchical_evidence_reduction_fixture.py",
-    "scripts/m13_08_constrained_semantic_planning_fixture.py",
-    "scripts/m14_09_source_drift_fixture.py",
-)
-RETIRED_DISPOSITIONS: Mapping[str, tuple[str, str]] = {
-    "scripts/m10_04_coordinator_fixture.py": (
-        "standalone synthetic-summary command has no tracked reader or executable workflow",
-        "owned no persisted artifact; related fixtures and contract implementations remain",
-    ),
-    "scripts/m13_02_reference_role_fixture.py": (
-        "standalone synthetic-summary command has no tracked reader or executable workflow",
-        "owned no persisted artifact; reference-role implementation and focused tests remain",
-    ),
-    "scripts/m13_03_temporal_event_alignment_fixture.py": (
-        "standalone synthetic-summary command has no tracked reader or executable workflow",
-        "owned no persisted artifact; related fixtures and contract implementations remain",
-    ),
-    "scripts/m13_04_directive_authority_fixture.py": (
-        "standalone synthetic-summary command has no tracked reader or executable workflow",
-        "owned no persisted artifact; related fixtures and contract implementations remain",
-    ),
-    "scripts/m13_05_task_mode_retention_fixture.py": (
-        "standalone synthetic-summary command has no tracked reader or executable workflow",
-        "owned no persisted artifact; related fixtures and contract implementations remain",
-    ),
-    "scripts/m13_06_feasible_av_timeline_fixture.py": (
-        "standalone synthetic-summary command has no tracked reader or executable workflow",
-        "owned no persisted artifact; feasible-timeline implementation and focused tests remain",
-    ),
-    "scripts/m13_07_hierarchical_evidence_reduction_fixture.py": (
-        "standalone synthetic-summary command has no tracked reader or executable workflow",
-        "owned no persisted artifact; related fixtures and contract implementations remain",
-    ),
-    "scripts/m13_08_constrained_semantic_planning_fixture.py": (
-        "standalone synthetic-summary command has no tracked reader or executable workflow",
-        "owned no persisted artifact; related fixtures and contract implementations remain",
-    ),
-    "scripts/m14_09_source_drift_fixture.py": (
-        "superseded duplicate generator is stale while the current M22-10 generator passes",
-        "historical M16-01 fixture remains; the active source-drift fixture uses M22-10",
-    ),
-}
+# GUARD: a retired tool stays listed only under a name that carries no item code, because the public
+# source repeats every name here. The first nine had such names; the residue check refuses them now.
+RETIRED_PATHS: tuple[str, ...] = ()
+RETIRED_DISPOSITIONS: Mapping[str, tuple[str, str]] = {}
 
 
 class ToolingRetirementError(RuntimeError):

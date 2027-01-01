@@ -27,7 +27,7 @@ const track = (
   order: number,
 ): CompositionTrack => ({ trackId, kind, order, enabled: true, locked: false });
 
-describe("M25-62 track display names", () => {
+describe("track display names", () => {
   const tracks = [
     track("track-3", "text_overlay", 3),
     track("track-0", "primary_video", 0),
@@ -65,7 +65,7 @@ describe("M25-62 track display names", () => {
   );
 });
 
-describe("M25-62 clip edit affordances (R7)", () => {
+describe("clip edit affordances (R7)", () => {
   const fine = (
     width: number,
     selected = true,
@@ -96,7 +96,7 @@ describe("M25-62 clip edit affordances (R7)", () => {
     expect(fine(400).menu).toBe(true);
   });
 
-  it("B-M2562-03: never puts the fine menu trigger over the body centre, at any width", () => {
+  it("never puts the fine menu trigger over the body centre, at any width", () => {
     // The first rule showed the trigger from 48 px, where it covered the centre and a group drag
     // started there opened nothing and moved nothing. The invariant, not the number, is pinned.
     for (let width = 24; width <= 400; width += 0.5) {
@@ -137,7 +137,7 @@ describe("M25-62 clip edit affordances (R7)", () => {
   });
 });
 
-describe("M25-62 scroll bar geometry", () => {
+describe("scroll bar geometry", () => {
   const base = {
     durationFrames: 3_600,
     laneWidth: 800,
@@ -198,7 +198,7 @@ describe("M25-62 scroll bar geometry", () => {
   });
 });
 
-describe("B-M2562-06 move refusal copy", () => {
+describe("move refusal copy", () => {
   // Every refusal code the move admission can return, read from its source so a new code
   // without words fails here instead of reaching the live region as itself.
   const source = readFileSync(

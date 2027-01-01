@@ -87,7 +87,7 @@ const emptyAccumulatedProjectWire = {
   ),
 };
 
-describe("M17-12 Production action client", () => {
+describe("Production action client", () => {
   it("posts one same-origin closed wire and decodes acknowledged state", async () => {
     const fetchApi = vi.fn(async (_path: string, _init: RequestInit) => ({
       ok: true,
@@ -191,7 +191,7 @@ describe("M17-12 Production action client", () => {
   });
 });
 
-describe("M25-36 destination admission client", () => {
+describe("destination admission client", () => {
   const target = Object.freeze({
     workspaceHandle: projectionWire.workspace_handle,
     workspaceId: projectionWire.workspace_id,

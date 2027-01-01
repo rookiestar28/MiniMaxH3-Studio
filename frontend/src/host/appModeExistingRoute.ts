@@ -1,5 +1,5 @@
 // App Mode existing-route admission: compatibility of a host-compiled prompt with the
-// requested route, the visible graph and the official asset resolution ( split).
+// requested route, the visible graph and the official asset resolution (split).
 
 import { isQualifiedExternalReferenceGraph } from "./graphAdapter";
 import type { OfficialAssetResolution } from "./officialAssetResolution";
@@ -94,7 +94,7 @@ export function isCompatibleExistingPrompt(
     imageGenerationNodeType,
     referenceGenerationNodeType,
   ]);
-  //  D11: the prompt is no longer a closed world. A materialized graph is
+  // D11: the prompt is no longer a closed world. A materialized graph is
   // the pinned official template plus this repository's context pipeline, so it
   // carries loaders, a sampler, decode and a sink that are not H3 nodes at all.
   // What stays strict is the part this repository owns: the H3 chain must be
@@ -174,7 +174,7 @@ export function isCompatibleExistingPrompt(
     reference?.[0] !== undefined ? record(reference[0].inputs) : undefined;
   const durationSeconds = requestInputs?.duration_seconds;
   const requestedTaskMode = requestInputs?.task_mode;
-  // CRITICAL ( F-13): every frame mode needs the typed declaration that
+  // CRITICAL (F-13): every frame mode needs the typed declaration that
   // Plan normalizes, including Connect. Connect differs only in where the link
   // comes from: the designated anchor's graph-owned edge, never a caller id.
   const frameRegistryRequired =
@@ -741,7 +741,7 @@ export function isCompatibleExistingPrompt(
     if (inputs === undefined) return false;
     const classType = node.node.class_type;
     const allowedNames = allowedInputNames.get(String(classType));
-    //  D11: a materialized graph carries the template's loaders, sampler,
+    // D11: a materialized graph carries the template's loaders, sampler,
     // decode and sink. Their input names belong to the host's node definitions,
     // not to this contract, so they are not enumerated here -- an allowlist that
     // has to grow every time an official template gains a node would fail closed

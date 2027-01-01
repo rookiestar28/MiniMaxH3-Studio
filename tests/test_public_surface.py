@@ -38,7 +38,7 @@ ARTIFACT_SCHEMA = REPO_ROOT / "governance" / "contracts" / "public_surface_v1.sc
 
 def _load_generator() -> Any:
     path = REPO_ROOT / "scripts" / "public_surface.py"
-    spec = importlib.util.spec_from_file_location("_m19_02_public_surface", path)
+    spec = importlib.util.spec_from_file_location("_public_surface", path)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -358,7 +358,7 @@ class GeneratedSurfaceTests(unittest.TestCase):
 
 
 class DeferredAdmittedWireTests(unittest.TestCase):
-    """The import-cost half of : two records that were built at import time now are not."""
+    """The import-cost half of: two records that were built at import time now are not."""
 
     def test_the_deferred_scorecard_wire_matches_its_frozen_fingerprint(self) -> None:
         from comfyui_h3_context.core import fidelity_scorecard as scorecard

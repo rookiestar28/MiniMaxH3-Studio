@@ -16,7 +16,7 @@ import {
   importV2Request,
   importV2ResponseWire,
 } from "./support/productionAuthoringImportFixture";
-import compositionFixture from "../../tests/fixtures/m25_10_composition_contract_v1.json";
+import compositionFixture from "../../tests/fixtures/composition_contract_v1.json";
 
 const expected512LandmarkSnapshotFingerprint =
   "sha256:ab6b9b9e828724b8db792f89cb35b667b4e10ae851fcc29e48abbbd215bbfdd8";
@@ -67,7 +67,7 @@ function compositionWireWithVideoLandmarks(
   return snapshot;
 }
 
-describe("M25-29 production-to-authoring import codec", () => {
+describe("production-to-authoring import codec", () => {
   it.each([192, 512])(
     "admits a Production asset with %i exact timing landmarks",
     (frameCount) => {

@@ -1,4 +1,4 @@
-//  hermetic harness: the real `overlay_v1` root and workspace, mounted from the accepted
+// hermetic harness: the real `overlay_v1` root and workspace, mounted from the accepted
 // smoke/virtualized fixtures against a stub authoring seam that accepts every transaction
 // after one tick. The page records React commit durations, timeline intents and close reasons
 // so the journey can assert the frozen budgets without any host, backend or media.
@@ -134,7 +134,7 @@ const zeroClips = new URLSearchParams(location.search).get("zeroClips") === "1";
 const filmstrip = new URLSearchParams(location.search).get("filmstrip") === "1";
 const loseMoveReply =
   new URLSearchParams(location.search).get("loseMoveReply") === "1";
-//  measures the sequence pane toolbar in every locale; every other journey keeps English.
+// this stage measures the sequence pane toolbar in every locale; every other journey keeps English.
 const requestedLocale = new URLSearchParams(location.search).get("locale");
 const harnessLocale: Locale = (SUPPORTED_LOCALES as readonly string[]).includes(
   requestedLocale ?? "",
@@ -150,7 +150,7 @@ const historyDelayMs = Math.max(
   Number(new URLSearchParams(location.search).get("historyDelayMs") ?? "0") ||
     0,
 );
-// B-M2564-01: the in-page dispatcher (no canonical backend) settles on the next task. `pendingMs`
+// the in-page dispatcher (no canonical backend) settles on the next task. `pendingMs`
 // holds its pending state open, so a journey can act inside the window where controls are busy.
 const pendingMs = Math.max(
   0,

@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 import type {} from "../../../e2e/nleSequence";
 
-//  gate A6 and the managed half of gate A4, in the browser. The page is the real NLE workspace
+// gate A6 and the managed half of gate A4, in the browser. The page is the real NLE workspace
 // session, the real serial runner and the real Start decision; only the host's answers are injected:
 // the stored setting through the real settings adapter, and what the host says about the plan's task-mode
 // family. Each journey follows the Production flow to the Start click and reads what the workspace shows

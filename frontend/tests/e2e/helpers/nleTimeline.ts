@@ -32,14 +32,14 @@ async function rulerGeometry(page: Page, slider: Locator) {
 }
 
 /**
- * GUARD (, B-M2561-04): the ruler is pressed with no wait for the transport to be "steady".
+ * GUARD: the ruler is pressed with no wait for the transport to be "steady".
  * An accepted edit -- a selection included -- still rebinds the monitor, but the ruler stays
- * available and a press sent during the rebind is held for the new owner. had added a
+ * available and a press sent during the rebind is held for the new owner. This stage had added a
  * 150 ms steady-state wait here to step around the dropped press; restoring one would hide that
  * defect from every journey that seeks.
  */
 /**
- *  A64-8 (B-M2561-04): one ruler press at `frame`, with no wait for the transport to be
+ * A64-8: one ruler press at `frame`, with no wait for the transport to be
  * steady first. Resolves to the pressed frame; the caller asserts where the playhead lands.
  */
 export async function pressRuler(

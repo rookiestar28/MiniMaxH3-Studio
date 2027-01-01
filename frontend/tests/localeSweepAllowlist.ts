@@ -26,7 +26,7 @@ export const PERMANENT_IDENTIFIER_RULES: ReadonlyArray<
   // localised, which is how the window pagination buttons are built:
   // `←` is the visible content and `aria-label={text.pagePrevious}` carries the
   // name. The Production play keys (`▸`) are built the same way (planner
-  // ruling on READY-2187, 2026-12-14).
+  // ruling, 2026-12-14).
   {
     name: "numeric-or-punctuation",
     test: /^[\d\s.,:;/\\×·—–@+%()[\]{}<>|←→↑↓‹›«»▸…-]+$/u,

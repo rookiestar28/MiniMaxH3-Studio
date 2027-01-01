@@ -257,7 +257,7 @@ export function SidebarStages({
   const savedEditor = useRef({ start: 0, end: 0, top: 0, left: 0 });
   const restoreEditor = useRef(false);
   const notices = useNotices();
-  //  AC-09. A remediation's effect is a declared intent, never an
+  // AC-09. A remediation's effect is a declared intent, never an
   // inference. `focus_prompt` is the only one this build performs, and it does
   // exactly what its name says: open Audit and put the caret in the prompt.
   const runRemediation = (intent: "focus_prompt", code: string): void => {
@@ -512,7 +512,7 @@ export function SidebarStages({
         className="h3sp"
         data-stage={active}
       >
-        {/*  (board 04): the name and summary at the left, the guide state at the right. */}
+        {/* (board 04): the name and summary at the left, the guide state at the right. */}
         <header>
           <div>
             <p className="h3-context-kicker">{stageLabels[active]}</p>
@@ -742,7 +742,7 @@ export function SidebarStages({
               </section>
             ) : null}
             <div hidden={readerOpen}>
-              {/*  AC-08. The highlight is an overlay behind a textarea whose
+              {/* AC-08. The highlight is an overlay behind a textarea whose
                 own text is transparent, so the editable value is never rewritten
                 and the bytes staged are the bytes typed. The overlay is
                 `aria-hidden` and inert: a screen reader and the keyboard both
@@ -1193,7 +1193,7 @@ export function SidebarStages({
         ) : null}
       </section>
 
-      {/*  AC-10, AC-11: one notice surface for the whole panel. */}
+      {/* AC-10, AC-11: one notice surface for the whole panel. */}
       <NoticeSurface locale={locale} controller={notices} />
       {/* AC-06 of the plan's scope list: the expectation is stated where the
           action is taken, not in a help panel the user has already left. It is
@@ -1203,7 +1203,7 @@ export function SidebarStages({
         <NleActionIcon name="infoCircle" size={14} />
         {translate(locale, "expectation.audioNotListened")}
       </p>
-      {/*  (plan 7.4): the four workspace actions are icon tiles. Each keeps its text as its
+      {/* (plan 7.4): the four workspace actions are icon tiles. Each keeps its text as its
           accessible name and shows it as the hover and focus description; the commands, focus keys
           and disabled rules are unchanged. */}
       <div className="h3-context-actions">

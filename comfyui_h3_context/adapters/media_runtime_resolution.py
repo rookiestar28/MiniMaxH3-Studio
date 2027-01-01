@@ -569,7 +569,7 @@ def _host_locator(value: object, *, os_name: str) -> Path:
     # CRITICAL: this port is not media-runtime-only. The coordinator's App Mode closure stores every
     # verified copy under `private_root()` on every platform, so POSIX hosts must be judged by the
     # POSIX grammar. Sending them through the Windows drive-path grammar is what refused every
-    # Linux root and failed the closure with `host_storage_unavailable` (, defect D1).
+    # Linux root and failed the closure with `host_storage_unavailable` (defect D1).
     # IMPORTANT: `os_name` names the grammar here, so the Windows branch calls the Windows grammar
     # directly. `lexical_local_directory` follows the running host and would judge a Windows root
     # by the POSIX grammar on a Linux server, which refused every root this seam was given.
@@ -673,7 +673,7 @@ def _overlaps(left: Path, right: Path) -> bool:
         return a == b or a.startswith(b + "\\") or b.startswith(a + "\\")
     # CRITICAL: this check only ever refuses, so it folds case. A drvfs, 9p, SMB, vfat/exFAT or
     # casefolded ext4 mount reaches one directory under several spellings, and comparing exactly
-    # (, the regression of fc0a17a25) admits a private or tool directory that is served or
+    # (the regression of fc0a17a25) admits a private or tool directory that is served or
     # that users write to. The cost is refusing two directories that differ only in case on a
     # case-sensitive filesystem. Do not fold `locator_identity`: it also tells candidates apart.
     pa = locator_identity(PurePosixPath(str(left))).casefold()

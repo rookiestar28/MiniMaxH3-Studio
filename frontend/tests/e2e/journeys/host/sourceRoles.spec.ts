@@ -87,8 +87,8 @@ async function walkSourceRoutes(
       async ({ maxStabilityFrames, stableFrames }) => {
         const runtime = window as unknown as {
           comfyAPI: { app: { app: any }; api: { api: any } };
-          __h3M1515Queue?: unknown[];
-          __h3M2308CompileReceipt?: () => Promise<Record<string, unknown>>;
+          __h3DirectUseQueue?: unknown[];
+          __h3CompileReceipt?: () => Promise<Record<string, unknown>>;
         };
         const app = runtime.comfyAPI.app.app;
         const tab = app.extensionManager
@@ -115,7 +115,7 @@ async function walkSourceRoutes(
         content.style.minHeight = "0";
         content.style.overflow = "auto";
         const container = document.createElement("div");
-        container.id = "h3-context-m15-15-container";
+        container.id = "h3-context-container";
         content.append(container);
         panel.append(content);
         document.body.append(panel);
@@ -124,14 +124,14 @@ async function walkSourceRoutes(
           {
             "17": {
               class_type: "LoadImage",
-              inputs: { image: "m15-15-private-first.png" },
+              inputs: { image: "private-first.png" },
             },
             "18": {
               class_type: "LoadImage",
-              inputs: { image: "m15-15-private-last.png" },
+              inputs: { image: "private-last.png" },
             },
           },
-          "m15-15-visible-host-sources",
+          "visible-host-sources",
         );
         // CRITICAL: awaited loadApiJson is the single graph writer. Replaying the same serialized
         // graph raced it, and the host raised its "Loading aborted" dialog, which took the focus
@@ -249,7 +249,7 @@ async function walkSourceRoutes(
         tab.destroy();
         tab.render(container);
         await waitForPublicGraphStability(requiredImageSourceCount);
-        runtime.__h3M1515Queue = [];
+        runtime.__h3DirectUseQueue = [];
         type CompiledNode = {
           class_type?: unknown;
           inputs?: Record<string, unknown>;
@@ -403,7 +403,7 @@ async function walkSourceRoutes(
               sameLink(stepSwitch.inputs?.switch, loraSwitch.inputs?.switch),
           };
         };
-        runtime.__h3M2308CompileReceipt = async () =>
+        runtime.__h3CompileReceipt = async () =>
           nativePromptReceipt((await app.graphToPrompt()) as CompiledPrompt);
         runtime.comfyAPI.api.api.queuePrompt = (
           queueNumber: number,
@@ -433,7 +433,7 @@ async function walkSourceRoutes(
           const countType = (type: string): number =>
             types.filter((candidate) => candidate === type).length;
           const expectedImageLoaders = request?.task_mode === "fl2va" ? 2 : 1;
-          //  (reconciled by): the one managed submission is the
+          // (reconciled by that stage): the one managed submission is the
           // whole model prompt — context pipeline, one native anchor and the
           // sink — with the ProductShell bootstrap executing inside it. There
           // is no separate pipeline-only closure to intercept any more.
@@ -444,7 +444,7 @@ async function walkSourceRoutes(
             types.filter((type) => nativeAnchorTypes.has(type)).length === 1 &&
             countType("SaveVideo") === 1 &&
             countType("LoadImage") === expectedImageLoaders;
-          runtime.__h3M1515Queue!.push({
+          runtime.__h3DirectUseQueue!.push({
             phase: "bootstrap_intercepted",
             queueNumber,
             taskMode: request?.task_mode,
@@ -498,7 +498,7 @@ async function walkSourceRoutes(
       networkAttribution,
       candidateNetworkAttribution,
     );
-    const container = routePage.locator("#h3-context-m15-15-container");
+    const container = routePage.locator("#h3-context-container");
     await expect(container.getByLabel("Task mode")).toBeVisible();
     // Who moves the focus, and from where: a focus() call runs this listener on its own stack.
     await routePage.evaluate(() => {
@@ -541,7 +541,7 @@ async function walkSourceRoutes(
         const active = document.activeElement as HTMLElement | null;
         const dialog = active?.closest('[role="dialog"]');
         const field = document.querySelector(
-          '#h3-context-m15-15-container [data-h3-focus-key="app-intent"]',
+          '#h3-context-container [data-h3-focus-key="app-intent"]',
         );
         const inert = field?.closest("[inert]");
         const titleId = dialog?.getAttribute("aria-labelledby");
@@ -591,17 +591,17 @@ async function walkSourceRoutes(
     await expect(
       container.getByText(blockerByMode[route.mode], { exact: true }),
     ).toHaveCount(0);
-    await intent.fill(`M17 ${route.mode} editable draft`);
+    await intent.fill(`${route.mode} editable draft`);
     await namingPanelState(
       "after the fill",
       panelState,
-      expect(intent).toHaveValue(`M17 ${route.mode} editable draft`),
+      expect(intent).toHaveValue(`${route.mode} editable draft`),
     );
     await duration.fill("8");
     await namingPanelState(
       "after the duration",
       panelState,
-      expect(intent).toHaveValue(`M17 ${route.mode} editable draft`),
+      expect(intent).toHaveValue(`${route.mode} editable draft`),
     );
     await expect(duration).toHaveValue("8");
     await expect(
@@ -629,8 +629,8 @@ async function walkSourceRoutes(
       expect(
         await routePage.evaluate(
           () =>
-            (window as unknown as { __h3M1515Queue?: unknown[] }).__h3M1515Queue
-              ?.length ?? 0,
+            (window as unknown as { __h3DirectUseQueue?: unknown[] })
+              .__h3DirectUseQueue?.length ?? 0,
         ),
       ).toBe(0);
       expectCandidateInteractionNetworkLocal(candidateNetworkAttribution);
@@ -682,7 +682,7 @@ async function walkSourceRoutes(
             ),
           ].sort((left, right) => left.localeCompare(right));
           const select = document
-            .getElementById("h3-context-m15-15-container")
+            .getElementById("h3-context-container")
             ?.querySelector<HTMLSelectElement>(
               `[data-h3-focus-key="${focusKey}"]`,
             );
@@ -767,8 +767,8 @@ async function walkSourceRoutes(
         .selectOption(availableSources[0]);
     }
     await expect(submit).toBeEnabled();
-    await expect(container).not.toContainText("m15-15-private-first.png");
-    await expect(container).not.toContainText("m15-15-private-last.png");
+    await expect(container).not.toContainText("private-first.png");
+    await expect(container).not.toContainText("private-last.png");
     await container
       .getByRole("button", { name: "Replace canvas and start H3 App Mode" })
       .evaluate((button) => (button as HTMLButtonElement).click());
@@ -779,8 +779,8 @@ async function walkSourceRoutes(
     expect(
       await routePage.evaluate(
         () =>
-          (window as unknown as { __h3M1515Queue?: unknown[] }).__h3M1515Queue
-            ?.length ?? 0,
+          (window as unknown as { __h3DirectUseQueue?: unknown[] })
+            .__h3DirectUseQueue?.length ?? 0,
       ),
     ).toBe(0);
     expect(await hostGraphLoads(routePage)).toBe(1);
@@ -793,9 +793,9 @@ async function walkSourceRoutes(
       await routePage.evaluate(async () => {
         const compileReceipt = (
           window as unknown as {
-            __h3M2308CompileReceipt?: () => Promise<Record<string, unknown>>;
+            __h3CompileReceipt?: () => Promise<Record<string, unknown>>;
           }
-        ).__h3M2308CompileReceipt;
+        ).__h3CompileReceipt;
         if (compileReceipt === undefined)
           throw new Error("the bounded native compile receipt is unavailable");
         return await compileReceipt();
@@ -816,15 +816,15 @@ async function walkSourceRoutes(
     );
     await waitForAppModeQueue(
       routePage,
-      "h3-context-m15-15-container",
-      "__h3M1515Queue",
+      "h3-context-container",
+      "__h3DirectUseQueue",
       1,
       60_000,
     );
     const bootstrapReceipt = await routePage.evaluate(
       () =>
-        (window as unknown as { __h3M1515Queue?: unknown[] })
-          .__h3M1515Queue?.[0],
+        (window as unknown as { __h3DirectUseQueue?: unknown[] })
+          .__h3DirectUseQueue?.[0],
     );
     expect(bootstrapReceipt).toMatchObject({
       phase: "bootstrap_intercepted",
@@ -839,9 +839,9 @@ async function walkSourceRoutes(
     const receipt = await routePage.evaluate(async () => {
       const compileReceipt = (
         window as unknown as {
-          __h3M2308CompileReceipt?: () => Promise<Record<string, unknown>>;
+          __h3CompileReceipt?: () => Promise<Record<string, unknown>>;
         }
-      ).__h3M2308CompileReceipt;
+      ).__h3CompileReceipt;
       if (compileReceipt === undefined)
         throw new Error("the bounded native compile receipt is unavailable");
       return await compileReceipt();
@@ -886,8 +886,8 @@ async function walkSourceRoutes(
         new CustomEvent("execution_error", {
           detail: {
             prompt_id: "00000000-0000-4000-8000-000000000023",
-            exception_message: "m23-08-private-host-diagnostic",
-            traceback: ["m23-08-private-host-traceback"],
+            exception_message: "private-host-diagnostic",
+            traceback: ["private-host-traceback"],
             prompt: { private: true },
           },
         }),
@@ -897,8 +897,8 @@ async function walkSourceRoutes(
       1,
     );
     await expect(container.getByRole("alert")).toBeVisible();
-    await expect(container).not.toContainText("m23-08-private-host-diagnostic");
-    //  (reconciled by): a host execution error inside a managed
+    await expect(container).not.toContainText("private-host-diagnostic");
+    // (reconciled by that stage): a host execution error inside a managed
     // run ends it with the managed recovery action (continue with native
     // nodes, or retry the output verification when the coordinator allows
     // it), not with the pre-managed "Retry H3 App Mode" action.
@@ -907,14 +907,14 @@ async function walkSourceRoutes(
     ).toBeVisible();
     await routePage.evaluate(() => {
       const runtime = window as unknown as {
-        __h3M2321CopiedDiagnostics?: string;
+        __h3CopiedDiagnostics?: string;
       };
-      runtime.__h3M2321CopiedDiagnostics = undefined;
+      runtime.__h3CopiedDiagnostics = undefined;
       Object.defineProperty(navigator, "clipboard", {
         configurable: true,
         value: {
           writeText: async (payload: string) => {
-            runtime.__h3M2321CopiedDiagnostics = payload;
+            runtime.__h3CopiedDiagnostics = payload;
           },
         },
       });
@@ -927,19 +927,19 @@ async function walkSourceRoutes(
             () =>
               (
                 window as unknown as {
-                  __h3M2321CopiedDiagnostics?: string;
+                  __h3CopiedDiagnostics?: string;
                 }
-              ).__h3M2321CopiedDiagnostics,
+              ).__h3CopiedDiagnostics,
           ),
       )
       .not.toBeUndefined();
     const copiedPayload = await routePage.evaluate(
       () =>
-        (window as unknown as { __h3M2321CopiedDiagnostics?: string })
-          .__h3M2321CopiedDiagnostics ?? "",
+        (window as unknown as { __h3CopiedDiagnostics?: string })
+          .__h3CopiedDiagnostics ?? "",
     );
     expect(copiedPayload).toContain("stage bootstrap_started");
-    //  (reconciled by): what this row owns is the diagnostics
+    // (reconciled by that stage): what this row owns is the diagnostics
     // copy — bounded, redacted and causal. The terminal error class depends
     // on where the managed chain stops, and this row fakes the host's
     // execution with a stubbed queue and a synthetic terminal event, so the
@@ -947,14 +947,14 @@ async function walkSourceRoutes(
     // state is. See F-14 for the attribution question this exposed.
     expect(copiedPayload).toContain("stage bootstrap_terminal_seen");
     expect(copiedPayload).toMatch(/state error code=[a-z_]+/);
-    expect(copiedPayload).not.toContain("m23-08-private-host-diagnostic");
-    expect(copiedPayload).not.toContain("m23-08-private-host-traceback");
+    expect(copiedPayload).not.toContain("private-host-diagnostic");
+    expect(copiedPayload).not.toContain("private-host-traceback");
     expect(copiedPayload).not.toContain('"private":true');
     const nativeRecovery = container.getByRole("button", {
       name: "Continue with native nodes",
     });
     await expect(nativeRecovery).toBeVisible();
-    //  (reconciled by): the one legal write targets the workflow
+    // (reconciled by that stage): the one legal write targets the workflow
     // that was active when the transaction began (omitting the fourth public
     // loadGraphData argument creates a new temporary tab per write on
     // supported frontend builds). A managed terminal error KEEPS that written
@@ -991,16 +991,14 @@ async function walkSourceRoutes(
     expect(
       await routePage.evaluate(
         () =>
-          (window as unknown as { __h3M1515Queue?: unknown[] }).__h3M1515Queue
-            ?.length ?? 0,
+          (window as unknown as { __h3DirectUseQueue?: unknown[] })
+            .__h3DirectUseQueue?.length ?? 0,
       ),
     ).toBe(1);
     expect(
-      await privateDiagnosticLeakReceipt(
-        routePage,
-        "h3-context-m15-15-container",
-        ["__h3M1515Queue"],
-      ),
+      await privateDiagnosticLeakReceipt(routePage, "h3-context-container", [
+        "__h3DirectUseQueue",
+      ]),
     ).toEqual({ shellState: false, storage: false, evidence: false });
     expect(await supportedHostQueueCounts(routePage)).toEqual({
       running: 0,

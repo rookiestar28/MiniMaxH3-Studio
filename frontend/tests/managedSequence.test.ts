@@ -2159,7 +2159,7 @@ describe("managed serial sequence runner", () => {
       ownedProjectionFingerprint: fingerprint("8"),
     });
     expect(queueCalls).toBe(1);
-    //  gate A4: a reattached runner holds no Start intent, so the successor child runs on the
+    // gate A4: a reattached runner holds no Start intent, so the successor child runs on the
     // backend's closed echo of the original authorization, and nothing else: not the live setting and
     // not a default.
     expect(startChild).toHaveBeenCalledOnce();
@@ -3294,7 +3294,7 @@ describe("managed sequence acknowledged diagnostics", () => {
   });
 });
 
-// . A managed sequence fixes its generation acceleration once, at Start. The runner authorizes
+// A managed sequence fixes its generation acceleration once, at Start. The runner authorizes
 // with that closed value, and every child is queued on it: a child never reads the live setting, and
 // a prepared context that disagrees with the authorization stops the child before it compiles.
 describe("managed generation acceleration at the runner", () => {

@@ -12,7 +12,7 @@ function group(handle: "reka" | "primevue" | "none", handleFirst = false) {
   panel.className = "side-bar-panel";
   const separator = document.createElement("div");
   if (handle === "reka") {
-    // The attribute set copied from the served 1.57.1 and 1.61.7 bundles (REPORT-I121 section 6).
+    // The attribute set copied from the served 1.57.1 and 1.61.7 bundles (section 6).
     separator.setAttribute("data-panel-resize-handle-id", "reka:r1");
     separator.setAttribute("data-panel-resize-handle-enabled", "true");
     separator.setAttribute("data-resize-handle", "");

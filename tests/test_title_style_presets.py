@@ -9,7 +9,7 @@ import re
 from pathlib import Path
 
 import pytest
-from test_m25_composition_contract import fixture_snapshot, resign
+from test_composition_contract import fixture_snapshot, resign
 
 from comfyui_h3_context.adapters.authoring_renderer_qualification import load_renderer_qualification
 from comfyui_h3_context.core.composition_contract import decode_public_snapshot

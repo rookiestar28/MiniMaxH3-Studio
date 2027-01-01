@@ -69,18 +69,18 @@ RUNTIME_DYNAMIC_IMPORT_ADAPTERS = frozenset(
     {
         "core/local_adapters.py",
         "adapters/comfyui_continuity.py",
-        #  artifact verification imports the host's optional PyAV runtime only inside the
+        # artifact verification imports the host's optional PyAV runtime only inside the
         # bounded default inspector; repository tests inject a no-I/O inspector at this seam.
         "adapters/comfyui_sequence_coordinator.py",
-        #  torch-boundary codec: torch and comfy.nested_tensor are imported only inside
+        # torch-boundary codec: torch and comfy.nested_tensor are imported only inside
         # default factories, injectable solely behind test_only_seams, per the continuity
         # pattern above.
         "adapters/comfyui_joint_av_latent.py",
-        #  nested-mask attachment: same reviewed pattern -- torch and
+        # nested-mask attachment: same reviewed pattern -- torch and
         # comfy.nested_tensor only inside default factories, injectable solely behind
         # test_only_seams.
         "adapters/comfyui_masked_av_latent.py",
-        #  bridge composition and interval-mask attachment: same reviewed pattern --
+        # bridge composition and interval-mask attachment: same reviewed pattern --
         # torch and comfy.nested_tensor only inside default factories, injectable solely
         # behind test_only_seams; the byte-level composition itself is pure Python.
         "adapters/comfyui_two_ended_bridge.py",
@@ -210,6 +210,24 @@ RUNTIME_ALLOWED_NETWORK_CALLS = {
 }
 PRIVATE_PATH_PATTERN = re.compile(
     r"(?i)(?:[A-Za-z]:[\\/](?:Users|home|mnt|private|workspace|root|tmp|var)[\\/]|/(?:Users|home|mnt|private|workspace|root|tmp|var)/)"
+)
+# The home of a real account, in the trees whose fixtures may name an invented one.
+HOME_PATH_PATTERN = re.compile(
+    r"(?i)(?<![A-Za-z0-9.~])(?:/home/|/Users/|[A-Z]:[\\/]+Users[\\/]+)([A-Za-z0-9._-]+)"
+)
+INVENTED_HOMES = frozenset(
+    {
+        "user",
+        "runner",
+        "operator",
+        "example",
+        "fixture",
+        "private",
+        "public",
+        "somebody",
+        "someone",
+        "...",
+    }
 )
 PRIVATE_SECRET_PATTERN = re.compile(
     r"(?i)(?:-----BEGIN (?:RSA |OPENSSH |EC |DSA )?PRIVATE KEY-----|"
@@ -487,9 +505,23 @@ def _audit_license(root: Path, findings: list[str]) -> None:
         findings.append("NOTICE: required attribution file is missing")
 
 
+def _audit_home_paths(root: Path, relative: str, findings: list[str]) -> None:
+    """Name the line of a home path whose account is not an invented one, never the account."""
+    try:
+        text = (root / relative).read_bytes().decode("utf-8")
+    except (OSError, UnicodeDecodeError):
+        return  # Binary fixtures: their own rows own them.
+    for number, line in enumerate(text.splitlines(), 1):
+        if any(
+            account.lower() not in INVENTED_HOMES for account in HOME_PATH_PATTERN.findall(line)
+        ):
+            findings.append(f"{relative}:{number}: home path of an account that is not invented")
+
+
 def _audit_public_markers(root: Path, paths: tuple[str, ...], findings: list[str]) -> None:
     for relative in paths:
         if relative.startswith(("tests/", "scripts/", "compatibility/", "comfyui_h3_context/")):
+            _audit_home_paths(root, relative, findings)
             continue
         path = root / relative
         if not path.is_file() or path.suffix.lower() in {".png", ".jpg", ".jpeg", ".gif"}:

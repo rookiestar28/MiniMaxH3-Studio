@@ -28,7 +28,7 @@ const geometry = (width: number, height: number): AuthoringMediaGeometry => ({
   derivativeWidth: width,
   derivativeHeight: height,
 });
-//  F1 corrective: explicit test instrumentation, read-only, additive. The 151
+// F1 corrective: explicit test instrumentation, read-only, additive. The 151
 // `render_and_browser` rows need the actual `<video>` element's own `currentTime` for a source's
 // asset id -- the runtime's real decode clock, not a value copied back out of the composition --
 // to report `source_mapping.source_time`. This registry is the only way to reach that element,
@@ -65,7 +65,7 @@ const live = new Set<() => void>();
 let acquired = 0;
 let released = 0;
 let maximumLive = 0;
-// IMPORTANT ( B-M2563-06): `acquired` counts an acquisition when its bytes arrive, which
+// IMPORTANT: `acquired` counts an acquisition when its bytes arrive, which
 // can be after the editor that asked for it has closed (a decoration already fetching is
 // discarded, not cancelled). A journey that reads `acquired` across a close must first wait for
 // `acquisitionsInFlight` to reach 0, and proves "this step acquired nothing" by
@@ -127,7 +127,7 @@ function sourceBinding(
 }
 let acquisitionAttempts = 0;
 let acquisitionsInFlight = 0;
-//  resource ceilings. The harness media client is the only place that mints the Blob URLs
+// resource ceilings. The harness media client is the only place that mints the Blob URLs
 // and knows their byte sizes, so the retained-surface accounting belongs here rather than in a
 // second registry: a journey reads it through `mediaOwnership()` like every other owner fact.
 let blobUrls = 0;
@@ -257,7 +257,7 @@ function syntheticAudioPreview(sourceSampleCount: number): Blob {
   }
   return new Blob([bytes], { type: "audio/wav" });
 }
-// B-M2561-06: `acquired`, `live` and `maximumLive` count every owner, decorations included. A
+// `acquired`, `live` and `maximumLive` count every owner, decorations included. A
 // claim about the monitor's own owners (how many a replacement costs, how many are live at once)
 // reads the `source*` counters, which only the source-lease paths (`acquireVideoSource`, `create`)
 // feed; bin thumbnails, filmstrips and peaks go through `acquireAssetDecoration` and are not
@@ -322,7 +322,7 @@ export const mediaOwnership = () => {
   };
 };
 
-//  F1 corrective: a corpus source asset
+// F1 corrective: a corpus source asset
 // (`comfyui_h3_context.core.semantic_conformance_media.SOURCE_PROFILES`) carries a real,
 // spec-compliant picture -- the frame-identity row and the labelled colour patches -- that a
 // generic green still or a content-free stub video cannot stand in for. Every caller that names an
@@ -330,8 +330,8 @@ export const mediaOwnership = () => {
 // every existing route handler already matches on is unchanged), and the route answers with the
 // real file when it has one.
 //
-// GUARD (B-M2545-16): the page must not hold its own list of which ids are corpus assets. It did,
-// and 's high-resolution sources were not on it, so `vid-primary-hd` was served the generic
+// GUARD: the page must not hold its own list of which ids are corpus assets. It did,
+// and the high-resolution sources were not on it, so `vid-primary-hd` was served the generic
 // content-free stub while every stage downstream believed it was looking at the declared picture:
 // the monitor drew a 320 x 180 placeholder, every landmark read as absent, and each frame's source
 // identity decoded to 0. Whether a response IS corpus media is decided by the route that served
@@ -366,7 +366,7 @@ async function bytes(
   return { blob, corpus };
 }
 
-// IMPORTANT (B-M2563-14): the caller's signal reaches the fetch. With a private signal, a request
+// IMPORTANT: the caller's signal reaches the fetch. With a private signal, a request
 // the lease scheduler preempted (playback aborts an in-flight decoration by design) still fetched,
 // decoded and minted an owner before noticing the abort, so every preemption counted as an
 // acquisition.
@@ -792,7 +792,7 @@ const untrackedMediaClient: AuthoringMediaDecorationLeaseClient = {
         disposeAuthoringAudioPeaks(peaks);
         dropRetention();
       };
-      // B-M2563-14: an aborted request is refused before it mints an owner, so every owner is
+      // an aborted request is refused before it mints an owner, so every owner is
       // one the caller received.
       if (signal.aborted) {
         discard();
@@ -860,7 +860,7 @@ const untrackedMediaClient: AuthoringMediaDecorationLeaseClient = {
     const discard = () => {
       bitmap.close();
     };
-    // B-M2563-14: as above, an aborted request mints no owner.
+    // as above, an aborted request mints no owner.
     if (signal.aborted) {
       discard();
       throw new DOMException("cancelled", "AbortError");

@@ -6,8 +6,8 @@ from typing import Any
 
 import pytest
 from test_continuous_join_planning import _admitted, _propose
-from test_m26_03_planning_service import action, environment, selectors
-from test_m26_08_reference_bearing_planning import SINGLE, compile_report
+from test_planning_service import action, environment, selectors
+from test_reference_bearing_planning import SINGLE, compile_report
 
 from comfyui_h3_context.adapters import production_context_materializer
 from comfyui_h3_context.adapters.comfyui_production_workspace import (

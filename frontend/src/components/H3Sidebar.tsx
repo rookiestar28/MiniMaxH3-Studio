@@ -179,7 +179,7 @@ export type AppModeDraft = {
 };
 
 /**
- *  AC-18. The intent field is seeded rather than left empty, and the seed
+ * AC-18. The intent field is seeded rather than left empty, and the seed
  * used to be a hardcoded English sentence that rendered as editable content in
  * every locale. The seeds now come from the catalog, and an intent still equal
  * to one of them is untouched by the user, so it follows the active locale.
@@ -245,14 +245,14 @@ type AppModeView = {
   durationResolution?: AppModeDurationResolutionState;
   onResolveDuration?: (requestedSeconds: number) => void;
   onRetryDuration?: () => void;
-  //  D1/D2: whether the backend says this host can generate the selected
+  // D1/D2: whether the backend says this host can generate the selected
   // task mode. The shell renders it and blocks on it; it never derives it, and
   // `undefined` means the answer has not arrived rather than that it is yes --
   // App Mode's own gate refuses the queue either way.
   admission?: AppModeAdmission;
   // Chosen model files the host no longer lists. A run with one is refused, so it is said before.
   unlistedModelFiles?: readonly MaterializationAssetRole[];
-  //  D13: which native H3 anchors the visible canvas offers. Reported by
+  // D13: which native H3 anchors the visible canvas offers. Reported by
   // the controller's census; the surface only decides whether to offer the route
   // and, when there is more than one anchor, to require a designation.
   connect?: CanvasAdmission;
@@ -580,7 +580,7 @@ function AppModeEntry({
             }),
           )
           .join(" ");
-  // . The fast-generation status line and its notice. It is information beside the action and
+  // The fast-generation status line and its notice. It is information beside the action and
   // is not an input to `submitDisabled` or to any other gate: a missing LoRA, a template without
   // the switch or an unread profile all still let the run start, with full steps where fast
   // generation cannot be had. Keep it that way, or a notice becomes a refusal.
@@ -634,7 +634,7 @@ function AppModeEntry({
     sourceSelectionBlocker !== null ||
     lengthUnconfirmed ||
     generationBlocked;
-  //  D13. The connect route is offered exactly where replace and keep are
+  // D13. The connect route is offered exactly where replace and keep are
   // offered today: a canvas the adapter did not admit, which is where a
   // user-loaded template or a community workflow lands. Tier C reports no anchor
   // and the route is simply absent, which is the fail-closed answer.
@@ -1181,7 +1181,7 @@ function AppModeEntry({
               generationNotice === null ? undefined : "materialize"
             }
           >
-            {/* . Scoped to the affordance it judges. Every reason this
+            {/* Scoped to the affordance it judges. Every reason this
                 notice can carry -- a relocated or missing weight, a drifted
                 template, an unqualified host or task mode -- is a verdict on
                 materializing and queueing, not on connecting to the canvas the
@@ -1246,7 +1246,7 @@ function AppModeEntry({
                 ) : null}
               </div>
             ) : null}
-            {/*  (plan 7.5): the actions share one row. (board 03): the native choice
+            {/* (plan 7.5): the actions share one row. (board 03): the native choice
                 first and the primary action at the right; DOM order, so focus follows the eye. */}
             <div className="h3-button-row">
               {!needsDecision &&
@@ -1287,7 +1287,7 @@ function AppModeEntry({
               ) : null}
               <button
                 type="submit"
-                //  AC-06. In the canvas decision the safe option is the
+                // AC-06. In the canvas decision the safe option is the
                 // primary and the irreversible one is a danger-toned ghost; the
                 // shipped panel did the opposite. Only the visual role moves --
                 // which button performs which action, and which one the form
@@ -1400,7 +1400,7 @@ function AppModeEntry({
       data-app-mode-state={state.status}
       data-app-mode-phase={state.status === "working" ? state.phase : undefined}
     >
-      {/*  (board 03): the same keys as the workspace's stage keys. */}
+      {/* (board 03): the same keys as the workspace's stage keys. */}
       <div
         className="h3-stage-tabs h3-app-mode-tabs"
         role="tablist"
@@ -1884,7 +1884,7 @@ export function H3Sidebar({
       }
       aria-labelledby="h3-context-title"
     >
-      {/*  (board 03): one row: dot, name, version, page switch, GitHub. The build digests stay
+      {/* (board 03): one row: dot, name, version, page switch, GitHub. The build digests stay
           in the document and in the version's tooltip; only a mismatch is drawn on the bar. */}
       <header className="h3-context-header">
         <div className="h3-context-heading">
@@ -2042,7 +2042,7 @@ export function H3Sidebar({
               />
             ) : (
               <>
-                {/*  (one NLE): editing happens only in the full editor; this tab keeps the
+                {/* (one NLE): editing happens only in the full editor; this tab keeps the
                     launcher and a read-only summary with the workspace lifecycle actions. */}
                 <NleProjectSummary
                   launcher={
@@ -2084,7 +2084,7 @@ export function H3Sidebar({
         </div>
       ) : pageRegistry.selected === "context" ? (
         <div className="h3-context-body">
-          {/*  (boards 03 and 04): one status card: the state chip, its sentence, the actions on
+          {/* (boards 03 and 04): one status card: the state chip, its sentence, the actions on
               the state at the right, and the run record inside it. */}
           <section
             className="h3-status-card"

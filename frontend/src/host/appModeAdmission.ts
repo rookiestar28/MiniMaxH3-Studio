@@ -1,5 +1,5 @@
 // App Mode generation-profile admission: whether the host profile admits a task mode and
-// whether an admission verdict blocks the route or the queue ( split).
+// whether an admission verdict blocks the route or the queue (split).
 
 import {
   familyProfileForTaskMode,
@@ -37,7 +37,7 @@ function refused(
  * Decide what the projection means for one task mode.
  *
  * This reads a decision; it does not make one. The disposition, the remediation
- * and the unsatisfied roles all arrive from the backend ( D1), and the
+ * and the unsatisfied roles all arrive from the backend (D1), and the
  * only judgement here is which of them the shell is allowed to proceed past.
  */
 export function admitGenerationProfile(
@@ -131,7 +131,7 @@ export function generationAdmissionRefusalReason(
 }
 
 /**
- *  (D13, observed on ComfyUI frontend 1.51.9). A template candidate
+ * (D13, observed on ComfyUI frontend 1.51.9). A template candidate
  * carries its generation block as a subgraph definition whose instance node
  * is serialized in compact form (linked inputs only). Only the host's own
  * `loadGraphData` registers the instance type and reconciles those compact
@@ -147,7 +147,7 @@ export function candidateRequiresHostLoadBeforeCompile(
   candidate: unknown,
 ): boolean {
   const graph = record(candidate);
-  // CRITICAL (B-M1605-EXIST-01, frontend 1.51.9): the host's widget value store keys widget state by
+  // CRITICAL (frontend 1.51.9): the host's widget value store keys widget state by
   // graph id, node id and widget name and hands an existing state to any graph registering the same
   // key. A detached `LGraph` configured from a candidate that carries the visible workflow's root
   // `id` binds to the live nodes' widget states and writes the candidate's values onto the canvas

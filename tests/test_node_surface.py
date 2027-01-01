@@ -41,7 +41,7 @@ NODE_MODULE_PREFIX = "comfyui_h3_context."
 
 def _load_generator() -> Any:
     path = REPO_ROOT / "scripts" / "node_surface.py"
-    spec = importlib.util.spec_from_file_location("_m19_03_node_surface", path)
+    spec = importlib.util.spec_from_file_location("_node_surface", path)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

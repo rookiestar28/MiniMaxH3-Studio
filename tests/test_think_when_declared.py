@@ -1,4 +1,4 @@
-"""The local prompt assistant thinks when the model declares it (, 2026-12-12).
+"""The local prompt assistant thinks when the model declares it (2026-12-12).
 
 The assisted draft asks a local Ollama model to think only when the model's own readiness metadata
 lists `thinking`; every other model keeps the request it got before. Only the final content is read,

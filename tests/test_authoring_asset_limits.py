@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any, cast
 
 import pytest
-from test_m25_composition_contract import fixture_snapshot, resign
+from test_composition_contract import fixture_snapshot, resign
 
 from comfyui_h3_context.core import authoring_media, composition_contract, retained_assets
 from comfyui_h3_context.core.av_reconstruction import qualified_av_limits

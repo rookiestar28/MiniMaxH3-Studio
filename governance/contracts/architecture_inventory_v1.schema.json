@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "comfyui-h3-context://contracts/architecture_inventory_v1.schema.json",
-  "title": "ComfyUI H3 context M19 architecture inventory",
-  "description": "Deterministic, content-free architecture baseline for the M19 modularity chain. Every module carries its declared layer, its coupling, the tests found to own it and whether a cohort may move it. Import edges carry the kind that reaches them, so a cycle records what closes it rather than being counted or ignored. Three things are refused outright rather than reported as a number: a forbidden pure-core dependency, a layer inversion under the declared model, and a cyclic component that closes through module-level imports.",
+  "title": "ComfyUI H3 context architecture inventory",
+  "description": "Deterministic, content-free architecture baseline for the modularity chain. Every module carries its declared layer, its coupling, the tests found to own it and whether a cohort may move it. Import edges carry the kind that reaches them, so a cycle records what closes it rather than being counted or ignored. Three things are refused outright rather than reported as a number: a forbidden pure-core dependency, a layer inversion under the declared model, and a cyclic component that closes through module-level imports.",
   "type": "object",
   "additionalProperties": false,
   "required": [

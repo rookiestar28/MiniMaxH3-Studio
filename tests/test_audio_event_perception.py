@@ -27,7 +27,7 @@ from comfyui_h3_context.core import (
     build_default_audio_event_benchmark_plan,
     execute_audio_event,
 )
-from scripts.m12_04_audio_event_fixture import _document, _request, run
+from scripts.audio_event_fixture import _document, _request, run
 
 ROOT = Path(__file__).resolve().parents[1]
 

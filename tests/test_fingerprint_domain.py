@@ -48,7 +48,7 @@ INVENTORY = REPO_ROOT / "comfyui_h3_context" / "contracts" / "contract_inventory
 def _load_generator() -> Any:
     """Import the generator by path; `scripts/` is a directory, not an importable package."""
 
-    name = "m18_02_fingerprint_domain_generator"
+    name = "fingerprint_domain_generator"
     spec = importlib.util.spec_from_file_location(
         name, REPO_ROOT / "scripts" / "fingerprint_domain.py"
     )

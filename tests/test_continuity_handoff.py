@@ -468,7 +468,7 @@ def test_native_receipt_requires_actual_binding_and_preserves_fl2va_last_frame()
     assert receipt.first_frame_socket_name == "first_frame"
     assert "audio_sample_count" not in receipt.to_wire()
     assert "affected_segment_ids" not in receipt.to_wire()
-    assert "m17_09_disposition" not in receipt.to_wire()
+    assert "disposition" not in receipt.to_wire()
     assert not hasattr(extraction, "to_public_dict")
     assert not hasattr(extraction.tail, "to_public_dict")
     assert not hasattr(receipt, "to_public_dict")
@@ -867,7 +867,7 @@ def test_host_node_source_drift_fails_closed(
         continuity_adapter._assert_qualified_host_node_source(module)
 
 
-def test_unpinned_m17_08_looking_fixture_is_rejected() -> None:
+def test_unpinned_looking_fixture_is_rejected() -> None:
     _, _, plan, graph, manifest = _successor_fixture(TaskMode.I2VA)
     anchor = graph.resolve_anchors((GraphAnchorRole.FIRST_FRAME,))[0]
     with pytest.raises(ContinuityBindingError, match="accepted_m17_08_identity_mismatch"):

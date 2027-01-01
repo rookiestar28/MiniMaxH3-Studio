@@ -1,4 +1,4 @@
-//  step 1: the preview-path measurement harness.
+// step 1: the preview-path measurement harness.
 //
 // It measures the cost of a COMPLETE frame transaction on one real composition canvas -- geometry,
 // source rasterization, readback, colour, blend, allocation and the final write -- for the paths
@@ -17,7 +17,7 @@
 // The video source plays rather than sits on one seeked frame, because a still frame lets the
 // browser reuse an uploaded texture and would understate every path's real cost.
 
-import fixture from "../../tests/fixtures/m25_10_composition_contract_v1.json";
+import fixture from "../../tests/fixtures/composition_contract_v1.json";
 import {
   decodePublicCompositionSnapshot,
   decodeResolvedScene,
@@ -228,7 +228,7 @@ async function loadImage(): Promise<ImageBitmap> {
 /**
  * The filter the `svg` rung measures, which is the product's, not a copy of it.
  *
- * IMPORTANT (B-M2545-22): this file used to re-derive the matrix, against its own header's rule
+ * IMPORTANT: this file used to re-derive the matrix, against its own header's rule
  * that "the product's own pure functions are used rather than re-derived". The copy composed the
  * three `eq` planes into a single `feColorMatrix`, which cannot express a plane saturating on its
  * own, and its per-pixel difference against the software path was therefore measured on arithmetic
@@ -468,7 +468,7 @@ async function boot(): Promise<void> {
       ["clip-title", { kind: "font", family: "sans-serif" }],
     ]);
 
-    // IMPORTANT (B-M2545-49): CSS size and PreviewBox are one measurement input. Leaving the
+    // IMPORTANT: CSS size and PreviewBox are one measurement input. Leaving the
     // box absent makes the real product arm silently run at the legacy 320 x 180 floor while the
     // row is labelled 640/960/1280, invalidating both performance and delivery evidence.
     canvas.style.width = `${cell.width}px`;

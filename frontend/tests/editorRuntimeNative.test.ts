@@ -330,7 +330,7 @@ describe("native metadata handover", () => {
   });
 });
 
-describe("M25-12 native HTML media transport", () => {
+describe("native HTML media transport", () => {
   it.each(["NotAllowedError", "NotSupportedError"])(
     "observes only a bounded live native playback failure for %s",
     async (name) => {

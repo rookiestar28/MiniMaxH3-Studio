@@ -18,7 +18,7 @@ from comfyui_h3_context.adapters import perception_host as host
 from comfyui_h3_context.core.errors import ContractValidationError
 from comfyui_h3_context.core.media_host_class import HostClass, running_host_class
 from comfyui_h3_context.core.perception_execution import AUDIO_PROFILE, VISUAL_PROFILE
-from scripts.hc_09_host_seam_test_double import host_folder_paths_module
+from scripts.host_seam_test_double import host_folder_paths_module
 
 # IMPORTANT: these methods pass the loader's own gate, which admits windows-x86_64 only, and Windows
 # on ARM64 has `os.name == "nt"` too. PerceptionHostClassGateTests covers every refused class on any

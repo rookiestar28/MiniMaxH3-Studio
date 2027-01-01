@@ -11,8 +11,8 @@ from typing import Any, cast
 
 import pytest
 from test_clip_transition_service import HEIGHT, WIDTH, Studio
-from test_m25_render_source_currentness import _video_source
 from test_project_document_relink import service_with_retained
+from test_render_source_currentness import _video_source
 
 from comfyui_h3_context.adapters.authoring_source_binding import (
     AuthoringSourceBindingError,

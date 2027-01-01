@@ -32,7 +32,7 @@ const WORDS = {
   "zh-CN": { label: "快速生成", steps: "普通模式步数" },
 } as const;
 
-describe("M26-23 Settings page fast generation control", () => {
+describe("Settings page fast generation control", () => {
   it("adds no row and no extra field when the page is given no fast generation binding", () => {
     const { container } = render(
       <SettingsPage locale="en" snapshot={language} onWrite={vi.fn()} />,

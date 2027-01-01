@@ -1,4 +1,4 @@
-//  structural budgets: the smoke and virtualized fixtures render at most eight track
+// structural budgets: the smoke and virtualized fixtures render at most eight track
 // rows, at most 96 clip nodes and at most 1500 DOM nodes inside the workspace, whatever the
 // zoom, and every clip the window admits is reachable by scrolling rather than dropped.
 
@@ -82,7 +82,7 @@ afterEach(() => {
   undefineLayout();
 });
 
-describe("M25-16 workspace structural budgets", () => {
+describe("workspace structural budgets", () => {
   it("renders the smoke fixture (120 s, 4 tracks, 64 clips) inside every budget", () => {
     const { view } = renderShape(SMOKE_SHAPE);
     const snapshot = snapshotFixture(SMOKE_SHAPE);

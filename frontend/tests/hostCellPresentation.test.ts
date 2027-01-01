@@ -30,7 +30,7 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-describe("a layout-matrix cell takes effect or fails (planner ruling REPLY-2201)", () => {
+describe("a layout-matrix cell takes effect or fails", () => {
   it("fails a cell whose switch has no effect", async () => {
     mount();
     // What the matrix used to set: the product reads neither.

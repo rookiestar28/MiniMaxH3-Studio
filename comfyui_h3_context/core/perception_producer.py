@@ -1,4 +1,4 @@
-"""Typed public envelopes for the M15 media and perception producer nodes.
+"""Typed public envelopes for the media and perception producer nodes.
 
 The portable projection excludes host-owned media values. Browser-authored identity and metadata
 remain explicitly caller-declared; module-owned admission authority binds those declarations to

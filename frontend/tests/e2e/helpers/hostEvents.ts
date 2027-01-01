@@ -46,7 +46,7 @@ function installHostNoiseAgent(initiallyEnabled: boolean): void {
         scale: 1 + noise.revision / 100,
         offset: [noise.revision, noise.revision],
       },
-      m23_26_noisy_host: { revision: noise.revision },
+      noisy_host: { revision: noise.revision },
     };
     const nodes = Array.isArray(workflow.nodes) ? workflow.nodes : [];
     const movable = nodes.find(
@@ -60,7 +60,7 @@ function installHostNoiseAgent(initiallyEnabled: boolean): void {
         !Array.isArray(movable.properties)
           ? movable.properties
           : {};
-      movable.properties = { ...properties, cnr_id: "m23-26-noisy-host" };
+      movable.properties = { ...properties, cnr_id: "noisy-host" };
       const position = Array.isArray(movable.pos) ? movable.pos : [0, 0];
       movable.pos = [
         Number(position[0] ?? 0) + noise.revision,

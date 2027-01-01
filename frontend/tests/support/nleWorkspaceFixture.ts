@@ -1,10 +1,10 @@
-//  test fixtures: the plan's `-overlay-v1-smoke` (120 s, 4 tracks, 64 clips) and
+// test fixtures: the plan's `-overlay-v1-smoke` (120 s, 4 tracks, 64 clips) and
 // `-overlay-v1-virtualized` (600 s, 8 tracks, 128 clips) snapshots, built from the
 // accepted parity fixture so the output/capability blocks are the real accepted profile, plus
 // content-free timeline history and authoring view-state builders.
 
-import parityFixture from "../../../tests/fixtures/m25_16_scene_resolver_parity_v1.json";
-import semanticCorpusFixture from "../../../tests/fixtures/m25_20_semantic_corpus_base_v1.json";
+import parityFixture from "../../../tests/fixtures/scene_resolver_parity_v1.json";
+import semanticCorpusFixture from "../../../tests/fixtures/semantic_corpus_base_v1.json";
 
 import type { AuthoringViewState } from "../../src/state/authoringViewState";
 import type { TimelineCommandWire } from "../../src/contracts/authoringWorkbenchCodec";
@@ -112,7 +112,7 @@ export type FixtureShape = Readonly<{
 }>;
 
 export const SMOKE_SHAPE: FixtureShape = Object.freeze({
-  name: "M25-16-overlay-v1-smoke",
+  name: "overlay-v1-smoke",
   durationSeconds: 120,
   trackKinds: [
     "primary_video",
@@ -123,9 +123,9 @@ export const SMOKE_SHAPE: FixtureShape = Object.freeze({
   clipCount: 64,
 });
 
-/**  visual reference: three distinct, already-approved synthetic video sources. */
+/** visual reference: three distinct, already-approved synthetic video sources. */
 export const REFERENCE_SHAPE: FixtureShape = Object.freeze({
-  name: "M25-53-reference-three-source-v1",
+  name: "reference-three-source-v1",
   durationSeconds: 6,
   trackKinds: ["primary_video"] as const,
   clipCount: 3,
@@ -134,13 +134,13 @@ export const REFERENCE_SHAPE: FixtureShape = Object.freeze({
 /** Start before timeline assembly so the bin can acquire its asset-scoped posters. */
 export const REFERENCE_PRELOAD_SHAPE: FixtureShape = Object.freeze({
   ...REFERENCE_SHAPE,
-  name: "M25-53-reference-preload-v1",
+  name: "reference-preload-v1",
   clipCount: 0,
 });
 
-/**  fixed-denominator product playback surface at the accepted output geometry. */
+/** fixed-denominator product playback surface at the accepted output geometry. */
 export const CONTINUOUS_PREVIEW_SHAPE: FixtureShape = Object.freeze({
-  name: "M25-58-continuous-preview-v1",
+  name: "continuous-preview-v1",
   durationSeconds: 248 / 24,
   trackKinds: [
     "primary_video",
@@ -237,7 +237,7 @@ function continuousPreviewSnapshotWire(
 }
 
 export const VIRTUALIZED_SHAPE: FixtureShape = Object.freeze({
-  name: "M25-16-overlay-v1-virtualized",
+  name: "overlay-v1-virtualized",
   durationSeconds: 600,
   trackKinds: [
     "primary_video",
@@ -253,7 +253,7 @@ export const VIRTUALIZED_SHAPE: FixtureShape = Object.freeze({
 });
 
 /**
- *  AC45-02: the smoke shape turned on its side, 180 x 320 instead of 320 x 180.
+ * AC45-02: the smoke shape turned on its side, 180 x 320 instead of 320 x 180.
  *
  * The monitor's fit rule is width-limited for every landscape composition in the default layout,
  * so a portrait one is the only way to reach the height-limited branch without first dragging the
@@ -262,12 +262,12 @@ export const VIRTUALIZED_SHAPE: FixtureShape = Object.freeze({
  */
 export const PORTRAIT_SHAPE: FixtureShape = Object.freeze({
   ...SMOKE_SHAPE,
-  name: "M25-45-portrait-v1-smoke",
+  name: "portrait-v1-smoke",
   output: Object.freeze({ width: 180, height: 320 }),
 });
 
 /**
- *  `NLE-STRESS-V1`: the frozen 600 s / 8-track / 128-clip editing and preview stress
+ * `NLE-STRESS-V1`: the frozen 600 s / 8-track / 128-clip editing and preview stress
  * fixture. Its geometry is the virtualized shape's; the name is the fixture identity the hardening
  * report binds its measurements to, so the two must never be edited apart.
  */

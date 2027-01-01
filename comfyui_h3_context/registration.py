@@ -1,7 +1,7 @@
 """V1 ComfyUI registration surface with atomic namespaced collision checks.
 
 The package root exports the product mapping without importing ``comfy_api`` or any optional
-runtime. The historical M0-07 probe remains available as an unregistered harness fixture; it is
+runtime. The historical probe remains available as an unregistered harness fixture; it is
 not exposed as a product node.
 """
 
@@ -33,12 +33,12 @@ class RegistrationProbe:
 
     @classmethod
     def INPUT_TYPES(cls) -> dict[str, dict[str, tuple[object, ...]]]:
-        """Expose no inputs; M0-07 must not imply a product contract."""
+        """Expose no inputs; this stage must not imply a product contract."""
 
         return {"required": {}}
 
     def execute(self) -> tuple[object, ...]:
-        """Fail closed because the M0-07 probe is retired and never a product node."""
+        """Fail closed because the probe is retired and never a product node."""
 
         raise RegistrationProbeError(
             "H3 Context registration probe is retired and is not executable."
@@ -80,7 +80,7 @@ def register_registration_probe(
     node_registry: MutableMapping[str, object],
     display_registry: MutableMapping[str, str],
 ) -> None:
-    """Register the retired M0-07 probe only for an explicit harness test."""
+    """Register the retired probe only for an explicit harness test."""
 
     _register_mapping(
         node_registry,

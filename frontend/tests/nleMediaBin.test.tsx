@@ -75,7 +75,7 @@ const asset = (
   ...overrides,
 });
 
-describe("M25-48 media-bin model", () => {
+describe("media-bin model", () => {
   it.each(["en", "zh-TW", "zh-CN"] as const)(
     "%s media hints name the thumbnail action the fallback bin renders",
     (locale) => {
@@ -411,7 +411,7 @@ describe("M25-48 media-bin model", () => {
     ).toBeNull();
   });
 
-  it("M25-63 (B-M2563-04): the duration pill is compact, whole frames below one second", () => {
+  it("the duration pill is compact, whole frames below one second", () => {
     const rate = { num: 24, den: 1 };
     expect(mediaDurationPill(asset("still", "image"), rate)).toBe("1f");
     expect(mediaDurationPill(asset("video", "video"), rate)).toBe("00:02");
@@ -515,7 +515,7 @@ describe("M25-48 media-bin model", () => {
     { sourceFps: 30, frameCount: 300, samples: 479_000, inserted: 239 },
     { sourceFps: 25, frameCount: 250, samples: 479_456, inserted: 239 },
   ])(
-    "M26-80: a $sourceFps fps source whose sound ends early inserts only the covered frames",
+    "a $sourceFps fps source whose sound ends early inserts only the covered frames",
     ({ sourceFps, frameCount, samples, inserted }) => {
       const source = soundedVideo(sourceFps, frameCount, samples);
       const rate = { num: 24, den: 1 };
@@ -528,7 +528,7 @@ describe("M25-48 media-bin model", () => {
     },
   );
 
-  it("M26-80: sound that covers the picture, or none, leaves the length unchanged", () => {
+  it("sound that covers the picture, or none, leaves the length unchanged", () => {
     const rate = { num: 24, den: 1 };
     const covering = [724_000, 800_000].map((samples) =>
       soundedVideo(24, 362, samples),
@@ -545,7 +545,7 @@ describe("M25-48 media-bin model", () => {
     expect(mediaInsertionDurationFrames(silent, rate)).toBe(362);
   });
 
-  it("M26-80: sound shorter than one output frame has no insertable length", () => {
+  it("sound shorter than one output frame has no insertable length", () => {
     expect(
       mediaInsertionDurationFrames(soundedVideo(24, 48, 1_999), {
         num: 24,

@@ -1,4 +1,4 @@
-"""M9-04 official-oracle terms, consent, retention, budget, and abort gates."""
+"""official-oracle terms, consent, retention, budget, and abort gates."""
 
 from __future__ import annotations
 
@@ -38,11 +38,11 @@ from comfyui_h3_context.core.errors import OfficialOracleGovernanceError
 def terms(**changes: object) -> OfficialOracleTermsDecision:
     values: dict[str, object] = {
         "review_id": "terms-review-2026-08-07",
-        "source_ledger_id": "m9_04_source_ledger",
+        "source_ledger_id": "oracle_source_ledger",
         "terms_revision": "terms.rev_1",
         "reviewed_at": "2026-08-07T00:00:00Z",
         "valid_until": "2026-08-08T00:00:00Z",
-        "reviewer_reference": "operator.m9_04",
+        "reviewer_reference": "operator.oracle",
         "status": OfficialOracleReviewStatus.APPROVED_CONTROLLED_RESEARCH,
         "source_references": (
             "official.general-terms",
@@ -118,10 +118,10 @@ def terms(**changes: object) -> OfficialOracleTermsDecision:
 
 def source_ledger(**changes: object) -> OfficialOracleSourceLedger:
     values: dict[str, object] = {
-        "ledger_id": "m9_04_source_ledger",
+        "ledger_id": "oracle_source_ledger",
         "ledger_revision": "ledger.rev_1",
-        "reviewer_reference": "reviewer.m9_04",
-        "approver_reference": "approver.m9_04",
+        "reviewer_reference": "reviewer.oracle",
+        "approver_reference": "approver.oracle",
         "jurisdiction": "TW",
         "sources": tuple(
             OfficialOracleSourceRecord(

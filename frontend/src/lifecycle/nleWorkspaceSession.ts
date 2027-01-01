@@ -1,5 +1,5 @@
-//  NLE workspace session: the overlay lifecycle, the explicit Production-output import,
-// the M26 planning/readiness/sequence/assembly projection and the B1 leave/return flow, all
+// NLE workspace session: the overlay lifecycle, the explicit Production-output import,
+// the planning/readiness/sequence/assembly projection and the B1 leave/return flow, all
 // held in the one shell session and dispatched as named backend actions.
 //
 // Nothing here compiles prompts, decides eligibility, computes storyboards, schedules queue
@@ -156,7 +156,7 @@ export function createNleWorkspaceSession(ctx: ShellRuntime) {
     const previousSequenceUi = session.nleWorkspace.sequence.ui;
     session.nleWorkspace = Object.freeze({ ...session.nleWorkspace, ...next });
     actions.renderCurrent();
-    // IMPORTANT (B-M2522-ASSEMBLY-01,): the serial runner never touches the Production
+    // IMPORTANT: the serial runner never touches the Production
     // projection this pane renders, and that projection decides whether selection, the manual
     // edits and Assemble are offered. Read it once on each transition into a state where they
     // change: a run attaching (they are withheld), and a run ending in `idle`, `finished`, `cancelled` or
@@ -390,7 +390,7 @@ export function createNleWorkspaceSession(ctx: ShellRuntime) {
     });
 
   /**
-   *  (one NLE): the create action the retired compact editor was the only home of. It
+   * (one NLE): the create action the retired compact editor was the only home of. It
    * creates the Authoring workspace from the current Context; while the overlay is open it then
    * initializes the timeline history, because an explicit open is otherwise the only initializer
    * and the open already happened.
@@ -434,7 +434,7 @@ export function createNleWorkspaceSession(ctx: ShellRuntime) {
     syncOwnerRenewal: nleSyncOwnerRenewal,
   });
 
-  // ------------------------------------------------------------------ M26 planning
+  // ------------------------------------------------------------------ planning
 
   const planningSlice = createNleWorkspacePlanning({
     ctx,
@@ -537,16 +537,16 @@ export function createNleWorkspaceSession(ctx: ShellRuntime) {
       !readinessIsStale(readiness, planning.plan.plan_fingerprint) &&
       // The exact-plan readiness above is the authority for the pending-qualification hold.
       planStartHoldsResolvedByQualification(planning.plan) &&
-      // A paused failed parent still owns its runner (B-M1605-SEQ-02): retry or cancel it first.
+      // A paused failed parent still owns its runner: retry or cancel it first.
       (sequence.ui === "idle" || sequenceHasEnded(sequence.ui)) &&
       !sequence.busy
     );
   }
 
-  // ------------------------------------------------------------------ M26 sequence + B1
+  // ------------------------------------------------------------------ sequence + B1
 
   /**
-   * The busy state an explicit retry, resume or cancel starts from. IMPORTANT (B-M1605-SEQ-01):
+   * The busy state an explicit retry, resume or cancel starts from. IMPORTANT:
    * the sync below keeps `previous.failure` whenever the runner reports none, so it can keep a
    * local failure such as canvas_revalidation_unavailable. An action that clears the runner's
    * failure must therefore clear the pane's copy as well, or a recovered sequence keeps showing
@@ -618,7 +618,7 @@ export function createNleWorkspaceSession(ctx: ShellRuntime) {
         init: RequestInit,
       ) => Promise<Response>,
       currentOwnedGraphReference,
-      //  A1: read once, when the runner is built. A recovery (`route` given) never reads the
+      // A1: read once, when the runner is built. A recovery (`route` given) never reads the
       // proposal the session holds now: it may be another plan's, and the recovered film's
       // Ref2VA children are seeded all the same (see `segmentSeedOption`).
       referenceRoute: route ?? segmentSeedRouteOf(proposal),
@@ -863,7 +863,7 @@ export function createNleWorkspaceSession(ctx: ShellRuntime) {
   }
 
   function currentCanvasIdentity() {
-    // IMPORTANT (B-M2522-RESUME-01): present the runner's bound workflow label, never a hash of
+    // IMPORTANT: present the runner's bound workflow label, never a hash of
     // the canvas now. Every child write and host rewrite changes the whole graph, so a fresh hash
     // is refused as canvas_drift at the first resume after a completed child. The label is valid
     // only while its workflow object is still the active open tab; the owned projection is

@@ -35,7 +35,7 @@ import { test, expect } from "../../host/fixture";
 import { supportedHostQueueCounts } from "../../host/managed";
 import {
   beginSettledH3InteractionPhase,
-  captureM17CanonicalIdentity,
+  captureCanonicalIdentity,
   expectCandidateInteractionNetworkLocal,
   monitorCandidateInitiatorNetwork,
   monitorH3Network,
@@ -115,7 +115,7 @@ function buildLeaseFixture(snapshot: PublicCompositionSnapshot): LeaseFixture {
   const create = Object.freeze({
     schema: "h3.context.authoring_media_lease.request.v1",
     operation: "create",
-    requestId: "m25-13-host-primary",
+    requestId: "host-primary",
     workspaceHandle: snapshot.workspaceHandle,
     workspaceRevision: snapshot.workspaceRevision,
     timelineRevision: snapshot.timelineRevision,
@@ -126,17 +126,17 @@ function buildLeaseFixture(snapshot: PublicCompositionSnapshot): LeaseFixture {
     clipId: clip.clipId,
     assetId: asset.assetId,
     derivativeKind: "image_proxy",
-    ownerId: "m25-13-host-owner-a",
+    ownerId: "host-owner-a",
     runtimeEpoch: 1,
     sourceStartFrame: 0,
     sourceEndFrame: 1,
   }) satisfies AuthoringMediaLeaseCreateRequest;
   // IMPORTANT: Authoring action idempotency is process-global. Scope IDs to the ephemeral
   // workspace or consecutive supplied-host samples collide with an earlier workspace ledger.
-  const invalidateRequestId = `m25-13-host-${actionScope}-invalidate`;
+  const invalidateRequestId = `host-${actionScope}-invalidate`;
   const invalidateTransaction = encodeTimelineTransaction({
     requestId: invalidateRequestId,
-    transactionId: `m25-13-host-${actionScope}-transaction`,
+    transactionId: `host-${actionScope}-transaction`,
     workspaceHandle: snapshot.workspaceHandle,
     expectedWorkspaceRevision: snapshot.workspaceRevision,
     expectedTimelineRevision: snapshot.timelineRevision,
@@ -157,21 +157,21 @@ function buildLeaseFixture(snapshot: PublicCompositionSnapshot): LeaseFixture {
       invalidateTransaction,
     ),
     releaseAction: encodeAuthoringAction(
-      `m25-13-host-${actionScope}-release`,
+      `host-${actionScope}-release`,
       "release_workspace",
       { workspace_handle: snapshot.workspaceHandle },
     ),
   });
 }
 
-test("M25-48 preserves the existing real supplied-host clip lease row without queue or canvas drift", async ({
+test("preserves the existing real supplied-host clip lease row without queue or canvas drift", async ({
   context,
   page,
 }, testInfo) => {
   test.setTimeout(90_000);
   test.skip(
-    process.env.H3_CONTEXT_M25_48_HOST !== "1",
-    "explicit M25-48 supplied-host sample required",
+    process.env.H3_CONTEXT_MEDIA_LEASE_HOST !== "1",
+    "explicit supplied-host sample required",
   );
   if (
     hostUrl === undefined ||
@@ -181,7 +181,7 @@ test("M25-48 preserves the existing real supplied-host clip lease row without qu
     candidateBackendRuntime === null
   )
     throw new Error(
-      "M25-48 requires an explicitly supplied host and exact frontend/backend candidate",
+      "requires an explicitly supplied host and exact frontend/backend candidate",
     );
   const workspaceFixture = await loadWorkspaceFixture();
   const built = await build({
@@ -204,7 +204,7 @@ test("M25-48 preserves the existing real supplied-host clip lease row without qu
     "output" in result ? result.output : [],
   );
   if (outputs.length !== 1 || outputs[0]?.type !== "chunk")
-    throw new Error("M25-13 lease client probe must be one in-memory script");
+    throw new Error("lease client probe must be one in-memory script");
   const script = outputs[0].code;
 
   const allowedOrigin = new URL(hostUrl).origin;
@@ -262,7 +262,7 @@ test("M25-48 preserves the existing real supplied-host clip lease row without qu
   await beginSettledH3InteractionPhase(page, network, candidateNetwork);
   // IMPORTANT: capture host identity only after initialization settles. Taking this baseline at
   // registration observes the temporary empty workflow and reports drift caused before our lease.
-  const graphBefore = await captureM17CanonicalIdentity(page);
+  const graphBefore = await captureCanonicalIdentity(page);
   const pageCount = context.pages().length;
   const queueBefore = await supportedHostQueueCounts(page);
   await page.evaluate(() => {
@@ -277,7 +277,7 @@ test("M25-48 preserves the existing real supplied-host clip lease row without qu
           };
         };
       };
-      __h3M2513HostBaseline?: {
+      __h3ClipLeaseHostBaseline?: {
         activeWorkflow: unknown;
         openWorkflowCount: number;
         ownedSidebarCount: number;
@@ -286,7 +286,7 @@ test("M25-48 preserves the existing real supplied-host clip lease row without qu
     };
     const app = runtime.comfyAPI.app.app;
     const workflow = app.extensionManager.workflow;
-    runtime.__h3M2513HostBaseline = {
+    runtime.__h3ClipLeaseHostBaseline = {
       activeWorkflow: workflow.activeWorkflow,
       openWorkflowCount: workflow.openWorkflows.length,
       ownedSidebarCount: app.extensionManager
@@ -304,7 +304,7 @@ test("M25-48 preserves the existing real supplied-host clip lease row without qu
       .getSidebarTabs()
       .find((entry: any) => entry.id === "h3-context");
     const panel = document.createElement("div");
-    panel.id = "h3-m25-48-lease-host-container";
+    panel.id = "h3-lease-host-container";
     panel.className = "side-bar-panel sidebar-content-container";
     Object.assign(panel.style, {
       position: "fixed",
@@ -326,15 +326,15 @@ test("M25-48 preserves the existing real supplied-host clip lease row without qu
     anchor.id = anchorId;
     app.graph.add(anchor);
     app.graph.add(native);
-    runtime.__h3M2548LeaseAnchor = anchor;
-    runtime.__h3M2548LeaseNative = native;
+    runtime.__h3LeaseAnchor = anchor;
+    runtime.__h3LeaseNative = native;
     runtime.comfyAPI.api.api.dispatchEvent(
       new CustomEvent("executed", {
         detail: { node: anchorId, prompt_id: promptId, output },
       }),
     );
   }, workspaceFixture);
-  const shell = page.locator("#h3-m25-48-lease-host-container");
+  const shell = page.locator("#h3-lease-host-container");
   await shell.locator('[data-page-id="production"]').click();
   await shell.locator('[data-h3-director-function="clip_editor"]').click();
   const start = shell.getByRole("button", {
@@ -364,7 +364,7 @@ test("M25-48 preserves the existing real supplied-host clip lease row without qu
   await expect(textTab).toHaveAttribute("aria-selected", "true");
   await expect(overlay.locator("[data-h3-nle-asset]")).toHaveCount(0);
   const historyRequest = encodeAuthoringAction(
-    `m25-48-host-history-${authoringHandle!.slice(-16)}`,
+    `host-history-${authoringHandle!.slice(-16)}`,
     "read_timeline_history",
     { workspace_handle: authoringHandle },
   );
@@ -385,7 +385,7 @@ test("M25-48 preserves the existing real supplied-host clip lease row without qu
     throw new Error("accepted workspace lacks one IMAGE asset");
   const trackId = freshIdentifier(history.snapshot, "track");
   const clipId = freshIdentifier(history.snapshot, "clip");
-  const setupRequestId = `m25-48-host-setup-${authoringHandle!.slice(-16)}`;
+  const setupRequestId = `host-setup-${authoringHandle!.slice(-16)}`;
   // IMPORTANT: the migrated NLE fixture intentionally starts with only its legacy primary-video
   // track. Build the former IMAGE qualification clip through one accepted transaction;
   // silently auto-creating a track in the Media card would weaken its explicit admission rule.
@@ -440,15 +440,13 @@ test("M25-48 preserves the existing real supplied-host clip lease row without qu
 
   // Match the established capability probe: CDP evaluates the in-memory repository bundle
   // directly, avoiding an unsafe-eval dependency on the supplied host's CSP.
-  await page.evaluate(
-    `${script}\n;globalThis.__h3M2513LeaseModule = H3MediaLease;`,
-  );
+  await page.evaluate(`${script}\n;globalThis.__h3LeaseModule = H3MediaLease;`);
   const result = (await page.evaluate(async (leaseFixture) => {
     // Keep capability authority inside the real client's closure; neither this result nor
     // retained evidence exposes it.
     const module = (
       globalThis as typeof globalThis & {
-        __h3M2513LeaseModule?: {
+        __h3LeaseModule?: {
           createAuthoringMediaSourceLeaseClient(input: {
             fetchApi(route: string, init: RequestInit): Promise<Response>;
             requestId(): string;
@@ -484,12 +482,12 @@ test("M25-48 preserves the existing real supplied-host clip lease row without qu
           };
         };
       }
-    ).__h3M2513LeaseModule;
+    ).__h3LeaseModule;
     if (module === undefined) throw new Error("lease client injection failed");
     let requestSequence = 0;
     const client = module.createAuthoringMediaSourceLeaseClient({
       fetchApi: (route, init) => fetch(route, init),
-      requestId: () => `m25-13-host-command-${++requestSequence}`,
+      requestId: () => `host-command-${++requestSequence}`,
     });
     const disposition = (error: unknown) =>
       error instanceof module.AuthoringMediaSourceLeaseError
@@ -543,7 +541,7 @@ test("M25-48 preserves the existing real supplied-host clip lease row without qu
       const renewedRevision = current.state().revision;
       let localRevocations = 0;
       await current.transfer(
-        "m25-13-host-owner-b",
+        "host-owner-b",
         2,
         async () => {
           localRevocations += 1;
@@ -565,8 +563,8 @@ test("M25-48 preserves the existing real supplied-host clip lease row without qu
       const aborted = await client.create(
         {
           ...create,
-          requestId: "m25-13-host-abort",
-          ownerId: "m25-13-host-abort",
+          requestId: "host-abort",
+          ownerId: "host-abort",
         },
         new AbortController().signal,
         expected,
@@ -586,8 +584,8 @@ test("M25-48 preserves the existing real supplied-host clip lease row without qu
       const renewLease = await client.create(
         {
           ...create,
-          requestId: "m25-13-host-stale-renew",
-          ownerId: "m25-13-host-stale-renew",
+          requestId: "host-stale-renew",
+          ownerId: "host-stale-renew",
         },
         new AbortController().signal,
         expected,
@@ -595,8 +593,8 @@ test("M25-48 preserves the existing real supplied-host clip lease row without qu
       const openLease = await client.create(
         {
           ...create,
-          requestId: "m25-13-host-stale-open",
-          ownerId: "m25-13-host-stale-open",
+          requestId: "host-stale-open",
+          ownerId: "host-stale-open",
         },
         new AbortController().signal,
         expected,
@@ -630,8 +628,8 @@ test("M25-48 preserves the existing real supplied-host clip lease row without qu
         await client.create(
           {
             ...create,
-            requestId: "m25-13-host-after-workspace-release",
-            ownerId: "m25-13-host-after-workspace-release",
+            requestId: "host-after-workspace-release",
+            ownerId: "host-after-workspace-release",
           },
           new AbortController().signal,
           expected,
@@ -662,9 +660,9 @@ test("M25-48 preserves the existing real supplied-host clip lease row without qu
       if (!workspaceReleased) await releaseWorkspace().catch(() => undefined);
       delete (
         globalThis as typeof globalThis & {
-          __h3M2513LeaseModule?: unknown;
+          __h3LeaseModule?: unknown;
         }
-      ).__h3M2513LeaseModule;
+      ).__h3LeaseModule;
     }
   }, fixture)) as {
     firstPng: { width: number; height: number };
@@ -690,11 +688,9 @@ test("M25-48 preserves the existing real supplied-host clip lease row without qu
   await page.evaluate(() => {
     const runtime = window as any;
     const app = runtime.comfyAPI.app.app;
-    if (runtime.__h3M2548LeaseAnchor)
-      app.graph.remove(runtime.__h3M2548LeaseAnchor);
-    if (runtime.__h3M2548LeaseNative)
-      app.graph.remove(runtime.__h3M2548LeaseNative);
-    document.getElementById("h3-m25-48-lease-host-container")?.remove();
+    if (runtime.__h3LeaseAnchor) app.graph.remove(runtime.__h3LeaseAnchor);
+    if (runtime.__h3LeaseNative) app.graph.remove(runtime.__h3LeaseNative);
+    document.getElementById("h3-lease-host-container")?.remove();
   });
 
   const hostState = await page.evaluate(() => {
@@ -709,7 +705,7 @@ test("M25-48 preserves the existing real supplied-host clip lease row without qu
           };
         };
       };
-      __h3M2513HostBaseline?: {
+      __h3ClipLeaseHostBaseline?: {
         activeWorkflow: unknown;
         openWorkflowCount: number;
         ownedSidebarCount: number;
@@ -717,7 +713,7 @@ test("M25-48 preserves the existing real supplied-host clip lease row without qu
       };
     };
     const app = runtime.comfyAPI.app.app;
-    const baseline = runtime.__h3M2513HostBaseline;
+    const baseline = runtime.__h3ClipLeaseHostBaseline;
     if (baseline === undefined) throw new Error("host baseline is absent");
     const workflow = app.extensionManager.workflow;
     return {
@@ -735,7 +731,7 @@ test("M25-48 preserves the existing real supplied-host clip lease row without qu
         baseline.ownedMountCount,
     };
   });
-  const graphAfter = await captureM17CanonicalIdentity(page);
+  const graphAfter = await captureCanonicalIdentity(page);
   const surroundings = diffGraphSurroundings({
     beforeValue: JSON.parse(graphBefore.graph),
     afterValue: JSON.parse(graphAfter.graph),
@@ -803,10 +799,10 @@ test("M25-48 preserves the existing real supplied-host clip lease row without qu
   expect(networkEvidence.interactionProviderCount).toBe(0);
   expectCandidateInteractionNetworkLocal(candidateNetwork);
 
-  await testInfo.attach("m25-48-existing-host-media-lease", {
+  await testInfo.attach("existing-host-media-lease", {
     contentType: "application/json",
     body: JSON.stringify({
-      schema: "h3.context.m25_48.existing_host_media_lease.v1",
+      schema: "h3.context.existing_host_media_lease.v1",
       png: result.firstPng,
       geometry: result.firstGeometry,
       revisions: {
@@ -845,13 +841,13 @@ test("M25-48 preserves the existing real supplied-host clip lease row without qu
   });
 });
 
-test("M25-49 paints and cleans a real supplied-host filmstrip through the shared lease owner", async ({
+test("paints and cleans a real supplied-host filmstrip through the shared lease owner", async ({
   page,
   context,
 }, testInfo) => {
   test.skip(
-    process.env.H3_CONTEXT_M25_49_HOST !== "1",
-    "explicit M25-49 supplied-host row required",
+    process.env.H3_CONTEXT_FILMSTRIP_HOST !== "1",
+    "explicit supplied-host row required",
   );
   test.setTimeout(180_000);
   if (
@@ -862,12 +858,12 @@ test("M25-49 paints and cleans a real supplied-host filmstrip through the shared
     candidateBackendRuntime === null
   )
     throw new Error(
-      "M25-49 requires an explicitly supplied host and exact frontend/backend candidate",
+      "requires an explicitly supplied host and exact frontend/backend candidate",
     );
   const workspaceFixture = await loadWorkspaceFixture();
   await page.addInitScript(() => {
     const runtime = window as typeof window & {
-      __h3M2549FilmstripBitmap?: {
+      __h3FilmstripBitmap?: {
         created: number;
         closed: number;
         live: number;
@@ -880,7 +876,7 @@ test("M25-49 paints and cleans a real supplied-host filmstrip through the shared
       live: 0,
       maximumLive: 0,
     };
-    runtime.__h3M2549FilmstripBitmap = counters;
+    runtime.__h3FilmstripBitmap = counters;
     const create = window.createImageBitmap.bind(window) as (
       ...arguments_: unknown[]
     ) => Promise<ImageBitmap>;
@@ -963,13 +959,13 @@ test("M25-49 paints and cleans a real supplied-host filmstrip through the shared
   await waitForH3Registration(page);
   await assertCandidateBundleInjection(page, context, injectionBefore);
   await beginSettledH3InteractionPhase(page, network, candidateNetwork);
-  const graphBefore = await captureM17CanonicalIdentity(page);
+  const graphBefore = await captureCanonicalIdentity(page);
   const queueBefore = await supportedHostQueueCounts(page);
   const pageCount = context.pages().length;
   await page.evaluate(() => {
     const runtime = window as any;
     const app = runtime.comfyAPI.app.app;
-    runtime.__h3M2549HostBaseline = {
+    runtime.__h3FilmstripHostBaseline = {
       activeWorkflow: app.extensionManager.workflow.activeWorkflow,
       openWorkflowCount: app.extensionManager.workflow.openWorkflows.length,
       ownedMountCount: document.querySelectorAll("[data-h3-context-mount]")
@@ -983,7 +979,7 @@ test("M25-49 paints and cleans a real supplied-host filmstrip through the shared
       .getSidebarTabs()
       .find((entry: any) => entry.id === "h3-context");
     const panel = document.createElement("div");
-    panel.id = "h3-m25-49-filmstrip-host-container";
+    panel.id = "h3-filmstrip-host-container";
     panel.className = "side-bar-panel sidebar-content-container";
     Object.assign(panel.style, {
       position: "fixed",
@@ -1005,8 +1001,8 @@ test("M25-49 paints and cleans a real supplied-host filmstrip through the shared
     anchor.id = anchorId;
     app.graph.add(anchor);
     app.graph.add(native);
-    runtime.__h3M2549FilmstripAnchor = anchor;
-    runtime.__h3M2549FilmstripNative = native;
+    runtime.__h3FilmstripAnchor = anchor;
+    runtime.__h3FilmstripNative = native;
     runtime.comfyAPI.api.api.dispatchEvent(
       new CustomEvent("executed", {
         detail: { node: anchorId, prompt_id: promptId, output },
@@ -1014,7 +1010,7 @@ test("M25-49 paints and cleans a real supplied-host filmstrip through the shared
     );
   }, workspaceFixture);
 
-  const shell = page.locator("#h3-m25-49-filmstrip-host-container");
+  const shell = page.locator("#h3-filmstrip-host-container");
   await shell.locator('[data-page-id="production"]').click();
   await shell.locator('[data-h3-director-function="clip_editor"]').click();
   const start = shell.getByRole("button", {
@@ -1048,7 +1044,7 @@ test("M25-49 paints and cleans a real supplied-host filmstrip through the shared
     .poll(() => filmstripOperations)
     .toMatchObject({ create: 1, open: 1, release: 1 });
   await expect
-    .poll(() => page.evaluate(() => (window as any).__h3M2549FilmstripBitmap))
+    .poll(() => page.evaluate(() => (window as any).__h3FilmstripBitmap))
     .toMatchObject({ created: 1, closed: 0, live: 1, maximumLive: 1 });
 
   const clipBody = overlay.locator(".h3-nle-clip-body").first();
@@ -1100,7 +1096,7 @@ test("M25-49 paints and cleans a real supplied-host filmstrip through the shared
   await overlay.locator('[data-h3-nle-action="close"]').click();
   await expect(overlay).toHaveCount(0);
   await expect
-    .poll(() => page.evaluate(() => (window as any).__h3M2549FilmstripBitmap))
+    .poll(() => page.evaluate(() => (window as any).__h3FilmstripBitmap))
     .toMatchObject({ created: 1, closed: 1, live: 0, maximumLive: 1 });
   const releaseStatus = await page.evaluate(
     async (payload) => {
@@ -1113,7 +1109,7 @@ test("M25-49 paints and cleans a real supplied-host filmstrip through the shared
       return response.status;
     },
     encodeAuthoringAction(
-      `m25-49-host-release-${authoringHandle!.slice(-16)}`,
+      `host-release-${authoringHandle!.slice(-16)}`,
       "release_workspace",
       { workspace_handle: authoringHandle },
     ),
@@ -1123,16 +1119,16 @@ test("M25-49 paints and cleans a real supplied-host filmstrip through the shared
   await page.evaluate(() => {
     const runtime = window as any;
     const app = runtime.comfyAPI.app.app;
-    if (runtime.__h3M2549FilmstripAnchor)
-      app.graph.remove(runtime.__h3M2549FilmstripAnchor);
-    if (runtime.__h3M2549FilmstripNative)
-      app.graph.remove(runtime.__h3M2549FilmstripNative);
-    document.getElementById("h3-m25-49-filmstrip-host-container")?.remove();
+    if (runtime.__h3FilmstripAnchor)
+      app.graph.remove(runtime.__h3FilmstripAnchor);
+    if (runtime.__h3FilmstripNative)
+      app.graph.remove(runtime.__h3FilmstripNative);
+    document.getElementById("h3-filmstrip-host-container")?.remove();
   });
   const hostState = await page.evaluate(() => {
     const runtime = window as any;
     const app = runtime.comfyAPI.app.app;
-    const baseline = runtime.__h3M2549HostBaseline;
+    const baseline = runtime.__h3FilmstripHostBaseline;
     if (baseline === undefined) throw new Error("host baseline is absent");
     const result = {
       workflowIdentityStable:
@@ -1145,10 +1141,10 @@ test("M25-49 paints and cleans a real supplied-host filmstrip through the shared
         document.querySelectorAll("[data-h3-context-mount]").length ===
         baseline.ownedMountCount,
     };
-    delete runtime.__h3M2549HostBaseline;
+    delete runtime.__h3FilmstripHostBaseline;
     return result;
   });
-  const graphAfter = await captureM17CanonicalIdentity(page);
+  const graphAfter = await captureCanonicalIdentity(page);
   const surroundings = diffGraphSurroundings({
     beforeValue: JSON.parse(graphBefore.graph),
     afterValue: JSON.parse(graphAfter.graph),
@@ -1179,10 +1175,10 @@ test("M25-49 paints and cleans a real supplied-host filmstrip through the shared
   expect(networkEvidence.interactionProviderCount).toBe(0);
   expectCandidateInteractionNetworkLocal(candidateNetwork);
 
-  await testInfo.attach("m25-49-real-host-filmstrip", {
+  await testInfo.attach("real-host-filmstrip", {
     contentType: "application/json",
     body: JSON.stringify({
-      schema: "h3.context.m25_49.real_host_filmstrip.v1",
+      schema: "h3.context.real_host_filmstrip.v1",
       operations: filmstripOperations,
       presentation: {
         pixelPresent: presentation.pixel[3]! > 0,
@@ -1194,9 +1190,7 @@ test("M25-49 paints and cleans a real supplied-host filmstrip through the shared
       },
       cleanup: {
         releaseStatus,
-        bitmap: await page.evaluate(
-          () => (window as any).__h3M2549FilmstripBitmap,
-        ),
+        bitmap: await page.evaluate(() => (window as any).__h3FilmstripBitmap),
       },
       host: {
         pageCountStable: true,

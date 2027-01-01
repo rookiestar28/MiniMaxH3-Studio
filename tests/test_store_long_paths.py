@@ -237,7 +237,7 @@ def test_native_operand_length_count_preserves_unpaired_utf16_code_units() -> No
 
 @pytest.mark.parametrize("fault", [None, "callback", "cancel"])
 def test_long_render_commit_read_prune_and_rollback(tmp_path: Path, fault: str | None) -> None:
-    from test_m25_authoring_render_receipts import _receipt
+    from test_authoring_render_receipts import _receipt
 
     root = _sized_path(tmp_path, 280, "root")
     _extended(root).mkdir()

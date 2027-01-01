@@ -18,8 +18,8 @@ from comfyui_h3_context.core import human_review as review
 
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = ROOT / "governance" / "contracts" / "human_review_v1.schema.json"
-FIXTURE = ROOT / "tests" / "fixtures" / "m14_06_human_review.json"
-GENERATOR = ROOT / "scripts" / "m14_06_human_review_fixture.py"
+FIXTURE = ROOT / "tests" / "fixtures" / "human_review.json"
+GENERATOR = ROOT / "scripts" / "human_review_fixture.py"
 
 
 class ArmedString(str):

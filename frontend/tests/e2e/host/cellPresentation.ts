@@ -1,5 +1,5 @@
-// How a layout-matrix cell takes effect on the page, and the proof that it did (planner ruling
-// REPLY-2201). The page functions are serialised into the browser by `page.evaluate`, so each one
+// How a layout-matrix cell takes effect on the page, and the proof that it did (as decided
+// ). The page functions are serialised into the browser by `page.evaluate`, so each one
 // must stay self-contained.
 
 export type HostThemeSignal = Readonly<{

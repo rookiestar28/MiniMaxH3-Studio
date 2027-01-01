@@ -27,7 +27,7 @@ export function monitorStatusText(
   return text.monitor.status[composition.status];
 }
 
-/**  (A64-6): the unavailable overlay's plain reason; `monitorStatusText` stays the status. */
+/** (A64-6): the unavailable overlay's plain reason; `monitorStatusText` stays the status. */
 export function monitorUnavailableReason(
   text: Copy,
   composition: NleMonitorStatus["composition"],

@@ -1,11 +1,11 @@
-//  `NLE-STRESS-RENDER-V1`: the backend render companion.
+// `NLE-STRESS-RENDER-V1`: the backend render companion.
 //
 // Plan section 14.1 separates the 600-second editing/preview fixture from a 60-second *rendering*
 // companion, and section 14.2 requires the backend RSS increment to be measured on "a dedicated
 // repository-local backend fixture process and its owned child process tree ... never the shared
 // ComfyUI host process". No page can measure that, so this journey runs no browser: it drives
 // `scripts/nle_stress_render_companion.py`, which renders eight real jobs through the accepted
-//  transport (create -> status -> download) against the digest-pinned renderer pair and
+// transport (create -> status -> download) against the digest-pinned renderer pair and
 // samples its own working set at 100 ms.
 //
 // It lives in its own spec file on purpose. The shared stress spec's eight workloads take hours,
@@ -150,7 +150,7 @@ test("NLE-STRESS-RENDER-V1 backend companion renders eight jobs inside the proce
       if (executionError !== undefined) throw executionError;
       throw error;
     }
-    // IMPORTANT (B-M2545-50): attach the privacy-safe per-process rows before propagating the
+    // IMPORTANT: attach the privacy-safe per-process rows before propagating the
     // companion exit and before deleting its scratch directory. Aggregates alone cannot show
     // which owned renderer was observed or why a read became invalid.
     const observationPath = testInfo.outputPath(
@@ -288,7 +288,7 @@ test("NLE-STRESS-RENDER-V1 backend companion renders eight jobs inside the proce
         child_job_membership_verified:
           document.child_process_tree.job_membership_verified,
         // Owned children whose counters could not be read. Recorded, never absorbed: a child that
-        // could not be measured is missing data, not zero bytes (B-M2545-44).
+        // could not be measured is missing data, not zero bytes.
         unreadable_child_reads:
           document.child_process_tree.unreadable_child_reads,
         enforced_child_memory_bytes:

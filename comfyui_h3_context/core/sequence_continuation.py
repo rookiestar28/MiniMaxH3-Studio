@@ -6,7 +6,7 @@ off the successor's decode. Everything here is exact integer arithmetic over the
 or an adapter, so the same numbers are available to the nodes, the registry, the service and the
 tests.
 
-The numbers (measured by and on the supplied host, re-derived here, not restated):
+The numbers (measured by that stage and on the supplied host, re-derived here, not restated):
 
 * the pin ``P`` is 39 frames = 52,000 samples at 32 kHz = 65 audio steps = 12 video tokens;
 * a pinned segment that shows ``S`` seconds is generated at ``G = lattice_ceil(24 * S + 39)`` frames

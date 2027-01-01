@@ -181,7 +181,7 @@ def read_render_bases(path: Path) -> dict[str, Mapping[str, Any]]:
     """Every composition base the render stage declared it rendered against, by name.
 
     The stage writes one record before each base's rows. A record without a `base` name is read as
-    the accepted corpus base: that is what a render artifact produced before is, and it is
+    the accepted corpus base: that is what a render artifact produced before this is, and it is
     unambiguous because there was only one base to be.
     """
 
@@ -1565,7 +1565,7 @@ def _optional(path: Path | None, reader: Any) -> dict[str, Mapping[str, Any]]:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Join the M25-20 stages into one closed report.")
+    parser = argparse.ArgumentParser(description="Join the stages into one closed report.")
     parser.add_argument("--backend", type=Path, help="nle_semantic_qualify output")
     parser.add_argument("--render", type=Path, help="nle_semantic_render JSON Lines output")
     parser.add_argument("--browser", type=Path, help="the browser stage's collected rows")

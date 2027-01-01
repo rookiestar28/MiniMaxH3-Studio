@@ -49,7 +49,7 @@
       "path": "frontend/src/entry.tsx"
     }
   ],
-  "fingerprint": "sha256:742c411ce126429f36065b7e1f526f12a60c53434d0dea84f562828a29208932",
+  "fingerprint": "sha256:720fb8d57189d7670e43e81b16df492bf9b9bc72b0197e2b0764c4aa517c0211",
   "known_violations": [],
   "modules": [
     {
@@ -4365,7 +4365,7 @@
         "class": "qualification",
         "evidence": "script_import",
         "owners": [
-          "scripts/m12_02_asr_fixture.py"
+          "scripts/asr_fixture.py"
         ],
         "retained_reason": "reached only from repository tooling under scripts/"
       }
@@ -4534,7 +4534,7 @@
         "class": "qualification",
         "evidence": "script_import",
         "owners": [
-          "scripts/m12_04_audio_event_fixture.py"
+          "scripts/audio_event_fixture.py"
         ],
         "retained_reason": "reached only from repository tooling under scripts/"
       }
@@ -4554,7 +4554,7 @@
         "class": "qualification",
         "evidence": "script_import",
         "owners": [
-          "scripts/m12_06_audio_fusion_fixture.py"
+          "scripts/audio_fusion_fixture.py"
         ],
         "retained_reason": "reached only from repository tooling under scripts/"
       }
@@ -4890,7 +4890,7 @@
         "class": "qualification",
         "evidence": "script_import",
         "owners": [
-          "scripts/m12_05_av_sync_fixture.py"
+          "scripts/av_sync_fixture.py"
         ],
         "retained_reason": "reached only from repository tooling under scripts/"
       }
@@ -4960,7 +4960,7 @@
         "class": "qualification",
         "evidence": "script_import",
         "owners": [
-          "scripts/m10_08_runtime_fixture.py"
+          "scripts/runtime_fixture.py"
         ],
         "retained_reason": "reached only from repository tooling under scripts/"
       }
@@ -5726,7 +5726,7 @@
         "class": "qualification",
         "evidence": "script_import",
         "owners": [
-          "scripts/m10_08_runtime_fixture.py"
+          "scripts/runtime_fixture.py"
         ],
         "retained_reason": "reached only from repository tooling under scripts/"
       }
@@ -5800,8 +5800,8 @@
         "evidence": "script_import",
         "owners": [
           "scripts/drift_process.py",
-          "scripts/m14_08_fidelity_scorecard_fixture.py",
-          "scripts/m22_10_source_drift_fixture.py"
+          "scripts/fidelity_scorecard_fixture.py",
+          "scripts/source_drift_fixture.py"
         ],
         "retained_reason": "reached only from repository tooling under scripts/"
       }
@@ -5846,11 +5846,11 @@
         "evidence": "script_import",
         "owners": [
           "scripts/drift_process.py",
-          "scripts/m14_05_fixed_h3_fixture.py",
-          "scripts/m14_06_human_review_fixture.py",
-          "scripts/m14_07_training_authorization_fixture.py",
-          "scripts/m14_08_fidelity_scorecard_fixture.py",
-          "scripts/m22_10_source_drift_fixture.py"
+          "scripts/fidelity_scorecard_fixture.py",
+          "scripts/fixed_h3_fixture.py",
+          "scripts/human_review_fixture.py",
+          "scripts/source_drift_fixture.py",
+          "scripts/training_authorization_fixture.py"
         ],
         "retained_reason": "reached only from repository tooling under scripts/"
       }
@@ -6078,9 +6078,9 @@
         "class": "qualification",
         "evidence": "script_import",
         "owners": [
-          "scripts/hc_09_host_seam_census.py",
-          "scripts/hc_09_host_seam_fixture.py",
-          "scripts/hc_09_host_seam_test_double.py"
+          "scripts/host_seam_census.py",
+          "scripts/host_seam_fixture.py",
+          "scripts/host_seam_test_double.py"
         ],
         "retained_reason": "reached only from repository tooling under scripts/"
       }
@@ -6098,10 +6098,10 @@
         "evidence": "script_import",
         "owners": [
           "scripts/drift_process.py",
-          "scripts/m14_06_human_review_fixture.py",
-          "scripts/m14_07_training_authorization_fixture.py",
-          "scripts/m14_08_fidelity_scorecard_fixture.py",
-          "scripts/m22_10_source_drift_fixture.py"
+          "scripts/fidelity_scorecard_fixture.py",
+          "scripts/human_review_fixture.py",
+          "scripts/source_drift_fixture.py",
+          "scripts/training_authorization_fixture.py"
         ],
         "retained_reason": "reached only from repository tooling under scripts/"
       }
@@ -6140,7 +6140,7 @@
         "class": "qualification",
         "evidence": "script_import",
         "owners": [
-          "scripts/m22_16_compatibility_matrix.py"
+          "scripts/compatibility_matrix.py"
         ],
         "retained_reason": "reached only from repository tooling under scripts/"
       }
@@ -7393,9 +7393,9 @@
         "evidence": "script_import",
         "owners": [
           "scripts/drift_process.py",
-          "scripts/m14_02_perturbation_fixture.py",
-          "scripts/m14_08_fidelity_scorecard_fixture.py",
-          "scripts/m22_10_source_drift_fixture.py"
+          "scripts/fidelity_scorecard_fixture.py",
+          "scripts/perturbation_fixture.py",
+          "scripts/source_drift_fixture.py"
         ],
         "retained_reason": "reached only from repository tooling under scripts/"
       }
@@ -9094,8 +9094,8 @@
         "class": "qualification",
         "evidence": "script_import",
         "owners": [
-          "scripts/m25_45_highres_base_fixture.py",
-          "scripts/m25_77_clip_audio_base_fixture.py",
+          "scripts/clip_audio_base_fixture.py",
+          "scripts/highres_base_fixture.py",
           "scripts/nle_semantic_browser_media.py",
           "scripts/nle_semantic_browser_wires.py",
           "scripts/nle_semantic_conformance.py",
@@ -9151,12 +9151,12 @@
         "evidence": "script_import",
         "owners": [
           "scripts/drift_process.py",
-          "scripts/m14_03_semantic_graph_fixture.py",
-          "scripts/m14_05_fixed_h3_fixture.py",
-          "scripts/m14_06_human_review_fixture.py",
-          "scripts/m14_07_training_authorization_fixture.py",
-          "scripts/m14_08_fidelity_scorecard_fixture.py",
-          "scripts/m22_10_source_drift_fixture.py"
+          "scripts/fidelity_scorecard_fixture.py",
+          "scripts/fixed_h3_fixture.py",
+          "scripts/human_review_fixture.py",
+          "scripts/semantic_graph_fixture.py",
+          "scripts/source_drift_fixture.py",
+          "scripts/training_authorization_fixture.py"
         ],
         "retained_reason": "reached only from repository tooling under scripts/"
       }
@@ -9176,12 +9176,12 @@
         "evidence": "script_import",
         "owners": [
           "scripts/drift_process.py",
-          "scripts/m14_03_semantic_graph_fixture.py",
-          "scripts/m14_05_fixed_h3_fixture.py",
-          "scripts/m14_06_human_review_fixture.py",
-          "scripts/m14_07_training_authorization_fixture.py",
-          "scripts/m14_08_fidelity_scorecard_fixture.py",
-          "scripts/m22_10_source_drift_fixture.py"
+          "scripts/fidelity_scorecard_fixture.py",
+          "scripts/fixed_h3_fixture.py",
+          "scripts/human_review_fixture.py",
+          "scripts/semantic_graph_fixture.py",
+          "scripts/source_drift_fixture.py",
+          "scripts/training_authorization_fixture.py"
         ],
         "retained_reason": "reached only from repository tooling under scripts/"
       }
@@ -9200,12 +9200,12 @@
         "evidence": "script_import",
         "owners": [
           "scripts/drift_process.py",
-          "scripts/m14_03_semantic_graph_fixture.py",
-          "scripts/m14_05_fixed_h3_fixture.py",
-          "scripts/m14_06_human_review_fixture.py",
-          "scripts/m14_07_training_authorization_fixture.py",
-          "scripts/m14_08_fidelity_scorecard_fixture.py",
-          "scripts/m22_10_source_drift_fixture.py"
+          "scripts/fidelity_scorecard_fixture.py",
+          "scripts/fixed_h3_fixture.py",
+          "scripts/human_review_fixture.py",
+          "scripts/semantic_graph_fixture.py",
+          "scripts/source_drift_fixture.py",
+          "scripts/training_authorization_fixture.py"
         ],
         "retained_reason": "reached only from repository tooling under scripts/"
       }
@@ -9226,12 +9226,12 @@
         "evidence": "script_import",
         "owners": [
           "scripts/drift_process.py",
-          "scripts/m14_03_semantic_graph_fixture.py",
-          "scripts/m14_05_fixed_h3_fixture.py",
-          "scripts/m14_06_human_review_fixture.py",
-          "scripts/m14_07_training_authorization_fixture.py",
-          "scripts/m14_08_fidelity_scorecard_fixture.py",
-          "scripts/m22_10_source_drift_fixture.py"
+          "scripts/fidelity_scorecard_fixture.py",
+          "scripts/fixed_h3_fixture.py",
+          "scripts/human_review_fixture.py",
+          "scripts/semantic_graph_fixture.py",
+          "scripts/source_drift_fixture.py",
+          "scripts/training_authorization_fixture.py"
         ],
         "retained_reason": "reached only from repository tooling under scripts/"
       }
@@ -9249,12 +9249,12 @@
         "evidence": "script_import",
         "owners": [
           "scripts/drift_process.py",
-          "scripts/m14_03_semantic_graph_fixture.py",
-          "scripts/m14_05_fixed_h3_fixture.py",
-          "scripts/m14_06_human_review_fixture.py",
-          "scripts/m14_07_training_authorization_fixture.py",
-          "scripts/m14_08_fidelity_scorecard_fixture.py",
-          "scripts/m22_10_source_drift_fixture.py"
+          "scripts/fidelity_scorecard_fixture.py",
+          "scripts/fixed_h3_fixture.py",
+          "scripts/human_review_fixture.py",
+          "scripts/semantic_graph_fixture.py",
+          "scripts/source_drift_fixture.py",
+          "scripts/training_authorization_fixture.py"
         ],
         "retained_reason": "reached only from repository tooling under scripts/"
       }
@@ -9275,12 +9275,12 @@
         "evidence": "script_import",
         "owners": [
           "scripts/drift_process.py",
-          "scripts/m14_03_semantic_graph_fixture.py",
-          "scripts/m14_05_fixed_h3_fixture.py",
-          "scripts/m14_06_human_review_fixture.py",
-          "scripts/m14_07_training_authorization_fixture.py",
-          "scripts/m14_08_fidelity_scorecard_fixture.py",
-          "scripts/m22_10_source_drift_fixture.py"
+          "scripts/fidelity_scorecard_fixture.py",
+          "scripts/fixed_h3_fixture.py",
+          "scripts/human_review_fixture.py",
+          "scripts/semantic_graph_fixture.py",
+          "scripts/source_drift_fixture.py",
+          "scripts/training_authorization_fixture.py"
         ],
         "retained_reason": "reached only from repository tooling under scripts/"
       }
@@ -9528,7 +9528,7 @@
         "evidence": "script_import",
         "owners": [
           "scripts/drift_process.py",
-          "scripts/m22_10_source_drift_fixture.py"
+          "scripts/source_drift_fixture.py"
         ],
         "retained_reason": "reached only from repository tooling under scripts/"
       }
@@ -9580,7 +9580,7 @@
         "class": "qualification",
         "evidence": "script_import",
         "owners": [
-          "scripts/m12_03_speaker_fixture.py"
+          "scripts/speaker_fixture.py"
         ],
         "retained_reason": "reached only from repository tooling under scripts/"
       }
@@ -9788,9 +9788,9 @@
         "evidence": "script_import",
         "owners": [
           "scripts/drift_process.py",
-          "scripts/m14_07_training_authorization_fixture.py",
-          "scripts/m14_08_fidelity_scorecard_fixture.py",
-          "scripts/m22_10_source_drift_fixture.py"
+          "scripts/fidelity_scorecard_fixture.py",
+          "scripts/source_drift_fixture.py",
+          "scripts/training_authorization_fixture.py"
         ],
         "retained_reason": "reached only from repository tooling under scripts/"
       }
@@ -10134,7 +10134,7 @@
         "class": "qualification",
         "evidence": "script_import",
         "owners": [
-          "scripts/m3_08_host_e2e.py",
+          "scripts/host_e2e.py",
           "scripts/release_matrix.py"
         ],
         "retained_reason": "reached only from repository tooling under scripts/"
@@ -10153,7 +10153,7 @@
         "class": "qualification",
         "evidence": "script_import",
         "owners": [
-          "scripts/m3_08_host_e2e.py",
+          "scripts/host_e2e.py",
           "scripts/release_matrix.py"
         ],
         "retained_reason": "reached only from repository tooling under scripts/"
@@ -10168,7 +10168,7 @@
         "class": "qualification",
         "evidence": "script_import",
         "owners": [
-          "scripts/m3_08_host_e2e.py",
+          "scripts/host_e2e.py",
           "scripts/release_matrix.py"
         ],
         "retained_reason": "reached only from repository tooling under scripts/"
@@ -10183,7 +10183,7 @@
         "class": "qualification",
         "evidence": "script_import",
         "owners": [
-          "scripts/m3_08_host_e2e.py",
+          "scripts/host_e2e.py",
           "scripts/release_matrix.py"
         ],
         "retained_reason": "reached only from repository tooling under scripts/"
@@ -10202,7 +10202,7 @@
         "class": "qualification",
         "evidence": "script_import",
         "owners": [
-          "scripts/m3_08_host_e2e.py",
+          "scripts/host_e2e.py",
           "scripts/release_matrix.py"
         ],
         "retained_reason": "reached only from repository tooling under scripts/"
@@ -10220,7 +10220,7 @@
         "class": "qualification",
         "evidence": "script_import",
         "owners": [
-          "scripts/m3_08_host_e2e.py",
+          "scripts/host_e2e.py",
           "scripts/release_matrix.py"
         ],
         "retained_reason": "reached only from repository tooling under scripts/"

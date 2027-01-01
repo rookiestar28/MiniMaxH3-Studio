@@ -98,8 +98,8 @@ def _fixture(root: Path) -> tuple[str, str]:
         "frontend/vitest.config.ts",
         "scripts/run_full_tests_windows.ps1",
         "scripts/run_full_tests_linux.sh",
-        "tests/fixtures/m16_01_source_requalification.json",
-        "tests/fixtures/m8_04_release_matrix.json",
+        "tests/fixtures/source_requalification.json",
+        "tests/fixtures/release_matrix.json",
         "compatibility/compatibility_matrix_v1.json",
         *PUBLIC_IDENTITY_PATHS,
     ):

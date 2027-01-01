@@ -843,7 +843,7 @@ describe("the controller's Lightning LoRA status", () => {
   });
 });
 
-// . A managed sequence decides its acceleration once, at Start, for every family its plan
+// A managed sequence decides its acceleration once, at Start, for every family its plan
 // uses. The controller is the one place that can answer both questions for a task mode: what the
 // host's profile says about the Lightning LoRA, and whether the template that mode runs has the
 // switch structure. The answer is a question about the host, so it must never throw or block.

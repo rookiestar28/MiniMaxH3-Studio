@@ -1,4 +1,4 @@
-"""M2-01 versioned prompt-profile registry tests."""
+"""versioned prompt-profile registry tests."""
 
 from __future__ import annotations
 

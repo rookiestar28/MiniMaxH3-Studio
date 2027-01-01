@@ -84,7 +84,7 @@ const loadTemplate = vi.fn(loadSyntheticTemplate);
 /**
  * The profile seam, answering "yes" for every family.
  *
- *  D1 makes generation admission a backend decision App Mode has to ask
+ * D1 makes generation admission a backend decision App Mode has to ask
  * for, so a route test that did not inject one would be exercising the refusal
  * rather than the route. The refusal has its own rows.
  */
@@ -759,7 +759,7 @@ describe("H3 App Mode host seam", () => {
     },
   );
 
-  describe("M23-25 detached validate-before-write", () => {
+  describe("detached validate-before-write", () => {
     const emptyCanvas = (): Json => ({
       last_node_id: 0,
       last_link_id: 0,
@@ -1059,7 +1059,7 @@ describe("H3 App Mode host seam", () => {
       });
     });
 
-    it("B-M1605-EXIST-01 writes an id-carrying existing graph without definitions before its root compile", async () => {
+    it("writes an id-carrying existing graph without definitions before its root compile", async () => {
       const inputs = {
         task_mode: "t2va" as const,
         user_intent: "Sidebar authoring for an expanded existing graph.",
@@ -4027,7 +4027,7 @@ describe("H3 App Mode host seam", () => {
       duration_milliseconds: 5167,
       frame_count: 124,
     }) as Record<string, Record<string, unknown>>;
-    //  D11: a materialized graph is the official template plus the H3
+    // D11: a materialized graph is the official template plus the H3
     // pipeline, so a node this repository has never heard of is the normal case,
     // not a defect. Enumerating the surrounding graph would fail closed on every
     // correct materialization the moment an official template gained a node.
@@ -4413,7 +4413,7 @@ describe("H3 App Mode host seam", () => {
   });
 });
 
-describe("M23-15 managed queue boundary", () => {
+describe("managed queue boundary", () => {
   it.each([
     [
       "a classified host execution terminal",
@@ -5062,7 +5062,7 @@ describe("M23-15 managed queue boundary", () => {
   });
 });
 
-describe("M23-20 hardened queue seam", () => {
+describe("hardened queue seam", () => {
   const inputs = {
     task_mode: "t2va" as const,
     user_intent: "Exercise one privacy-safe queue boundary.",
@@ -5413,7 +5413,7 @@ describe("M23-20 hardened queue seam", () => {
   });
 });
 
-describe("M17-20 template materialization route", () => {
+describe("template materialization route", () => {
   const inputs = {
     task_mode: "t2va" as const,
     user_intent: "A red kite crosses the sky.",
@@ -5928,7 +5928,7 @@ describe("M17-20 template materialization route", () => {
   });
 });
 
-describe("M23-29 native length is not an admission authority", () => {
+describe("native length is not an admission authority", () => {
   const inputs = {
     task_mode: "t2va" as const,
     user_intent: "safe",
@@ -5969,8 +5969,8 @@ describe("M23-29 native length is not an admission authority", () => {
   });
 });
 
-describe("M17-20 generation profile admission", () => {
-  //  D1/D2. Materialization sits behind the backend's capability
+describe("generation profile admission", () => {
+  // D1/D2. Materialization sits behind the backend's capability
   // decision: a host that cannot run the graph must cost zero queue
   // submissions, zero template reads and zero canvas writes.
   const inputs = {
@@ -6165,7 +6165,7 @@ describe("M17-20 generation profile admission", () => {
   });
 });
 
-describe("M17-20 D5 artifact sink location", () => {
+describe("D5 artifact sink location", () => {
   // The pinned templates all ship `video/MiniMax_H3`, so without this every
   // revision of every workspace writes into one place and a regeneration is
   // indistinguishable from the run it replaced.

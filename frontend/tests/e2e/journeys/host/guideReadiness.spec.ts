@@ -29,9 +29,9 @@ import { CANDIDATE_BACKEND_HOST_ROOT_ENV, CANDIDATE_BUNDLE_PATH_ENV, CANDIDATE_B
 import { diffGraphSurroundings, type SurroundingsDiffReport, } from "../../../support/surroundingsDiff";
 
 // prettier-ignore
-import { hostUrl, m23I2vaInputLocator, m23RealI2vaAuthorized, m23RealI2vaHostPython, m23RuntimeFailureAuthorized, m22ReadOnlyComposition, repositoryRoot, officialAssetManifest, candidateBackendMode, candidateBundle, candidateBackendRuntime, CANDIDATE_BUNDLE_RESOURCE_PATH, expectedCoInstallSidebarIds, repositoryUrl, candidateInjectionStates, candidateBundleResourceUrl, candidateInjectionCount, assertCandidateBundleInjection, monitorH3Network, monitorCandidateInitiatorNetwork, waitForH3Registration, beginSettledH3InteractionPhase, expectCandidateInteractionNetworkLocal, captureM17CanonicalIdentity, setSupportedH3Language, HOST_PERSISTENCE_KEY_FAMILY, HOST_PERSISTENCE_SENTINEL_VALUE, layoutMatrix, layoutStateContracts, layoutStateCriteria, layoutDiagnostic, assertLayoutMeasurement, SAMPLE_AUTHORIZED, SAMPLE_UNET, SAMPLE_CLIP, instrumentHostGraphLoads, hostGraphLoads, resetHostGraphLoads, hostWorkflowAuthorityReceipt, supportedHostQueueCounts, monitorManagedRouteResponses, appModeQueueDiagnostic, waitForAppModeQueue, privateDiagnosticLeakReceipt, waitForHostGraphSettled, openH3AppModeTab, readVisibleGraph, subgraphNodes, compiledLoaderAssets, hostAssetResolutionReceipt, expectCompleteHostAssetResolution, watchHostExecution, sampleProgress, awaitHostExecution, reportedArtifactNames, preflightRealI2vaEnvironment, inspectRealI2vaArtifactUnsafe, inspectRealI2vaArtifact, type HostOfficialAssetManifest, type CandidateInjectionState, type FrontendPerformanceReceipt, type LayoutState, type AppModePhase, type LayoutGridKind, type LayoutVariant, type LayoutPlacement, type LayoutWidthMode, type LayoutLocale, type LayoutTheme, type LayoutLifecycle, type HostPersistenceSnapshot, type LayoutCaptureEvidence, type LayoutEvidenceJoin, type LayoutEvidenceRow, type LayoutCell, type LayoutStateContract, type LayoutRect, type LayoutOwnerStyle, type LayoutControlGeometry, type LayoutNavigationTab, type LayoutHeaderGeometry, type LayoutFocusTargetKind, type LayoutMeasurement, type SerializedGraph, type ManagedRouteReceipt, type HostAssetResolutionReceipt, type SampleProgress, type RealI2vaArtifactMetadata, type RealI2vaEnvironment, } from "../../host/environment";
+import { hostUrl, i2vaInputLocator, realI2vaAuthorized, realI2vaHostPython, runtimeFailureAuthorized, readOnlyComposition, repositoryRoot, officialAssetManifest, candidateBackendMode, candidateBundle, candidateBackendRuntime, CANDIDATE_BUNDLE_RESOURCE_PATH, expectedCoInstallSidebarIds, repositoryUrl, candidateInjectionStates, candidateBundleResourceUrl, candidateInjectionCount, assertCandidateBundleInjection, monitorH3Network, monitorCandidateInitiatorNetwork, waitForH3Registration, beginSettledH3InteractionPhase, expectCandidateInteractionNetworkLocal, captureCanonicalIdentity, setSupportedH3Language, HOST_PERSISTENCE_KEY_FAMILY, HOST_PERSISTENCE_SENTINEL_VALUE, layoutMatrix, layoutStateContracts, layoutStateCriteria, layoutDiagnostic, assertLayoutMeasurement, SAMPLE_AUTHORIZED, SAMPLE_UNET, SAMPLE_CLIP, instrumentHostGraphLoads, hostGraphLoads, resetHostGraphLoads, hostWorkflowAuthorityReceipt, supportedHostQueueCounts, monitorManagedRouteResponses, appModeQueueDiagnostic, waitForAppModeQueue, privateDiagnosticLeakReceipt, waitForHostGraphSettled, openH3AppModeTab, readVisibleGraph, subgraphNodes, compiledLoaderAssets, hostAssetResolutionReceipt, expectCompleteHostAssetResolution, watchHostExecution, sampleProgress, awaitHostExecution, reportedArtifactNames, preflightRealI2vaEnvironment, inspectRealI2vaArtifactUnsafe, inspectRealI2vaArtifact, type HostOfficialAssetManifest, type CandidateInjectionState, type FrontendPerformanceReceipt, type LayoutState, type AppModePhase, type LayoutGridKind, type LayoutVariant, type LayoutPlacement, type LayoutWidthMode, type LayoutLocale, type LayoutTheme, type LayoutLifecycle, type HostPersistenceSnapshot, type LayoutCaptureEvidence, type LayoutEvidenceJoin, type LayoutEvidenceRow, type LayoutCell, type LayoutStateContract, type LayoutRect, type LayoutOwnerStyle, type LayoutControlGeometry, type LayoutNavigationTab, type LayoutHeaderGeometry, type LayoutFocusTargetKind, type LayoutMeasurement, type SerializedGraph, type ManagedRouteReceipt, type HostAssetResolutionReceipt, type SampleProgress, type RealI2vaArtifactMetadata, type RealI2vaEnvironment, } from "../../host/environment";
 
-test("M24-05 supported host projects explicit guide readiness without model generation", async ({
+test("supported host projects explicit guide readiness without model generation", async ({
   context,
   page,
 }) => {
@@ -50,7 +50,7 @@ test("M24-05 supported host projects explicit guide readiness without model gene
   await assertCandidateBundleInjection(page, context, initialInjectionCount);
   const appModeContainer = await openH3AppModeTab(
     page,
-    "h3-context-m24-05-guide-readiness",
+    "h3-context-guide-readiness",
   );
   await waitForHostGraphSettled(page);
   await beginSettledH3InteractionPhase(
@@ -65,15 +65,15 @@ test("M24-05 supported host projects explicit guide readiness without model gene
         app: { app: any };
         api: { api: { addEventListener: Function; queuePrompt: Function } };
       };
-      __h3M24Events?: Array<{ node: unknown; workspace: unknown }>;
-      __h3M24QueueCalls?: number;
+      __h3GuideEvents?: Array<{ node: unknown; workspace: unknown }>;
+      __h3GuideQueueCalls?: number;
     };
     const api = runtime.comfyAPI.api.api;
-    runtime.__h3M24Events = [];
-    runtime.__h3M24QueueCalls = 0;
+    runtime.__h3GuideEvents = [];
+    runtime.__h3GuideQueueCalls = 0;
     const originalQueuePrompt = api.queuePrompt;
     api.queuePrompt = function (...args: unknown[]) {
-      runtime.__h3M24QueueCalls = (runtime.__h3M24QueueCalls ?? 0) + 1;
+      runtime.__h3GuideQueueCalls = (runtime.__h3GuideQueueCalls ?? 0) + 1;
       return originalQueuePrompt.apply(this, args);
     };
     api.addEventListener("executed", (event: Event) => {
@@ -82,7 +82,7 @@ test("M24-05 supported host projects explicit guide readiness without model gene
         Record<string, unknown[]> | null | undefined;
       const workspace = output?.sidebar_workspace?.[0];
       if (workspace !== undefined)
-        runtime.__h3M24Events?.push({ node: detail?.node, workspace });
+        runtime.__h3GuideEvents?.push({ node: detail?.node, workspace });
     });
   });
 
@@ -144,7 +144,7 @@ test("M24-05 supported host projects explicit guide readiness without model gene
   };
   const readyPrompt = structuredClone(incompletePrompt);
   readyPrompt["3"].inputs.complete_silence = true;
-  const workflowIdentity = "m24-05-guide-readiness-model-free-v1";
+  const workflowIdentity = "guide-readiness-model-free-v1";
 
   await page.evaluate(
     async ({ promptValue, identity }) => {
@@ -160,8 +160,8 @@ test("M24-05 supported host projects explicit guide readiness without model gene
   await page.evaluate(() => {
     const runtime = window as unknown as {
       comfyAPI: { app: { app: any } };
-      __h3M24Workflow?: unknown;
-      __h3M24OpenTabs?: number;
+      __h3GuideWorkflow?: unknown;
+      __h3GuideOpenTabs?: number;
     };
     const app = runtime.comfyAPI.app.app;
     const store = app.extensionManager?.workflow;
@@ -174,8 +174,8 @@ test("M24-05 supported host projects explicit guide readiness without model gene
       !store.openWorkflows.includes(activeWorkflow)
     )
       throw new Error("the supported host did not expose an active workflow");
-    runtime.__h3M24Workflow = activeWorkflow;
-    runtime.__h3M24OpenTabs = store.openWorkflows.length;
+    runtime.__h3GuideWorkflow = activeWorkflow;
+    runtime.__h3GuideOpenTabs = store.openWorkflows.length;
   });
 
   const ownedPromptBinding = await page.evaluate(() => {
@@ -265,16 +265,16 @@ test("M24-05 supported host projects explicit guide readiness without model gene
   };
   await page.waitForFunction(
     () =>
-      ((window as unknown as { __h3M24Events?: unknown[] }).__h3M24Events
+      ((window as unknown as { __h3GuideEvents?: unknown[] }).__h3GuideEvents
         ?.length ?? 0) >= 1,
   );
   const incompleteEvent = await page.evaluate(
     () =>
       (
         window as unknown as {
-          __h3M24Events?: Array<{ node: unknown; workspace: unknown }>;
+          __h3GuideEvents?: Array<{ node: unknown; workspace: unknown }>;
         }
-      ).__h3M24Events?.at(-1) ?? null,
+      ).__h3GuideEvents?.at(-1) ?? null,
   );
   expect(incompleteEvent?.node).toBe("8");
   const incompleteWorkspace = decodeSidebarWorkspaceProjection(
@@ -300,15 +300,15 @@ test("M24-05 supported host projects explicit guide readiness without model gene
   await page.evaluate(() => {
     const runtime = window as unknown as {
       comfyAPI: { app: { app: any } };
-      __h3M24Workflow?: unknown;
-      __h3M24OpenTabs?: number;
+      __h3GuideWorkflow?: unknown;
+      __h3GuideOpenTabs?: number;
     };
     const app = runtime.comfyAPI.app.app;
     const store = app.extensionManager?.workflow;
     if (
-      store?.activeWorkflow !== runtime.__h3M24Workflow ||
+      store?.activeWorkflow !== runtime.__h3GuideWorkflow ||
       !Array.isArray(store?.openWorkflows) ||
-      store.openWorkflows.length !== runtime.__h3M24OpenTabs
+      store.openWorkflows.length !== runtime.__h3GuideOpenTabs
     )
       throw new Error("the guide transition lost its captured workflow tab");
     const intent =
@@ -328,8 +328,8 @@ test("M24-05 supported host projects explicit guide readiness without model gene
     app.graph.change?.();
     app.graph.setDirtyCanvas?.(true, true);
     if (
-      store.activeWorkflow !== runtime.__h3M24Workflow ||
-      store.openWorkflows.length !== runtime.__h3M24OpenTabs
+      store.activeWorkflow !== runtime.__h3GuideWorkflow ||
+      store.openWorkflows.length !== runtime.__h3GuideOpenTabs
     )
       throw new Error("the guide transition changed the captured workflow tab");
   });
@@ -340,16 +340,16 @@ test("M24-05 supported host projects explicit guide readiness without model gene
   };
   await page.waitForFunction(
     () =>
-      ((window as unknown as { __h3M24Events?: unknown[] }).__h3M24Events
+      ((window as unknown as { __h3GuideEvents?: unknown[] }).__h3GuideEvents
         ?.length ?? 0) >= 2,
   );
   const readyEvent = await page.evaluate(
     () =>
       (
         window as unknown as {
-          __h3M24Events?: Array<{ node: unknown; workspace: unknown }>;
+          __h3GuideEvents?: Array<{ node: unknown; workspace: unknown }>;
         }
-      ).__h3M24Events?.at(-1) ?? null,
+      ).__h3GuideEvents?.at(-1) ?? null,
   );
   expect(readyEvent?.node).toBe("8");
   const readyWorkspace = decodeSidebarWorkspaceProjection(
@@ -373,17 +373,17 @@ test("M24-05 supported host projects explicit guide readiness without model gene
   const hostReceipt = await page.evaluate(() => {
     const runtime = window as unknown as {
       comfyAPI: { app: { app: any } };
-      __h3M24Workflow?: unknown;
-      __h3M24OpenTabs?: number;
-      __h3M24QueueCalls?: number;
+      __h3GuideWorkflow?: unknown;
+      __h3GuideOpenTabs?: number;
+      __h3GuideQueueCalls?: number;
     };
     const store = runtime.comfyAPI.app.app.extensionManager.workflow;
     return {
       workflow_identity_retained:
-        store.activeWorkflow === runtime.__h3M24Workflow,
+        store.activeWorkflow === runtime.__h3GuideWorkflow,
       open_tab_count: store.openWorkflows.length,
-      expected_open_tab_count: runtime.__h3M24OpenTabs,
-      queue_call_count: runtime.__h3M24QueueCalls ?? 0,
+      expected_open_tab_count: runtime.__h3GuideOpenTabs,
+      queue_call_count: runtime.__h3GuideQueueCalls ?? 0,
     };
   });
   expect(hostReceipt).toEqual({

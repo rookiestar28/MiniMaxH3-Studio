@@ -1,4 +1,4 @@
-"""M3-07 canonical workflow and convenience-subgraph contract tests."""
+"""canonical workflow and convenience-subgraph contract tests."""
 
 from __future__ import annotations
 
@@ -144,7 +144,7 @@ class WorkflowFixtureTests(unittest.TestCase):
                     )
                 self.assertEqual(media, expected_native)
 
-    def test_m15_03_product_shell_migration_is_append_only_and_reversible(self) -> None:
+    def test_product_shell_migration_is_append_only_and_reversible(self) -> None:
         for mode in ("base", "reference"):
             with self.subTest(mode=mode):
                 fixture = _load(WORKFLOW_ROOT / f"m15_03_product_shell_{mode}.json")
@@ -221,7 +221,7 @@ class WorkflowFixtureTests(unittest.TestCase):
         for marker in PRIVATE_MARKERS:
             self.assertNotIn(marker, serialized, marker)
 
-    def test_m15_02_scenario_workflows_are_public_input_only(self) -> None:
+    def test_scenario_workflows_are_public_input_only(self) -> None:
         scenarios = ("minimal", "complex", "ambiguous", "adversarial")
         for scenario in scenarios:
             with self.subTest(scenario=scenario):

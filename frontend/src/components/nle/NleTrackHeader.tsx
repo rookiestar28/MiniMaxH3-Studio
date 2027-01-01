@@ -1,7 +1,7 @@
 // the track header. Under a fine pointer it is 112 px in two lines -- kind icon and
 // display name, then the lock and eye toggles (deviation D-2). Under a coarse pointer it keeps
 // today's 160 px on one line, so the trigger and both toggles are disjoint 44 px targets
-// (DD-8, B-M2562-01; `trackHeaderWidthPx`).
+// (DD-8; `trackHeaderWidthPx`).
 //
 // IMPORTANT: the menu trigger and both toggles stay direct children of `.h3-nle-track-header`.
 // The two lines are CSS grid areas, not wrappers: the command recipes find the toggles through the

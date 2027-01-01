@@ -42,7 +42,7 @@ import {
   parseSequenceDiagnosticAttributes,
   sequenceDiagnosticAttributes,
 } from "../../host/frameSequenceDiagnostics";
-import { normalizeM2508HostApiPath } from "../../host/m25_08RequestClassification";
+import { normalizeHostApiPath } from "../../host/requestClassification";
 import { post, ownedPath } from "../../host/productionRuntimeRow";
 import { projectOwnedPath } from "../../host/projectOwnedPath";
 import {
@@ -167,7 +167,7 @@ for (const row of visualSequenceRows) {
       const pathname = new URL(request.url()).pathname;
       census.observe(request.method(), pathname, Date.now() - origin);
       if (request.method() !== "POST") return;
-      const path = normalizeM2508HostApiPath(pathname);
+      const path = normalizeHostApiPath(pathname);
       if (path === "/h3-context/v1/input/geometry") {
         try {
           const body = request.postDataJSON() as Record<string, unknown>;
@@ -215,7 +215,7 @@ for (const row of visualSequenceRows) {
     });
     page.on("response", (response) => {
       const pathname = new URL(response.url()).pathname;
-      const path = normalizeM2508HostApiPath(pathname);
+      const path = normalizeHostApiPath(pathname);
       const method = response.request().method();
       if (method !== "POST") return;
       if (path === "/h3-context/v1/input/geometry") {

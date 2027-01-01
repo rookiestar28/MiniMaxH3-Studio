@@ -1,4 +1,4 @@
-"""M6-05 deterministic multimodal Full-Reference timeline planner tests."""
+"""deterministic multimodal Full-Reference timeline planner tests."""
 
 from __future__ import annotations
 
@@ -814,7 +814,7 @@ class FullReferenceTimelineTests(unittest.TestCase):
             schema["$id"], "comfyui-h3-context://contracts/full_reference_timeline_v1.schema.json"
         )
         fixture = json.loads(
-            (ROOT / "tests" / "fixtures" / "m6_full_reference_timeline.json").read_text(
+            (ROOT / "tests" / "fixtures" / "full_reference_timeline.json").read_text(
                 encoding="utf-8"
             )
         )

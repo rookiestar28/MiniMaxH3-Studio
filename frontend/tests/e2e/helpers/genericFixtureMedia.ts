@@ -6,7 +6,7 @@ import type { Page, Route } from "@playwright/test";
 /**
  * The generic `/nle-media/<member>` fixtures every hermetic NLE journey serves, in one place.
  *
- * GUARD (D45-01, B-M2545-23): this table must carry one member per asset kind the workspace
+ * GUARD (D45-01): this table must carry one member per asset kind the workspace
  * fixture can place on a track -- today `video`, `image` and `font`. An unlisted kind aborts in
  * the handler below, and the failure surfaces nowhere near the route: `nleWorkspaceMedia.ts`
  * requests media with a bare `fetch`, an aborted request rejects it rather than returning a
@@ -31,7 +31,7 @@ export const GENERIC_FIXTURE_MEDIA: Readonly<
   Record<string, { file: string; contentType: string }>
 > = {
   video: {
-    file: "tests/fixtures/m25_12_runtime/cfr-primary.mp4",
+    file: "tests/fixtures/runtime_playback/cfr-primary.mp4",
     contentType: "video/mp4",
   },
   image: {

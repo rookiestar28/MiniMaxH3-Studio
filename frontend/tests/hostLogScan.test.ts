@@ -6,7 +6,7 @@ import {
 } from "./e2e/host/logScan";
 
 /**
- * TEST_SOP section 4 requires every supplied-host row to scan the host log written during the row
+ * the test procedure requires every supplied-host row to scan the host log written during the row
  * for handler errors that name an owned route, and fails the row on one even when the browser
  * assertions pass. What it records is the message line alone -- never the traceback's host paths.
  *
@@ -36,7 +36,7 @@ const FOREIGN_AIOHTTP_BLOCK = [
   "KeyError: 'model'",
 ].join("\n");
 
-describe("supplied-host log scan (TEST_SOP section 4)", () => {
+describe("supplied-host log scan", () => {
   it("attributes a handler error to this repository by the frame that raised it", () => {
     const scan = classifyHostLogWindow(OWNED_AIOHTTP_BLOCK);
     expect(scan.owned).toHaveLength(1);

@@ -120,7 +120,7 @@ it("announces the fixed recovery deadline after detach without extending it on r
   expect(binding.actions.reattachSequence).not.toHaveBeenCalled();
 });
 
-// . The sequence pane shows what Start decided for the whole sequence, in the same words as
+// The sequence pane shows what Start decided for the whole sequence, in the same words as
 // the sidebar's status line, and nothing before a decision exists. The line is information only.
 describe.each(SUPPORTED_LOCALES)(
   "the generation acceleration line in %s",
@@ -298,7 +298,7 @@ describe.each(SUPPORTED_LOCALES)(
   },
 );
 
-// . A cancelled sequence says so. It is as terminal as a finished one, so its controls are
+// A cancelled sequence says so. It is as terminal as a finished one, so its controls are
 // the same; only the words and the chip's tone differ.
 describe.each([
   ["en", "Sequence cancelled"],

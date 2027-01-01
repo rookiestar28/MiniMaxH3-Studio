@@ -24,7 +24,7 @@ Fixture identity: the accepted base composition reuses the exact clip/track/asse
 ``comfyui_h3_context.core.semantic_conformance_cases`` hardcodes (``clip-main``, ``vid-primary``,
 and so on), because ``apply_edits`` locates wire elements by those literal strings. The one
 wrinkle is the font: the corpus's own base fixture
-(``tests/fixtures/_composition_contract_v1.json``) uses a placeholder font asset id
+(``tests/fixtures/composition_contract_v1.json``) uses a placeholder font asset id
 (``font-main``) that is never a real packaged font. This script leaves that placeholder in its own
 base wire untouched and instead relies on ``semantic_conformance_cases.normalize_base`` -- called
 once per row, inside ``apply_edits`` -- to rename it to the real packaged font id before any row is
@@ -879,7 +879,7 @@ class PhaseResult:
     #: GUARD: the workspace port the registry drives (`_CorpusOutputWorkspace`) serves the row's
     #: composition exactly as the corpus states it, and the corpus base carries a workspace handle
     #: minted the product's own way (`"authoring-" + secrets.token_hex(16)`, frozen once in
-    #: `tests/fixtures/_semantic_corpus_base_v1.json`) so that `require_output_workspace`
+    #: `tests/fixtures/semantic_corpus_base_v1.json`) so that `require_output_workspace`
     #: and `_read_currency` admit it. Never rewrite that handle, or any other identity field, in
     #: this stage's own wire to satisfy the transport: `workspace_handle` is folded into
     #: `public_snapshot_fingerprint`, so a stage-local rewrite would silently move every row's
@@ -1103,7 +1103,7 @@ class Prescription:
     reads: tuple[IdentityRead, ...]
     targets: tuple[GeometryTarget, ...]
     alpha_targets: tuple[dict[str, Any], ...]
-    #: : the windows whose audio level is measured (`audio_level_windows`), shaped for the
+    #: the windows whose audio level is measured (`audio_level_windows`), shaped for the
     #: extractor. A window is named by its label, its first output sample and its length.
     level_windows: tuple[dict[str, Any], ...] = ()
 
@@ -1714,7 +1714,7 @@ def main(argv: list[str] | None = None) -> int:
                     # snapshots are built from. Rendering substitutes real bound assets into the
                     # fixture's own shape (see `_base_wire`), so this composition -- and every
                     # public fingerprint derived from it -- is not the one in
-                    # `tests/fixtures/_composition_contract_v1.json`. A join deriving a
+                    # `tests/fixtures/composition_contract_v1.json`. A join deriving a
                     # row's expectation from that fixture, or from the other base's record, would
                     # be comparing an artifact against a composition it was never rendered from.
                     header = {

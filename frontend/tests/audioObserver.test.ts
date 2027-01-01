@@ -14,7 +14,7 @@ import {
 const repositoryRoot = resolve(process.cwd(), "..");
 const fakeObserver = resolve(
   repositoryRoot,
-  "frontend/tests/fixtures/m25_56_audio_observer_fake.py",
+  "frontend/tests/fixtures/audio_observer_fake.py",
 );
 const observerHash = createHash("sha256")
   .update(readFileSync(fakeObserver))
@@ -65,7 +65,7 @@ function capture() {
   };
 }
 
-describe("M25-56 process audio observer boundary", () => {
+describe("process audio observer boundary", () => {
   it("requires an owned-browser readiness receipt", () => {
     expect(
       decodeAudioObserverReady({

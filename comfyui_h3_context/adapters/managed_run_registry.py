@@ -4,7 +4,7 @@ The pure aggregate in `core/managed_run.py` decides what a run may do. This modu
 place that holds runs, so it owns the three things an immutable aggregate cannot: how many runs
 exist, when a stale one is pruned, and which lock serializes a transition.
 
-The locking is two levels because one is not enough and a global one is what is removing.
+The locking is two levels because one is not enough and a global one is what this stage is removing.
 A single registry-wide lock made every handler running under `asyncio.to_thread` contend with
 every other handler, including handlers for unrelated runs.
 """
@@ -118,7 +118,7 @@ class _Entry:
     #: Set once, when the client detaches, and never moved afterwards. While it is `None` the row
     #: expires on the sliding `touched_at` TTL; once it is set, that TTL stops applying to this row.
     detached_deadline: float | None = None
-    #: M26 holds one child until its parent-first expiry transition records truthful ownership.
+    #: this holds one child until its parent-first expiry transition records truthful ownership.
     #: Only that transition's detach or the ordinary exact release clears the protection.
     parent_transition_protected: bool = False
 
@@ -375,7 +375,7 @@ class ManagedRunRegistry:
             return entry.detached_deadline
 
     def protect_for_parent_transition(self, run_handle: str) -> None:
-        """Keep one M26 child until its parent-first expiry transaction can classify it."""
+        """Keep one child until its parent-first expiry transaction can classify it."""
 
         entry = self._entry(run_handle)
         with entry.lock:

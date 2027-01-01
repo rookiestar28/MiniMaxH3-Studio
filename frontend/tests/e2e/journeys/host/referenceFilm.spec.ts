@@ -53,11 +53,11 @@ import {
 } from "../../host/environment";
 import { expect, test, type Page } from "../../host/fixture";
 import {
-  ensureM2508CapturedWorkflowAuthority,
-  materializeM2508VisiblePromptInCapturedWorkflow,
-  type M2508Prompt,
-} from "../../host/m25_08Bootstrap";
-import { normalizeM2508HostApiPath } from "../../host/m25_08RequestClassification";
+  ensureCapturedWorkflowAuthority,
+  materializeVisiblePromptInCapturedWorkflow,
+  type Prompt,
+} from "../../host/hostBootstrap";
+import { normalizeHostApiPath } from "../../host/requestClassification";
 import { post } from "../../host/productionRuntimeRow";
 import { projectOwnedPath } from "../../host/projectOwnedPath";
 import type { VisualSequenceRow } from "../../host/visualReferenceSequence";
@@ -139,11 +139,11 @@ async function bootstrapTextContext(page: Page, shotText: string) {
       throw new Error(
         "model-free Context bootstrap contains an execution node",
       );
-  await page.evaluate(materializeM2508VisiblePromptInCapturedWorkflow, {
+  await page.evaluate(materializeVisiblePromptInCapturedWorkflow, {
     ...prompt,
     "7": fixture.prompt["7"],
-  } satisfies M2508Prompt);
-  await page.evaluate(ensureM2508CapturedWorkflowAuthority);
+  } satisfies Prompt);
+  await page.evaluate(ensureCapturedWorkflowAuthority);
   await waitForHostGraphSettled(page);
   const promptId = await page.evaluate(async (prompt) => {
     const runtime = window as unknown as {
@@ -317,7 +317,7 @@ test(`reference film ${FILM || "(none selected)"} generates and assembles throug
   page.on("response", (response) => {
     const request = response.request();
     if (request.method() !== "POST") return;
-    const path = normalizeM2508HostApiPath(new URL(response.url()).pathname);
+    const path = normalizeHostApiPath(new URL(response.url()).pathname);
     const body = request.postDataJSON();
     const status = response.status();
     if (path.endsWith("/prompt")) {
@@ -721,7 +721,7 @@ test(`reference film ${FILM || "(none selected)"} generates and assembles throug
         userReference ? "user_image_and_video" : "card",
       ),
     ).toEqual([]);
-    // A14c: each child queued its own seed (, plan revision 14).
+    // A14c: each child queued its own seed (plan revision 14).
     expect(childSeedProblems(summaries)).toEqual([]);
     expect(
       byOrdinal.flatMap((entry) =>

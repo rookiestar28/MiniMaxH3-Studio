@@ -62,7 +62,7 @@ const MANAGED_PROMPT_IDS = [
   syntheticPromptUuid(202),
   syntheticPromptUuid(203),
 ] as const;
-const ACCUMULATED_SEGMENTS_KEY = "h3-m25-36-managed-project-segments";
+const ACCUMULATED_SEGMENTS_KEY = "h3-managed-project-segments";
 
 export type ManagedEntryHarnessSnapshot = Readonly<{
   queueCount: number;
@@ -186,7 +186,7 @@ function queueFrameCounts(): readonly number[] {
   });
 }
 
-const REQUEST_LEDGER_KEY = "h3-m23-15-managed-request-ledger";
+const REQUEST_LEDGER_KEY = "h3-managed-request-ledger";
 
 function requestLedgerIds(): string[] {
   const encoded = window.localStorage.getItem(REQUEST_LEDGER_KEY);
@@ -342,7 +342,7 @@ export async function mountManagedEntryHarness(
     artifactFailure?: boolean;
     assetRelocated?: boolean;
     missingAsset?: boolean;
-    /** The host is ready for the basis but the Lightning LoRA is not installed ( gate A6). */
+    /** The host is ready for the basis but the Lightning LoRA is not installed (gate A6). */
     turboAbsent?: boolean;
     queuePromptWrapperMode?: QueuePromptWrapperMode;
     durationSeconds?: number;

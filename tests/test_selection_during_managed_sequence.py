@@ -10,7 +10,7 @@ The managed runs use the product's own composition without the browser and the h
 Production registry with a plan imported through the planning service, the real managed-sequence
 service with the composition's materializer, and the real sequence coordinator. Stand-ins are the
 repository's usual ones: clocks, the artifact inspector, media and tail bytes, the graph
-observation, and the media runtime (``_m26_runtime``).
+observation, and the media runtime (``_assembly_runtime``).
 """
 
 from __future__ import annotations
@@ -34,17 +34,17 @@ from test_degraded_continuation_join import (
     _plan,
     _segment_id,
 )
-from test_m23_15_sequence_coordinator import _action, _observation, _required_response
-from test_m26_03_planning_service import environment
-from test_m26_04_managed_sequence_service import _child_correlation, _fp
+from test_managed_sequence_service import _child_correlation, _fp
+from test_planning_service import environment
 from test_production_import import (
-    _m26_assemble_action,
-    _m26_cancel_or_retry_action,
-    _m26_read,
-    _m26_runtime,
-    _m26_store_backed_publication,
-    _m26_subject,
+    _assemble_action,
+    _assembly_cancel_or_retry_action,
+    _assembly_read,
+    _assembly_runtime,
+    _assembly_store_backed_publication,
+    _assembly_subject,
 )
+from test_sequence_coordinator import _action, _observation, _required_response
 
 import comfyui_h3_context.adapters.comfyui_production_workspace as production_workspace_module
 import comfyui_h3_context.core.production_workbench as workbench_module
@@ -190,7 +190,7 @@ class _ManagedRun:
 
         def runtime_provider(store: Any) -> Any:
             self.runtime_calls += 1
-            runtime, _bridge = _m26_runtime(root / "media", store)
+            runtime, _bridge = _assembly_runtime(root / "media", store)
             return runtime
 
         self.production._assembly_runtime_provider = runtime_provider
@@ -694,7 +694,9 @@ def test_manual_edit_is_withheld_while_live_and_offered_after(tmp_path: Path, ed
 def ready_assembly(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> tuple[ProductionWorkspaceRegistry, ProductionWorkbenchProjection, list[Callable[[], None]]]:
-    registry, ready, callbacks, _receipts = _m26_store_backed_publication(tmp_path, monkeypatch)
+    registry, ready, callbacks, _receipts = _assembly_store_backed_publication(
+        tmp_path, monkeypatch
+    )
     return registry, ready, callbacks
 
 
@@ -715,20 +717,20 @@ def test_window_refuses_selection_and_keeps_assemble(
     assert isinstance(refused.projection, ProductionWorkbenchProjection)
     assert refused.projection.workspace_revision == ready.workspace_revision
     assert entry.automatic_plan is plan and entry.assembly_runtime is runtime
-    assert "assemble_sequence" in _m26_read(registry, ready).allowed_actions
+    assert "assemble_sequence" in _assembly_read(registry, ready).allowed_actions
 
 
 def test_window_ends_when_assembly_succeeds(
     ready_assembly: tuple[ProductionWorkspaceRegistry, ProductionWorkbenchProjection, Any],
 ) -> None:
     registry, ready, callbacks = ready_assembly
-    planned = registry.dispatch(_m26_assemble_action(ready, "selection.assemble")).projection
+    planned = registry.dispatch(_assemble_action(ready, "selection.assemble")).projection
     assert isinstance(planned, ProductionWorkbenchProjection)
     assert "set_selection" not in planned.allowed_actions
     running = _select(registry, planned, _first_segment(planned), "selection.while.assembling")
     assert (running.status, running.code) == (409, "assembly_pending")
     callbacks.pop()()
-    succeeded = _m26_read(registry, ready)
+    succeeded = _assembly_read(registry, ready)
     assert succeeded.assembly.state == "succeeded"
     assert "set_selection" in succeeded.allowed_actions
     selected = _select(registry, succeeded, _first_segment(succeeded), "selection.after.assembly")
@@ -746,12 +748,14 @@ def test_window_ends_when_assembly_is_cancelled_or_fails(
     ending: str,
 ) -> None:
     registry, ready, callbacks = ready_assembly
-    planned = registry.dispatch(_m26_assemble_action(ready, "selection.assemble")).projection
+    planned = registry.dispatch(_assemble_action(ready, "selection.assemble")).projection
     assert isinstance(planned, ProductionWorkbenchProjection)
     if ending == "cancelled":
         # The way out for a user who does not want the film: start Assemble, then cancel it.
         cancelling = registry.dispatch(
-            _m26_cancel_or_retry_action(planned, "selection.cancel.assembly", "cancel_assembly")
+            _assembly_cancel_or_retry_action(
+                planned, "selection.cancel.assembly", "cancel_assembly"
+            )
         ).projection
         assert isinstance(cancelling, ProductionWorkbenchProjection)
         assert cancelling.assembly.state == "cancelling"
@@ -765,7 +769,7 @@ def test_window_ends_when_assembly_is_cancelled_or_fails(
             production_workspace_module, "execute_m26_production_assembly", fail_execution
         )
     callbacks.pop()()
-    failed = _m26_read(registry, ready)
+    failed = _assembly_read(registry, ready)
     assert failed.assembly.state == "failed"
     assert "set_selection" in failed.allowed_actions
     assert (
@@ -774,7 +778,7 @@ def test_window_ends_when_assembly_is_cancelled_or_fails(
 
 
 def test_no_media_runtime_never_withholds_selection(tmp_path: Path) -> None:
-    _context, _proposal, registry, imported, _authority, sequence, receipts = _m26_subject(
+    _context, _proposal, registry, imported, _authority, sequence, receipts = _assembly_subject(
         SegmentationPolicyV1.FIXED_15
     )
     ready = registry.replace_generation_authority(
@@ -851,7 +855,7 @@ def test_a_refused_selection_builds_no_second_runtime(
     registry._assembly_runtime_provider = counting
     refused = _select(registry, ready, _first_segment(ready))
     assert refused.status == 409
-    _m26_read(registry, ready)
+    _assembly_read(registry, ready)
     assert calls == []
     assert entry.assembly_runtime is runtime
 

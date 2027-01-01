@@ -1,4 +1,4 @@
-"""Pure M26 exact-duration Production assembly contracts.
+"""Pure exact-duration Production assembly contracts.
 
 This module owns only locator-free identities and deterministic arithmetic.  Original media,
 derived media leases, executables, stores and worker scheduling remain adapter concerns.
@@ -83,7 +83,7 @@ _FINGERPRINT = re.compile(r"sha256:[0-9a-f]{64}\Z")
 
 
 class M26AssemblyError(ValueError):
-    """A deterministic M26 authority or exact-duration invariant failed."""
+    """A deterministic authority or exact-duration invariant failed."""
 
 
 def _identifier(value: object, field_name: str) -> str:
@@ -288,7 +288,7 @@ def _contribution_profile(target_video_fps: int, target_audio_sample_rate: int) 
 
 @dataclass(frozen=True, slots=True)
 class SegmentSourceContributionV1:
-    """Exact source and normalized target accounting for one cut-only M26 segment."""
+    """Exact source and normalized target accounting for one cut-only segment."""
 
     segment_id: str
     disposition: str
@@ -524,7 +524,7 @@ def build_production_assembly_capability(
     store_identity_fingerprint: str,
     output_profile_id: str = M26_OUTPUT_PROFILE_ID,
 ) -> ProductionAssemblyCapabilityV1:
-    """Project one closed backend-owned M26 execution profile."""
+    """Project one closed backend-owned execution profile."""
 
     return ProductionAssemblyCapabilityV1(
         runtime_capability_fingerprint=qualified_ffmpeg_capability().fingerprint,
@@ -1325,7 +1325,7 @@ class SeamMeasurementV1:
 def seam_is_smooth(measurement: SeamMeasurementV1, boundary_policy: str) -> bool:
     """Whether a measured seam is labelled smooth under its boundary's rule."""
 
-    # IMPORTANT: the rule differs by boundary policy (OWNER-193, OWNER-218, OWNER-219). At a cut,
+    # IMPORTANT: the rule differs by boundary policy. At a cut,
     # S1 and S2 both decide. At a continuous join the visual check is the continuity
     # standard, and it judged joins whose S2 is above 0.015 normal, so S1 alone decides there and
     # S2 is only recorded. Re-adding the S2 limit to continuous joins labels joins the owner judged

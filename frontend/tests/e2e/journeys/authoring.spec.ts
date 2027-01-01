@@ -1,6 +1,6 @@
 import { expect, test } from "../fixtures/h3Page";
 
-// , re-aimed by (one NLE): the Clip editor function no longer mounts an editing
+// re-aimed by (one NLE): the Clip editor function no longer mounts an editing
 // surface. It shows the full-editor launcher and a read-only project summary that owns the
 // Authoring workspace lifecycle the compact editor used to offer -- start from the current Context,
 // refresh, and a labelled two-step release. Editing is covered on the full editor
@@ -30,9 +30,9 @@ async function createWorkspace(page: import("@playwright/test").Page) {
   return summary;
 }
 
-// B-M2544-02: the lifecycle actions follow the sidebar action-row rule. Each is an icon tile
+// the lifecycle actions follow the sidebar action-row rule. Each is an icon tile
 // (no visible text; the full label is its accessible name), with its description on hover.
-//  C7 (owner's row rule, 2026-12-08): a row of n tiles (n at most 5) has n equal columns with
+// C7 (owner's row rule, 2026-12-08): a row of n tiles (n at most 5) has n equal columns with
 // 8 px gaps and reaches both edges of the summary; it no longer sits at the left of five shared columns.
 async function expectActionTiles(
   summary: import("@playwright/test").Locator,

@@ -56,19 +56,19 @@ _REFRESHED_ROWS = [
         "row": "joint_av_latent_descriptor",
         "status": "supported",
         "reason_code": "descriptor_measured_live",
-        "consumer": "M20-04",
+        "consumer": "joint-av-latent",
     },
     {
         "row": "completed_boundary_resume",
         "status": "supported",
         "reason_code": "structural_resume_executes_no_bitexact_oracle",
-        "consumer": "M20-05",
+        "consumer": "boundary-resume",
     },
     {
         "row": "dual_domain_av_mask",
         "status": "supported",
         "reason_code": "repo_owned_nested_mask_constructor_executes",
-        "consumer": "M20-06",
+        "consumer": "av-mask",
     },
 ]
 
@@ -77,7 +77,7 @@ _SHIPPED_ROWS = [dict(row) for row in _REFRESHED_ROWS[:2]] + [
         "row": "dual_domain_av_mask",
         "status": "unsupported",
         "reason_code": "no_native_nested_mask_constructor",
-        "consumer": "M20-06",
+        "consumer": "av-mask",
     }
 ]
 

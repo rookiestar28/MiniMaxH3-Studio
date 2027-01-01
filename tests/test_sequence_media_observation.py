@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any, cast
 
 import pytest
-from test_m26_04_managed_sequence_service import _child_observation
+from test_managed_sequence_service import _child_observation
 from test_sequence_media_bindings import set_wire
 
 from comfyui_h3_context.adapters import sequence_media_bindings as bindings
@@ -80,7 +80,7 @@ def test_role_observation_claims_every_exact_locator_and_rejects_changed_identit
 
 
 def test_spent_start_receipt_cannot_replace_a_fresh_child_claim(tmp_path: Path) -> None:
-    from test_m23_18_input_geometry import _png, _registry, _request
+    from test_host_input_geometry import _png, _registry, _request
 
     from comfyui_h3_context.adapters.sequence_media_observation import (
         SequenceMediaSourceIdentityV1,
@@ -170,7 +170,7 @@ def test_real_file_change_between_observation_and_reserved_child_claim(
 ) -> None:
     from dataclasses import replace
 
-    from test_m23_18_input_geometry import _png, _registry, _request
+    from test_host_input_geometry import _png, _registry, _request
     from test_managed_child_response import _original_child
 
     from comfyui_h3_context.adapters.managed_sequence_service import ManagedSequenceServiceError

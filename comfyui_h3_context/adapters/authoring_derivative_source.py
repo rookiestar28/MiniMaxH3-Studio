@@ -148,7 +148,7 @@ class AuthoringDerivativeClaim:
             try:
                 self._source = claim_transferred_authoring_source(binding, request.asset_id)
             except AuthoringSourceBindingError as exc:
-                # IMPORTANT (B-M2522-REVOKE-02): a released or replaced source (a Production
+                # IMPORTANT: a released or replaced source (a Production
                 # original after its workspace release) is refused here, before the currentness
                 # check below. Letting it escape turns the route answer into `generation_failed`,
                 # which the browser treats as a generation fault instead of a revoked source.

@@ -50,7 +50,7 @@ function readCoarsePointer(): boolean {
   );
 }
 /**
- *  (R2, R7): the grip, rail and roll rules differ by primary pointer, as the CSS target
+ * (R2, R7): the grip, rail and roll rules differ by primary pointer, as the CSS target
  * floor does. jsdom has no `matchMedia` and is treated as a fine pointer.
  */
 function useCoarsePointer(): boolean {
@@ -165,7 +165,7 @@ export function useNleTimelineViewport({
     [snapshot.tracks],
   );
   const coarse = useCoarsePointer();
-  // B-M2562-01: the header is 112 px for a fine pointer and today's 160 px for a coarse one. Every
+  // the header is 112 px for a fine pointer and today's 160 px for a coarse one. Every
   // client-x conversion reads the ref, so gesture closures never keep a stale width.
   const headerWidth = trackHeaderWidthPx(coarse);
   const headerWidthRef = useRef(headerWidth);
@@ -301,7 +301,7 @@ export function useNleTimelineViewport({
   );
   const visibleFrames = Math.ceil(laneWidth / pixelsPerFrame);
   const viewEnd = viewStart + visibleFrames;
-  //  (A62-6): the bar spans the lane columns (lead-in included) and drives the same
+  // (A62-6): the bar spans the lane columns (lead-in included) and drives the same
   // `viewStart` state and clamp as every other navigation.
   const scrollBarInput = {
     durationFrames,

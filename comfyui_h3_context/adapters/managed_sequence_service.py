@@ -1,4 +1,4 @@
-"""Bounded process-local application service for M26 managed serial generation."""
+"""Bounded process-local application service for managed serial generation."""
 
 from __future__ import annotations
 
@@ -2656,7 +2656,7 @@ class _ReplayRow:
 
 
 class ManagedSequenceLeaseTransitionService:
-    """The sole owner of M26 parent/child expiry transitions."""
+    """The sole owner of parent/child expiry transitions."""
 
     def __init__(self, parent: ManagedSequenceService) -> None:
         self._parent = parent
@@ -3386,7 +3386,7 @@ class ManagedSequenceService:
         prompt: str,
         receipt: SegmentContextMaterializationReceiptV1,
     ) -> bool:
-        """The bytes handed to the host for a degraded slot are the derived cut (REPLY-1517, 3)."""
+        """The bytes handed to the host for a degraded slot are the derived cut."""
 
         reason = execution.degraded_join_reason
         record = (
@@ -4504,7 +4504,7 @@ class ManagedSequenceService:
                 raise ManagedSequenceServiceError("materialization_claim_active", 409)
             if not callable(self._materialize_segment):
                 raise ManagedSequenceServiceError("materializer_unavailable", 503)
-            # F18 (REPLY-1514 C-1, REPLY-1517 way (1)): the degrade is the server's own
+            # F18 (C-1, way (1)): the degrade is the server's own
             # observation at this prepare, never a request's claim; the prepare payload has no
             # such member. A replay returned above with its recorded execution, so this is
             # decided once per attempt.
@@ -4553,7 +4553,7 @@ class ManagedSequenceService:
                     entry.sequence,
                     segment_id=request.segment_id,
                     expected_revision=request.expected_revision,
-                    # A degraded execution still names the authorized receipt (REPLY-1517 reading
+                    # A degraded execution still names the authorized receipt (reading
                     # 4); the held claim carries the cut receipt that runs.
                     materialization_receipt_fingerprint=(
                         claim.materialization_receipt_fingerprint

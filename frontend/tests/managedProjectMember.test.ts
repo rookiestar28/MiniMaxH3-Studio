@@ -48,7 +48,7 @@ const request = Object.freeze({
   }),
 });
 
-describe("M25-36 managed project member", () => {
+describe("managed project member", () => {
   it("joins the compact member authority to the exact planned command", () => {
     expect(
       buildMemberGenerationBinding({

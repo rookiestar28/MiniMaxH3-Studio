@@ -1,4 +1,4 @@
-"""M8-03 offline license, privacy, dependency, and release-supply-chain audit tests."""
+"""offline license, privacy, dependency, and release-supply-chain audit tests."""
 
 from __future__ import annotations
 
@@ -226,6 +226,26 @@ license-files = ["LICENSE", "NOTICE"]
                 findings: list[str] = []
                 _audit_public_markers(root, (relative,), findings)
                 self.assertEqual(findings, [f"{relative}: signed URL query marker found"])
+
+    def test_home_paths_in_tests_name_only_invented_accounts(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            relative = "tests/test_example.py"
+            (root / "tests").mkdir()
+            for text, found in (
+                ("/ho" + "me/user/ComfyUI", False),
+                ("C:" + "\\\\Users\\\\someone\\\\clip.mp4", False),
+                ("https://example.com/ho" + "me/page", False),
+                ("/ho" + "me/realname/ComfyUI", True),
+                ("C:/Us" + "ers/realname/clip.mp4", True),
+                ("C:" + "\\\\Users\\\\realname\\\\clip.mp4", True),
+            ):
+                with self.subTest(text=text):
+                    (root / relative).write_text("first\n" + text, encoding="utf-8")
+                    findings: list[str] = []
+                    _audit_public_markers(root, (relative,), findings)
+                    expected = f"{relative}:2: home path of an account that is not invented"
+                    self.assertEqual(findings, [expected] if found else [])
 
     def test_license_audit_requires_notice_path_without_binding_its_prose(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:

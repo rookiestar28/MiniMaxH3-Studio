@@ -13,7 +13,7 @@ from unittest.mock import patch
 
 from deployment_request_doubles import ListenerTransport, admission_headers
 
-from scripts.hc_09_host_seam_test_double import host_prompt_server_module
+from scripts.host_seam_test_double import host_prompt_server_module
 
 WIRE = {
     "schema": "h3.context.perception_host_status.v1",

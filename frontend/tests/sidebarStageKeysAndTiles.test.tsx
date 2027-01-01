@@ -1,4 +1,4 @@
-//  gate L6 (plan 7.3, 7.4): the commands whose control the redesign redraws stay reachable
+// gate L6 (plan 7.3, 7.4): the commands whose control the redesign redraws stay reachable
 // and keep their handlers. The stage keys keep their roving ArrowLeft and ArrowRight; the four
 // workspace actions, now icon tiles, keep their names, focus keys and the validate action's own
 // description, which the tile's hover and focus description must not remove.
@@ -30,7 +30,7 @@ function renderStages(onAction = vi.fn()) {
   return onAction;
 }
 
-describe("M21-15 stage keys and workspace tiles", () => {
+describe("stage keys and workspace tiles", () => {
   afterEach(() => {
     cleanup();
   });

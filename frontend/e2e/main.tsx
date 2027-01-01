@@ -76,7 +76,7 @@ import {
   validProductShell,
   validSidebarWorkspace,
 } from "../tests/sidebarWorkspaceFixture";
-import compositionFixture from "../../tests/fixtures/m25_10_composition_contract_v1.json";
+import compositionFixture from "../../tests/fixtures/composition_contract_v1.json";
 import { unavailableProductionAssemblyWire } from "../tests/support/productionAssemblyWire";
 import "../src/styles/tokens.css";
 
@@ -241,10 +241,10 @@ const successorReviewHandle = decodeSemanticProposalReviewHandle({
   workspace_fingerprint: fp("6"),
 });
 
-//  Guard A needs a card carrying a fault tone, which the default states
+// Guard A needs a card carrying a fault tone, which the default states
 // never produce. The flag decorates the second segment only, so every existing
 // row that counts or tones cards is untouched.
-// . Harness segments carry producible lengths, because a segment can no
+// Harness segments carry producible lengths, because a segment can no
 // longer represent anything else. The table is written out rather than computed
 // so the harness cannot become a second copy of the alignment authority, and it
 // deliberately alternates exact and snapped requests: the delivered-duration
@@ -669,7 +669,7 @@ async function syntheticAuthoringPreview(signal: AbortSignal): Promise<Blob> {
 }
 
 /**
- *  provider settings, driven by a harness state machine rather than a
+ * provider settings, driven by a harness state machine rather than a
  * fixture. Every intent changes what the next render shows, so the browser lane
  * asserts a transition instead of the presence of an element.
  */
@@ -1462,7 +1462,7 @@ const PLANNING_HARNESS_PROPOSAL: PlanningProjection = {
 /**
  * `?mode=production&planning=1` mounts the real sidebar planning section with inert
  * actions and the storyboard review open, so its toolbar layout, hues and descriptions are measured
- * on the shipped stylesheet. Existing production journeys never pass the flag. : adding
+ * on the shipped stylesheet. Existing production journeys never pass the flag.: adding
  * `&proposal=1` shows a proposed plan instead of the storyboard review.
  */
 function planningHarnessBinding(): SidebarNleBinding | undefined {
@@ -1567,7 +1567,7 @@ function ProductionHarness() {
   const [proposalRows, setProposalRows] = useState<
     readonly ProductionProposalRow[]
   >(() => {
-    // . `?proposal_rows=none` models a plan the server made: no idea proposal in the page, so
+    // `?proposal_rows=none` models a plan the server made: no idea proposal in the page, so
     // every segment reads `source_unavailable`. `=mixed` adds a live review and a failed read beside
     // it. Existing journeys pass neither flag and keep the single closed review below.
     const rows = new URLSearchParams(window.location.search).get(
@@ -2212,7 +2212,7 @@ function ProductionHarness() {
           productionMediaPreview={mediaPreview}
           onProductionMediaPreview={(outputHandle) => {
             if (current === undefined) return;
-            // IMPORTANT (B-M1605-PREVIEW-01): the real client shows loading while the bounded
+            // IMPORTANT: the real client shows loading while the bounded
             // media route answers. Jumping straight to ready hid a player that grew below the
             // loading-time reveal.
             const workspaceRevision = current.workspaceRevision;

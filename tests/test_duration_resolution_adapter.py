@@ -27,7 +27,7 @@ from comfyui_h3_context.adapters.comfyui_duration_resolution import (
     resolve_duration_request,
 )
 from comfyui_h3_context.core.length import MILLISECONDS_PER_SECOND, resolve_milliseconds
-from scripts.hc_09_host_seam_test_double import host_prompt_server_module
+from scripts.host_seam_test_double import host_prompt_server_module
 
 ROOT = Path(__file__).resolve().parents[1]
 ADAPTER = ROOT / "comfyui_h3_context" / "adapters" / "comfyui_duration_resolution.py"
@@ -65,7 +65,7 @@ class _Headers:
 # this route reached the seam with no origin check of its own, so every request built here
 # now has to carry the same header its nine siblings already required. The header below is the
 # visible evidence of that fix; the invariant itself is asserted once, over every owned registered
-# route, in tests/test__route_seam.py.
+# route, in tests/test_owned_route_edge.py.
 def _request(
     body: bytes,
     *,

@@ -122,7 +122,7 @@ export function createQualifiedBasePrompt(
   // The adoption route still binds context-only canvases, so its tests need the
   // sink-less shape. The materialized route never produces one.
   //
-  //  D5: the materialized route writes its own deterministic prefix into
+  // D5: the materialized route writes its own deterministic prefix into
   // the sink and then requires the compiled prompt to carry exactly that value,
   // so the fixture derives it the same way rather than restating a literal.
   const prefix = options.filenamePrefix ?? appModeArtifactPrefix(inputs);

@@ -22,7 +22,7 @@ import { playheadSlider, seekPlayhead } from "../helpers/nleTimeline";
 
 test.use({ viewport: { width: 1402, height: 868 }, deviceScaleFactor: 1 });
 
-test("M25-53 final editor preserves reference geometry, picture and one editing surface", async ({
+test("final editor preserves reference geometry, picture and one editing surface", async ({
   page,
 }, testInfo) => {
   const mediaEvents: string[] = [];
@@ -94,7 +94,7 @@ test("M25-53 final editor preserves reference geometry, picture and one editing 
     "grid",
   );
   await expect(mediaCards).toHaveCount(4);
-  await testInfo.attach("m25-53-hermetic-default-owned-shell-1402x868", {
+  await testInfo.attach("hermetic-default-owned-shell-1402x868", {
     contentType: "image/png",
     body: await overlay.screenshot(),
   });
@@ -324,7 +324,7 @@ test("M25-53 final editor preserves reference geometry, picture and one editing 
 
   // Retain only the extension-owned shell under the synthetic hermetic fixture. This is the
   // current candidate view for visual review, not the original image or host evidence.
-  await testInfo.attach("m25-53-hermetic-populated-owned-shell-1402x868", {
+  await testInfo.attach("hermetic-populated-owned-shell-1402x868", {
     contentType: "image/png",
     body: await overlay.screenshot(),
   });
@@ -343,7 +343,7 @@ test("M25-53 final editor preserves reference geometry, picture and one editing 
     dragBox.y + dragBox.height / 2 + 12,
     { steps: 4 },
   );
-  await testInfo.attach("m25-53-hermetic-active-drag-owned-shell-1402x868", {
+  await testInfo.attach("hermetic-active-drag-owned-shell-1402x868", {
     contentType: "image/png",
     body: await overlay.screenshot(),
   });
@@ -404,7 +404,7 @@ test("M25-53 final editor preserves reference geometry, picture and one editing 
         )
         .map((element) => {
           const box = element.getBoundingClientRect();
-          //  (B-M2562-05): only the pinned 8 px fine grip is excused its width.
+          // only the pinned 8 px fine grip is excused its width.
           const excused =
             grip !== null &&
             element.matches(grip.selector) &&
@@ -464,11 +464,11 @@ test("M25-53 final editor preserves reference geometry, picture and one editing 
   expect(oneFrameHit.width).toBeGreaterThanOrEqual(20);
   expect(oneFrameHit.selectable).toBe(true);
 
-  await testInfo.attach("m25-53-hermetic-reference-geometry", {
+  await testInfo.attach("hermetic-reference-geometry", {
     contentType: "application/json",
     body: Buffer.from(
       JSON.stringify({
-        schema: "h3.context.m25_53.hermetic_reference_geometry.v1",
+        schema: "h3.context.hermetic_reference_geometry.v1",
         viewport: [1402, 868],
         standard: summarizeReferenceShell(standard),
         compact: summarizeReferenceShell(compact),
@@ -485,14 +485,14 @@ test("M25-53 final editor preserves reference geometry, picture and one editing 
   await oracle.close();
 });
 
-//  side-by-side finding: at the 1402 x 868 reference size the timeline's help
+// side-by-side finding: at the 1402 x 868 reference size the timeline's help
 // line and the workspace's timeline status were painted over each other at the bottom of R4.
 // The region is measured, not inspected. (R6) removed the visible help line: the trim
 // instructions are a visually hidden description the grips reference. (R9) moved the save
 // state to the top bar: the timeline status is a visually hidden live region, so R4 holds only the
 // timeline section, without a footer, a visible status line or a scroller, and the top bar shows
 // the save indicator inside its own row.
-test("M25-53 timeline footer lines stay inside R4 without overlapping", async ({
+test("timeline footer lines stay inside R4 without overlapping", async ({
   page,
 }) => {
   await openIntegratedShell(page, "reference-preload");
@@ -592,7 +592,7 @@ test("M25-53 timeline footer lines stay inside R4 without overlapping", async ({
   await expect.poll(async () => (await shellSnapshot(page)).receipts).toBe(2);
   const selected = await measure();
   const selectedDetail = JSON.stringify(selected);
-  //  (R7): a selected clip this wide trims with its inline grips, so the selection adds no
+  // (R7): a selected clip this wide trims with its inline grips, so the selection adds no
   // rail row and R4 still shows its whole content.
   expect(
     await overlay
@@ -613,7 +613,7 @@ test("M25-53 timeline footer lines stay inside R4 without overlapping", async ({
   ).toBeLessThanOrEqual(1);
 });
 
-test("M25-53 a populated timeline scrolls inside its tracks grid and a toolbar tip never takes the ruler's seek", async ({
+test("a populated timeline scrolls inside its tracks grid and a toolbar tip never takes the ruler's seek", async ({
   page,
 }) => {
   await openIntegratedShell(page, "virtualized");
@@ -660,12 +660,12 @@ test("M25-53 a populated timeline scrolls inside its tracks grid and a toolbar t
   expect(owners, JSON.stringify(owners)).not.toContain("h3-icon-tip");
 });
 
-// B-M2563-05 and B-M2564-03: the reference fixture's `vid-timing` source runs at 12 fps in a
+// the reference fixture's `vid-timing` source runs at 12 fps in a
 // 1/12288 time base on a 24 fps timeline, with embedded audio. "+" inserts it longer in output
 // frames than the source has frames. The filmstrip and waveform painters once both refused that by
 // adding output frames to source frames, and threw on every timeline draw; no journey listened
 // for page errors while one drew.
-test("M25-53 a different-rate clip longer than its source draws its filmstrip and waveform without a page error", async ({
+test("a different-rate clip longer than its source draws its filmstrip and waveform without a page error", async ({
   page,
 }) => {
   const browserErrors: string[] = [];

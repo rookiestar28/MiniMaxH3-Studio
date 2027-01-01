@@ -35,7 +35,7 @@ export type GenerationSequenceProgress = {
 /**
  * Which graph the command's two graph fingerprints were taken over.
  *
- *  D6. App Mode once materialized the context subgraph alone, so that was
+ * D6. App Mode once materialized the context subgraph alone, so that was
  * the domain; it now materializes the full output-producing graph. The domain
  * travels with the command instead of being inferred, so a stale planner is a
  * named refusal rather than an identity mismatch pointing at the wrong thing.

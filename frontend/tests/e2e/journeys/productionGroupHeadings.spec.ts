@@ -1,4 +1,4 @@
-//  gate L1: the four Production action group headings at the 704 px sidebar floor, in three
+// gate L1: the four Production action group headings at the 704 px sidebar floor, in three
 // locales. The headings are measured from rendered boxes, not from the stylesheet: they share one
 // x, none is clipped, none wraps, and the heading column is the width the token resolves to.
 import { expect, test, type Page, type TestInfo } from "@playwright/test";

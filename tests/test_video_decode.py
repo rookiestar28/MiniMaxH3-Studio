@@ -25,7 +25,7 @@ from comfyui_h3_context.core import (
     execute_video_decode,
 )
 from comfyui_h3_context.core.errors import VideoDecodeError
-from scripts.m11_04_video_decode_fixture import _document, _request, run
+from scripts.video_decode_fixture import _document, _request, run
 
 ROOT = Path(__file__).resolve().parents[1]
 

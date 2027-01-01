@@ -93,7 +93,7 @@ class VideoAnalysisStatus(str, Enum):
 
 
 class VideoObservationKind(str, Enum):
-    """Observation families owned by M6-01; subject identity is a later graph concern."""
+    """Observation families subject identity is a later graph concern."""
 
     SCENE = "scene"
     ACTION = "action"
@@ -753,7 +753,7 @@ def execute_video_analysis(
     clock: Callable[[], float] | None = None,
     memory_meter: Callable[[], int] | None = None,
 ) -> VideoAnalysisBatch:
-    """Run one explicitly selected video adapter through the M5-01 bounded runtime seam."""
+    """Run one explicitly selected video adapter through the bounded runtime seam."""
 
     if not isinstance(adapter, VideoAnalysisAdapter):
         raise VideoAnalysisError("adapter must implement VideoAnalysisAdapter")

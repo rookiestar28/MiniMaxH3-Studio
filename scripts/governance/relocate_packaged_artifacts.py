@@ -146,10 +146,10 @@ HISTORICAL_REFERENCES: dict[str, tuple[str, ...]] = {
     # Reads the and checkpoint trees.
     "scripts/closeout_matrix.py": (
         'DOMAIN = "comfyui_h3_context/contracts/fingerprint_domain_v1.json"',
-        'git_show(M18_05, "comfyui_h3_context/contracts/retirement_eligibility_v1.json")',
+        'git_show(CONTRACTS_FINAL, "comfyui_h3_context/contracts/retirement_eligibility_v1.json")',
     ),
     # Probes each accepted.. checkpoint tree.
-    "scripts/m19_closeout.py": (
+    "scripts/modularity_closeout.py": (
         'ARCHITECTURE = "comfyui_h3_context/contracts/architecture_inventory_v1.json"',
         'SURFACE = "comfyui_h3_context/contracts/public_surface_v1.json"',
         'NODES = "comfyui_h3_context/contracts/node_surface_v1.json"',
@@ -534,7 +534,7 @@ def _derived_sibling_names(text: str, names: frozenset[str]) -> frozenset[str]:
 
     CRITICAL: this is the hole that let the tool report a clean tree and ship a broken one.
     `_bare_moved_names` deliberately anchors on a surviving *directory* mention, and
-    `tests/test__host_seam_contract.py` had none: its anchor was a complete path to a
+    `tests/test_host_seam_contract.py` had none: its anchor was a complete path to a
     *retained* artifact, which `_without_inline_paths` strips, and its two schemas were
     `CENSUS_PATH.with_name("host_seam_census_v1.schema.json")`. The relocation left both pointing
     into the emptied package and only the Full Gate found it, because the string
@@ -562,7 +562,7 @@ def _derived_sibling_names(text: str, names: frozenset[str]) -> frozenset[str]:
 SELF_DESCRIBING = frozenset(
     {
         "scripts/governance/relocate_packaged_artifacts.py",
-        "tests/test_m23_55_relocation.py",
+        "tests/test_packaged_artifact_relocation.py",
     }
 )
 
@@ -580,7 +580,7 @@ ACKNOWLEDGED_SPLIT_ROOTS: dict[str, frozenset[str]] = {
             "architecture_inventory_v1.json",
             "closeout_matrix_v1.json",
             "fingerprint_domain_v1.json",
-            "m19_closeout_v1.json",
+            "modularity_closeout_v1.json",
             "managed_run_stategraph_v1.json",
             "node_surface_v1.json",
             "packaged_artifact_readership_v1.json",
@@ -602,11 +602,11 @@ ACKNOWLEDGED_SPLIT_ROOTS: dict[str, frozenset[str]] = {
             "sidebar_workspace_v1.schema.json",
         }
     ),
-    # Prose. It names the packaged directory and two artifacts by basename; AGENTS.md section 5.1
+    # Prose. It names the packaged directory and two artifacts by basename; the project policy
     # keeps a prose document out of the test process entirely, so nothing here resolves a path.
     "tests/TEST_SOP.md": frozenset({"architecture_fitness_v1.json", "supply_chain_v1.json"}),
     # Reads the retained census and the moved probe policy.
-    "tests/test_hc_09_host_seam_probe_policy.py": frozenset({"host_seam_probe_policy_v1.json"}),
+    "tests/test_host_seam_probe_policy.py": frozenset({"host_seam_probe_policy_v1.json"}),
     # Reads the retained profile artifact and its moved schema.
     "tests/test_installation_profiles.py": frozenset({"installation_profiles_v1.schema.json"}),
     # Asserts that the packaged directory ships nothing the wheel does not carry.
@@ -617,14 +617,14 @@ ACKNOWLEDGED_SPLIT_ROOTS: dict[str, frozenset[str]] = {
     # `governance/contracts/assisted_authoring_compatibility_v1.json`, so `with_name` lands beside
     # it under the same root. Pinned rather than left silent because the anchor and the sibling are
     # only correct together -- move one and the other follows into a file that does not exist.
-    "tests/test_m22_16_compatibility_closeout.py": frozenset(
+    "tests/test_assisted_compatibility_matrix.py": frozenset(
         {"assisted_authoring_compatibility_v1.schema.json"}
     ),
     # Sibling derivation, checked and correct: `self.ARTIFACT` is the moved
     # `governance/contracts/managed_run_stategraph_v1.json`, and the schema moved with it.
     "tests/test_managed_run_aggregate.py": frozenset({"managed_run_stategraph_v1.schema.json"}),
     # Joined constant, checked and correct. The anchor is `_schema_files_at`'s bare
-    # `"comfyui_h3_context/contracts/"` prefix, which lists that directory *inside an M18
+    # `"comfyui_h3_context/contracts/"` prefix, which lists that directory *inside a
     # checkpoint commit* and must stay packaged; the bare basename is prose in the module comment
     # naming the masked historical span. Neither can be re-pathed and neither is joined to the
     # other, but the pairing is exactly what the detector looks for, so it is pinned to that one
@@ -789,7 +789,7 @@ def apply_plan(plan: Plan) -> None:
             raise RelocationError(
                 f"refusing to write {rewrite.destination}: it changed since the plan was computed"
             )
-        temporary = target.with_name(target.name + ".m23-55-tmp")
+        temporary = target.with_name(target.name + ".tmp")
         masked, spans = _mask_historical(rewrite.path, raw.decode("utf-8"))
         rewritten, count = _rewrite_text(masked, literal, joined)
         rewritten = _unmask_historical(rewritten, spans)

@@ -29,7 +29,7 @@ from comfyui_h3_context.core import (
     execute_asr,
 )
 from comfyui_h3_context.core.errors import ASRPerceptionError
-from scripts.m12_02_asr_fixture import _document, _request, run
+from scripts.asr_fixture import _document, _request, run
 
 ROOT = Path(__file__).resolve().parents[1]
 

@@ -33,7 +33,7 @@ export async function nleLaneOrigin(page: Page): Promise<number> {
 }
 
 /**
- *  (R7, B-M2562-05): the one pinned exception to the fine-pointer floor. A selected clip's
+ * (R7): the one pinned exception to the fine-pointer floor. A selected clip's
  * edge grips are 8 px wide by design, the thin trim handles of a desktop editor. WCAG 2.2 AA 2.5.8
  * admits them under its "Equivalent" exception: the same edit is available through 30 px
  * toolbar controls (Trim start and Trim end to the playhead, with the ruler placing the
@@ -53,7 +53,7 @@ export async function nleFineGripException(
 }
 
 /**
- * B-M2563-09: the corner grip paints above the timeline's bottom-right corner, so the lanes' scroll
+ * the corner grip paints above the timeline's bottom-right corner, so the lanes' scroll
  * viewport must end above it. A lane under the grip loses its presses (a marquee, a clip) to the
  * resize control. Checked as a box overlap and as the element under the viewport's last point,
  * so call it with no menu or popover open.

@@ -76,7 +76,7 @@ describe("H3 build metadata", () => {
   });
 
   it("fails closed when an authority disagrees", async () => {
-    const root = await mkdtemp(join(tmpdir(), "h3-m15-11-metadata-"));
+    const root = await mkdtemp(join(tmpdir(), "h3-metadata-"));
     try {
       await writeAuthorityFixture(root, {
         project: "0.1.0",
@@ -93,7 +93,7 @@ describe("H3 build metadata", () => {
   });
 
   it("fails closed when an authority is missing", async () => {
-    const root = await mkdtemp(join(tmpdir(), "h3-m15-11-metadata-"));
+    const root = await mkdtemp(join(tmpdir(), "h3-metadata-"));
     try {
       await writeAuthorityFixture(root, {
         project: "0.1.0",

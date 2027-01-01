@@ -17,7 +17,7 @@ import {
   timelineXForBoundary,
 } from "../src/runtime/timelineGeometry";
 
-//  (redesign foundation): one lane transform with a 16 px lead-in before frame 0, and ruler
+// (redesign foundation): one lane transform with a 16 px lead-in before frame 0, and ruler
 // ticks that live only in the ruler with short labels and minor ticks down to single frames.
 
 describe("lane transform with a lead-in", () => {
@@ -104,7 +104,7 @@ describe("ruler minor ticks", () => {
         if (!majors.has(frame)) expected.push(frame);
       expect(minors).toEqual(expected);
     }
-    // B-M2562-08: 6, not the 5 plan R8 first wrote; a sub-second stride divides 24.
+    // 6, not the 5 plan R8 first wrote; a sub-second stride divides 24.
     expect(stride(16)).toBe(6);
     expect(stride(6)).toBe(12);
   });
@@ -142,7 +142,7 @@ describe("ruler minor ticks", () => {
   });
 });
 
-// B-M2562-08: the approved canvas labels every whole second and restarts the sub-second labels at
+// the approved canvas labels every whole second and restarts the sub-second labels at
 // each second (States "Ruler scales"). A stride counted in 24 fps frames from frame 0 put marks at
 // 5 and 10 frames, so at 8 and 16 px per frame no second was labelled ("06f", "01f"), and around
 // Fit (12, 24, 48 frames) none was at 25 or 30 fps ("24f", "23f" at 25 fps Fit).

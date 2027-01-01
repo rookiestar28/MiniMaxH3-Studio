@@ -33,7 +33,7 @@ test("a full-size product matrix cell is measured at the requested CSS and backi
         body: readFileSync(
           join(
             root,
-            "frontend/tests/fixtures/m25_20_semantic_media/vid-primary-hd.mp4",
+            "frontend/tests/fixtures/semantic_media/vid-primary-hd.mp4",
           ),
         ),
         contentType: "video/mp4",
@@ -45,7 +45,7 @@ test("a full-size product matrix cell is measured at the requested CSS and backi
         body: readFileSync(
           join(
             root,
-            "frontend/tests/fixtures/m25_20_semantic_media/img-overlay-hd.png",
+            "frontend/tests/fixtures/semantic_media/img-overlay-hd.png",
           ),
         ),
         contentType: "image/png",

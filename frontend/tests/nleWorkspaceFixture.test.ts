@@ -11,7 +11,7 @@ import {
   snapshotFixture,
 } from "./support/nleWorkspaceFixture";
 
-describe("M25-16 fixtures", () => {
+describe("fixtures", () => {
   it("builds the plan's smoke and virtualized shapes as accepted snapshots", () => {
     const smoke = snapshotFixture(SMOKE_SHAPE);
     expect(smoke.clips).toHaveLength(64);

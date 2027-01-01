@@ -1,4 +1,4 @@
-"""M2-04 structural and semantic prompt-linter tests."""
+"""structural and semantic prompt-linter tests."""
 
 from __future__ import annotations
 

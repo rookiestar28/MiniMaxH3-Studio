@@ -6,7 +6,7 @@ from dataclasses import replace
 from typing import Any
 
 import pytest
-from test_m26_08_reference_bearing_planning import (
+from test_reference_bearing_planning import (
     SINGLE,
     Source,
     _action,

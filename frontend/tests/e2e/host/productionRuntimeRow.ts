@@ -157,7 +157,7 @@ async function readCaptureResult(path: string) {
 }
 
 /**
- * File-command client for the instrumented host's passive M26 assembly observer. Each command is
+ * File-command client for the instrumented host's passive assembly observer. Each command is
  * bound to the current qualification session and host process; results are retained as evidence.
  */
 export async function createOwnerCapture(apparatus: string, evidence: string) {
@@ -173,7 +173,7 @@ export async function createOwnerCapture(apparatus: string, evidence: string) {
     const sequence = ++captureSequence;
     if (sequence > 64) throw new Error("capture command limit exceeded");
     const command = {
-      schema: "M26OwnerCaptureCommandV2",
+      schema: "OwnerCaptureCommandV2",
       nonce: randomBytes(16).toString("hex"),
       session: session.sessionId,
       sequence,
@@ -187,9 +187,9 @@ export async function createOwnerCapture(apparatus: string, evidence: string) {
     // CRITICAL: Windows cannot replace a target another peer holds open. Each
     // nonce owns new command/result names; keep every prior exchange as evidence.
     const suffix = `${sequence}.${command.nonce}`;
-    const pending = resolve(apparatus, `m26-capture-command.${suffix}.pending`);
-    const published = resolve(apparatus, `m26-capture-command.${suffix}.json`);
-    const resultPath = resolve(apparatus, `m26-capture-result.${suffix}.json`);
+    const pending = resolve(apparatus, `capture-command.${suffix}.pending`);
+    const published = resolve(apparatus, `capture-command.${suffix}.json`);
+    const resultPath = resolve(apparatus, `capture-result.${suffix}.json`);
     const raw = JSON.stringify(command);
     if (Buffer.byteLength(raw) > 4096)
       throw new Error("capture command too large");
@@ -204,7 +204,7 @@ export async function createOwnerCapture(apparatus: string, evidence: string) {
           return (
             // A fresh helper restarts sequence at 1: only this command's nonce can
             // admit its result, including a previous closure's delayed acknowledgement.
-            result?.schema === "M26OwnerCaptureResultV2" &&
+            result?.schema === "OwnerCaptureResultV2" &&
             result?.nonce === command.nonce &&
             result?.session === command.session &&
             result?.sequence === sequence &&
@@ -214,7 +214,7 @@ export async function createOwnerCapture(apparatus: string, evidence: string) {
         { timeout: 30_000 },
       )
       .toBe(true);
-    expect(result!.schema).toBe("M26OwnerCaptureResultV2");
+    expect(result!.schema).toBe("OwnerCaptureResultV2");
     expect(result!.hostPid).toBe(session.hostPid);
     expect(result!.hostCreateTime).toBe(session.hostCreateTime);
     await writeFile(

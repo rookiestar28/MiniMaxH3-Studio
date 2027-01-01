@@ -79,7 +79,7 @@ export function useAuthoringOutput(
       media.current = null;
       lease.current = null;
       // IMPORTANT: unmount aborts only owned transport and Blob leases, never the backend job.
-      // The injected client/preview owner belongs to M16 and may serve other unmounted leaves.
+      // The injected client/preview owner belongs to that stage and may serve other unmounted leaves.
     };
   }, [client, preview]);
   const accept = (value: OutputStatus) => {

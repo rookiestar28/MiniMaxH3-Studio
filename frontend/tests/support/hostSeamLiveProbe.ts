@@ -208,7 +208,7 @@ export async function observeFrontendHostSeamsInPage(): Promise<FrontendHostSeam
     // src/host/canvasKeyboardGuard.ts; never invoke a host getter. Divergence makes
     // the fixture and frontend v1.55.11+ hosts report
     // frontend.app.canvas.keyboard_capture absent, breaking the editor
-    // key-containment journey and the HC09 allReady capture.
+    // key-containment journey and the host-seam census's allReady capture.
     let current: unknown = app;
     for (let depth = 0; depth < 8; depth += 1) {
       if (

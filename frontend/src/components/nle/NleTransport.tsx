@@ -3,10 +3,10 @@
 // the range input it replaces was, and the fit/100% toggle and full screen are views of the same
 // composition, never edits of it.
 //
-//  (row #25, R7): the timecode on the left, the step and play controls centred, and the view
+// (row #25, R7): the timecode on the left, the step and play controls centred, and the view
 // controls on the right, borderless, with a round Play. The view pair is its own icon group: one
 // group cannot hold a centred group and a right-aligned one without `display: contents`, which
-// would break the description's placement and resting box (B-M2561-07), both measured from the
+// would break the description's placement and resting box, both measured from the
 // group's own rectangle.
 
 import { memo, useEffect, useRef, useState, type RefObject } from "react";
@@ -81,7 +81,7 @@ function NleTransportView({
   // carries no tabindex -- and the dialog's own Escape handler then never sees the key, so the
   // first Escape would close the workspace behind the screen the user was looking at.
   //
-  // GUARD (B-M2545-31): armed for the component's whole life, and it decides from the document --
+  // GUARD: armed for the component's whole life, and it decides from the document --
   // never gated on `fullscreen`, the mirrored state. The mirror is one React commit behind the
   // truth: `requestFullscreen` resolves, the browser sets `document.fullscreenElement`, and
   // `fullscreenchange` plus its render land a task later. Gating the effect on the mirror left the

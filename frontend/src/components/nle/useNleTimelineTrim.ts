@@ -135,7 +135,7 @@ export function useNleTimelineTrim({
   }, [gesture.phase]);
 
   // Settle a submitted trim from the accepted authoring state, never from the local draft.
-  // IMPORTANT ( B3-D56): the accepted settle is derived while rendering the state that
+  // IMPORTANT (B3-D56): the accepted settle is derived while rendering the state that
   // accepted it, not in an effect afterwards. React re-renders immediately and commits once, so
   // the accepted revision and the trim's `accepted` notice reach the user in the same commit; run
   // from an effect it is a commit of its own, and the frozen per-edit commit ceiling has no room
@@ -177,7 +177,7 @@ export function useNleTimelineTrim({
       return;
     }
     if (authoring.status === "error" || authoring.status === "gone") {
-      //  corrective F1: a lost reply is reported by the session as
+      // corrective F1: a lost reply is reported by the session as
       // `error/outcome_unknown`, never by a rejected intent promise. It must read as unknown
       // (the reducer's `response_lost` -> `reconciling`), not as a rejection, until the
       // session's single read-only reconciliation arrives as `ready`.
@@ -348,7 +348,7 @@ export function useNleTimelineTrim({
     submit(next);
   };
   const cancelPointer = (reason: string) => {
-    // IMPORTANT ( B3-D56): only a live draft can be cancelled -- the reducer returns the
+    // IMPORTANT (B3-D56): only a live draft can be cancelled -- the reducer returns the
     // state untouched for every other phase. Enqueuing the updater anyway still schedules a render
     // React bails out of, and that bailed-out pass is a real commit against the per-edit ceiling.
     // It fires on the ordinary success path, not an edge case: `releasePointer` calls

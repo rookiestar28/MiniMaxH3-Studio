@@ -1,4 +1,4 @@
-"""M6-04 Full-Reference copy/retain/adapt/exclude directive contract tests."""
+"""Full-Reference copy/retain/adapt/exclude directive contract tests."""
 
 from __future__ import annotations
 
@@ -352,9 +352,7 @@ class DirectiveSemanticsTests(unittest.TestCase):
             ["copy_event", "retain", "adapt", "exclude"],
         )
         fixture = json.loads(
-            (ROOT / "tests" / "fixtures" / "m6_directive_semantics.json").read_text(
-                encoding="utf-8"
-            )
+            (ROOT / "tests" / "fixtures" / "directive_semantics.json").read_text(encoding="utf-8")
         )
         self.assertEqual(fixture["schema"], "h3.reference.directives.v1")
         tree = ast.parse(

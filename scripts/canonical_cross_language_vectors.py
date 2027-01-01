@@ -176,7 +176,7 @@ def build_vectors() -> tuple[_Vector, ...]:
         ),
         _Vector(
             "astral_over_utf16_limit_only",
-            "inside the code-point limit and outside the UTF-16 limit: the M18-02 split",
+            "inside the code-point limit and outside the UTF-16 limit: the split",
             (_Segment((0x1F600,), LIMIT // 2 + 1),),
         ),
         _Vector(

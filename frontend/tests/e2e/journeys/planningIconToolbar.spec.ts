@@ -2,7 +2,7 @@ import { expect, test, type Page } from "../fixtures/h3Page";
 
 /**
  * the whole-video sequence planning actions are icon buttons with one description tooltip
- * per group. : they tile one shared set of five equal columns across every group, the full
+ * per group.: they tile one shared set of five equal columns across every group, the full
  * row reaching the right edge, and the pointer shows each action's availability. Measured in a real layout engine on the
  * shipped stylesheet, because a crowded row of wrapping text buttons satisfies every "no horizontal
  * overflow" check the sidebar already had.
@@ -211,7 +211,7 @@ function assertToolbarGeometry(
       `${where} ${group.label} spans the same width`,
     ).toBeLessThanOrEqual(1);
     const ordered = [...group.buttons].sort((a, b) => a.y - b.y || a.x - b.x);
-    //  (plan revision 11, changed assertion C7; the rule of 2026-12-08): the rule is
+    // (plan revision 11, changed assertion C7; the rule of 2026-12-08): the rule is
     // per line of tiles. A full line keeps the main row's column lines and the main tile width; a
     // short last line of n tiles stretches from edge to edge, n equal tiles with 8 px gaps. A group
     // with a chip keeps its tile on column 1 and the chip from the next column (below).
@@ -255,7 +255,7 @@ function assertToolbarGeometry(
         Math.abs(group.chip.left - columns[ordered.length % perLine]!.x),
         `${where} ${group.label} chip starts on the next column`,
       ).toBeLessThanOrEqual(1);
-      // Changed assertion (; OWNER-356, which replaces the row rule of 2026-12-08): the chip
+      // Changed assertion (which replaces the row rule of 2026-12-08): the chip
       // is board 05's pill, at its own width beside the key, never past the content edge.
       expect(
         Math.abs(
@@ -381,7 +381,7 @@ async function controlPositions(
   );
 }
 
-test.describe("M25-41 sidebar planning toolbar", () => {
+test.describe("sidebar planning toolbar", () => {
   test.beforeEach(async ({ page }) => {
     await page.goto("/?mode=production&planning=1");
   });
@@ -459,7 +459,7 @@ test.describe("M25-41 sidebar planning toolbar", () => {
             await geometry(page, section),
             `${locale} @ ${width} ${theme}`,
           );
-          //  (board 03, REPLY-2176): each action keeps its own assigned hue, and an
+          // (board 03): each action keeps its own assigned hue, and an
           // unavailable one is drawn in the disabled grey instead of it.
           const tiles = await page.evaluate(
             (ids) =>

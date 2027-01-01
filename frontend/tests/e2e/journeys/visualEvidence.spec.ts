@@ -5,7 +5,7 @@ import {
 } from "../helpers/harnessBoot";
 
 /**
- *  AC-12 and AC-17 — the evidence lane for the visual system.
+ * AC-12 and AC-17 — the evidence lane for the visual system.
  *
  * Everything here is measured in a real layout engine, because that is the only
  * place these claims can be true or false: a static rule can say a control is
@@ -14,7 +14,7 @@ import {
  */
 
 test.beforeEach(async ({ page }) => {
-  //  part C: this harness page has no boot sentinel, so a module that fails to load shows
+  // part C: this harness page has no boot sentinel, so a module that fails to load shows
   // only as a button that never appears and a 60 s timeout (the Hosted Windows failure of the
   // controls test). Observe the page from the first request, and print what failed to load when a
   // test fails; no wait, timeout or assertion of any test changes.
@@ -181,7 +181,7 @@ test("controls clear the target size, depress, and stand down for the platform",
 
   // Under reduced motion nothing on a control animates. `:active` styles cannot
   // be read back from `getComputedStyle`, so the rule that removes the
-  // depression is asserted statically in tests/m21_03VisualSystem.test.ts and
+  // depression is asserted statically in tests/sidebarVisualSystem.test.ts and
   // what is measured here is the part a browser can answer: the media query is
   // honoured and no transition survives it.
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -332,7 +332,7 @@ test("the backing plate is translucent while panels and controls keep their auth
 });
 
 /**
- *  L5 (plan 7.2, 7.3): the existing overflow check, extended to the new bar and keys. At the
+ * L5 (plan 7.2, 7.3): the existing overflow check, extended to the new bar and keys. At the
  * product floor and the narrow breakpoint, in three locales, no box in the bar or in a strip of
  * keys is wider than its own box allows, and no part of a key's text leaves the key. A span is
  * inline, so its clip is read from its rectangle against the content box of the key that holds it.
@@ -417,7 +417,7 @@ test("the bar and its page keys hold in three locales at both widths", async ({
           `${where} function tabs`,
         ).toEqual([]);
       }
-      // L5, by the planner's ruling (REPLY-1755): the App Mode stage tabs on the Context page. A name
+      // L5: the App Mode stage tabs on the Context page. A name
       // breaks only at its slash, so no part leaves its tab, and the five tabs share one height that
       // keeps the 44 px floor.
       await page.locator('nav.h3n button[data-page-id="context"]').click();
@@ -449,7 +449,7 @@ test("the bar and its page keys hold in three locales at both widths", async ({
   await setLocale(page, "en");
 });
 
-// L5, by the planner's ruling (REPLY-1770 ruling 3): the settings rows under the fixed control
+// L5 (ruling 3): the settings rows under the fixed control
 // column (`minmax(0, 1fr) minmax(10rem, 16rem)`). At the product floor and at 480 px, in three
 // locales, no row scrolls, no label or switch label is clipped, and every part of a row stays inside
 // the row's content box; a label wraps in its flexible column instead.
@@ -528,7 +528,7 @@ test("the stage keys hold in three locales at both widths", async ({
         ),
         `${where} bar`,
       ).toEqual([]);
-      // REPLY-1755: this harness registers Context alone, and the track holds that one key only,
+      // this harness registers Context alone, and the track holds that one key only,
       // with no empty columns beside it (its 3 px padding on each side, 1 px of rounding).
       const track = await page.locator("nav.h3n").evaluate((node) => ({
         track: node.getBoundingClientRect().width,

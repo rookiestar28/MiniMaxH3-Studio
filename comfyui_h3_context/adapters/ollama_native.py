@@ -1,4 +1,4 @@
-"""Explicit loopback Ollama native-API fallback for.
+"""Explicit loopback Ollama native-API fallback.
 
 This module is optional and never imported by the pure core. It exposes a narrow transport and
 adapter: only version/tags/show/ps/chat/generate paths are accepted, redirects and credentials are

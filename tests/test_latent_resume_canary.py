@@ -60,13 +60,13 @@ _ROWS = [
         "row": "joint_av_latent_descriptor",
         "status": "supported",
         "reason_code": "descriptor_measured_live",
-        "consumer": "M20-04",
+        "consumer": "joint-av-latent",
     },
     {
         "row": "completed_boundary_resume",
         "status": "supported",
         "reason_code": "structural_resume_executes_no_bitexact_oracle",
-        "consumer": "M20-05",
+        "consumer": "boundary-resume",
     },
 ]
 

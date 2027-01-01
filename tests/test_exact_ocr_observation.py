@@ -24,7 +24,7 @@ from comfyui_h3_context.core import (
     build_ocr_abstention_document,
 )
 from comfyui_h3_context.core.errors import LocalAdapterCapabilityError, ModelOutputError
-from scripts.m11_03_exact_ocr_fixture import (
+from scripts.exact_ocr_fixture import (
     _CancelAfterTokenize,
     _FixtureClip,
     _manifest,

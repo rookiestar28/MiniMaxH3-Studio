@@ -240,7 +240,7 @@ def test_allowance_never_relaxes_explicit_constraints_or_timestamps(
     prose: str,
     identity: str,
 ) -> None:
-    from test_m21_01_prompt_fidelity import _body, _document, _plan
+    from test_prompt_fidelity import _body, _document, _plan
 
     from comfyui_h3_context.core.assisted_refinement import requested_allowance_from_instruction
     from comfyui_h3_context.core.prompt_fidelity import audit_prompt_fidelity
@@ -255,7 +255,7 @@ def test_allowance_never_relaxes_explicit_constraints_or_timestamps(
 
 
 def test_allowance_never_relaxes_reference_roles() -> None:
-    from test_m21_01_prompt_fidelity import ExplicitConstraintRuleTests, _body, _document
+    from test_prompt_fidelity import ExplicitConstraintRuleTests, _body, _document
 
     from comfyui_h3_context.core.assisted_refinement import requested_allowance_from_instruction
     from comfyui_h3_context.core.prompt_fidelity import audit_prompt_fidelity

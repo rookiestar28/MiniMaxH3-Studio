@@ -4,7 +4,7 @@ import {
 } from "./visualReferenceSequence";
 
 /**
- * The supplied-host row of a single clip with fast generation on (, gate A7 row H1).
+ * The supplied-host row of a single clip with fast generation on (gate A7 row H1).
  *
  * The row drives the real Sidebar to a real `t2va` Execute at the setting's default and reads what the
  * host was actually asked to run: the compiled prompt of the queue request. Nothing here reads the host

@@ -1,4 +1,4 @@
-"""ComfyUI-native VLM observation adapter for.
+"""ComfyUI-native VLM observation adapter.
 
 This module is an optional integration seam.  It receives a host-owned CLIP and reuses
 ``ComfyUINativeCLIPAdapter`` for the exact built-in Generate Text call order; it never discovers or
@@ -91,7 +91,7 @@ class NativeVLMObservationAdapter(LocalAdapter):
         *,
         qualification: VisualQualificationBinding | None = None,
     ) -> None:
-        # SECURITY: generic model approval cannot replace M11 visual qualification.
+        # SECURITY: generic model approval cannot replace visual qualification.
         if type(qualification) is not VisualQualificationBinding:
             raise LocalAdapterCapabilityError("native VLM requires an exact concrete binding")
         if not isinstance(manifest, ModelManifest):

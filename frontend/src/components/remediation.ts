@@ -1,5 +1,5 @@
 /**
- *  AC-09 — the one remediation mechanism.
+ * AC-09 — the one remediation mechanism.
  *
  * A remediation is declared against a backend-owned diagnostic *identity*, never
  * derived from its message. Message text is prose: it is localised, it changes

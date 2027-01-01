@@ -14,9 +14,9 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-import test_m23_15_sequence_coordinator as coordinator_fixtures
-import test_m26_04_managed_sequence_service as service_fixtures
 import test_managed_sequence_expiry_recovery as recovery
+import test_managed_sequence_service as service_fixtures
+import test_sequence_coordinator as coordinator_fixtures
 
 from comfyui_h3_context.adapters import managed_sequence_service as service_module
 from comfyui_h3_context.core.managed_sequence import (

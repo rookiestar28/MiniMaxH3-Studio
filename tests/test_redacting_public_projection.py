@@ -33,7 +33,7 @@ def repository() -> Any:
     ) as directory:
         root = Path(directory)
         parent, _ = _fixture(root)
-        body = b'# M25-88: stable guard\r\nvalue = "M25-88"\r\n# HC-13: stable boundary\r\n'
+        body = b'# M99-88: stable guard\r\nvalue = "M99-88"\r\n# HC-99: stable boundary\r\n'
         (root / "scripts/redaction_fixture.py").write_bytes(body)
         yield root, parent, _commit(root), body
 
@@ -47,7 +47,7 @@ def test_projection_emits_public_blobs_and_content_free_v2_receipt(repository: A
     path = "scripts/redaction_fixture.py"
     public = public_projection.git(root, "show", str(result["public_commit"]) + ":" + path)
     assert public == public_redaction.redact_blob(path, body)
-    assert public != body and b'value = "M25-88"' in public
+    assert public != body and b'value = "M99-88"' in public
     assert result["schema"] == "h3-context-public-projection/2"
     assert result["transform"] == public_redaction.TRANSFORM_ID
     binding = cast(dict[str, dict[str, Any]], result["paths"])[path]
@@ -82,7 +82,7 @@ def test_projection_refuses_candidate_tool_substitution_before_ref(
 def test_changed_lines_count_physical_lines_once_and_preserve_unicode_literals(
     newline: bytes,
 ) -> None:
-    source = newline.join([b"# M25-88 HC-13: guard", 'value = "a\u2028b\u2029c"'.encode(), b""])
+    source = newline.join([b"# M99-88 HC-99: guard", 'value = "a\u2028b\u2029c"'.encode(), b""])
     public = newline.join([b"# guard", 'value = "a\u2028b\u2029c"'.encode(), b""])
     assert public_projection._changed_lines(source, public) == 1
     with pytest.raises(public_projection.ProjectionError, match="line breaks"):
@@ -149,7 +149,7 @@ def test_source_binding_uses_public_form_bytes_and_size_and_still_binds_code(
 ) -> None:
     path = tmp_path / "scripts/input.py"
     path.parent.mkdir()
-    path.write_bytes(b"# M25-88: stable guard\nvalue = 1\n")
+    path.write_bytes(b"# M99-88: stable guard\nvalue = 1\n")
     allowlist = tmp_path / public_redaction.ALLOWLIST_PATH
     allowlist.parent.mkdir(parents=True)
     shutil.copyfile(ROOT / public_redaction.ALLOWLIST_PATH, allowlist)

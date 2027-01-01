@@ -5,13 +5,13 @@ from dataclasses import replace
 from typing import Any, NoReturn, cast
 
 import pytest
-from test_m26_03_context_materializer import _proposal, _source
-from test_m26_04_managed_sequence_service import (
+from test_managed_sequence_service import (
     _authorization,
     _authorize_request,
     _ProductionRegistry,
     _qualification,
 )
+from test_production_context_materializer import _proposal, _source
 from test_sequence_media_bindings import binding_wire
 
 from comfyui_h3_context.adapters import managed_sequence_service as service_module

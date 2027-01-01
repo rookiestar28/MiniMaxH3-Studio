@@ -1269,8 +1269,8 @@ def _plan_from_inspected_descriptor(
 
 
 def _qualified_binary_paths_from_environment() -> tuple[Path, Path]:
-    ffmpeg_value = os.environ.get("H3_M17_11_FFMPEG_PATH")
-    ffprobe_value = os.environ.get("H3_M17_11_FFPROBE_PATH")
+    ffmpeg_value = os.environ.get("H3_STREAM_COPY_FFMPEG_PATH")
+    ffprobe_value = os.environ.get("H3_STREAM_COPY_FFPROBE_PATH")
     if not ffmpeg_value or not ffprobe_value:
         pytest.skip("exact Gate-0 media paths were not explicitly supplied")
     return Path(ffmpeg_value).resolve(strict=True), Path(ffprobe_value).resolve(strict=True)
@@ -2694,11 +2694,11 @@ def test_transform_time_restream_failure_fails_closed(
         assert tuple((root / "scratch").iterdir()) == ()
 
 
-def test_m26_media_bridge_crops_exact_frame_and_sample_tail_then_releases_only_lease(
+def test_assembly_media_bridge_crops_exact_frame_and_sample_tail_then_releases_only_lease(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    original_payload = b"synthetic-m26-original-artifact"
-    derived_payload = b"synthetic-m26-derived-input"
+    original_payload = b"synthetic-original-artifact"
+    derived_payload = b"synthetic-derived-input"
     original_probe = _probe_payload(
         video_frame_count=362,
         format_duration="15.083333",
@@ -2760,7 +2760,7 @@ def test_m26_media_bridge_crops_exact_frame_and_sample_tail_then_releases_only_l
         source = _ReplaySource(original_payload)
         lease = adapter.derive_m26_input(
             segment_id="segment.m26.crop",
-            original_receipt_fingerprint=_fp(b"m26-original-receipt"),
+            original_receipt_fingerprint=_fp(b"original-receipt"),
             original_source=source,
             contribution_frames=360,
             contribution_samples=480_000,
@@ -2784,7 +2784,7 @@ def test_m26_media_bridge_crops_exact_frame_and_sample_tail_then_releases_only_l
         assert "tpad" not in arguments
         descriptor = lease.inspect(
             segment_id="segment.m26.crop",
-            derived_receipt_fingerprint=_fp(b"m26-derived-receipt"),
+            derived_receipt_fingerprint=_fp(b"derived-receipt"),
         )
         assert descriptor.video is not None
         assert descriptor.video.decoded_frame_count == 360
@@ -2830,13 +2830,13 @@ _BT709_CROP_GRAPH = (
         ("smpte170m", None),
     ),
 )
-def test_m26_crop_admits_native_srgb_outputs_by_conversion_only(
+def test_assembly_crop_admits_native_srgb_outputs_by_conversion_only(
     monkeypatch: pytest.MonkeyPatch, transfer: str, expected_graph: str | None
 ) -> None:
-    """Host CreateVideo tags native H3 outputs sRGB; the M26 crop must admit and convert them."""
+    """Host CreateVideo tags native H3 outputs sRGB; the crop must admit and convert them."""
 
-    original_payload = b"synthetic-m26-native-output"
-    derived_payload = b"synthetic-m26-derived-input"
+    original_payload = b"synthetic-native-output"
+    derived_payload = b"synthetic-derived-input"
     original_probe = _with_video_transfer(
         _probe_payload(
             video_frame_count=362,
@@ -2902,7 +2902,7 @@ def test_m26_crop_admits_native_srgb_outputs_by_conversion_only(
         def derive() -> M26DerivedMediaLease:
             return adapter.derive_m26_input(
                 segment_id="segment.m26.native",
-                original_receipt_fingerprint=_fp(b"m26-native-receipt"),
+                original_receipt_fingerprint=_fp(b"native-receipt"),
                 original_source=_ReplaySource(original_payload),
                 contribution_frames=360,
                 contribution_samples=480_000,
@@ -2999,7 +2999,7 @@ def test_real_native_srgb_output_is_cropped_by_pixel_conversion(tmp_path: Path) 
     )
     lease = adapter.derive_m26_input(
         segment_id="segment.m26.native.real",
-        original_receipt_fingerprint=_fp(b"m26-native-real-receipt"),
+        original_receipt_fingerprint=_fp(b"native-real-receipt"),
         original_source=_ReplaySource(payload),
         contribution_frames=48,
         contribution_samples=64_000,
@@ -3009,7 +3009,7 @@ def test_real_native_srgb_output_is_cropped_by_pixel_conversion(tmp_path: Path) 
         assert lease.original_descriptor.video.color_transfer == "iec61966-2-1"
         descriptor = lease.inspect(
             segment_id="segment.m26.native.real",
-            derived_receipt_fingerprint=_fp(b"m26-native-real-derived"),
+            derived_receipt_fingerprint=_fp(b"native-real-derived"),
         )
         assert descriptor.video is not None
         assert descriptor.video.color_transfer == "bt709"

@@ -24,7 +24,7 @@ export function NleLauncher({
   const text = nleCopy(locale);
   const statusId = useId();
   const unsupported = !supported || surface.status === "compact_unsupported";
-  // GUARD ( `overlay_close_return_focus.capability_or_mount_failure`): a refusal that
+  // GUARD (`overlay_close_return_focus.capability_or_mount_failure`): a refusal that
   // answers the user's own open gesture keeps the launcher mounted, so the control the gesture
   // came from is still there for focus to return to, and returns focus to it once, on the
   // transition. Rendering the bare fallback here instead unmounts the focused button, nothing
@@ -77,7 +77,7 @@ export function NleLauncher({
         disabled={busy}
         onClick={() => {
           onOpen();
-          // GUARD ( B3-D11): a repeat open while expanded is idempotent -- one root, one
+          // GUARD (B3-D11): a repeat open while expanded is idempotent -- one root, one
           // generation -- and returns the user to that dialog. This launcher sits behind the
           // modal, so leaving focus here strands the keyboard outside the Tab trap.
           if (surface.status === "expanded") focusOpenOverlay();

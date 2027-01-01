@@ -1,7 +1,7 @@
 import packagedTitle from "./fixtures/packagedTitlePreview.json";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import fixture from "../../tests/fixtures/m25_10_composition_contract_v1.json";
+import fixture from "../../tests/fixtures/composition_contract_v1.json";
 import {
   decodePublicCompositionSnapshot,
   decodeResolvedScene,
@@ -243,7 +243,7 @@ function harness(options: Readonly<{ attached?: boolean }> = {}): {
   const context = new MemoryContext(owner);
   // The filter rung needs somewhere of its own to put its `<filter>` elements: the canvas's own
   // parent, inside the extension's root. Without one the probe cannot run and the session takes
-  // the software path, which is the pre- behaviour every other case here relies on.
+  // the software path, which is the earlier behaviour every other case here relies on.
   const parent =
     options.attached === true ? document.createElement("div") : null;
   if (parent !== null) document.body.append(parent);
@@ -485,7 +485,7 @@ function textSubject(): Readonly<{
   return Object.freeze({ snapshot: accepted, scene: resolved });
 }
 
-describe("M25-45 preview size", () => {
+describe("preview size", () => {
   it("keeps the legacy size when no picture box has been measured", () => {
     expect(computePreviewSize(1920, 1080)).toEqual({
       width: 320,
@@ -583,7 +583,7 @@ describe("M25-45 preview size", () => {
   });
 });
 
-describe("M25-45 compositor ladder", () => {
+describe("compositor ladder", () => {
   const box = { cssWidth: 744, cssHeight: 418.5, devicePixelRatio: 1 } as const;
   // A composition large enough for the caps to matter; the fixture's own 320 x 180 output is
   // already below the legacy floor, where every path produces the same surface.
@@ -1110,7 +1110,7 @@ describe("retained compositor revision binding", () => {
   });
 });
 
-describe("M25-14 visual compositor", () => {
+describe("visual compositor", () => {
   it("freezes preview and original-to-derivative geometry without a fit mode", () => {
     expect(computePreviewSize(1920, 1080)).toEqual({
       width: 320,
@@ -1169,7 +1169,7 @@ describe("M25-14 visual compositor", () => {
     expect([...original]).toEqual([255, 0, 0, 127]);
   });
 
-  //  B-64: the preview's colour adjustment is the renderer's 8-bit-plane fixed-point `eq`,
+  // B-64: the preview's colour adjustment is the renderer's 8-bit-plane fixed-point `eq`,
   // not a floating-point approximation of it. Each expectation below is
   // `semantic_conformance_expect._adjusted` evaluated on the same input and rounded -- the
   // oracle the final artifact is judged against -- and the saturation-2.0 rows are the regime
@@ -1308,16 +1308,14 @@ describe("M25-14 visual compositor", () => {
     const { canvas, context } = harness();
     const receipt = createVisualCompositor(canvas, subject.snapshot).render(
       subject.scene,
-      new Map([
-        ["clip-title", { kind: "font" as const, family: "H3-M25-14-Noto" }],
-      ]),
+      new Map([["clip-title", { kind: "font" as const, family: "H3-Noto" }]]),
       1,
     );
     expect(receipt).toMatchObject({
       status: "presented",
       renderedLayerCount: 1,
     });
-    expect(context.font).toContain('"H3-M25-14-Noto"');
+    expect(context.font).toContain('"H3-Noto"');
     expect(context.textDraws.map(({ text }) => text)).toEqual(["A", "B", "C"]);
     expect(context.textDraws[1]!.x).toBeGreaterThan(context.textDraws[0]!.x);
   });

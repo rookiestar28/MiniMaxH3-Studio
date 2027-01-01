@@ -26,7 +26,7 @@ pytestmark = pytest.mark.skipif(os.name != "nt", reason="real Windows path and h
 
 # `<root>\staging\tx.<64 hex>`: the store appends this many UTF-16 units to its root.
 _TRANSACTION_SUFFIX = len("\\staging\\tx.") + 64
-_PAYLOAD = b"m26-44-long-path-assembly-output"
+_PAYLOAD = b"long-path-assembly-output"
 
 
 def _units(path: Path) -> int:

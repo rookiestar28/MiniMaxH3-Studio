@@ -62,13 +62,13 @@ def _accepted(mask: CapabilityStatus = CapabilityStatus.SUPPORTED) -> AcceptedQu
                 row="joint_av_latent_descriptor",
                 status=CapabilityStatus.SUPPORTED,
                 reason_code="descriptor_measured_live",
-                consumer="M20-04",
+                consumer="joint-av-latent",
             ),
             QualifiedRow(
                 row="completed_boundary_resume",
                 status=CapabilityStatus.SUPPORTED,
                 reason_code="structural_resume_executes_no_bitexact_oracle",
-                consumer="M20-05",
+                consumer="boundary-resume",
             ),
             QualifiedRow(
                 row="dual_domain_av_mask",
@@ -78,7 +78,7 @@ def _accepted(mask: CapabilityStatus = CapabilityStatus.SUPPORTED) -> AcceptedQu
                     if mask is CapabilityStatus.SUPPORTED
                     else "no_native_nested_mask_constructor"
                 ),
-                consumer="M20-06",
+                consumer="av-mask",
             ),
         ),
     )

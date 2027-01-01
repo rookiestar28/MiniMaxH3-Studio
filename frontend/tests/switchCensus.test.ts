@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 // An on/off control is a switch: every native checkbox in the product source carries
-// `role="switch"`, with one exception the owner kept (OWNER-272): the checkbox that SELECTS a
+// `role="switch"`, with one exception the owner kept: the checkbox that SELECTS a
 // segment in the Production list. A selection states membership in a set, not an on/off setting.
 
 const SRC = join(process.cwd(), "src");
@@ -33,7 +33,7 @@ function checkboxes(): { file: string; element: string }[] {
   return found;
 }
 
-describe("M21-17 every on/off checkbox is a switch", () => {
+describe("every on/off checkbox is a switch", () => {
   it("finds the ten checkbox inputs of the census", () => {
     // A vacuous scan would pass the next test: pin the census size.
     expect(checkboxes()).toHaveLength(10);

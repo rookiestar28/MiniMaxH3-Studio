@@ -99,7 +99,7 @@ class CapabilityManifestTests(unittest.TestCase):
     def test_offline_canary_cli_is_deterministic_and_network_free(self) -> None:
         command = [
             sys.executable,
-            str(ROOT / "scripts" / "m10_01_host_canary.py"),
+            str(ROOT / "scripts" / "host_canary.py"),
             "--json",
         ]
         first = subprocess.run(command, check=True, capture_output=True, text=True)

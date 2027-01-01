@@ -6,7 +6,7 @@ import time
 from pathlib import Path
 
 import pytest
-from test_m23_18_input_geometry import _registry, _request
+from test_host_input_geometry import _registry, _request
 
 from comfyui_h3_context.adapters import comfyui_input_geometry as geometry
 

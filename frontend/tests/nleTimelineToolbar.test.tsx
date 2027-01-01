@@ -55,7 +55,7 @@ function subject(overrides: Record<string, unknown> = {}) {
   return { ...view, onTool };
 }
 
-describe("M25-47 timeline toolbar", () => {
+describe("timeline toolbar", () => {
   it("renders one named toolbar in one bounded row with every primary control", () => {
     const view = subject();
     const toolbar = view.getByRole("toolbar", { name: "Timeline tools" });
@@ -82,7 +82,7 @@ describe("M25-47 timeline toolbar", () => {
     expect(toolbar.querySelectorAll("*").length).toBeLessThanOrEqual(60);
   });
 
-  it("M25-62: splits the same order into an edit group and a view group with CSS-only separators", () => {
+  it("splits the same order into an edit group and a view group with CSS-only separators", () => {
     const view = subject();
     const toolbar = view.getByRole("toolbar", { name: "Timeline tools" });
     const breaks = [
@@ -105,7 +105,7 @@ describe("M25-47 timeline toolbar", () => {
     expect(toolbar.querySelectorAll("*").length).toBeLessThanOrEqual(60);
   });
 
-  it("M25-62: names each available shortcut in the tooltip and in aria-keyshortcuts", () => {
+  it("names each available shortcut in the tooltip and in aria-keyshortcuts", () => {
     const view = subject();
     const expected: Record<string, [string, string]> = {
       "history.undo": ["Ctrl+Z", "Control+Z"],
@@ -144,7 +144,7 @@ describe("M25-47 timeline toolbar", () => {
   // The toolbar's shortcut table is a display copy of `resolveTimelineShortcut`, which owns the
   // keys. Every advertised shortcut must reach that control's own action through the resolver, so
   // a changed binding fails here instead of leaving a stale tooltip and `aria-keyshortcuts`.
-  it("M25-62: every advertised shortcut resolves to its own control's action", () => {
+  it("every advertised shortcut resolves to its own control's action", () => {
     const actions: Record<string, string> = {
       "history.undo": "undo",
       "history.redo": "redo",
@@ -187,7 +187,7 @@ describe("M25-47 timeline toolbar", () => {
     expect([...seen].sort()).toEqual(Object.keys(actions).sort());
   });
 
-  it("M25-62: names the ripple shortcut when Delete becomes ripple delete", () => {
+  it("names the ripple shortcut when Delete becomes ripple delete", () => {
     const view = subject({ rippleEnabled: true });
     const button = view.container.querySelector<HTMLElement>(
       '[data-h3-nle-control="range.ripple_delete"]',

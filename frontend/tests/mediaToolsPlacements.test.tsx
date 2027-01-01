@@ -1,4 +1,4 @@
-//  AC33-03/06/07: the one Media tools card appears where import, clip preview and final
+// AC33-03/06/07: the one Media tools card appears where import, clip preview and final
 // output are blocked by the runtime, a continued preview reopens exactly once, a host without the
 // renderer offers no install, and the monitor separates "no clip" from "runtime unavailable".
 
@@ -552,7 +552,7 @@ describe("final output placement and empty timeline", () => {
   it("says the timeline has no clips instead of reporting the monitor unavailable", () => {
     const view = workspace(undefined, { clips: false });
     const empty = view.container.querySelector("[data-h3-nle-empty=timeline]");
-    //  (row #27): the empty-timeline overlay's title and hint.
+    // (row #27): the empty-timeline overlay's title and hint.
     expect(empty?.textContent).toContain("Nothing on the timeline yet");
     // The thumbnail card is the common add control in both media bins.
     expect(empty?.textContent).toMatch(/Click.*thumbnail/);

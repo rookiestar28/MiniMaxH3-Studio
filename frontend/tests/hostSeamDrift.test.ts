@@ -27,23 +27,23 @@ import rawCensus from "../../comfyui_h3_context/contracts/host_seam_census_v1.js
 import rawBaseline from "../../governance/contracts/host_seam_drift_baseline_v1.json" with { type: "json" };
 import rawFixture from "../../comfyui_h3_context/contracts/host_seam_shape_fixture_v1.json" with { type: "json" };
 import rawTransition from "../../governance/contracts/host_seam_census_transition_v1.json" with { type: "json" };
-import rawM23_18Transition from "../../governance/contracts/host_seam_census_transition_m23_18_v1.json" with { type: "json" };
-import rawM23_19Transition from "../../governance/contracts/host_seam_census_transition_m23_19_v1.json" with { type: "json" };
-import rawM23_25Transition from "../../governance/contracts/host_seam_census_transition_m23_25_v1.json" with { type: "json" };
-import rawM25_02Transition from "../../governance/contracts/host_seam_census_transition_m25_02_v1.json" with { type: "json" };
-import rawM23_24Transition from "../../governance/contracts/host_seam_census_transition_m23_24_v1.json" with { type: "json" };
-import rawM23_47Transition from "../../governance/contracts/host_seam_census_transition_m23_47_v1.json" with { type: "json" };
-import rawM23_28Transition from "../../governance/contracts/host_seam_census_transition_m23_28_v1.json" with { type: "json" };
-import rawM26_04Transition from "../../governance/contracts/host_seam_census_transition_m26_04_v1.json" with { type: "json" };
-import rawM26_03Transition from "../../governance/contracts/host_seam_census_transition_m26_03_v1.json" with { type: "json" };
-import rawM25_13Transition from "../../governance/contracts/host_seam_census_transition_m25_13_v1.json" with { type: "json" };
+import rawT02Transition from "../../governance/contracts/host_seam_census_transition_t02_v1.json" with { type: "json" };
+import rawT03Transition from "../../governance/contracts/host_seam_census_transition_t03_v1.json" with { type: "json" };
+import rawT04Transition from "../../governance/contracts/host_seam_census_transition_t04_v1.json" with { type: "json" };
+import rawT05Transition from "../../governance/contracts/host_seam_census_transition_t05_v1.json" with { type: "json" };
+import rawT06Transition from "../../governance/contracts/host_seam_census_transition_t06_v1.json" with { type: "json" };
+import rawT07Transition from "../../governance/contracts/host_seam_census_transition_t07_v1.json" with { type: "json" };
+import rawT08Transition from "../../governance/contracts/host_seam_census_transition_t08_v1.json" with { type: "json" };
+import rawT09Transition from "../../governance/contracts/host_seam_census_transition_t09_v1.json" with { type: "json" };
+import rawT10Transition from "../../governance/contracts/host_seam_census_transition_t10_v1.json" with { type: "json" };
+import rawT11Transition from "../../governance/contracts/host_seam_census_transition_t11_v1.json" with { type: "json" };
 import rawManagedQualificationTransition from "../../governance/contracts/host_seam_census_transition_managed_qualification_v1.json" with { type: "json" };
-import rawM25_16Transition from "../../governance/contracts/host_seam_census_transition_m25_16_v1.json" with { type: "json" };
-import rawM16_05Transition from "../../governance/contracts/host_seam_census_transition_m16_05_v1.json" with { type: "json" };
-import rawM25_33Transition from "../../governance/contracts/host_seam_census_transition_m25_33_v1.json" with { type: "json" };
-import rawM16_05ReleaseTransition from "../../governance/contracts/host_seam_census_transition_m16_05_release_v1.json" with { type: "json" };
-import rawM25_38Transition from "../../governance/contracts/host_seam_census_transition_m25_38_v1.json" with { type: "json" };
-import { resolveHc10PlaywrightOutput } from "../playwright.hc10.config";
+import rawT13Transition from "../../governance/contracts/host_seam_census_transition_t13_v1.json" with { type: "json" };
+import rawT14Transition from "../../governance/contracts/host_seam_census_transition_t14_v1.json" with { type: "json" };
+import rawT15Transition from "../../governance/contracts/host_seam_census_transition_t15_v1.json" with { type: "json" };
+import rawT14ReleaseTransition from "../../governance/contracts/host_seam_census_transition_t14_release_v1.json" with { type: "json" };
+import rawT17Transition from "../../governance/contracts/host_seam_census_transition_t17_v1.json" with { type: "json" };
+import { resolveDriftPlaywrightOutput } from "../playwright.host-seam-drift.config";
 import {
   assertTransportFailurePolicyClean,
   bindExactCandidateIdentity,
@@ -61,7 +61,7 @@ import type { HostSeamObservationWire } from "./support/hostSeamObservation";
 import {
   requiredEvidencePath,
   writeContentFreeEvidence,
-} from "./support/hc09CapturePolicy";
+} from "./support/hostSeamCapturePolicy";
 
 const repositoryRoot = resolve(import.meta.dirname, "../..");
 const censusBytes = readFileSync(
@@ -79,25 +79,25 @@ const fixtureBytes = readFileSync(
 const baseline: HostSeamBaselineWire = parseHostSeamBaseline(rawBaseline);
 const acceptedTransitionChain = [
   rawTransition,
-  rawM23_18Transition,
-  rawM23_19Transition,
-  rawM23_25Transition,
-  rawM25_02Transition,
-  rawM23_24Transition,
-  rawM23_47Transition,
-  rawM23_28Transition,
-  rawM26_04Transition,
-  rawM26_03Transition,
-  rawM25_13Transition,
+  rawT02Transition,
+  rawT03Transition,
+  rawT04Transition,
+  rawT05Transition,
+  rawT06Transition,
+  rawT07Transition,
+  rawT08Transition,
+  rawT09Transition,
+  rawT10Transition,
+  rawT11Transition,
   rawManagedQualificationTransition,
-  rawM25_16Transition,
-  rawM16_05Transition,
-  rawM25_33Transition,
+  rawT13Transition,
+  rawT14Transition,
+  rawT15Transition,
 ] as const;
 const currentTransitionChain = [
   ...acceptedTransitionChain,
-  rawM16_05ReleaseTransition,
-  rawM25_38Transition,
+  rawT14ReleaseTransition,
+  rawT17Transition,
   rawModalKeyboardTransition,
   rawWorkspaceStateTransition,
   rawRetainedMediaTransition,
@@ -375,14 +375,16 @@ describe("complete current compatibility chain", () => {
   );
 });
 
-describe("HC-10 host seam drift classification", () => {
+describe("host seam drift classification", () => {
   it("keeps the manual probe outside ordinary Playwright output", () => {
-    expect(resolveHc10PlaywrightOutput({})).toBe("test-results/hc10");
+    expect(resolveDriftPlaywrightOutput({})).toBe(
+      "test-results/host-seam-drift",
+    );
     expect(
-      resolveHc10PlaywrightOutput({
-        H3_CONTEXT_HC10_PLAYWRIGHT_OUTPUT: "B:/bounded/hc10",
+      resolveDriftPlaywrightOutput({
+        H3_CONTEXT_DRIFT_PLAYWRIGHT_OUTPUT: "B:/bounded/host-seam-drift",
       }),
-    ).toBe("B:/bounded/hc10");
+    ).toBe("B:/bounded/host-seam-drift");
   });
 
   it("returns explicit NOT_RUN when no host was supplied", () => {
@@ -396,7 +398,7 @@ describe("HC-10 host seam drift classification", () => {
     });
   });
 
-  it("binds the accepted HC-09 fixture and fails closed before transport on drift", () => {
+  it("binds the accepted fixture and fails closed before transport on drift", () => {
     expect(
       verifyHostSeamBaseline(
         rawBaseline,
@@ -449,22 +451,22 @@ describe("HC-10 host seam drift classification", () => {
     expect(() =>
       verifyHostSeamBaseline(rawBaseline, censusBytes, fixtureBytes, [
         { ...rawTransition, unexpected: true },
-        rawM23_18Transition,
-        rawM23_19Transition,
-        rawM23_25Transition,
-        rawM25_02Transition,
-        rawM23_24Transition,
-        rawM23_47Transition,
-        rawM23_28Transition,
-        rawM26_04Transition,
-        rawM26_03Transition,
-        rawM25_13Transition,
+        rawT02Transition,
+        rawT03Transition,
+        rawT04Transition,
+        rawT05Transition,
+        rawT06Transition,
+        rawT07Transition,
+        rawT08Transition,
+        rawT09Transition,
+        rawT10Transition,
+        rawT11Transition,
         rawManagedQualificationTransition,
-        rawM25_16Transition,
-        rawM16_05Transition,
-        rawM25_33Transition,
-        rawM16_05ReleaseTransition,
-        rawM25_38Transition,
+        rawT13Transition,
+        rawT14Transition,
+        rawT15Transition,
+        rawT14ReleaseTransition,
+        rawT17Transition,
         rawModalKeyboardTransition,
         rawWorkspaceStateTransition,
         rawRetainedMediaTransition,
@@ -555,29 +557,29 @@ describe("HC-10 host seam drift classification", () => {
         reason: "REPOSITORY_BREAKAGE",
       });
 
-    const wrongM23_18Source = {
-      ...rawM23_18Transition,
+    const wrongT02Source = {
+      ...rawT02Transition,
       source: {
-        ...rawM23_18Transition.source,
+        ...rawT02Transition.source,
         tree_parts: [
           "00000000",
-          ...rawM23_18Transition.source.tree_parts.slice(1),
+          ...rawT02Transition.source.tree_parts.slice(1),
         ],
       },
     };
-    const wrongM23_18Target = {
-      ...rawM23_18Transition,
+    const wrongT02Target = {
+      ...rawT02Transition,
       artifacts: {
-        ...rawM23_18Transition.artifacts,
+        ...rawT02Transition.artifacts,
         to_census_sha256_parts: [
           "00000000",
-          ...rawM23_18Transition.artifacts.to_census_sha256_parts.slice(1),
+          ...rawT02Transition.artifacts.to_census_sha256_parts.slice(1),
         ],
       },
     };
-    const wrongM23_18Changes = {
-      ...rawM23_18Transition,
-      changes: rawM23_18Transition.changes.map((change, index) =>
+    const wrongT02Changes = {
+      ...rawT02Transition,
+      changes: rawT02Transition.changes.map((change, index) =>
         index === 0
           ? {
               ...change,
@@ -588,9 +590,9 @@ describe("HC-10 host seam drift classification", () => {
           : change,
       ),
     };
-    const wrongM23_25Changes = {
-      ...rawM23_25Transition,
-      changes: rawM23_25Transition.changes.map((change, index) =>
+    const wrongT04Changes = {
+      ...rawT04Transition,
+      changes: rawT04Transition.changes.map((change, index) =>
         index === 0
           ? {
               ...change,
@@ -599,9 +601,9 @@ describe("HC-10 host seam drift classification", () => {
           : change,
       ),
     };
-    const wrongM25_02Changes = {
-      ...rawM25_02Transition,
-      changes: rawM25_02Transition.changes.map((change, index) =>
+    const wrongT05Changes = {
+      ...rawT05Transition,
+      changes: rawT05Transition.changes.map((change, index) =>
         index === 0
           ? {
               ...change,
@@ -612,9 +614,9 @@ describe("HC-10 host seam drift classification", () => {
           : change,
       ),
     };
-    const wrongM23_28Changes = {
-      ...rawM23_28Transition,
-      changes: rawM23_28Transition.changes.map((change, index) =>
+    const wrongT08Changes = {
+      ...rawT08Transition,
+      changes: rawT08Transition.changes.map((change, index) =>
         index === 0
           ? {
               ...change,
@@ -623,9 +625,9 @@ describe("HC-10 host seam drift classification", () => {
           : change,
       ),
     };
-    const wrongM26_04Changes = {
-      ...rawM26_04Transition,
-      changes: rawM26_04Transition.changes.map((change, index) =>
+    const wrongT09Changes = {
+      ...rawT09Transition,
+      changes: rawT09Transition.changes.map((change, index) =>
         index === 0
           ? {
               ...change,
@@ -634,19 +636,19 @@ describe("HC-10 host seam drift classification", () => {
           : change,
       ),
     };
-    const wrongM26_03Source = {
-      ...rawM26_03Transition,
+    const wrongT10Source = {
+      ...rawT10Transition,
       source: {
-        ...rawM26_03Transition.source,
+        ...rawT10Transition.source,
         tree_parts: [
           "00000000",
-          ...rawM26_03Transition.source.tree_parts.slice(1),
+          ...rawT10Transition.source.tree_parts.slice(1),
         ],
       },
     };
-    const wrongM26_03Changes = {
-      ...rawM26_03Transition,
-      changes: rawM26_03Transition.changes.map((change, index) =>
+    const wrongT10Changes = {
+      ...rawT10Transition,
+      changes: rawT10Transition.changes.map((change, index) =>
         index === 0
           ? {
               ...change,
@@ -657,37 +659,37 @@ describe("HC-10 host seam drift classification", () => {
           : change,
       ),
     };
-    const wrongM25_13Source = {
-      ...rawM25_13Transition,
+    const wrongT11Source = {
+      ...rawT11Transition,
       source: {
-        ...rawM25_13Transition.source,
+        ...rawT11Transition.source,
         tree_parts: [
           "00000000",
-          ...rawM25_13Transition.source.tree_parts.slice(1),
+          ...rawT11Transition.source.tree_parts.slice(1),
         ],
       },
     };
-    const wrongM25_13Changes = {
-      ...rawM25_13Transition,
+    const wrongT11Changes = {
+      ...rawT11Transition,
       changes: [
         {
-          ...rawM25_13Transition.changes[0],
+          ...rawT11Transition.changes[0],
           added_source_paths: ["frontend/src/host/authoringMediaPreview.ts"],
         },
       ],
     };
     for (const [reference, value] of [
-      [rawM23_18Transition, wrongM23_18Source],
-      [rawM23_18Transition, wrongM23_18Target],
-      [rawM23_18Transition, wrongM23_18Changes],
-      [rawM23_25Transition, wrongM23_25Changes],
-      [rawM25_02Transition, wrongM25_02Changes],
-      [rawM23_28Transition, wrongM23_28Changes],
-      [rawM26_04Transition, wrongM26_04Changes],
-      [rawM26_03Transition, wrongM26_03Source],
-      [rawM26_03Transition, wrongM26_03Changes],
-      [rawM25_13Transition, wrongM25_13Source],
-      [rawM25_13Transition, wrongM25_13Changes],
+      [rawT02Transition, wrongT02Source],
+      [rawT02Transition, wrongT02Target],
+      [rawT02Transition, wrongT02Changes],
+      [rawT04Transition, wrongT04Changes],
+      [rawT05Transition, wrongT05Changes],
+      [rawT08Transition, wrongT08Changes],
+      [rawT09Transition, wrongT09Changes],
+      [rawT10Transition, wrongT10Source],
+      [rawT10Transition, wrongT10Changes],
+      [rawT11Transition, wrongT11Source],
+      [rawT11Transition, wrongT11Changes],
     ] as const)
       expect(
         verifyHostSeamBaseline(
@@ -702,13 +704,13 @@ describe("HC-10 host seam drift classification", () => {
       });
   });
 
-  it("rejects a missing or malformed M25-13 compatibility transition", () => {
+  it("rejects a missing or malformed compatibility transition", () => {
     expect(
       verifyHostSeamBaseline(
         rawBaseline,
         censusBytes,
         fixtureBytes,
-        currentTransitionChain.filter((row) => row !== rawM25_13Transition),
+        currentTransitionChain.filter((row) => row !== rawT11Transition),
       ),
     ).toEqual({
       result: "DRIFTED",
@@ -717,13 +719,13 @@ describe("HC-10 host seam drift classification", () => {
     expect(() =>
       verifyHostSeamBaseline(rawBaseline, censusBytes, fixtureBytes, [
         ...acceptedTransitionChain.slice(0, -5),
-        { ...rawM25_13Transition, unexpected: true },
+        { ...rawT11Transition, unexpected: true },
         rawManagedQualificationTransition,
-        rawM25_16Transition,
-        rawM16_05Transition,
-        rawM25_33Transition,
-        rawM16_05ReleaseTransition,
-        rawM25_38Transition,
+        rawT13Transition,
+        rawT14Transition,
+        rawT15Transition,
+        rawT14ReleaseTransition,
+        rawT17Transition,
         rawModalKeyboardTransition,
         rawWorkspaceStateTransition,
         rawRetainedMediaTransition,
@@ -799,11 +801,11 @@ describe("HC-10 host seam drift classification", () => {
       verifyHostSeamBaseline(rawBaseline, censusBytes, fixtureBytes, [
         ...prior,
         { ...transition, unexpected: true },
-        rawM25_16Transition,
-        rawM16_05Transition,
-        rawM25_33Transition,
-        rawM16_05ReleaseTransition,
-        rawM25_38Transition,
+        rawT13Transition,
+        rawT14Transition,
+        rawT15Transition,
+        rawT14ReleaseTransition,
+        rawT17Transition,
         rawModalKeyboardTransition,
         rawWorkspaceStateTransition,
         rawRetainedMediaTransition,
@@ -820,11 +822,11 @@ describe("HC-10 host seam drift classification", () => {
       verifyHostSeamBaseline(rawBaseline, censusBytes, fixtureBytes, [
         ...prior,
         { ...transition, item: "UNAPPROVED" },
-        rawM25_16Transition,
-        rawM16_05Transition,
-        rawM25_33Transition,
-        rawM16_05ReleaseTransition,
-        rawM25_38Transition,
+        rawT13Transition,
+        rawT14Transition,
+        rawT15Transition,
+        rawT14ReleaseTransition,
+        rawT17Transition,
         rawModalKeyboardTransition,
         rawWorkspaceStateTransition,
         rawRetainedMediaTransition,
@@ -839,9 +841,9 @@ describe("HC-10 host seam drift classification", () => {
     ).toThrow("unsupported identity");
   });
 
-  it("requires the exact M25-16 census transition", () => {
+  it("requires the exact census transition", () => {
     const prior = acceptedTransitionChain.slice(0, -3);
-    const transition = rawM25_16Transition;
+    const transition = rawT13Transition;
     const wrongParts = (parts: readonly string[]) => [
       "00000000",
       ...parts.slice(1),
@@ -903,10 +905,10 @@ describe("HC-10 host seam drift classification", () => {
       verifyHostSeamBaseline(rawBaseline, censusBytes, fixtureBytes, [
         ...prior,
         { ...transition, unexpected: true },
-        rawM16_05Transition,
-        rawM25_33Transition,
-        rawM16_05ReleaseTransition,
-        rawM25_38Transition,
+        rawT14Transition,
+        rawT15Transition,
+        rawT14ReleaseTransition,
+        rawT17Transition,
         rawModalKeyboardTransition,
         rawWorkspaceStateTransition,
         rawRetainedMediaTransition,
@@ -923,10 +925,10 @@ describe("HC-10 host seam drift classification", () => {
       verifyHostSeamBaseline(rawBaseline, censusBytes, fixtureBytes, [
         ...prior,
         { ...transition, item: "UNAPPROVED" },
-        rawM16_05Transition,
-        rawM25_33Transition,
-        rawM16_05ReleaseTransition,
-        rawM25_38Transition,
+        rawT14Transition,
+        rawT15Transition,
+        rawT14ReleaseTransition,
+        rawT17Transition,
         rawModalKeyboardTransition,
         rawWorkspaceStateTransition,
         rawRetainedMediaTransition,
@@ -941,9 +943,9 @@ describe("HC-10 host seam drift classification", () => {
     ).toThrow("unsupported identity");
   });
 
-  it("requires the exact M16-05 census transition", () => {
+  it("requires the exact census transition", () => {
     const prior = acceptedTransitionChain.slice(0, -2);
-    const transition = rawM16_05Transition;
+    const transition = rawT14Transition;
     const wrongParts = (parts: readonly string[]) => [
       "00000000",
       ...parts.slice(1),
@@ -1007,9 +1009,9 @@ describe("HC-10 host seam drift classification", () => {
       verifyHostSeamBaseline(rawBaseline, censusBytes, fixtureBytes, [
         ...prior,
         { ...transition, unexpected: true },
-        rawM25_33Transition,
-        rawM16_05ReleaseTransition,
-        rawM25_38Transition,
+        rawT15Transition,
+        rawT14ReleaseTransition,
+        rawT17Transition,
         rawModalKeyboardTransition,
         rawWorkspaceStateTransition,
         rawRetainedMediaTransition,
@@ -1026,9 +1028,9 @@ describe("HC-10 host seam drift classification", () => {
       verifyHostSeamBaseline(rawBaseline, censusBytes, fixtureBytes, [
         ...prior,
         { ...transition, item: "UNAPPROVED" },
-        rawM25_33Transition,
-        rawM16_05ReleaseTransition,
-        rawM25_38Transition,
+        rawT15Transition,
+        rawT14ReleaseTransition,
+        rawT17Transition,
         rawModalKeyboardTransition,
         rawWorkspaceStateTransition,
         rawRetainedMediaTransition,
@@ -1043,9 +1045,9 @@ describe("HC-10 host seam drift classification", () => {
     ).toThrow("unsupported identity");
   });
 
-  it("requires the exact M25-33 census transition", () => {
+  it("requires the exact census transition", () => {
     const prior = acceptedTransitionChain.slice(0, -1);
-    const transition = rawM25_33Transition;
+    const transition = rawT15Transition;
     const wrongParts = (parts: readonly string[]) => [
       "00000000",
       ...parts.slice(1),
@@ -1107,8 +1109,8 @@ describe("HC-10 host seam drift classification", () => {
       verifyHostSeamBaseline(rawBaseline, censusBytes, fixtureBytes, [
         ...prior,
         { ...transition, unexpected: true },
-        rawM16_05ReleaseTransition,
-        rawM25_38Transition,
+        rawT14ReleaseTransition,
+        rawT17Transition,
         rawModalKeyboardTransition,
         rawWorkspaceStateTransition,
         rawRetainedMediaTransition,
@@ -1125,8 +1127,8 @@ describe("HC-10 host seam drift classification", () => {
       verifyHostSeamBaseline(rawBaseline, censusBytes, fixtureBytes, [
         ...prior,
         { ...transition, item: "UNAPPROVED" },
-        rawM16_05ReleaseTransition,
-        rawM25_38Transition,
+        rawT14ReleaseTransition,
+        rawT17Transition,
         rawModalKeyboardTransition,
         rawWorkspaceStateTransition,
         rawRetainedMediaTransition,
@@ -1141,8 +1143,8 @@ describe("HC-10 host seam drift classification", () => {
     ).toThrow("unsupported identity");
   });
 
-  it("requires the exact M16-05 release census transition", () => {
-    const transition = rawM16_05ReleaseTransition;
+  it("requires the exact release census transition", () => {
+    const transition = rawT14ReleaseTransition;
     const wrongParts = (parts: readonly string[]) => [
       "00000000",
       ...parts.slice(1),
@@ -1185,7 +1187,7 @@ describe("HC-10 host seam drift classification", () => {
       verifyHostSeamBaseline(rawBaseline, censusBytes, fixtureBytes, [
         ...acceptedTransitionChain,
         { ...transition, unexpected: true },
-        rawM25_38Transition,
+        rawT17Transition,
         rawModalKeyboardTransition,
         rawWorkspaceStateTransition,
         rawRetainedMediaTransition,
@@ -1202,7 +1204,7 @@ describe("HC-10 host seam drift classification", () => {
       verifyHostSeamBaseline(rawBaseline, censusBytes, fixtureBytes, [
         ...acceptedTransitionChain,
         { ...transition, item: "UNAPPROVED" },
-        rawM25_38Transition,
+        rawT17Transition,
         rawModalKeyboardTransition,
         rawWorkspaceStateTransition,
         rawRetainedMediaTransition,
@@ -1217,12 +1219,12 @@ describe("HC-10 host seam drift classification", () => {
     ).toThrow("unsupported identity");
   });
 
-  it("requires the exact M25-38 census transition", () => {
-    // IMPORTANT: is the first removal-shape transition registered after centralized
+  it("requires the exact census transition", () => {
+    // IMPORTANT: this stage is the first removal-shape transition registered after centralized
     // ownership, so its own `from_owner`/`to_owner` pair must stay covered here; a corrupted owner
-    // pair is exactly the shape 's fix newly admits, and only this test exercises it.
-    const prior = [...acceptedTransitionChain, rawM16_05ReleaseTransition];
-    const transition = rawM25_38Transition;
+    // pair is exactly the shape the fix newly admits, and only this test exercises it.
+    const prior = [...acceptedTransitionChain, rawT14ReleaseTransition];
+    const transition = rawT17Transition;
     const wrongParts = (parts: readonly string[]) => [
       "00000000",
       ...parts.slice(1),
@@ -1466,7 +1468,7 @@ describe("HC-10 host seam drift classification", () => {
   it("accepts only closed content-free drift evidence", () => {
     const safe = {
       schema: "h3.context.host_seam_drift_evidence.v1",
-      item: "HC-10",
+      item: "host-seam-drift",
       result: "PASS",
       reason: "MATCH",
       source: baseline.source,
@@ -1573,7 +1575,7 @@ describe("HC-10 host seam drift classification", () => {
     // IMPORTANT: clean public checkouts have no private evidence directory to inherit.
     mkdirSync(resolve(repositoryRoot, ".planning"), { recursive: true });
     const temporary = mkdtempSync(
-      resolve(repositoryRoot, ".planning", "hc10-evidence-test-"),
+      resolve(repositoryRoot, ".planning", "evidence-test-"),
     );
     try {
       const target = requiredEvidencePath(

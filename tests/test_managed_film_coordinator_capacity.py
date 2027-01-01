@@ -11,10 +11,10 @@ from typing import Any
 
 import pytest
 import test_managed_generation_publication_bridge as bridge_module
-from test_m23_15_sequence_coordinator import _action, _managed_start_resource_request
-from test_m26_03_context_materializer import _proposal
 from test_managed_generation_publication_bridge import _PublicationBridge
+from test_production_context_materializer import _proposal
 from test_production_import import _request
+from test_sequence_coordinator import _action, _managed_start_resource_request
 
 from comfyui_h3_context.adapters.comfyui_production_workspace import ProductionWorkspaceRegistry
 from comfyui_h3_context.adapters.comfyui_sequence_coordinator import ObservedVideoArtifact

@@ -1,4 +1,4 @@
-"""Source-PTS action, state, motion, camera, edit, and style contracts for.
+"""Source-PTS action, state, motion, camera, edit, and style contracts.
 
 This pure-core module consumes an ``TrackingDocument`` and records separate temporal
 claims.  It does not import optical-flow, action-recognition, style, GPU, ComfyUI, or provider

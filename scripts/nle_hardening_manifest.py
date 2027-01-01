@@ -63,8 +63,7 @@ PLAYBACK_WORKLOAD: Final = (
     "the runtime budgets"
 )
 SMOKE_WORKLOAD: Final = (
-    f"{STRESS_SPEC}::M25-16-overlay-v1-smoke five-minute decoded playback stays within the "
-    "smoke budgets"
+    f"{STRESS_SPEC}::overlay-v1-smoke five-minute decoded playback stays within the smoke budgets"
 )
 UI_WORKLOAD: Final = (
     f"{STRESS_SPEC}::UI-CONTRACT-STRESS-V1 shell workload keeps every invariant with zero "
@@ -250,7 +249,7 @@ UI_ROWS: Final[dict[str, dict[str, Any]]] = {
         "a11y": "every close reason lands on its frozen focus target",
         "recovery": "every close keeps valid drafts and releases every owner before a reopen",
     },
-    #  (one NLE): an unsupported runtime no longer falls back to a compact editor; the
+    # (one NLE): an unsupported runtime no longer falls back to a compact editor; the
     # launcher's unavailable region carries the surface status alone.
     "overlay_unavailable_status": {
         "owned_selector": '[data-h3-nle-unavailable="overlay_v1"] [data-h3-nle-status="surface"]',
@@ -457,7 +456,7 @@ MEASUREMENTS: Final = (
     ("stress.main_thread_busy_ratio", "NLE-STRESS-V1", "ratio", "<=", 0.5, PLAYBACK_WORKLOAD),
     ("stress.idle_long_task_max", "NLE-STRESS-V1", "ms", "<=", 50, PLAYBACK_WORKLOAD),
     ("stress.render_p95", "NLE-STRESS-V1", "ms", "<=", 16, PLAYBACK_WORKLOAD),
-    #  AC45-04: the whole compositor, from the render call to the frame after it. The
+    # AC45-04: the whole compositor, from the render call to the frame after it. The
     # row above is the overlay's React commit, which is a different quantity and stays where
     # it was; a larger preview is a claim about what the viewer waits for, so it is measured.
     ("stress.presentation_p95", "NLE-STRESS-V1", "ms", "<=", 50, PLAYBACK_WORKLOAD),
@@ -525,10 +524,10 @@ MEASUREMENTS: Final = (
     ("floor.remount_cycles", "NLE-STRESS-V1", "count", ">=", 25, REMOUNT_WORKLOAD),
     ("floor.edit_phase_wall", "NLE-STRESS-V1", "ms", "<=", 1_200_000, EDIT_WORKLOAD),
     # overlay-v1-smoke inherited budgets.
-    ("smoke.heap_growth", "M25-16-overlay-v1-smoke", "bytes", "<=", 128 * MIB, SMOKE_WORKLOAD),
-    ("smoke.playback_advancing", "M25-16-overlay-v1-smoke", "ms", ">=", 300_000, SMOKE_WORKLOAD),
-    ("smoke.nle_dom_nodes_max", "M25-16-overlay-v1-smoke", "count", "<=", 1500, SMOKE_WORKLOAD),
-    ("smoke.sidebar_commits_per_tick", "M25-16-overlay-v1-smoke", "count", "==", 0, SMOKE_WORKLOAD),
+    ("smoke.heap_growth", "overlay-v1-smoke", "bytes", "<=", 128 * MIB, SMOKE_WORKLOAD),
+    ("smoke.playback_advancing", "overlay-v1-smoke", "ms", ">=", 300_000, SMOKE_WORKLOAD),
+    ("smoke.nle_dom_nodes_max", "overlay-v1-smoke", "count", "<=", 1500, SMOKE_WORKLOAD),
+    ("smoke.sidebar_commits_per_tick", "overlay-v1-smoke", "count", "==", 0, SMOKE_WORKLOAD),
     # UI-CONTRACT-STRESS-V1 floors and zero effects.
     ("ui.function_switches", "UI-CONTRACT-STRESS-V1", "count", ">=", 100, UI_WORKLOAD),
     ("ui.overlay_cycles", "UI-CONTRACT-STRESS-V1", "count", ">=", 25, UI_WORKLOAD),
@@ -539,8 +538,8 @@ MEASUREMENTS: Final = (
     ("ui.navigation_effects", "UI-CONTRACT-STRESS-V1", "count", "==", 0, UI_WORKLOAD),
     ("ui.hidden_playback_or_polling", "UI-CONTRACT-STRESS-V1", "count", "==", 0, UI_WORKLOAD),
     # Accessibility thresholds.
-    ("a11y.frame_step", "M25-16-overlay-v1-smoke", "frames", "==", 1, SEEK_A11Y),
-    ("a11y.page_step", "M25-16-overlay-v1-smoke", "frames", "==", 24, SEEK_A11Y),
+    ("a11y.frame_step", "overlay-v1-smoke", "frames", "==", 1, SEEK_A11Y),
+    ("a11y.page_step", "overlay-v1-smoke", "frames", "==", 24, SEEK_A11Y),
     # Deferred audio negative evidence (plan section 6).
     ("audio.standalone_allocations", "NLE-STRESS-V1", "count", "==", 0, PLAYBACK_WORKLOAD),
     # The embedded PCM follower owns one lazy workspace context; this is a distinct quantity.
@@ -649,7 +648,7 @@ def build() -> dict[str, Any]:
             "sidebar_editor_ui_contract_sha256": sha256_of(SHELL_CONTRACT_PATH),
         },
         "fixtures": {
-            "smoke": "M25-16-overlay-v1-smoke",
+            "smoke": "overlay-v1-smoke",
             "stress": "NLE-STRESS-V1",
             "render": "NLE-STRESS-RENDER-V1",
             "ui_stress": "UI-CONTRACT-STRESS-V1",

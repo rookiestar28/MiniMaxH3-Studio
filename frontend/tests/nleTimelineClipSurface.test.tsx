@@ -1,7 +1,7 @@
 // the redesigned clip, grips, help text, empty lane, playhead layer and scroll bar as
 // NleTimeline wires them (A62-3..A62-7). jsdom has no layout and no `matchMedia`, so this is the
 // fine-pointer DOM contract; the rendered boxes and both pointer modes are proven in the browser
-// by `m25_62TimelineSurface.spec.ts`.
+// by `timelineSurface.spec.ts`.
 
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { StrictMode } from "react";
@@ -79,7 +79,7 @@ function zoomToMax(container: HTMLElement) {
 const clip = (container: HTMLElement, id: string) =>
   container.querySelector<HTMLElement>(`[data-h3-nle-clip="${id}"]`)!;
 
-describe("M25-55 persistent logical position", () => {
+describe("persistent logical position", () => {
   it("keeps single-click selection separate and seeks exactly once on an unmodified double-click", () => {
     const onSeek = vi.fn();
     const { view } = subject(["clip-0"], undefined, { onSeek });
@@ -215,7 +215,7 @@ describe("content-fit native timeline navigation", () => {
   });
 });
 
-describe("M25-62 clip label strip and accessible name (A62-5)", () => {
+describe("clip label strip and accessible name (A62-5)", () => {
   it("names a clip by display name, start-end timecodes and duration, never by id", () => {
     const { view } = subject();
     zoomToMax(view.container);
@@ -275,7 +275,7 @@ describe("M25-62 clip label strip and accessible name (A62-5)", () => {
   });
 });
 
-describe("M25-62 grips, rail and help text (A62-4)", () => {
+describe("grips, rail and help text (A62-4)", () => {
   it("puts both compact grips inside a wide selected clip, described by the hidden help", () => {
     const { view } = subject();
     zoomToMax(view.container);
@@ -343,7 +343,7 @@ describe("M25-62 grips, rail and help text (A62-4)", () => {
   });
 });
 
-describe("M25-62 timeline surface, playhead layer and scroll bar (A62-3, A62-6)", () => {
+describe("timeline surface, playhead layer and scroll bar (A62-3, A62-6)", () => {
   it("holds the ruler, the tracks and the scroll bar in one surface with the playhead layer outside the scroller", () => {
     const { view } = subject();
     const surface = view.container.querySelector<HTMLElement>(
@@ -378,7 +378,7 @@ describe("M25-62 timeline surface, playhead layer and scroll bar (A62-3, A62-6)"
   });
 });
 
-describe("M25-62 empty lane (A62-7)", () => {
+describe("empty lane (A62-7)", () => {
   it("draws the drop zone in the Main lane when tracks exist and no clip does", () => {
     const { view } = subject([], (snapshot) => ({ ...snapshot, clips: [] }));
     const zone = view.container.querySelector<HTMLElement>(

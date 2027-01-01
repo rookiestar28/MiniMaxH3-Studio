@@ -79,7 +79,7 @@ def _accepted(
                 row="joint_av_latent_descriptor",
                 status=CapabilityStatus.SUPPORTED,
                 reason_code="descriptor_measured_live",
-                consumer="M20-04",
+                consumer="joint-av-latent",
             ),
             QualifiedRow(
                 row="completed_boundary_resume",
@@ -89,7 +89,7 @@ def _accepted(
                     if resume is CapabilityStatus.SUPPORTED
                     else "requires_weight_backed_execution"
                 ),
-                consumer="M20-05",
+                consumer="boundary-resume",
             ),
         ),
     )

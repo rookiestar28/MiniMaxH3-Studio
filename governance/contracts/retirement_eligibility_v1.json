@@ -1,5 +1,5 @@
 {
-  "fingerprint": "sha256:203f562290e2e1e62ebc08780a7e59853766d7eaa69432c99baf82e3cf37f674",
+  "fingerprint": "sha256:63102adc08da1376c6df3c395b46c5be6c3fc4764a1f180d4454859491d17c7e",
   "retired": [
     {
       "contract_id": "comfyui-h3-context://contracts/base_assistant_v1.schema.json",
@@ -8,7 +8,7 @@
         "h3-context-base-assistant/1",
         "h3-context-subgraph-fixture/1"
       ],
-      "item": "M18-05",
+      "item": "contract-identity",
       "rollback_commit": "15db3061b5d1c386db46551196a6d164f114baff",
       "schema_path": "comfyui_h3_context/contracts/base_assistant_v1.schema.json",
       "surviving_authority": "comfyui_h3_context/core/base_assistant.py",
@@ -25,7 +25,7 @@
       "described_wires": [
         "h3.context.ui.projection.v1"
       ],
-      "item": "M18-05",
+      "item": "contract-identity",
       "rollback_commit": "15db3061b5d1c386db46551196a6d164f114baff",
       "schema_path": "comfyui_h3_context/contracts/ui_projection_v1.schema.json",
       "surviving_authority": "comfyui_h3_context/core/ui_projection.py",
@@ -42,7 +42,7 @@
       "described_wires": [
         "h3.context.validation.lifecycle.v1"
       ],
-      "item": "M18-05",
+      "item": "contract-identity",
       "rollback_commit": "15db3061b5d1c386db46551196a6d164f114baff",
       "schema_path": "comfyui_h3_context/contracts/validation_lifecycle_v1.schema.json",
       "surviving_authority": "comfyui_h3_context/core/validation_lifecycle.py",
@@ -59,7 +59,7 @@
       "described_wires": [
         "h3.execution.coordinator.v1"
       ],
-      "item": "M18-05",
+      "item": "contract-identity",
       "rollback_commit": "15db3061b5d1c386db46551196a6d164f114baff",
       "schema_path": "comfyui_h3_context/contracts/execution_coordinator_v1.schema.json",
       "surviving_authority": "comfyui_h3_context/core/execution_coordinator.py",
@@ -219,7 +219,7 @@
         "scripts/authoring_output_schemas.py",
         "scripts/change_lane.py",
         "scripts/derived_artifacts.py",
-        "tests/fixtures/m23_48_derived_artifact_graph_v1.json"
+        "tests/fixtures/derived_artifact_graph_v1.json"
       ],
       "reasons": [
         "states no inventoried wire's shape, so there is no redundancy to remove"
@@ -236,7 +236,7 @@
         "scripts/authoring_reference_conversion_schemas.py",
         "scripts/change_lane.py",
         "scripts/derived_artifacts.py",
-        "tests/fixtures/m23_48_derived_artifact_graph_v1.json"
+        "tests/fixtures/derived_artifact_graph_v1.json"
       ],
       "reasons": [
         "states no inventoried wire's shape, so there is no redundancy to remove"
@@ -253,7 +253,7 @@
         "scripts/authoring_reference_conversion_schemas.py",
         "scripts/change_lane.py",
         "scripts/derived_artifacts.py",
-        "tests/fixtures/m23_48_derived_artifact_graph_v1.json"
+        "tests/fixtures/derived_artifact_graph_v1.json"
       ],
       "reasons": [
         "states no inventoried wire's shape, so there is no redundancy to remove"
@@ -270,8 +270,8 @@
         "scripts/authoring_render_schemas.py",
         "scripts/change_lane.py",
         "scripts/derived_artifacts.py",
-        "tests/fixtures/m23_48_derived_artifact_graph_v1.json",
-        "tests/test_m25_authoring_render_jobs.py"
+        "tests/fixtures/derived_artifact_graph_v1.json",
+        "tests/test_authoring_render_jobs.py"
       ],
       "reasons": [
         "states no inventoried wire's shape, so there is no redundancy to remove"
@@ -288,8 +288,8 @@
         "scripts/authoring_render_schemas.py",
         "scripts/change_lane.py",
         "scripts/derived_artifacts.py",
-        "tests/fixtures/m23_48_derived_artifact_graph_v1.json",
-        "tests/test_m25_authoring_render_receipts.py"
+        "tests/fixtures/derived_artifact_graph_v1.json",
+        "tests/test_authoring_render_receipts.py"
       ],
       "reasons": [
         "states no inventoried wire's shape, so there is no redundancy to remove",
@@ -373,14 +373,14 @@
       "hidden_consumers": [
         "scripts/architecture_fitness.py",
         "tests/test_architecture_fitness.py",
-        "tests/test_m23_48_packaged_readership.py"
+        "tests/test_packaged_readership.py"
       ],
       "internal_consumers": [
         "scripts/architecture_fitness.py",
         "scripts/build_provenance.py",
         "scripts/supply_chain_manifest.py",
         "tests/test_architecture_fitness.py",
-        "tests/test_m23_48_packaged_readership.py"
+        "tests/test_packaged_readership.py"
       ],
       "reasons": [
         "1 reader outside tests and scripts would lose it",
@@ -478,14 +478,14 @@
         "scripts/architecture_fitness.py",
         "tests/test_architecture_fitness.py",
         "tests/test_contract_inventory.py",
-        "tests/test_m23_48_packaged_readership.py"
+        "tests/test_packaged_readership.py"
       ],
       "internal_consumers": [
         "scripts/architecture_fitness.py",
         "scripts/retirement_eligibility.py",
         "tests/test_architecture_fitness.py",
         "tests/test_contract_inventory.py",
-        "tests/test_m23_48_packaged_readership.py",
+        "tests/test_packaged_readership.py",
         "tests/test_retirement_eligibility.py"
       ],
       "reasons": [
@@ -515,14 +515,14 @@
       "hidden_consumers": [
         "scripts/architecture_fitness.py",
         "tests/test_architecture_fitness.py",
-        "tests/test_m23_48_packaged_readership.py"
+        "tests/test_packaged_readership.py"
       ],
       "internal_consumers": [
         "scripts/architecture_fitness.py",
         "scripts/governance/relocate_packaged_artifacts.py",
         "tests/test_architecture_fitness.py",
         "tests/test_cross_language_surface.py",
-        "tests/test_m23_48_packaged_readership.py"
+        "tests/test_packaged_readership.py"
       ],
       "reasons": [
         "states no inventoried wire's shape, so there is no redundancy to remove"
@@ -639,9 +639,9 @@
       "external_consumers": [],
       "hidden_consumers": [],
       "internal_consumers": [
-        "scripts/m14_05_fixed_h3_fixture.py",
-        "scripts/m16_02_reconstruction_regression.py",
-        "tests/fixtures/m16_02_reconstruction_regression.json",
+        "scripts/fixed_h3_fixture.py",
+        "scripts/reconstruction_regression.py",
+        "tests/fixtures/reconstruction_regression.json",
         "tests/test_fixed_h3_generation.py"
       ],
       "reasons": [
@@ -755,12 +755,12 @@
       "described_wires": [],
       "external_consumers": [],
       "hidden_consumers": [
-        "tests/test_m23_48_packaged_readership.py"
+        "tests/test_packaged_readership.py"
       ],
       "internal_consumers": [
         "scripts/governance/relocate_packaged_artifacts.py",
-        "tests/test_hc_09_host_seam_contract.py",
-        "tests/test_m23_48_packaged_readership.py"
+        "tests/test_host_seam_contract.py",
+        "tests/test_packaged_readership.py"
       ],
       "reasons": [
         "states no inventoried wire's shape, so there is no redundancy to remove"
@@ -773,11 +773,11 @@
       "described_wires": [],
       "external_consumers": [],
       "hidden_consumers": [
-        "tests/test_m23_48_packaged_readership.py"
+        "tests/test_packaged_readership.py"
       ],
       "internal_consumers": [
-        "tests/test_hc_09_host_seam_contract.py",
-        "tests/test_m23_48_packaged_readership.py"
+        "tests/test_host_seam_contract.py",
+        "tests/test_packaged_readership.py"
       ],
       "reasons": [
         "states no inventoried wire's shape, so there is no redundancy to remove"
@@ -795,7 +795,7 @@
       "external_consumers": [],
       "hidden_consumers": [],
       "internal_consumers": [
-        "scripts/m14_06_human_review_fixture.py",
+        "scripts/human_review_fixture.py",
         "tests/test_human_review.py"
       ],
       "reasons": [
@@ -849,20 +849,6 @@
       ],
       "schema_path": "governance/contracts/local_qualification_v1.schema.json",
       "verdict": "eligible_with_consumers"
-    },
-    {
-      "contract_id": "comfyui-h3-context://contracts/m19_closeout_v1.schema.json",
-      "described_wires": [],
-      "external_consumers": [],
-      "hidden_consumers": [],
-      "internal_consumers": [
-        "tests/test_m19_closeout.py"
-      ],
-      "reasons": [
-        "states no inventoried wire's shape, so there is no redundancy to remove"
-      ],
-      "schema_path": "governance/contracts/m19_closeout_v1.schema.json",
-      "verdict": "no_redundancy"
     },
     {
       "contract_id": "comfyui-h3-context://contracts/managed_run_stategraph_v1.schema.json",
@@ -931,6 +917,20 @@
       "verdict": "blocked"
     },
     {
+      "contract_id": "comfyui-h3-context://contracts/modularity_closeout_v1.schema.json",
+      "described_wires": [],
+      "external_consumers": [],
+      "hidden_consumers": [],
+      "internal_consumers": [
+        "tests/test_modularity_closeout.py"
+      ],
+      "reasons": [
+        "states no inventoried wire's shape, so there is no redundancy to remove"
+      ],
+      "schema_path": "governance/contracts/modularity_closeout_v1.schema.json",
+      "verdict": "no_redundancy"
+    },
+    {
       "contract_id": "comfyui-h3-context://contracts/native_mode_matrix_v1.schema.json",
       "described_wires": [
         "h3.native_mode_matrix.v1"
@@ -955,7 +955,7 @@
       "external_consumers": [],
       "hidden_consumers": [],
       "internal_consumers": [
-        "tests/test_m25_16_control_coverage.py"
+        "tests/test_authoring_control_coverage.py"
       ],
       "reasons": [
         "states no inventoried wire's shape, so there is no redundancy to remove",
@@ -970,7 +970,7 @@
       "external_consumers": [],
       "hidden_consumers": [],
       "internal_consumers": [
-        "tests/test_m25_21_hardening_coverage.py"
+        "tests/test_nle_hardening_coverage.py"
       ],
       "reasons": [
         "states no inventoried wire's shape, so there is no redundancy to remove",
@@ -985,7 +985,7 @@
       "external_consumers": [],
       "hidden_consumers": [],
       "internal_consumers": [
-        "tests/test_m25_render_conformance.py"
+        "tests/test_render_conformance.py"
       ],
       "reasons": [
         "states no inventoried wire's shape, so there is no redundancy to remove",
@@ -1175,7 +1175,7 @@
       "external_consumers": [],
       "hidden_consumers": [],
       "internal_consumers": [
-        "tests/test_m24_05_authority_migration.py"
+        "tests/test_prompt_authority_migration.py"
       ],
       "reasons": [
         "1 repository-internal reader would lose its validation evidence"
@@ -1252,7 +1252,7 @@
       "external_consumers": [],
       "hidden_consumers": [],
       "internal_consumers": [
-        "tests/test_m24_05_authority_migration.py"
+        "tests/test_prompt_authority_migration.py"
       ],
       "reasons": [
         "states no inventoried wire's shape, so there is no redundancy to remove"
@@ -1330,7 +1330,7 @@
       "external_consumers": [],
       "hidden_consumers": [],
       "internal_consumers": [
-        "tests/test_m24_05_authority_migration.py",
+        "tests/test_prompt_authority_migration.py",
         "tests/test_source_profiled_prompt.py"
       ],
       "reasons": [
@@ -1345,7 +1345,7 @@
       "external_consumers": [],
       "hidden_consumers": [],
       "internal_consumers": [
-        "tests/test_m16_01_source_requalification.py"
+        "tests/test_source_requalification.py"
       ],
       "reasons": [
         "states no inventoried wire's shape, so there is no redundancy to remove"
@@ -1396,7 +1396,7 @@
       "external_consumers": [],
       "hidden_consumers": [],
       "internal_consumers": [
-        "tests/test_m24_05_authority_migration.py"
+        "tests/test_prompt_authority_migration.py"
       ],
       "reasons": [
         "1 repository-internal reader would lose its validation evidence"
@@ -1592,7 +1592,7 @@
         "tests/test_contract_inventory.py"
       ],
       "internal_consumers": [
-        "scripts/m14_07_training_authorization_fixture.py",
+        "scripts/training_authorization_fixture.py",
         "tests/test_contract_inventory.py",
         "tests/test_training_authorization.py"
       ],
@@ -1612,9 +1612,9 @@
       "external_consumers": [],
       "hidden_consumers": [],
       "internal_consumers": [
-        "scripts/m16_02_reconstruction_regression.py",
+        "scripts/reconstruction_regression.py",
         "scripts/validate_comfy_registry_metadata.py",
-        "tests/fixtures/m16_02_reconstruction_regression.json",
+        "tests/fixtures/reconstruction_regression.json",
         "tests/test_capability_manifest.py",
         "tests/test_comfy_registry_metadata.py"
       ],
@@ -1650,14 +1650,14 @@
         "governance/contracts/supply_chain_v1.json"
       ],
       "hidden_consumers": [
-        "tests/test_m23_48_packaged_readership.py"
+        "tests/test_packaged_readership.py"
       ],
       "internal_consumers": [
         "scripts/governance/relocate_packaged_artifacts.py",
         "scripts/supply_chain_manifest.py",
         "scripts/validate_comfy_registry_metadata.py",
         "tests/test_installation_profiles.py",
-        "tests/test_m23_48_packaged_readership.py"
+        "tests/test_packaged_readership.py"
       ],
       "reasons": [
         "1 reader outside tests and scripts would lose it",
@@ -1673,7 +1673,7 @@
       "external_consumers": [],
       "hidden_consumers": [],
       "internal_consumers": [
-        "tests/test_m16_02_reconstruction_regression.py"
+        "tests/test_reconstruction_regression.py"
       ],
       "reasons": [
         "states no inventoried wire's shape, so there is no redundancy to remove"
@@ -1746,8 +1746,8 @@
       ],
       "hidden_consumers": [],
       "internal_consumers": [
-        "scripts/m22_16_compatibility_matrix.py",
-        "tests/test_m22_16_compatibility_closeout.py"
+        "scripts/compatibility_matrix.py",
+        "tests/test_assisted_compatibility_matrix.py"
       ],
       "reasons": [
         "1 reader outside tests and scripts would lose it",
@@ -1990,7 +1990,7 @@
       "external_consumers": [],
       "hidden_consumers": [],
       "internal_consumers": [
-        "scripts/m14_08_fidelity_scorecard_fixture.py",
+        "scripts/fidelity_scorecard_fixture.py",
         "tests/test_fidelity_scorecard.py"
       ],
       "reasons": [
@@ -2023,8 +2023,8 @@
       ],
       "hidden_consumers": [],
       "internal_consumers": [
-        "tests/test_m21_01_prompt_fidelity.py",
-        "tests/test_m24_05_readiness_ownership.py"
+        "tests/test_prompt_fidelity.py",
+        "tests/test_readiness_ownership.py"
       ],
       "reasons": [
         "1 reader outside tests and scripts would lose it",
@@ -2108,7 +2108,7 @@
       "external_consumers": [],
       "hidden_consumers": [],
       "internal_consumers": [
-        "tests/test_m21_03_sidebar_diagnostic_parameters.py",
+        "tests/test_sidebar_diagnostic_parameters.py",
         "tests/test_sidebar_workspace.py"
       ],
       "reasons": [

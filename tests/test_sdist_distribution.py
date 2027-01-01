@@ -23,10 +23,10 @@ REVIEWED_INPUTS = (
     "frontend/tests/e2e/helpers/nleSemanticBrowserStageGatherer.d.mts",
     "frontend/tests/e2e/helpers/nleSemanticBrowserStageGatherer.mjs",
     "frontend/tests/fixtures/generic_media/still-32.png",
-    "frontend/tests/fixtures/m25_20_semantic_media/img-overlay-hd.png",
-    "frontend/tests/fixtures/m25_20_semantic_media/img-overlay.png",
-    "frontend/tests/fixtures/m25_56_audio_observer_fake.py",
-    "tests/fixtures/m14_03_semantic_graph_comparator.json.gz",
+    "frontend/tests/fixtures/semantic_media/img-overlay-hd.png",
+    "frontend/tests/fixtures/semantic_media/img-overlay.png",
+    "frontend/tests/fixtures/audio_observer_fake.py",
+    "tests/fixtures/semantic_graph_comparator.json.gz",
 )
 
 

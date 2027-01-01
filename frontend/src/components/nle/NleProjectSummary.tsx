@@ -1,4 +1,4 @@
-//  (one NLE): the `clip_editor` tab's read-only project summary under the launcher. The
+// (one NLE): the `clip_editor` tab's read-only project summary under the launcher. The
 // compact sidebar editor it replaces was also the only home of the Authoring workspace's lifecycle
 // actions, so they live here: start from the current Context, refresh, and a labelled two-step
 // release. Nothing here edits the timeline; editing happens in the full editor only.

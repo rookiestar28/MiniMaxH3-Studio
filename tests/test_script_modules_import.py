@@ -1,6 +1,6 @@
 """Every module under `scripts/` can still be imported.
 
-B-M2545-21: `scripts/nle_stress_render_companion.py` imported a name the render stage had stopped
+`scripts/nle_stress_render_companion.py` imported a name the render stage had stopped
 exporting, so the module raised `ImportError` before its first statement ran. Nothing noticed,
 because nothing imports it except the stress lane, and the stress lane runs late -- after a
 measurement run has been set up. A consumer of a removed name is invisible to every test that does
@@ -10,7 +10,7 @@ This is the cheapest complete guard: import all of them. It catches what `mypy` 
 as what it can -- a circular import, a module-level file read whose fixture moved, a package that
 stopped being installed.
 
-The import runs in a subprocess. `scripts/_service_loopback.py` exists to install a
+The import runs in a subprocess. `scripts/service_loopback.py` exists to install a
 `sys.audit` hook, and an audit hook cannot be removed once installed; importing the whole tree
 inside the shared pytest process would be one refactor away from installing one there for every
 later test.
@@ -36,7 +36,7 @@ REFUSES_TO_IMPORT: Final[dict[str, str]] = {
     # Asserts the supplied ComfyUI host root at import (`comfy_api/latest` under the working
     # directory) because it is only ever run from inside one, and refusing early is what keeps it
     # from being run against this repository by mistake.
-    "m17_10_supported_host_smoke": "supplied_host_root_missing",
+    "supported_host_smoke": "supplied_host_root_missing",
 }
 
 PROBE: Final = """

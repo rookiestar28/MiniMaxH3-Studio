@@ -1,4 +1,4 @@
-"""Pure contracts and builders for atomic M26 Production proposal import.
+"""Pure contracts and builders for atomic Production proposal import.
 
 The durable public projection is content-free. Exact proposal text remains only in the typed,
 process-local authority, and every segment declaration is derived from a canonical validated
@@ -1017,7 +1017,7 @@ def _derive_segment_context_materialization_receipt(
         or wiring.native_length_frames != duration.frame_count
         or wiring.task_mode is not segment.task_mode
         or reference_ids != segment.asset_ids
-        # CRITICAL: asset IDs alone are not the M26 task authority. REF2VA accepts several image
+        # CRITICAL: asset IDs alone are not the task authority. REF2VA accepts several image
         # roles, so a swapped role set can still produce valid native wiring while changing the
         # user-approved semantic assignment.
         or actual_asset_roles != expected_asset_roles

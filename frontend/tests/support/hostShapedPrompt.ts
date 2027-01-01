@@ -4,7 +4,7 @@ import {
 } from "../../src/host/templateGraphTopology";
 
 /**
- * A prompt shaped like the one the host compiles from a template workflow (, gate A7 qualification).
+ * A prompt shaped like the one the host compiles from a template workflow (gate A7 qualification).
  *
  * This is the repository's own model of the host's flatten, not the host's: it exists so the supplied-host
  * reader of a queued prompt is run, before any window, over a graph with the real templates' subgraph

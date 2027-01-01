@@ -169,12 +169,12 @@ export function useNleTimelineRoll({
       originClientX: 0,
     });
   };
-  //  (R7): the rail shows where the inline grips cannot -- below 24 px under a fine
+  // (R7): the rail shows where the inline grips cannot -- below 24 px under a fine
   // pointer, below 144 px under a coarse one.
   // IMPORTANT: from the committed width, not the live draft that narrows the inline grips. While
   // a pointer holds a grip the rail's controls cannot be used, and a rail tied to the draft would
   // mount and unmount a layout row each time the drag crossed the threshold. It follows the
-  // commit ( self-review).
+  // commit (self-review).
   return {
     rollDraft,
     setRollDraft,

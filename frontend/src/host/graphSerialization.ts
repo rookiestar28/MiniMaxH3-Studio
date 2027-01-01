@@ -119,7 +119,7 @@ export const requiredTypes = [
 /**
  * The nodes whose inputs this repository is answerable for.
  *
- *  D11/D13: a canvas may now be an official generation template, or a
+ * D11/D13: a canvas may now be an official generation template, or a
  * graph the user built themselves, with the H3 context pipeline spliced into it.
  * In that world the surrounding graph is not this repository's to validate, but
  * what feeds the context chain still is -- and so is the one edge that carries

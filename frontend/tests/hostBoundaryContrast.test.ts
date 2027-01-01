@@ -57,7 +57,7 @@ const field: ControlSample = {
 const judge = (...controls: ControlSample[]) =>
   judgeBoundaries({ section, controls }).failures;
 
-describe("the supplied-host contrast judgement (planner ruling REPLY-2197)", () => {
+describe("the supplied-host contrast judgement", () => {
   it("accepts the raised drop-down, the lifted card and a visible field edge", () => {
     expect(judge(select, field)).toEqual([]);
   });

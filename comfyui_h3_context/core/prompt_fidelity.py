@@ -188,7 +188,7 @@ class PromptFidelityDiagnosticId(str, Enum):
     INTERNAL_VOCABULARY_PRESENT = "fidelity.internal_vocabulary.present"
     CONSTRAINT_EXCLUDED_SOURCE_TRAIT = "fidelity.constraint.excluded_source_trait"
     CONSTRAINT_NEGATED_TECHNIQUE_USED = "fidelity.constraint.negated_technique_used"
-    # . These are guide-readiness findings: the prompt is a valid, runnable draft, but the
+    # These are guide-readiness findings: the prompt is a valid, runnable draft, but the
     # typed plan does not own enough for an official conformance claim. They are warnings on
     # purpose -- an error would refuse a canvas for how the user chose to author it.
     SOUNDSCAPE_UNSPECIFIED = "fidelity.soundscape.unspecified"

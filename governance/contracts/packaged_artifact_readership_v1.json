@@ -7,7 +7,7 @@
       "readers": [
         "scripts/governance/relocate_packaged_artifacts.py",
         "scripts/nle_semantic_conformance.py",
-        "tests/test_m23_55_relocation.py",
+        "tests/test_packaged_artifact_relocation.py",
         "tests/test_renderer_qualification_subjects.py"
       ],
       "readership": "tooling_or_evidence_only"
@@ -18,7 +18,7 @@
       "readers": [
         "comfyui_h3_context/adapters/authoring_renderer_qualification.py",
         "scripts/render_qualification/install.py",
-        "tests/test_m23_48_packaged_readership.py",
+        "tests/test_packaged_readership.py",
         "tests/test_renderer_qualification_subjects.py"
       ],
       "readership": "runtime_read"
@@ -36,11 +36,11 @@
         "scripts/derived_artifacts.py",
         "scripts/frontend_build_report.py",
         "scripts/supply_chain_manifest.py",
-        "tests/fixtures/m23_48_derived_artifact_graph_v1.json",
+        "tests/fixtures/derived_artifact_graph_v1.json",
         "tests/test_architecture_fitness.py",
         "tests/test_build_provenance.py",
-        "tests/test_m23_48_derived_artifacts.py",
-        "tests/test_m23_48_packaged_readership.py",
+        "tests/test_derived_artifacts.py",
+        "tests/test_packaged_readership.py",
         "tests/test_tooling_contract.py"
       ],
       "readership": "runtime_read"
@@ -57,15 +57,15 @@
         "scripts/contract_inventory.py",
         "scripts/derived_artifacts.py",
         "scripts/fingerprint_domain.py",
-        "scripts/m19_closeout.py",
+        "scripts/modularity_closeout.py",
         "scripts/tooling_retirement.py",
-        "tests/fixtures/m23_48_derived_artifact_graph_v1.json",
+        "tests/fixtures/derived_artifact_graph_v1.json",
         "tests/test_architecture_fitness.py",
         "tests/test_closeout_matrix.py",
         "tests/test_contract_inventory.py",
+        "tests/test_derived_artifacts.py",
         "tests/test_fingerprint_domain.py",
-        "tests/test_m23_48_derived_artifacts.py",
-        "tests/test_m23_48_packaged_readership.py"
+        "tests/test_packaged_readership.py"
       ],
       "readership": "runtime_read"
     },
@@ -79,12 +79,12 @@
         "scripts/change_lane.py",
         "scripts/cross_language_surface.py",
         "scripts/derived_artifacts.py",
-        "tests/fixtures/m23_48_derived_artifact_graph_v1.json",
+        "tests/fixtures/derived_artifact_graph_v1.json",
         "tests/test_architecture_fitness.py",
+        "tests/test_clip_audio_contract.py",
         "tests/test_cross_language_surface.py",
-        "tests/test_m23_48_derived_artifacts.py",
-        "tests/test_m23_48_packaged_readership.py",
-        "tests/test_m25_77_clip_audio_contract.py"
+        "tests/test_derived_artifacts.py",
+        "tests/test_packaged_readership.py"
       ],
       "readership": "frontend_source_read"
     },
@@ -93,24 +93,24 @@
       "path": "comfyui_h3_context/contracts/host_seam_census_v1.json",
       "readers": [
         "frontend/src/host/hostSeamContract.ts",
-        "frontend/tests/e2e/journeys/hostSeams/hc09HostSeamCapture.spec.ts",
-        "frontend/tests/e2e/journeys/hostSeams/hc10HostSeamDrift.spec.ts",
+        "frontend/tests/e2e/journeys/hostSeams/hostSeamCapture.spec.ts",
+        "frontend/tests/e2e/journeys/hostSeams/hostSeamDrift.spec.ts",
         "frontend/tests/hostSeamDrift.test.ts",
         "frontend/tests/hostSeamObservation.test.ts",
         "scripts/derived_artifacts.py",
         "scripts/governance/relocate_packaged_artifacts.py",
-        "scripts/hc_09_host_seam_census.py",
-        "scripts/hc_09_host_seam_fixture.py",
-        "scripts/hc_09_host_seam_test_double.py",
+        "scripts/host_seam_census.py",
+        "scripts/host_seam_fixture.py",
+        "scripts/host_seam_test_double.py",
         "scripts/packaged_artifact_readership.py",
         "scripts/supply_chain_manifest.py",
-        "tests/test_hc_09_host_seam_census.py",
-        "tests/test_hc_09_host_seam_contract.py",
-        "tests/test_hc_09_host_seam_fixture.py",
-        "tests/test_hc_09_host_seam_probe_policy.py",
-        "tests/test_m23_48_derived_artifacts.py",
-        "tests/test_m23_48_packaged_readership.py",
-        "tests/test_m23_55_relocation.py",
+        "tests/test_derived_artifacts.py",
+        "tests/test_host_seam_census.py",
+        "tests/test_host_seam_contract.py",
+        "tests/test_host_seam_fixture.py",
+        "tests/test_host_seam_probe_policy.py",
+        "tests/test_packaged_artifact_relocation.py",
+        "tests/test_packaged_readership.py",
         "tests/test_supply_chain_manifest.py"
       ],
       "readership": "frontend_source_read"
@@ -120,19 +120,19 @@
       "path": "comfyui_h3_context/contracts/host_seam_shape_fixture_v1.json",
       "readers": [
         "frontend/src/host/hostSeamContract.ts",
-        "frontend/tests/e2e/journeys/hostSeams/hc09HostSeamCapture.spec.ts",
-        "frontend/tests/e2e/journeys/hostSeams/hc10HostSeamDrift.spec.ts",
+        "frontend/tests/e2e/journeys/hostSeams/hostSeamCapture.spec.ts",
+        "frontend/tests/e2e/journeys/hostSeams/hostSeamDrift.spec.ts",
         "frontend/tests/hostSeamDrift.test.ts",
         "frontend/tests/hostSeamObservation.test.ts",
-        "scripts/hc_09_host_seam_census.py",
-        "scripts/hc_09_host_seam_fixture.py",
-        "scripts/hc_09_host_seam_test_double.py",
-        "scripts/m22_16_compatibility_matrix.py",
+        "scripts/compatibility_matrix.py",
+        "scripts/host_seam_census.py",
+        "scripts/host_seam_fixture.py",
+        "scripts/host_seam_test_double.py",
         "scripts/supply_chain_manifest.py",
-        "tests/test_hc_09_host_seam_contract.py",
-        "tests/test_hc_09_host_seam_fixture.py",
-        "tests/test_hc_09_host_seam_test_double.py",
-        "tests/test_m23_48_packaged_readership.py",
+        "tests/test_host_seam_contract.py",
+        "tests/test_host_seam_double.py",
+        "tests/test_host_seam_fixture.py",
+        "tests/test_packaged_readership.py",
         "tests/test_supply_chain_manifest.py",
         "tests/test_tooling_contract.py"
       ],
@@ -148,7 +148,7 @@
         "scripts/release_push_guard.py",
         "scripts/supply_chain_manifest.py",
         "tests/test_installation_profiles.py",
-        "tests/test_m23_48_packaged_readership.py",
+        "tests/test_packaged_readership.py",
         "tests/test_release_push_guard.py"
       ],
       "readership": "runtime_read"
@@ -160,11 +160,11 @@
         "comfyui_h3_context/adapters/comfyui_generation_profile.py",
         "frontend/src/host/officialAssetResolution.ts",
         "frontend/tests/e2e/host/candidate.ts",
-        "frontend/tests/m17_29OfficialAssetResolution.test.ts",
+        "frontend/tests/officialAssetResolution.test.ts",
         "frontend/tests/officialAssetVariants.test.ts",
         "scripts/supply_chain_manifest.py",
         "tests/test_generation_profile_adapter.py",
-        "tests/test_m23_48_packaged_readership.py",
+        "tests/test_packaged_readership.py",
         "tests/test_supply_chain_manifest.py"
       ],
       "readership": "frontend_source_read"
@@ -175,10 +175,10 @@
       "readers": [
         "comfyui_h3_context/core/prompt_model_provider.py",
         "comfyui_h3_context/core/remote_provider_policy.py",
-        "scripts/m16_02_reconstruction_regression.py",
-        "tests/fixtures/m16_02_reconstruction_regression.json",
+        "scripts/reconstruction_regression.py",
+        "tests/fixtures/reconstruction_regression.json",
         "tests/historical_prompt_model_fixtures.py",
-        "tests/test_m23_48_packaged_readership.py",
+        "tests/test_packaged_readership.py",
         "tests/test_tooling_contract.py"
       ],
       "readership": "runtime_read"
@@ -189,7 +189,7 @@
       "readers": [
         "comfyui_h3_context/core/prompt_model_provider.py",
         "frontend/tests/e2e/journeys/host/optionalAuthoring.spec.ts",
-        "tests/test_m23_48_packaged_readership.py",
+        "tests/test_packaged_readership.py",
         "tests/test_product_completeness.py"
       ],
       "readership": "runtime_read"
@@ -199,7 +199,7 @@
       "path": "comfyui_h3_context/contracts/semantic_provider_profiles_v1.json",
       "readers": [
         "comfyui_h3_context/core/semantic_proposal_producer.py",
-        "tests/test_m23_48_packaged_readership.py"
+        "tests/test_packaged_readership.py"
       ],
       "readership": "runtime_read"
     },
@@ -208,7 +208,7 @@
       "path": "comfyui_h3_context/contracts/semantic_provider_profiles_v2.json",
       "readers": [
         "comfyui_h3_context/core/semantic_proposal_producer.py",
-        "tests/test_m23_48_packaged_readership.py"
+        "tests/test_packaged_readership.py"
       ],
       "readership": "runtime_read"
     },

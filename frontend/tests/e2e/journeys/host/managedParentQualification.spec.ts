@@ -6,7 +6,7 @@ import { observeOwnedGraph } from "../../../../src/host/ownedGraphIdentity";
 import { NORMAL_STEPS_DEFAULT } from "../../../../src/host/fastGenerationSettings";
 import { MANAGED_SEQUENCE_REATTACH_STORAGE_KEY } from "../../../../src/host/managedSequenceClient";
 import { diffGraphSurroundings } from "../../../support/surroundingsDiff";
-import { normalizeM2508HostApiPath } from "../../host/m25_08RequestClassification";
+import { normalizeHostApiPath } from "../../host/requestClassification";
 import {
   assertCandidateBundleInjection,
   candidateBundleResourceUrl,
@@ -16,7 +16,7 @@ import {
   hostUrl,
   supportedHostQueueCounts,
   openH3AppModeTab,
-  m23TerminalWaitingArtifactLocator,
+  terminalWaitingArtifactLocator,
   waitForH3Registration,
 } from "../../host/environment";
 
@@ -36,7 +36,7 @@ async function qualifyParentChildren(
   page.on("response", (response) => {
     if (
       response.status() < 400 ||
-      normalizeM2508HostApiPath(new URL(response.url()).pathname) !==
+      normalizeHostApiPath(new URL(response.url()).pathname) !==
         "/h3-context/v1/managed-sequences"
     )
       return;
@@ -44,7 +44,7 @@ async function qualifyParentChildren(
       response
         .json()
         .then((body) => {
-          console.info("m26_04_managed_refusal", {
+          console.info("managed_refusal", {
             status: response.status(),
             code:
               typeof body.error === "string" &&
@@ -54,7 +54,7 @@ async function qualifyParentChildren(
           });
         })
         .catch(() => {
-          console.info("m26_04_managed_refusal", {
+          console.info("managed_refusal", {
             status: response.status(),
             code: "body_unavailable",
           });
@@ -64,7 +64,7 @@ async function qualifyParentChildren(
   page.on("request", (request) => {
     // CRITICAL: ComfyUI's public API client may prefix /api; count both route forms.
     // Exact unprefixed matching would report zero effects after real child submission.
-    const pathname = normalizeM2508HostApiPath(new URL(request.url()).pathname);
+    const pathname = normalizeHostApiPath(new URL(request.url()).pathname);
     if (request.method() === "GET" && pathname.startsWith("/history/"))
       historyReads.push(pathname);
     if (
@@ -250,7 +250,7 @@ async function qualifyParentChildren(
           }),
         );
       },
-      { promptId, sink, locator: m23TerminalWaitingArtifactLocator! },
+      { promptId, sink, locator: terminalWaitingArtifactLocator! },
     );
     await page.evaluate(async () =>
       (
@@ -326,7 +326,7 @@ async function qualifyParentChildren(
     ).fingerprint;
     if (fingerprint !== binding.owned_projection_fingerprint) {
       console.info(
-        "m26_04_owned_observation_diagnostic",
+        "owned_observation_diagnostic",
         JSON.stringify({
           anchorFound: observed.graph.nodes.some(
             (node: any) => String(node.id) === observed.reference.anchorNodeId,
@@ -364,7 +364,7 @@ async function qualifyParentChildren(
         },
       });
       expect(surroundings.counts.owned).toBe(0);
-      console.log("M26_04_SURROUNDINGS=" + JSON.stringify(surroundings));
+      console.log("SURROUNDINGS=" + JSON.stringify(surroundings));
     }
     ownedSnapshots.set(index, observed);
     expect(page.context().pages()).toHaveLength(browserTabs);
@@ -380,7 +380,7 @@ async function qualifyParentChildren(
       await state.module.managedProductionSession.start(intent, state.bindings);
     }, prepared.intent);
     const started = await snapshot();
-    console.info("m26_04_parent_started", {
+    console.info("parent_started", {
       parentState: started.parentState,
       failure: started.failure,
       attached: started.attached,
@@ -508,7 +508,7 @@ async function qualifyParentChildren(
         (entry: any) => entry.stage,
       ),
     );
-    console.info("m26_04_parent_delivered", {
+    console.info("parent_delivered", {
       parentState: delivered.parentState,
       attached: delivered.attached,
       failure: delivered.failure,
@@ -535,7 +535,7 @@ async function qualifyParentChildren(
       first.written_owned_projection_fingerprint,
     );
     console.log(
-      "M26_04_PARENT_B1=" +
+      "PARENT_B1=" +
         JSON.stringify({
           children: 2,
           ownedCanvasWriteCommits: submissions.length,
@@ -599,7 +599,7 @@ for (const runChildren of [false, true]) {
         candidateBackendMode !== "exact"
       )
         throw new Error("an exact supplied-host candidate is required");
-      if (runChildren && m23TerminalWaitingArtifactLocator === null)
+      if (runChildren && terminalWaitingArtifactLocator === null)
         throw new Error(
           "the authorized content-free artifact fixture is required",
         );
@@ -611,8 +611,7 @@ for (const runChildren of [false, true]) {
       page.on("request", (request) => {
         if (
           request.method() === "POST" &&
-          normalizeM2508HostApiPath(new URL(request.url()).pathname) ===
-            "/prompt"
+          normalizeHostApiPath(new URL(request.url()).pathname) === "/prompt"
         )
           queueCalls++;
       });
@@ -837,7 +836,7 @@ for (const runChildren of [false, true]) {
       });
       expect(queueCalls - before).toBe(0);
       expect(before).toBe(1);
-      console.log(`M26_04_PARENT_PRECONDITION=${JSON.stringify(receipt)}`);
+      console.log(`PARENT_PRECONDITION=${JSON.stringify(receipt)}`);
     },
   );
 }

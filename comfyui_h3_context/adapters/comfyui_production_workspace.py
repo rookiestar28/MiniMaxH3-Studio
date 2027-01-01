@@ -1675,7 +1675,7 @@ def _validate_accepted_authorities(
                 item.fingerprint for item in boundaries
             ):
                 raise ProductionWorkbenchError("accepted_authority_mismatch", 422)
-        # IMPORTANT: M26's embedded legacy executor consumes cropped derived receipts and
+        # IMPORTANT: the embedded legacy executor consumes cropped derived receipts and
         # synthetic cut receipts. Comparing it to the original artifact/continuity identities
         # rejects every valid assembly publication even though the outer authority retains them.
         elif (
@@ -2535,7 +2535,7 @@ class ProductionWorkspaceRegistry:
         expected_sequence_state_fingerprint: str,
         release_live_sequence: Callable[[], None],
     ) -> None:
-        """Atomically release one exact M26 child run and its private Production row."""
+        """Atomically release one exact child run and its private Production row."""
 
         if not callable(release_live_sequence):
             raise ProductionWorkbenchError("managed_child_release_authority_mismatch", 409)
@@ -3265,7 +3265,7 @@ class ProductionWorkspaceRegistry:
         expected_workspace_fingerprint: str,
         authorities: ProductionAcceptedAuthorities,
     ) -> ProductionWorkbenchProjection:
-        """Attach exact accepted M17 authority objects without creating a browser mutation wire."""
+        """Attach exact accepted authority objects without creating a browser mutation wire."""
 
         if type(authorities) is not ProductionAcceptedAuthorities:
             raise TypeError("accepted authorities are invalid")
@@ -3397,7 +3397,7 @@ class ProductionWorkspaceRegistry:
         materialize: MaterializeSegmentContext,
         source_guard: Callable[[], AbstractContextManager[None]] | None = None,
     ) -> ProductionAutomaticPlanDispatchResultV1:
-        """Approve and atomically import one exact current M26 segmentation proposal.
+        """Approve and atomically import one exact current segmentation proposal.
 
         Materialization runs while this workspace's existing mutation claim is held, but the live
         entry is replaced only after every claim has been derived and released. Reads therefore
@@ -3621,7 +3621,7 @@ class ProductionWorkspaceRegistry:
         expected_workspace_fingerprint: str,
         expected_plan_fingerprint: str,
     ) -> ProductionAutomaticPlanAuthority:
-        """Return the exact immutable M26 authority to a typed internal successor only."""
+        """Return the exact immutable authority to a typed internal successor only."""
 
         handle = _workspace_handle(handle)
         if (

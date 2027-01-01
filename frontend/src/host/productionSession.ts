@@ -1,5 +1,5 @@
 // Production session: Production intents, workspace ensure, media preview, proposal review and
-// the opaque Production session-storage handle ( split of entry.tsx).
+// the opaque Production session-storage handle (split of entry.tsx).
 
 import type {
   ProductionGenerationControl,

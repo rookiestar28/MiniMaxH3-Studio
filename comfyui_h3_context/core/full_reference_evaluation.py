@@ -208,7 +208,7 @@ class FullReferenceSecurityEvidence:
 
 @dataclass(frozen=True, slots=True)
 class FullReferenceRuntimeEvidence:
-    """Redacted M6-06 receipt and the expected terminal outcome for this case."""
+    """Redacted receipt and the expected terminal outcome for this case."""
 
     result: ResourceExecutionResult
     expected_statuses: tuple[ResourceExecutionStatus, ...]

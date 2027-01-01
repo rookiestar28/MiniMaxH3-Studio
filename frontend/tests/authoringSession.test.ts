@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import compositionFixture from "../../tests/fixtures/m25_10_composition_contract_v1.json";
+import compositionFixture from "../../tests/fixtures/composition_contract_v1.json";
 
 import type { AuthoringViewState } from "../src/state/authoringViewState";
 import {
@@ -80,7 +80,7 @@ function subject(
   return { controller, session, renderCurrent };
 }
 
-describe("M25-11 authoring session history integration", () => {
+describe("authoring session history integration", () => {
   it("initializes an unopened history with V2 selectors and adopts the accepted snapshot", async () => {
     const accepted = history();
     const send = vi.fn(async () => ({
@@ -445,7 +445,7 @@ describe("M25-11 authoring session history integration", () => {
   });
 });
 
-describe("M25-16 corrective F1: unknown transaction outcome", () => {
+describe("corrective F1: unknown transaction outcome", () => {
   const commands = Object.freeze([
     Object.freeze({
       kind: "select_clips" as const,
@@ -727,7 +727,7 @@ describe("M25-16 corrective F1: unknown transaction outcome", () => {
   });
 });
 
-describe("M25-16 late timeline replies against a destroyed view", () => {
+describe("late timeline replies against a destroyed view", () => {
   it("adopts a history refresh that lands after view destroy without reopening the overlay", async () => {
     // Section 6 row 4: a late reply on the timeline path may update the sidebar's authoring
     // state, but it never revives the expanded view the user already destroyed.

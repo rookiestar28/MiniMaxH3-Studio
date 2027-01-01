@@ -13,14 +13,14 @@ from comfyui_h3_context.core.composition_contract import (
     decode_public_snapshot,
 )
 from comfyui_h3_context.core.nle_authoring_contract import create_nle_authoring_state
-from scripts.m25_16_timeline_fixture import MAX_LINE_BYTES, replay
+from scripts.timeline_fixture import MAX_LINE_BYTES, replay
 
 ROOT = Path(__file__).resolve().parents[1]
-SCRIPT = ROOT / "scripts/m25_16_timeline_fixture.py"
+SCRIPT = ROOT / "scripts/timeline_fixture.py"
 
 
 def _snapshot() -> PublicCompositionSnapshot:
-    document = json.loads((ROOT / "tests/fixtures/m25_10_composition_contract_v1.json").read_text())
+    document = json.loads((ROOT / "tests/fixtures/composition_contract_v1.json").read_text())
     return decode_public_snapshot(document["snapshot"])
 
 

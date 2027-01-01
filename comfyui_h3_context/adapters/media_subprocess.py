@@ -67,7 +67,7 @@ def _io(path: Path) -> Path:
 
     CRITICAL: without long paths a 248-character directory (or a 260-character file) fails with
     FileNotFoundError, which is how the R-D hold of ended in `transaction_begin_failed`
-    (REPLY-1757, a 249-character transaction directory). Every raw call on a lease root, directory
+    (a 249-character transaction directory). Every raw call on a lease root, directory
     or artifact goes through this helper. Never store or compare its result: it may carry the
     extended prefix, and the lease identity checks below use the ordinary spelling.
     """

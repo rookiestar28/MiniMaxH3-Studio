@@ -18,7 +18,7 @@ import pytest
 from deployment_request_doubles import LOOPBACK_HOST, ListenerTransport
 
 from comfyui_h3_context.adapters import comfyui_media_runtime_setup as setup
-from scripts.hc_09_host_seam_test_double import host_prompt_server_module
+from scripts.host_seam_test_double import host_prompt_server_module
 
 
 def test_manual_wire_retires_jobs_and_install_actions() -> None:
@@ -247,7 +247,7 @@ def test_http_rejects_origin_and_retired_actions_before_service_work() -> None:
 def test_offline_real_resolver_selection_refusal_path_and_restore(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from test_m25_30_media_runtime_resolution import inputs, make_pair, resolver
+    from test_media_runtime_resolution import inputs, make_pair, resolver
 
     def no_network(*_args: object, **_kwargs: object) -> None:
         pytest.fail("manual setup attempted network access")

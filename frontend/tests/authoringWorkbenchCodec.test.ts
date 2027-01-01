@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import compositionFixture from "../../tests/fixtures/m25_10_composition_contract_v1.json";
+import compositionFixture from "../../tests/fixtures/composition_contract_v1.json";
 
 import {
   AUTHORING_ACTION_SCHEMA,
@@ -390,7 +390,7 @@ describe("authoring projection decode", () => {
     );
   });
 
-  it("defaults an M25-00 source row without preview authority to not_bound", () => {
+  it("defaults a source row without preview authority to not_bound", () => {
     const wire = projectionWire();
     const reference = (wire as { reference: Record<string, unknown> })
       .reference;
@@ -624,7 +624,7 @@ describe("authoring action encode", () => {
   });
 });
 
-describe("M25-11 timeline transaction codec", () => {
+describe("timeline transaction codec", () => {
   it("encodes the exact closed transaction and freezes the caller-visible tree", () => {
     const snapshot = compositionSnapshotWire();
     const transaction = encodeTimelineTransaction({
@@ -737,7 +737,7 @@ describe("M25-11 timeline transaction codec", () => {
     ).toThrow(/transform.*closed/);
   });
 
-  it("rejects inserted clip invariants and text controls owned by M25-10", () => {
+  it("rejects inserted clip invariants and text controls owned by the composition contract", () => {
     const snapshot = compositionSnapshotWire();
     const base = {
       requestId: "req-history-invariants",
@@ -977,7 +977,7 @@ describe("M25-11 timeline transaction codec", () => {
   });
 });
 
-describe("M25-11 accepted history response codec", () => {
+describe("accepted history response codec", () => {
   it("decodes a complete receipt through the existing composition snapshot authority", () => {
     const receipt = decodeTimelineReceipt(receiptWire());
     expect(receipt.schema).toBe(TIMELINE_RECEIPT_SCHEMA);

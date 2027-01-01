@@ -293,7 +293,7 @@ const NO_UNUSABLE_SOURCES: readonly NleUnusableSourceEntry[] = Object.freeze(
 );
 
 /**
- * One source the editor cannot use (, D17a): the bin's own card look, the plain sentence for
+ * One source the editor cannot use (D17a): the bin's own card look, the plain sentence for
  * its closed reason, and nothing to press. IMPORTANT: this card must stay a non-interactive group.
  * It is deliberately not a button, not draggable and given none of the card handlers: the source
  * was refused, so no timeline command can be built from it, and a control here would let a

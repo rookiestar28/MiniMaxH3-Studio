@@ -43,7 +43,7 @@ function response(matches = true, buildIdentity = identity): unknown {
   };
 }
 
-describe("M23-24 build provenance", () => {
+describe("build provenance", () => {
   it("embeds the exact package build identity and validates every digest", () => {
     // The define and resolveH3ContextBuildIdentity() are the same function reading the same
     // file, so comparing them asserts nothing. Read the record independently instead, so this

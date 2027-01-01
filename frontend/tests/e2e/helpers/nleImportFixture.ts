@@ -1,5 +1,5 @@
-// Process owner for `scripts/_import_fixture.py`: the persistent hermetic backend behind the
-//  Production-to-Authoring import journeys. The Playwright route forwards the shell
+// Process owner for `scripts/import_fixture.py`: the persistent hermetic backend behind the
+// Production-to-Authoring import journeys. The Playwright route forwards the shell
 // harness's `/__nle_fixture/*` calls to this process over a JSON-lines pipe, so every authoring
 // action, production read and import that the REAL shell session issues is answered by the real
 // registries and the real import service. One process per test; `close()` ends it.
@@ -60,7 +60,7 @@ export type ImportFixture = Readonly<{
   >;
   /**
    * What the fixture declared at bootstrap: the media mode it served and, in `corpus` mode
-   * ( B-65), the fingerprint and byte length of the real imported source it encoded.
+   * (B-65), the fingerprint and byte length of the real imported source it encoded.
    * `null` until the shell has bootstrapped, and for the synthetic mode's fingerprint fields.
    */
   bootstrap: () => Readonly<{
@@ -135,7 +135,7 @@ export type ImportFixtureOptions = Readonly<{
    * Runs before a call is dispatched to the service, with a control that applies a real
    * concurrent backend change. Unlike `refuse`, the call is then answered by the real service
    * against the changed state, so a stale request receives the route's genuine refusal and a
-   * recapture observes identities that really moved ( known-stale recovery).
+   * recapture observes identities that really moved (known-stale recovery).
    */
   beforeDispatch?: (
     kind: "authoring" | "production" | "import",
@@ -157,7 +157,7 @@ export async function startImportFixture(
   const python = fixturePython(root);
   const child: ChildProcessWithoutNullStreams = spawn(
     python,
-    [join(root, "scripts/m25_16_import_fixture.py")],
+    [join(root, "scripts/import_fixture.py")],
     { cwd: root, stdio: ["pipe", "pipe", "pipe"] },
   );
   const stderr: string[] = [];

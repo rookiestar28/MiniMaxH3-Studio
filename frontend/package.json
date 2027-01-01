@@ -16,8 +16,8 @@
     "test:e2e": "playwright test",
     "test:e2e:ci": "playwright test --config playwright.config.ts",
     "test:e2e:host": "playwright test --config playwright.host.config.ts",
-    "test:e2e:hc09": "playwright test --config playwright.hc09.config.ts",
-    "test:e2e:hc10": "playwright test --config playwright.hc10.config.ts",
+    "test:e2e:host-seam-census": "playwright test --config playwright.host-seam-census.config.ts",
+    "test:e2e:host-seam-drift": "playwright test --config playwright.host-seam-drift.config.ts",
     "test:e2e:render-and-browser": "playwright test --config playwright.render-and-browser.config.ts"
   },
   "dependencies": {

@@ -1,5 +1,5 @@
 // App Mode census: read-only observation of the visible canvas and of a compiled prompt
-// against it. No host call, no write ( split).
+// against it. No host call, no write (split).
 
 import { H3_NODE_TYPES } from "./graphAdapter";
 import { rebindExistingContextAuthoring } from "./templateMaterialization";
@@ -576,7 +576,7 @@ export function compiledPromptMatchesVisibleGraph(
   for (const { id, node } of output) {
     const classType = node.class_type;
     if (typeof classType !== "string" || compiledTypes.has(id)) return false;
-    //  D11: the compiled prompt now contains the template's own nodes as
+    // D11: the compiled prompt now contains the template's own nodes as
     // well as the H3 chain, so it can be larger than the canonical census. What
     // must still hold is that nothing was invented: every compiled node has to
     // correspond to a node the user can actually see. The host prunes visible

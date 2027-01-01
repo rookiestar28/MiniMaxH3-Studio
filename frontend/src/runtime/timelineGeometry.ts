@@ -3,10 +3,10 @@
 // boundaries address edit edges [0, duration]; keeping the domains explicit prevents end trims
 // and ruler seeks from disagreeing at the composition boundary.
 
-//  (R3, D-2): the two-line 112 px header of the redesign.
+// (R3, D-2): the two-line 112 px header of the redesign.
 export const TRACK_HEADER_WIDTH_PX = 112;
 /**
- *  (R2, B-M2562-01): a coarse pointer keeps today's touch-safe 160 px header. Its menu
+ * (R2): a coarse pointer keeps today's touch-safe 160 px header. Its menu
  * trigger and both toggles are 44 px targets side by side, and three of them cannot fit in 112 px
  * without the toggles covering the trigger.
  *
@@ -342,7 +342,7 @@ export function formatTimelineTimecode(frame: number, fps: number): string {
   return `${pad(hours)}:${pad(minutes)}:${pad(seconds)}:${pad(framePart)}`;
 }
 
-// IMPORTANT (B-M2562-08): strides count the project's own frame rate. Below one second a stride
+// IMPORTANT: strides count the project's own frame rate. Below one second a stride
 // divides the whole frame rate, so every whole second is a labelled mark and the `NNf` labels
 // restart at each second, as the approved canvas draws them; above it the stride is whole seconds.
 // A fixed list of 24 fps frame counts (1, 2, 5, 10, 12, 24, 48, ...) marked 5 and 10 frames from

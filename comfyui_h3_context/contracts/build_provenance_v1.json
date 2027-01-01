@@ -5,30 +5,30 @@
   },
   "bundle": {
     "path": "comfyui_h3_context/web/h3-context-sidebar.js",
-    "sha256": "sha256:734a08839c0b421c416e2cebba915bbee419c1cd6288a2b8d24b0746e5abce81",
+    "sha256": "sha256:8fa40195e6ed703a880d141899574e6964e695e46b01a12ad1fe61bb311f5062",
     "size": 4307341
   },
   "embedded_identity": {
     "builder_id": "scripts/frontend_build_report.py",
-    "resolved_dependencies_sha256": "sha256:4a5b1c88ebe369f229dcdcb821638b4ab6b1337b0115678d6cb51be155dc0ad7",
+    "resolved_dependencies_sha256": "sha256:ff79154f0da87539a6759a68b3724b7fa66d7bbce7f71c53369838ab24e1ee68",
     "schema": "h3-context-build-identity/1",
-    "source_commit": "1abbb9d58b9f503951a9329bdbfe4988e902f259",
-    "source_inputs_sha256": "sha256:a85d5cacd66c511e5bff527ddd9cbcaeb4d561b4ebf18b6802c3031fdc37aedb",
-    "source_tree": "9582416c98bde1ed616efce1bc2b91a6475cb28b"
+    "source_commit": "036f73bb80ab6197b713c9c6e937ba8eaad0596f",
+    "source_inputs_sha256": "sha256:b0fa8683e7467ca9f97ab1faa66005b5a0ae97565a88e84ea06c098ceec9a5d7",
+    "source_tree": "6ef1d335bd69595394d7287462aef8e4e21a5cd8"
   },
   "external_parameters": {
-    "source_commit": "1abbb9d58b9f503951a9329bdbfe4988e902f259",
-    "source_inputs_sha256": "sha256:a85d5cacd66c511e5bff527ddd9cbcaeb4d561b4ebf18b6802c3031fdc37aedb",
-    "source_tree": "9582416c98bde1ed616efce1bc2b91a6475cb28b"
+    "source_commit": "036f73bb80ab6197b713c9c6e937ba8eaad0596f",
+    "source_inputs_sha256": "sha256:b0fa8683e7467ca9f97ab1faa66005b5a0ae97565a88e84ea06c098ceec9a5d7",
+    "source_tree": "6ef1d335bd69595394d7287462aef8e4e21a5cd8"
   },
   "invocation": {
-    "finished_on": "2026-12-26T14:19:56Z",
-    "id": "sha256:1c62c088d6a8a80270d731a1885a789f5fd87452189c76270fb78ec2de3208ff",
-    "started_on": "2026-12-26T14:19:56Z"
+    "finished_on": "2027-01-01T13:45:30Z",
+    "id": "sha256:f90d61d810f56c52dde963e7727bc401372c90430497b19d49337fe171810747",
+    "started_on": "2027-01-01T13:45:30Z"
   },
   "resolved_dependencies": [
     {
-      "digest": "sha256:163bd2055a41f45a206e0f10ed02385b3fc99e216f631deb54c07395a4c62557",
+      "digest": "sha256:b6747b3f1b9908e5c1d71df2b6cc9f6364dd6e3fde6a808dd407de5dbf2d91ff",
       "uri": "contract:h3-context-contract-inventory/1"
     },
     {

@@ -143,9 +143,9 @@ def test_registration_smoke_accepts_an_arbitrary_valid_host_identity(tmp_path: P
         (
             "git",
             "-c",
-            "user.name=M23 Test",
+            "user.name=Host Test",
             "-c",
-            "user.email=m23@example.invalid",
+            "user.email=host@example.invalid",
             "-c",
             "commit.gpgsign=false",
             "commit",

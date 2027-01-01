@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { webcrypto } from "node:crypto";
 
-import fixture from "../../tests/fixtures/m25_10_composition_contract_v1.json";
+import fixture from "../../tests/fixtures/composition_contract_v1.json";
 import { mediaOwnership, workspaceMediaClient } from "../e2e/nleWorkspaceMedia";
 import {
   AUTHORING_MEDIA_LEASE_REQUEST_SCHEMA,

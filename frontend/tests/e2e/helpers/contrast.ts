@@ -23,7 +23,7 @@ export type ContrastReading = {
  * IMPORTANT: this mirrors the shared disabled block in `src/styles/tokens.css`,
  * `.h3c :is(button, select):not([data-h3-plain]):disabled`; the two selectors change together.
  * If they drift apart, the equality check fails on a raised control the block no longer draws, or
- * the sweep skips a field it should measure (C10, QUESTION-I515). The sweep's callback runs in the
+ * the sweep skips a field it should measure (C10). The sweep's callback runs in the
  * page, so the selector reaches it as an argument.
  */
 const RAISED_DISABLED = ":is(button, select):not([data-h3-plain]):disabled";

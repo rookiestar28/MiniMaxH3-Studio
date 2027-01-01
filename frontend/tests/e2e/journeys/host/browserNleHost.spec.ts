@@ -23,9 +23,9 @@ import {
   waitForHostGraphSettled,
 } from "../../host/environment";
 import {
-  assertM2508ExactHostCapability,
-  M2508_OWNED_NODE_IDS,
-} from "../../host/m25_08Bootstrap";
+  assertExactHostCapability,
+  OWNED_NODE_IDS,
+} from "../../host/hostBootstrap";
 import { diffGraphSurroundings } from "../../../support/surroundingsDiff";
 
 type PromptNode = Readonly<{
@@ -78,13 +78,15 @@ type T6JourneyEvidence = Readonly<{
 }>;
 
 const MODEL_FREE_CAPTURE_AUTHORIZED =
-  process.env.H3_CONTEXT_M25_17_MODEL_FREE_CAPTURE_AUTHORIZED === "1";
-const IMAGE_LOCATOR = process.env.H3_CONTEXT_M25_17_IMAGE_LOCATOR?.trim() ?? "";
-const VIDEO_LOCATOR = process.env.H3_CONTEXT_M25_17_VIDEO_LOCATOR?.trim() ?? "";
+  process.env.H3_CONTEXT_BROWSER_NLE_CAPTURE_AUTHORIZED === "1";
+const IMAGE_LOCATOR =
+  process.env.H3_CONTEXT_BROWSER_NLE_IMAGE_LOCATOR?.trim() ?? "";
+const VIDEO_LOCATOR =
+  process.env.H3_CONTEXT_BROWSER_NLE_VIDEO_LOCATOR?.trim() ?? "";
 const IMAGE_LOCATOR_PATTERN =
-  /^m25_17_acceptance\/[a-f0-9]{8,64}\/m25_17_authorized_image_v1\.png$/;
+  /^browser_acceptance\/[a-f0-9]{8,64}\/authorized_image_v1\.png$/;
 const VIDEO_LOCATOR_PATTERN =
-  /^m25_17_acceptance\/[a-f0-9]{8,64}\/m25_17_authorized_video_v1\.mp4$/;
+  /^browser_acceptance\/[a-f0-9]{8,64}\/authorized_video_v1\.mp4$/;
 
 function modelFreeCapturePrompt(): Readonly<Record<string, PromptNode>> {
   // CRITICAL: this prompt contains no native MiniMax generation node. The explicit host-row
@@ -181,14 +183,14 @@ async function queueCounts(page: Page): Promise<{
   return result;
 }
 
-test("M25-17 preserves canonical VIDEO timing through split, readback, undo, and redo", async ({
+test("preserves canonical VIDEO timing through split, readback, undo, and redo", async ({
   context,
   page,
 }, testInfo) => {
   test.setTimeout(90_000);
   if (candidateBundle === null) {
     testInfo.annotations.push({
-      type: "m25-17-host",
+      type: "host",
       description: "NOT_RUN: exact candidate bundle is not bound",
     });
     test.skip(true, "exact candidate bundle binding is required");
@@ -196,7 +198,7 @@ test("M25-17 preserves canonical VIDEO timing through split, readback, undo, and
   }
   if (candidateBackendMode !== "exact" || candidateBackendRuntime === null) {
     testInfo.annotations.push({
-      type: "m25-17-host",
+      type: "host",
       description: "NOT_RUN: exact candidate backend runtime is not bound",
     });
     test.skip(true, "exact candidate backend runtime parity is required");
@@ -204,7 +206,7 @@ test("M25-17 preserves canonical VIDEO timing through split, readback, undo, and
   }
   if (!MODEL_FREE_CAPTURE_AUTHORIZED) {
     testInfo.annotations.push({
-      type: "m25-17-host",
+      type: "host",
       description: "NOT_RUN: model-free source capture is not authorized",
     });
     test.skip(
@@ -215,7 +217,7 @@ test("M25-17 preserves canonical VIDEO timing through split, readback, undo, and
   }
   if (IMAGE_LOCATOR.length === 0 || VIDEO_LOCATOR.length === 0) {
     testInfo.annotations.push({
-      type: "m25-17-host",
+      type: "host",
       description: "NOT_RUN: authorized source locators are not bound",
     });
     test.skip(true, "authorized IMAGE and VIDEO locator bindings are required");
@@ -225,19 +227,16 @@ test("M25-17 preserves canonical VIDEO timing through split, readback, undo, and
     !IMAGE_LOCATOR_PATTERN.test(IMAGE_LOCATOR) ||
     !VIDEO_LOCATOR_PATTERN.test(VIDEO_LOCATOR)
   )
-    throw new Error(
-      "M25-17 source locator binding is outside its closed scope",
-    );
+    throw new Error("source locator binding is outside its closed scope");
   if (hostUrl === undefined) throw new Error("H3_CONTEXT_HOST_URL is required");
 
   const allowedOrigin = new URL(hostUrl).origin;
-  for (const nodeId of M2508_OWNED_NODE_IDS) {
+  for (const nodeId of OWNED_NODE_IDS) {
     const response = await page.request.get(
       new URL(`/object_info/${encodeURIComponent(nodeId)}`, hostUrl).href,
     );
-    if (!response.ok())
-      throw new Error("M25-17 active node module is not exact");
-    assertM2508ExactHostCapability(nodeId, await response.json());
+    if (!response.ok()) throw new Error("active node module is not exact");
+    assertExactHostCapability(nodeId, await response.json());
   }
 
   const networkAttribution = monitorH3Network(page, allowedOrigin);
@@ -289,11 +288,11 @@ test("M25-17 preserves canonical VIDEO timing through split, readback, undo, and
           };
         };
       };
-      __h3M2517Baseline?: {
+      __h3Baseline?: {
         activeWorkflow: unknown;
         openWorkflowCount: number;
       };
-      __h3M2517Events?: Array<{
+      __h3Events?: Array<{
         node: unknown;
         promptId: unknown;
         workspace: unknown;
@@ -301,18 +300,18 @@ test("M25-17 preserves canonical VIDEO timing through split, readback, undo, and
     };
     const app = runtime.comfyAPI.app.app;
     const workflow = app.extensionManager?.workflow;
-    runtime.__h3M2517Baseline = {
+    runtime.__h3Baseline = {
       activeWorkflow: workflow?.activeWorkflow,
       openWorkflowCount: Array.isArray(workflow?.openWorkflows)
         ? workflow.openWorkflows.length
         : -1,
     };
-    runtime.__h3M2517Events = [];
+    runtime.__h3Events = [];
     runtime.comfyAPI.api.api.addEventListener("executed", (event: Event) => {
       const detail = (event as CustomEvent<Record<string, unknown>>).detail;
       const output = detail?.output as
         Record<string, unknown[]> | null | undefined;
-      runtime.__h3M2517Events?.push({
+      runtime.__h3Events?.push({
         node: detail?.node,
         promptId: detail?.prompt_id,
         workspace: output?.sidebar_workspace?.[0],
@@ -323,7 +322,7 @@ test("M25-17 preserves canonical VIDEO timing through split, readback, undo, and
   const queueBefore = await queueCounts(page);
   if (queueBefore.running !== 0 || queueBefore.pending !== 0) {
     testInfo.annotations.push({
-      type: "m25-17-host",
+      type: "host",
       description: "NOT_RUN: supplied host queue is occupied",
     });
     test.skip(true, "the shared host queue must already be empty");
@@ -363,13 +362,13 @@ test("M25-17 preserves canonical VIDEO timing through split, readback, undo, and
       (
         (
           window as unknown as {
-            __h3M2517Events?: Array<{
+            __h3Events?: Array<{
               node: unknown;
               promptId: unknown;
               workspace: unknown;
             }>;
           }
-        ).__h3M2517Events ?? []
+        ).__h3Events ?? []
       ).some(
         (event) => String(event.node) === "8" && event.promptId === promptId,
       ),
@@ -384,13 +383,13 @@ test("M25-17 preserves canonical VIDEO timing through split, readback, undo, and
       (
         (
           window as unknown as {
-            __h3M2517Events?: Array<{
+            __h3Events?: Array<{
               node: unknown;
               promptId: unknown;
               workspace: unknown;
             }>;
           }
-        ).__h3M2517Events ?? []
+        ).__h3Events ?? []
       ).find(
         (event) => String(event.node) === "8" && event.promptId === promptId,
       )?.workspace ?? null,
@@ -404,7 +403,7 @@ test("M25-17 preserves canonical VIDEO timing through split, readback, undo, and
   const create = await postAuthoringAction(
     page,
     encodeAuthoringAction(
-      `m25-17-create-${requestSuffix}`,
+      `create-${requestSuffix}`,
       "create_authoring_workspace",
       { context_workspace_handle: contextWorkspace.workspace_id },
     ),
@@ -415,7 +414,7 @@ test("M25-17 preserves canonical VIDEO timing through split, readback, undo, and
   let t6JourneyEvidence: T6JourneyEvidence | null = null;
   try {
     const initializationRequest = encodeAuthoringAction(
-      `m25-17-init-${requestSuffix}`,
+      `init-${requestSuffix}`,
       "initialize_timeline_history",
       {
         workspace_handle: created.workspaceHandle,
@@ -437,7 +436,7 @@ test("M25-17 preserves canonical VIDEO timing through split, readback, undo, and
     const initialReadResponse = await postAuthoringAction(
       page,
       encodeAuthoringAction(
-        `m25-17-read-initial-${requestSuffix}`,
+        `read-initial-${requestSuffix}`,
         "read_timeline_history",
         { workspace_handle: created.workspaceHandle },
       ),
@@ -470,11 +469,11 @@ test("M25-17 preserves canonical VIDEO timing through split, readback, undo, and
       den: 1,
     });
 
-    const videoClipId = "m25-17-host-video-clip";
-    const rightVideoClipId = "m25-17-host-video-right";
+    const videoClipId = "host-video-clip";
+    const rightVideoClipId = "host-video-right";
     const insertTransaction = encodeTimelineTransaction({
-      requestId: `m25-17-insert-${requestSuffix}`,
-      transactionId: `m25-17-insert-transaction-${requestSuffix}`,
+      requestId: `insert-${requestSuffix}`,
+      transactionId: `insert-transaction-${requestSuffix}`,
       workspaceHandle: initialHistory.workspaceHandle,
       expectedWorkspaceRevision: initialHistory.snapshot.workspaceRevision,
       expectedTimelineRevision: initialHistory.snapshot.timelineRevision,
@@ -544,8 +543,8 @@ test("M25-17 preserves canonical VIDEO timing through split, readback, undo, and
     });
 
     const splitTransaction = encodeTimelineTransaction({
-      requestId: `m25-17-split-${requestSuffix}`,
-      transactionId: `m25-17-split-transaction-${requestSuffix}`,
+      requestId: `split-${requestSuffix}`,
+      transactionId: `split-transaction-${requestSuffix}`,
       workspaceHandle: inserted.workspaceHandle,
       expectedWorkspaceRevision: inserted.snapshot.workspaceRevision,
       expectedTimelineRevision: inserted.snapshot.timelineRevision,
@@ -582,7 +581,7 @@ test("M25-17 preserves canonical VIDEO timing through split, readback, undo, and
     const splitReadResponse = await postAuthoringAction(
       page,
       encodeAuthoringAction(
-        `m25-17-read-split-${requestSuffix}`,
+        `read-split-${requestSuffix}`,
         "read_timeline_history",
         { workspace_handle: created.workspaceHandle },
       ),
@@ -627,8 +626,8 @@ test("M25-17 preserves canonical VIDEO timing through split, readback, undo, and
     ]);
 
     const staleTransaction = encodeTimelineTransaction({
-      requestId: `m25-17-stale-${requestSuffix}`,
-      transactionId: `m25-17-stale-transaction-${requestSuffix}`,
+      requestId: `stale-${requestSuffix}`,
+      transactionId: `stale-transaction-${requestSuffix}`,
       workspaceHandle: inserted.workspaceHandle,
       expectedWorkspaceRevision: inserted.snapshot.workspaceRevision,
       expectedTimelineRevision: inserted.snapshot.timelineRevision,
@@ -663,8 +662,8 @@ test("M25-17 preserves canonical VIDEO timing through split, readback, undo, and
     if (splitHistory.undoCursor === null)
       throw new Error("accepted split has no undo cursor");
     const undoTransaction = encodeTimelineTransaction({
-      requestId: `m25-17-undo-${requestSuffix}`,
-      transactionId: `m25-17-undo-transaction-${requestSuffix}`,
+      requestId: `undo-${requestSuffix}`,
+      transactionId: `undo-transaction-${requestSuffix}`,
       workspaceHandle: splitHistory.workspaceHandle,
       expectedWorkspaceRevision: splitHistory.snapshot.workspaceRevision,
       expectedTimelineRevision: splitHistory.snapshot.timelineRevision,
@@ -697,7 +696,7 @@ test("M25-17 preserves canonical VIDEO timing through split, readback, undo, and
     const undoReadResponse = await postAuthoringAction(
       page,
       encodeAuthoringAction(
-        `m25-17-read-undo-${requestSuffix}`,
+        `read-undo-${requestSuffix}`,
         "read_timeline_history",
         { workspace_handle: created.workspaceHandle },
       ),
@@ -730,8 +729,8 @@ test("M25-17 preserves canonical VIDEO timing through split, readback, undo, and
     if (undoHistory.redoCursor === null)
       throw new Error("accepted undo has no redo cursor");
     const redoTransaction = encodeTimelineTransaction({
-      requestId: `m25-17-redo-${requestSuffix}`,
-      transactionId: `m25-17-redo-transaction-${requestSuffix}`,
+      requestId: `redo-${requestSuffix}`,
+      transactionId: `redo-transaction-${requestSuffix}`,
       workspaceHandle: undoHistory.workspaceHandle,
       expectedWorkspaceRevision: undoHistory.snapshot.workspaceRevision,
       expectedTimelineRevision: undoHistory.snapshot.timelineRevision,
@@ -764,7 +763,7 @@ test("M25-17 preserves canonical VIDEO timing through split, readback, undo, and
     const redoReadResponse = await postAuthoringAction(
       page,
       encodeAuthoringAction(
-        `m25-17-read-redo-${requestSuffix}`,
+        `read-redo-${requestSuffix}`,
         "read_timeline_history",
         { workspace_handle: created.workspaceHandle },
       ),
@@ -799,7 +798,7 @@ test("M25-17 preserves canonical VIDEO timing through split, readback, undo, and
     const repeatedInitialization = await postAuthoringAction(
       page,
       encodeAuthoringAction(
-        `m25-17-repeat-init-${requestSuffix}`,
+        `repeat-init-${requestSuffix}`,
         "initialize_timeline_history",
         initializationRequest.payload,
       ),
@@ -823,11 +822,9 @@ test("M25-17 preserves canonical VIDEO timing through split, readback, undo, and
 
     const release = await postAuthoringAction(
       page,
-      encodeAuthoringAction(
-        `m25-17-release-${requestSuffix}`,
-        "release_workspace",
-        { workspace_handle: created.workspaceHandle },
-      ),
+      encodeAuthoringAction(`release-${requestSuffix}`, "release_workspace", {
+        workspace_handle: created.workspaceHandle,
+      }),
     );
     released = release.status === 204;
     expect(release).toEqual({ status: 204, body: null });
@@ -835,7 +832,7 @@ test("M25-17 preserves canonical VIDEO timing through split, readback, undo, and
     const unavailableResponse = await postAuthoringAction(
       page,
       encodeAuthoringAction(
-        `m25-17-read-unavailable-${requestSuffix}`,
+        `read-unavailable-${requestSuffix}`,
         "read_timeline_history",
         { workspace_handle: created.workspaceHandle },
       ),
@@ -907,14 +904,12 @@ test("M25-17 preserves canonical VIDEO timing through split, readback, undo, and
     if (!released) {
       const cleanup = await postAuthoringAction(
         page,
-        encodeAuthoringAction(
-          `m25-17-cleanup-${requestSuffix}`,
-          "release_workspace",
-          { workspace_handle: created.workspaceHandle },
-        ),
+        encodeAuthoringAction(`cleanup-${requestSuffix}`, "release_workspace", {
+          workspace_handle: created.workspaceHandle,
+        }),
       );
       if (cleanup.status !== 204 && cleanup.status !== 410)
-        throw new Error("M25-17 authoring workspace cleanup failed");
+        throw new Error("authoring workspace cleanup failed");
     }
   }
 
@@ -931,14 +926,13 @@ test("M25-17 preserves canonical VIDEO timing through split, readback, undo, and
           };
         };
       };
-      __h3M2517Baseline?: {
+      __h3Baseline?: {
         activeWorkflow: unknown;
         openWorkflowCount: number;
       };
     };
-    const baseline = runtime.__h3M2517Baseline;
-    if (baseline === undefined)
-      throw new Error("M25-17 host baseline is unavailable");
+    const baseline = runtime.__h3Baseline;
+    if (baseline === undefined) throw new Error("host baseline is unavailable");
     const app = runtime.comfyAPI.app.app;
     const workflow = app.extensionManager?.workflow;
     const packNames = Array.isArray(app.extensions)
@@ -1007,7 +1001,7 @@ test("M25-17 preserves canonical VIDEO timing through split, readback, undo, and
   const queueAfter = await queueCounts(page);
   expect(queueAfter).toEqual(queueBefore);
   console.log(
-    `M25_17_HOST_EVIDENCE=${JSON.stringify({
+    `HOST_EVIDENCE=${JSON.stringify({
       promptCalls,
       authoringActionCalls,
       queueBefore,

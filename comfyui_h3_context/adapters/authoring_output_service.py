@@ -449,7 +449,7 @@ class AuthoringOutputRegistry:
                 # (500). Nothing has been allocated at this point.
                 raise OutputProtocolError("unavailable") from None
             except AuthoringSourceBindingError:
-                # IMPORTANT (B-M2522-REVOKE-01): planning refuses a revoked source (for example an
+                # IMPORTANT: planning refuses a revoked source (for example an
                 # imported Production original after its workspace release) before submission. It
                 # is the same lost authority `submit` reports as `source_unavailable`; uncaught it
                 # became an untyped 500 and left the browser polling a workspace it cannot render.

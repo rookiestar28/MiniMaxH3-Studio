@@ -2797,7 +2797,7 @@ FAMILY_LANDMARKS: Final[dict[str, tuple[str, ...]]] = {
 #: closed, because the identity row is the primary's and the overlay's absence changes nothing the
 #: identity states. The commands absent from this table with a rendered consequence of their own
 #: are pinned, with the reason each cannot move the picture, in
-#: `tests/test__conformance_cases.py::COMMANDS_INVISIBLE_BY_CONSTRUCTION`.
+#: `tests/test_conformance_cases.py::COMMANDS_INVISIBLE_BY_CONSTRUCTION`.
 COMMAND_LANDMARKS: Final[dict[str, tuple[str, ...]]] = {
     "set_track_enabled": ("patches",),
     "insert_asset_clip": ("patches",),
@@ -2832,7 +2832,7 @@ COMMAND_LANDMARKS: Final[dict[str, tuple[str, ...]]] = {
 #: declared output and the prescribed picture box alone what surface the preview presents.
 #:
 #: GUARD: these four numbers and the rule below are one contract with the TypeScript native path,
-#: and `tests/test__preview_size_parity.py` holds them together. Do not copy the lower
+#: and `tests/test_preview_size_parity.py` holds them together. Do not copy the lower
 #: software-rung ceiling here: this mirror decides whether native browser landmarks are observable.
 #: A drift silently labels a row "not browser observable" and drops the checks that would catch a
 #: native-resolution regression.
@@ -2860,7 +2860,7 @@ def preview_scale(
 ) -> float:
     """The factor the product scales the output by to present it on the monitor canvas.
 
-    Without a prescribed picture box this is the pre- bound, which is also the product's
+    Without a prescribed picture box this is the earlier bound, which is also the product's
     floor, so every row whose output the legacy surface already held presents unchanged.
     """
 

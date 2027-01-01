@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "comfyui-h3-context://contracts/closeout_matrix_v1.schema.json",
-  "title": "ComfyUI H3 context M18 closeout matrix",
-  "description": "Deterministic, content-free closeout record for the M18 contract chain. Metrics carry a baseline and a final, each read from an accepted checkpoint's own committed artifact, and a metric that did not move says so. Blast-radius rows measure whether the M18-02 identity domains stayed separate end to end: one mutation per domain against one shared synthetic world, and every probe that moved.",
+  "title": "ComfyUI H3 context closeout matrix",
+  "description": "Deterministic, content-free closeout record for the contract chain. Metrics carry a baseline and a final, each read from an accepted checkpoint's own committed artifact, and a metric that did not move says so. Blast-radius rows measure whether the identity domains stayed separate end to end: one mutation per domain against one shared synthetic world, and every probe that moved.",
   "type": "object",
   "additionalProperties": false,
   "required": ["schema", "probes", "metrics", "rows", "fingerprint"],

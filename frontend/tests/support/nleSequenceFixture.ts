@@ -94,7 +94,7 @@ export function proposedProjection() {
       importable: true,
       blocker_codes: [],
       // A real planning context is always pending managed qualification; only the
-      // exact-plan readiness resolves this hold. A hold-free fixture hid B-M2522-START-01.
+      // exact-plan readiness resolves this hold. A hold-free fixture hid.
       start_hold_codes: ["managed_execution_qualification_pending"],
       segments: [1, 2].map((ordinal) => ({
         segment_id: `segment_${ordinal}`,

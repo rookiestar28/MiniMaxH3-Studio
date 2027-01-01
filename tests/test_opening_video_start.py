@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 from test_continuation_readiness import _v3
-from test_m26_04_managed_sequence_service import (
+from test_managed_sequence_service import (
     _authorization,
     _authorize_request,
     _fp,

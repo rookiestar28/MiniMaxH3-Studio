@@ -722,7 +722,7 @@ def full_reference_declared_asset_ids(plan: ContextPlan) -> frozenset[str]:
     return frozenset(subject_sources | set(_full_standalone_reference_asset_ids(plan)))
 
 
-# GUARD ( A2, OWNER-353): the official guide (VIDEO_PROMPT_WRITING_GUIDE_ref_en.md, "reference
+# GUARD (A2): the official guide (VIDEO_PROMPT_WRITING_GUIDE_ref_en.md, "reference
 # generation") names the task for an asset that guides the generation without being a frame anchor
 # or an edited source. A generic `REFERENCE` image or video is exactly that: the roles that make an
 # asset one of the other things (first/last frame, editing or continuation source) are declared

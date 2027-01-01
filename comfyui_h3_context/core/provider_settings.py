@@ -719,7 +719,7 @@ class ProviderSettingsState:
                 PromptModelOutcomeId.CAPABILITY_MISMATCH,
                 PromptModelRemediation.SELECT_MODEL,
             )
-        # . This function, not the projection, is what admits a real execution: the product
+        # This function, not the projection, is what admits a real execution: the product
         # route reaches `begin_assisted_execution` and never reads `authorized_for_this_action`.
         # So the requirement that the exact qualified identity was observed this session has to be
         # enforced here too, or the surface would refuse an action the backend would still perform.
@@ -830,7 +830,7 @@ class ProviderSettingsState:
 
         self._reachable.pop(self._selected, None)
         self._outcome = None
-        # . Readiness evidence is the most perishable thing here: it names an exact set of
+        # Readiness evidence is the most perishable thing here: it names an exact set of
         # weights observed at one moment. Anything that invalidates the observation invalidates it.
         self._readiness_evidence = None
         if clear_candidates:
@@ -1028,7 +1028,7 @@ class ProviderSettingsState:
                     profile is not None
                     and profile.qualification_state is PromptModelQualificationState.QUALIFIED
                     and readiness is ProviderReadiness.READY
-                    # . A qualified row plus a reachable host is not authority: the exact
+                    # A qualified row plus a reachable host is not authority: the exact
                     # qualified identity has to have been observed this session under these
                     # counters. Every other fact here can be true of a provider that swapped it.
                     and self._readiness_proof_matches(profile)

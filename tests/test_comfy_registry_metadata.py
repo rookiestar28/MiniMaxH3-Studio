@@ -1,4 +1,4 @@
-"""M8-02 Comfy Registry metadata and public payload contract tests."""
+"""Comfy Registry metadata and public payload contract tests."""
 
 from __future__ import annotations
 

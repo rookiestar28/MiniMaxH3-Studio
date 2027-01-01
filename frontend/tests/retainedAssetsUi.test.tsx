@@ -135,7 +135,7 @@ describe("retained assets settings and single-output control", () => {
       screen.getByRole("button", { name: "Confirm clear" }),
     );
     await screen.findByText("Removed: 1 / Protected: 0");
-    //  (board 07, REPLY-2180 G6): the figure is a label with its value beside it, so the
+    // (board 07, G6): the figure is a label with its value beside it, so the
     // same line is read from the row rather than from one text node.
     expect(screen.getByText("0 / 16").closest("p")?.textContent).toBe(
       "Retained asset: 0 / 16",

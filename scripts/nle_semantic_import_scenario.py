@@ -5,7 +5,7 @@ causal chain: a generated per-segment output that the real import service admits
 Authoring asset bin, an explicit insertion of that minted asset, the real render
 plan bound to the imported source, the verified final receipt, and undo/redo through the
 pre-import history that keeps the admitted library. This module is the one place that chain is
-set up, so the browser fixture (``scripts/_import_fixture.py``, behind the real shell) and
+set up, so the browser fixture (``scripts/import_fixture.py``, behind the real shell) and
 the render stage (``scripts/nle_semantic_render.py``) drive the same registries with the same
 generated source and mint the same identities, which the join then checks against each other.
 
@@ -43,7 +43,7 @@ if str(ROOT) not in sys.path:
 if str(ROOT / "tests") not in sys.path:
     sys.path.insert(0, str(ROOT / "tests"))
 
-import test_m25_29_production_authoring_import as accepted  # noqa: E402
+import test_production_authoring_import as accepted  # noqa: E402
 
 from comfyui_h3_context.adapters.av_reconstruction_media import (  # noqa: E402
     QualifiedAVMediaAdapter,

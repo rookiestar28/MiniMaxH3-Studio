@@ -1,4 +1,4 @@
-//  planning → readiness → managed serial sequence inside the workspace session: every
+// planning → readiness → managed serial sequence inside the workspace session: every
 // step is an explicit action bound to exact identities, a material edit invalidates admission
 // and approval, readiness is requested explicitly, the start is refused without exact-plan
 // qualification, B1 detach/reattach/resume map runner dispositions to typed UI states, and the
@@ -244,7 +244,7 @@ async function generate(ctx: ReturnType<typeof subject>) {
   await started;
 }
 
-//  A1: the factory runs for real; the spy only reads what the session handed it. The
+// A1: the factory runs for real; the spy only reads what the session handed it. The
 // factory's route is required, so a session that stops handing it over fails the type check, and
 // this test file fails when it hands over the wrong one.
 vi.mock(
@@ -481,7 +481,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe("M25-16 planning inside the workspace", () => {
+describe("planning inside the workspace", () => {
   it("captures frame bindings only on explicit Generate and leaves a refused capture retryable", async () => {
     const ctx = subject();
     await planThroughImport(ctx);
@@ -1098,7 +1098,7 @@ describe("M25-16 planning inside the workspace", () => {
   });
 
   it("keeps the reference-picture choice through the new destination for a refused plan", async () => {
-    //  gate U3: "Create planned project" resets planning after a new Production workspace
+    // gate U3: "Create planned project" resets planning after a new Production workspace
     // (`resetPlanning(planning, {})`); a reset that dropped the choice would turn the still run
     // back on for the user's next film without a word. The carry is pinned through the real
     // action, with the workspace identity changing, not through a direct state write.
@@ -1147,7 +1147,7 @@ describe("M25-16 planning inside the workspace", () => {
   });
 
   it("prepares again after the server has dropped an expired planning binding", async () => {
-    // B-M1605-PLAN-01: the server forgets a planning binding after its TTL and then accepts
+    // the server forgets a planning binding after its TTL and then accepts
     // only a first prepare (revision 0), while the browser kept sending its last revision, so
     // every Prepare answered 409 until the target or policy was edited.
     const ctx = subject();
@@ -1188,7 +1188,7 @@ describe("M25-16 planning inside the workspace", () => {
   });
 });
 
-describe("M25-16 readiness and managed sequence inside the workspace", () => {
+describe("readiness and managed sequence inside the workspace", () => {
   it("requests readiness explicitly for the exact imported plan and gates the start on it", async () => {
     const ctx = subject();
     await planThroughImport(ctx);
@@ -1282,7 +1282,7 @@ describe("M25-16 readiness and managed sequence inside the workspace", () => {
   });
 
   it("starts the real pending-qualification plan once its exact readiness is ready", async () => {
-    // B-M2522-START-01: every real plan carries managed_execution_qualification_pending and
+    // every real plan carries managed_execution_qualification_pending and
     // startable=false; the exact-plan readiness is the authority that resolves that one hold.
     const ctx = subject();
     await planThroughImport(ctx);
@@ -1829,7 +1829,7 @@ describe("M25-16 readiness and managed sequence inside the workspace", () => {
     });
 
     it("clears a previous sequence error once an explicit retry or resume succeeds", async () => {
-      // B-M1605-SEQ-01: the pane kept the last failure (`snapshot.failure ?? previous`) after the
+      // the pane kept the last failure (`snapshot.failure ?? previous`) after the
       // runner cleared it, so a recovered sequence still showed its old error.
       for (const act of ["retry", "resume"] as const) {
         const ctx = await resumeReady();
@@ -1963,7 +1963,7 @@ describe("M25-16 readiness and managed sequence inside the workspace", () => {
   });
 
   it("does not offer a new start while a failed sequence is still paused", async () => {
-    // B-M1605-SEQ-02: a paused failed parent keeps its runner, so Start could only answer
+    // a paused failed parent keeps its runner, so Start could only answer
     // already_started. Retry the failed segment or cancel the sequence first.
     const ctx = subject();
     ctx.expand();
@@ -1997,7 +1997,7 @@ describe("M25-16 readiness and managed sequence inside the workspace", () => {
     expect(ctx.session.nleWorkspace.sequence.ui).toBe("cancelled");
   });
 
-  it("M26-82: a cancelled sequence is terminal: one projection read, no polling, no second cancel", async () => {
+  it("a cancelled sequence is terminal: one projection read, no polling, no second cancel", async () => {
     const ctx = subject();
     ctx.expand();
     await planThroughImport(ctx);
@@ -2022,23 +2022,20 @@ describe("M25-16 readiness and managed sequence inside the workspace", () => {
   it.each([
     ["cancelled", "cancelled"],
     ["succeeded", "finished"],
-  ] as const)(
-    "M26-82: a reattach to a %s parent reads %s",
-    async (parentState, ui) => {
-      expect(reattachUi({ disposition: "current", parentState })).toBe(ui);
-      const ctx = subject();
-      ctx.expand();
-      ctx.setPointer({
-        parentSequenceId: "parent.9",
-        readAuthorityFingerprint: fp("f"),
-      });
-      (
-        ctx.actions.reattachManagedSerialSequence as ReturnType<typeof vi.fn>
-      ).mockResolvedValueOnce({ disposition: "current", parentState });
-      await ctx.nle.nleReattachSequence();
-      expect(ctx.session.nleWorkspace.sequence.ui).toBe(ui);
-    },
-  );
+  ] as const)("a reattach to a %s parent reads %s", async (parentState, ui) => {
+    expect(reattachUi({ disposition: "current", parentState })).toBe(ui);
+    const ctx = subject();
+    ctx.expand();
+    ctx.setPointer({
+      parentSequenceId: "parent.9",
+      readAuthorityFingerprint: fp("f"),
+    });
+    (
+      ctx.actions.reattachManagedSerialSequence as ReturnType<typeof vi.fn>
+    ).mockResolvedValueOnce({ disposition: "current", parentState });
+    await ctx.nle.nleReattachSequence();
+    expect(ctx.session.nleWorkspace.sequence.ui).toBe(ui);
+  });
 
   it("offers assembly actions only when Production allows them", async () => {
     const ctx = subject();
@@ -2079,10 +2076,10 @@ describe("M25-16 readiness and managed sequence inside the workspace", () => {
   });
 });
 
-// . Start decides the generation acceleration ONCE for the whole managed sequence, from the
+// Start decides the generation acceleration ONCE for the whole managed sequence, from the
 // stored setting and what the host says about each family the approved plan uses. The decision
 // goes into the authorization; children never read the live setting. A fallback never blocks.
-describe("M26-23 generation acceleration decided at Start", () => {
+describe("generation acceleration decided at Start", () => {
   type Steps = Readonly<{
     fastGeneration: boolean;
     normalSteps: number;
@@ -2389,7 +2386,7 @@ describe("M26-23 generation acceleration decided at Start", () => {
   });
 });
 
-//  (F2): the Production projection decides whether selection and the manual edits are
+// (F2): the Production projection decides whether selection and the manual edits are
 // offered, and the runner never touches it. So the pane reads it once on each transition into a
 // state where that changes: a run entering (`detach_ready`), each prompt ending in a live run
 // (`attached_current_child`), and a run ending in `idle`, `finished` or `failed`.
@@ -2896,7 +2893,7 @@ describe("a text-only film that runs on its reference card", () => {
     );
   });
 
-  describe("the route the session hands to the child resolver (M26-42 A1)", () => {
+  describe("the route the session hands to the child resolver", () => {
     beforeEach(() => {
       vi.mocked(createProductionManagedChildResolver).mockClear();
     });

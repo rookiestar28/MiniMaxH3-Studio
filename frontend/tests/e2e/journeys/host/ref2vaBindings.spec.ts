@@ -29,7 +29,7 @@ import { CANDIDATE_BACKEND_HOST_ROOT_ENV, CANDIDATE_BUNDLE_PATH_ENV, CANDIDATE_B
 import { diffGraphSurroundings, type SurroundingsDiffReport, } from "../../../support/surroundingsDiff";
 
 // prettier-ignore
-import { hostUrl, m23I2vaInputLocator, m23RealI2vaAuthorized, m23RealI2vaHostPython, m23RuntimeFailureAuthorized, m22ReadOnlyComposition, repositoryRoot, officialAssetManifest, candidateBackendMode, candidateBundle, candidateBackendRuntime, CANDIDATE_BUNDLE_RESOURCE_PATH, expectedCoInstallSidebarIds, repositoryUrl, candidateInjectionStates, candidateBundleResourceUrl, candidateInjectionCount, assertCandidateBundleInjection, monitorH3Network, monitorCandidateInitiatorNetwork, waitForH3Registration, beginSettledH3InteractionPhase, expectCandidateInteractionNetworkLocal, captureM17CanonicalIdentity, setSupportedH3Language, HOST_PERSISTENCE_KEY_FAMILY, HOST_PERSISTENCE_SENTINEL_VALUE, layoutMatrix, layoutStateContracts, layoutStateCriteria, layoutDiagnostic, assertLayoutMeasurement, SAMPLE_AUTHORIZED, SAMPLE_UNET, SAMPLE_CLIP, instrumentHostGraphLoads, hostGraphLoads, resetHostGraphLoads, hostWorkflowAuthorityReceipt, supportedHostQueueCounts, monitorManagedRouteResponses, appModeQueueDiagnostic, waitForAppModeQueue, privateDiagnosticLeakReceipt, waitForHostGraphSettled, openH3AppModeTab, readVisibleGraph, subgraphNodes, compiledLoaderAssets, hostAssetResolutionReceipt, expectCompleteHostAssetResolution, watchHostExecution, sampleProgress, awaitHostExecution, reportedArtifactNames, preflightRealI2vaEnvironment, inspectRealI2vaArtifactUnsafe, inspectRealI2vaArtifact, type HostOfficialAssetManifest, type CandidateInjectionState, type FrontendPerformanceReceipt, type LayoutState, type AppModePhase, type LayoutGridKind, type LayoutVariant, type LayoutPlacement, type LayoutWidthMode, type LayoutLocale, type LayoutTheme, type LayoutLifecycle, type HostPersistenceSnapshot, type LayoutCaptureEvidence, type LayoutEvidenceJoin, type LayoutEvidenceRow, type LayoutCell, type LayoutStateContract, type LayoutRect, type LayoutOwnerStyle, type LayoutControlGeometry, type LayoutNavigationTab, type LayoutHeaderGeometry, type LayoutFocusTargetKind, type LayoutMeasurement, type SerializedGraph, type ManagedRouteReceipt, type HostAssetResolutionReceipt, type SampleProgress, type RealI2vaArtifactMetadata, type RealI2vaEnvironment, } from "../../host/environment";
+import { hostUrl, i2vaInputLocator, realI2vaAuthorized, realI2vaHostPython, runtimeFailureAuthorized, readOnlyComposition, repositoryRoot, officialAssetManifest, candidateBackendMode, candidateBundle, candidateBackendRuntime, CANDIDATE_BUNDLE_RESOURCE_PATH, expectedCoInstallSidebarIds, repositoryUrl, candidateInjectionStates, candidateBundleResourceUrl, candidateInjectionCount, assertCandidateBundleInjection, monitorH3Network, monitorCandidateInitiatorNetwork, waitForH3Registration, beginSettledH3InteractionPhase, expectCandidateInteractionNetworkLocal, captureCanonicalIdentity, setSupportedH3Language, HOST_PERSISTENCE_KEY_FAMILY, HOST_PERSISTENCE_SENTINEL_VALUE, layoutMatrix, layoutStateContracts, layoutStateCriteria, layoutDiagnostic, assertLayoutMeasurement, SAMPLE_AUTHORIZED, SAMPLE_UNET, SAMPLE_CLIP, instrumentHostGraphLoads, hostGraphLoads, resetHostGraphLoads, hostWorkflowAuthorityReceipt, supportedHostQueueCounts, monitorManagedRouteResponses, appModeQueueDiagnostic, waitForAppModeQueue, privateDiagnosticLeakReceipt, waitForHostGraphSettled, openH3AppModeTab, readVisibleGraph, subgraphNodes, compiledLoaderAssets, hostAssetResolutionReceipt, expectCompleteHostAssetResolution, watchHostExecution, sampleProgress, awaitHostExecution, reportedArtifactNames, preflightRealI2vaEnvironment, inspectRealI2vaArtifactUnsafe, inspectRealI2vaArtifact, type HostOfficialAssetManifest, type CandidateInjectionState, type FrontendPerformanceReceipt, type LayoutState, type AppModePhase, type LayoutGridKind, type LayoutVariant, type LayoutPlacement, type LayoutWidthMode, type LayoutLocale, type LayoutTheme, type LayoutLifecycle, type HostPersistenceSnapshot, type LayoutCaptureEvidence, type LayoutEvidenceJoin, type LayoutEvidenceRow, type LayoutCell, type LayoutStateContract, type LayoutRect, type LayoutOwnerStyle, type LayoutControlGeometry, type LayoutNavigationTab, type LayoutHeaderGeometry, type LayoutFocusTargetKind, type LayoutMeasurement, type SerializedGraph, type ManagedRouteReceipt, type HostAssetResolutionReceipt, type SampleProgress, type RealI2vaArtifactMetadata, type RealI2vaEnvironment, } from "../../host/environment";
 
 test("exact host queues dense Ref2VA media bindings without browser disclosure", async ({
   context,
@@ -37,7 +37,7 @@ test("exact host queues dense Ref2VA media bindings without browser disclosure",
 }) => {
   test.setTimeout(45_000);
   const { candidateNetworkAttribution } = await openReferenceRow(context, page);
-  const container = page.locator("#h3-context-m15-16-container");
+  const container = page.locator("#h3-context-container");
   await container.getByLabel("Task mode").selectOption("ref2va");
   const refIntent = container.getByRole("textbox", { name: "Any good ideas?" });
   const refDuration = container.getByRole("spinbutton", {
@@ -55,8 +55,8 @@ test("exact host queues dense Ref2VA media bindings without browser disclosure",
       { exact: true },
     ),
   ).toHaveCount(0);
-  await refIntent.fill("M17 Ref2VA editable draft");
-  await expect(refIntent).toHaveValue("M17 Ref2VA editable draft");
+  await refIntent.fill("Ref2VA editable draft");
+  await expect(refIntent).toHaveValue("Ref2VA editable draft");
   await refDuration.fill("5");
   await expect(refDuration).toHaveValue("5");
   await expect
@@ -95,7 +95,7 @@ test("exact host queues dense Ref2VA media bindings without browser disclosure",
       .selectOption(source);
   }
   await expect(refSubmit).toBeEnabled();
-  await expect(container).not.toContainText("m15-16-private-");
+  await expect(container).not.toContainText("private-");
   await container
     .getByRole("button", { name: "Replace canvas and start H3 App Mode" })
     .evaluate((button) => (button as HTMLButtonElement).click());
@@ -132,8 +132,8 @@ test("exact host queues dense Ref2VA media bindings without browser disclosure",
   expect(
     await page.evaluate(
       () =>
-        (window as unknown as { __h3M1516Queue?: unknown[] }).__h3M1516Queue
-          ?.length ?? 0,
+        (window as unknown as { __h3ReferenceQueue?: unknown[] })
+          .__h3ReferenceQueue?.length ?? 0,
     ),
   ).toBe(0);
   await expect(refSubmit).toBeEnabled();
@@ -202,14 +202,15 @@ test("exact host queues dense Ref2VA media bindings without browser disclosure",
     .poll(() =>
       page.evaluate(
         () =>
-          (window as unknown as { __h3M1516Queue?: unknown[] }).__h3M1516Queue
-            ?.length ?? 0,
+          (window as unknown as { __h3ReferenceQueue?: unknown[] })
+            .__h3ReferenceQueue?.length ?? 0,
       ),
     )
     .toBe(1);
   const receipt = await page.evaluate(
     () =>
-      (window as unknown as { __h3M1516Queue?: unknown[] }).__h3M1516Queue?.[0],
+      (window as unknown as { __h3ReferenceQueue?: unknown[] })
+        .__h3ReferenceQueue?.[0],
   );
   expect(receipt).toMatchObject({
     queueNumber: -1,
@@ -227,7 +228,7 @@ test("exact host queues dense Ref2VA media bindings without browser disclosure",
           localStorage.getItem(key) ??
           sessionStorage.getItem(key) ??
           ""
-        ).includes("m15-16-private-");
+        ).includes("private-");
       },
     ),
   );
@@ -251,14 +252,14 @@ test("exact host prepares the Ref2VA canvas with no source chosen", async ({
     )
       promptRequests += 1;
   });
-  const sourceless = page.locator("#h3-context-m15-16-container");
+  const sourceless = page.locator("#h3-context-container");
   await sourceless.getByLabel("Task mode").selectOption("ref2va");
   await sourceless
     .getByRole("textbox", { name: "Any good ideas?" })
-    .fill("M17 Ref2VA editable draft");
+    .fill("Ref2VA editable draft");
   await expect(
     sourceless.getByRole("textbox", { name: "Any good ideas?" }),
-  ).toHaveValue("M17 Ref2VA editable draft");
+  ).toHaveValue("Ref2VA editable draft");
   await sourceless
     .getByRole("spinbutton", { name: "Clip duration (seconds)" })
     .fill("5");
@@ -278,8 +279,8 @@ test("exact host prepares the Ref2VA canvas with no source chosen", async ({
   expect(
     await page.evaluate(
       () =>
-        (window as unknown as { __h3M1516Queue?: unknown[] }).__h3M1516Queue
-          ?.length ?? 0,
+        (window as unknown as { __h3ReferenceQueue?: unknown[] })
+          .__h3ReferenceQueue?.length ?? 0,
     ),
   ).toBe(0);
   expectCandidateInteractionNetworkLocal(candidateNetworkAttribution);
@@ -329,32 +330,32 @@ async function openReferenceRow(context: BrowserContext, page: Page) {
   await page.evaluate(async () => {
     const runtime = window as unknown as {
       comfyAPI: { app: { app: any }; api: { api: any } };
-      __h3M1516Queue?: unknown[];
+      __h3ReferenceQueue?: unknown[];
     };
     const app = runtime.comfyAPI.app.app;
     const tab = app.extensionManager
       .getSidebarTabs()
       .find((candidate: { id: string }) => candidate.id === "h3-context");
     const container = document.createElement("div");
-    container.id = "h3-context-m15-16-container";
+    container.id = "h3-context-container";
     document.body.append(container);
     tab.render(container);
     await app.loadApiJson(
       {
         "17": {
           class_type: "LoadImage",
-          inputs: { image: "m15-16-private-image.png" },
+          inputs: { image: "private-image.png" },
         },
         "22": {
           class_type: "LoadVideo",
-          inputs: { file: "m15-16-private-video.mp4" },
+          inputs: { file: "private-video.mp4" },
         },
         "31": {
           class_type: "LoadAudio",
-          inputs: { audio: "m15-16-private-audio.wav" },
+          inputs: { audio: "private-audio.wav" },
         },
       },
-      "m15-16-visible-host-sources",
+      "visible-host-sources",
     );
     // CRITICAL: awaited loadApiJson is the single graph writer. Replaying the same serialized
     // graph immediately can hit ComfyUI's transient null canvas store and fail before qualification.
@@ -381,7 +382,7 @@ async function openReferenceRow(context: BrowserContext, page: Page) {
     // The public view remount owns the bounded graph refresh after graph load.
     tab.destroy();
     tab.render(container);
-    runtime.__h3M1516Queue = [];
+    runtime.__h3ReferenceQueue = [];
     runtime.comfyAPI.api.api.queuePrompt = (
       queueNumber: number,
       compiled: {
@@ -431,7 +432,7 @@ async function openReferenceRow(context: BrowserContext, page: Page) {
       const nativeVideoAudio =
         generationInputs["ref_video_audios.ref_video_audio_0"];
       const nativeAudio = generationInputs["ref_audios.ref_audio_0"];
-      runtime.__h3M1516Queue!.push({
+      runtime.__h3ReferenceQueue!.push({
         queueNumber,
         taskMode: request?.task_mode,
         imageBound:

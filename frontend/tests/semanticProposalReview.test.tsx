@@ -125,7 +125,7 @@ describe("semantic proposal review", () => {
     expect(clarificationsUnresolved([], [])).toBe(true);
   });
 
-  // B-M2545-08: the clarification form's own state. The defect these pin is a first-input race --
+  // the clarification form's own state. The defect these pin is a first-input race --
   // the form was interactive for one commit before a passive effect initialized it, so the first
   // thing typed was overwritten with an empty string and Submit went disabled -- plus the vacuous
   // gate that let an uninitialized form offer Submit at all. The repair derives the form's value in

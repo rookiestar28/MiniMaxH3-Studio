@@ -1,4 +1,4 @@
-"""M7-04 provider transparency and privacy-mode regressions."""
+"""provider transparency and privacy-mode regressions."""
 
 from __future__ import annotations
 

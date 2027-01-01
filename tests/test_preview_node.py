@@ -1,4 +1,4 @@
-"""M3-05 bounded redacted context preview node tests."""
+"""bounded redacted context preview node tests."""
 
 from __future__ import annotations
 

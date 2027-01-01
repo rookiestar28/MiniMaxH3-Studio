@@ -10,7 +10,7 @@ from dataclasses import replace
 from typing import Any, cast
 
 import pytest
-from test_m26_03_context_materializer import _proposal
+from test_production_context_materializer import _proposal
 
 from comfyui_h3_context.adapters.comfyui_sidebar_workspace import SidebarWorkspaceRegistry
 from comfyui_h3_context.adapters.production_context_materializer import (

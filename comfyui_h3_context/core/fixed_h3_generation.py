@@ -44,7 +44,7 @@ M14_04_LOCAL_QUALIFICATION_FINGERPRINT = (
 M14_04_LOCAL_QUALIFICATION_PLAN_FINGERPRINT = (
     "sha256:c01f76acf3a78af69d40cbce5a1fc80d68cc3ceec068fd8b40dfd17fe7dfbd8d"
 )
-# IMPORTANT: this terminal receipt is historical M14 evidence; never substitute
+# IMPORTANT: this terminal receipt is historical evidence; never substitute
 # the current host pin.
 M14_05_NATIVE_H3_HOST_VERSION = "0.30.0"
 M14_05_NATIVE_H3_HOST_REVISION = "c44dea18809e3ca0e12e25cbe6938c2c45a29c9d"

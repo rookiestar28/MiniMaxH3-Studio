@@ -115,7 +115,7 @@ class ManagedRunReleaseService:
             if removal_transaction is None:
                 release_live_sequence()
             else:
-                # IMPORTANT: M26 owns a private Production row per serial child. Let that owner
+                # IMPORTANT: this owns a private Production row per serial child. Let that owner
                 # bracket this service's exact ManagedRun mutation, while this service remains the
                 # sole authority deciding whether permits removal at all.
                 removal_transaction(release_live_sequence)

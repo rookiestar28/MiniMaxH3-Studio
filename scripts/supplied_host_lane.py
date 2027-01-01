@@ -33,7 +33,7 @@ from urllib.parse import urlsplit
 MAX_CANDIDATE_FILES = 512
 MAX_REPORT_STRING = 400
 MAX_HTTP_BYTES = 2 * 1_048_576
-MAX_M25_52_TIMELINE_CAPTURE_BYTES = 192 * 1_024
+MAX_WAVEFORM_TIMELINE_CAPTURE_BYTES = 192 * 1_024
 ELIGIBLE_SUFFIXES = frozenset({".py", ".json", ".typed", ".ttf", ".otf", ".js", ".css"})
 ROW_CONTROL_ALLOWLIST = frozenset(
     {
@@ -42,32 +42,32 @@ ROW_CONTROL_ALLOWLIST = frozenset(
         "H3_CONTEXT_EMBEDDED_AUDIO_OBSERVER",
         "H3_CONTEXT_EXPECTED_SIDEBAR_IDS",
         "H3_CONTEXT_HOST_HEADED",
-        "H3_CONTEXT_M25_34_EXPECTED_SOURCE",
-        "H3_CONTEXT_M25_34_MEDIA_JOURNEY",
+        "H3_CONTEXT_JOURNEY_EXPECTED_SOURCE",
+        "H3_CONTEXT_MEDIA_JOURNEY",
         "H3_CONTEXT_MEDIA_LOCAL_DIRECTORY",
-        "H3_CONTEXT_M25_34_OBSERVER_FFMPEG",
-        "H3_CONTEXT_M25_34_OBSERVER_FFPROBE",
-        "H3_CONTEXT_M25_34_RENDER",
-        "H3_CONTEXT_M25_34_SOURCE_MEDIA",
-        "H3_CONTEXT_M25_43_EVIDENCE",
-        "H3_CONTEXT_M25_43_HOST",
-        "H3_CONTEXT_M25_45_HOST",
-        "H3_CONTEXT_M25_46_HOST",
-        "H3_CONTEXT_M25_47_HOST",
-        "H3_CONTEXT_M25_48_ARTIFACT_LOCATOR",
-        "H3_CONTEXT_M25_48_HOST",
-        "H3_CONTEXT_M25_49_HOST",
-        "H3_CONTEXT_M25_52_HOST",
-        "H3_CONTEXT_M25_52_RESOURCE_RECEIPT",
-        "H3_CONTEXT_M25_53_HOST",
-        "H3_CONTEXT_M25_53_EXPECTATION",
-        "H3_CONTEXT_M25_53_OBSERVER_FFMPEG",
-        "H3_CONTEXT_M25_53_OBSERVER_FFPROBE",
-        "H3_CONTEXT_M25_53_SCHEDULER_TRACE",
-        "H3_CONTEXT_M25_55_HOST",
-        "H3_CONTEXT_M25_56_UX14",
-        "H3_CONTEXT_M25_57_HOST",
-        "H3_CONTEXT_M25_59_HOST",
+        "H3_CONTEXT_JOURNEY_OBSERVER_FFMPEG",
+        "H3_CONTEXT_JOURNEY_OBSERVER_FFPROBE",
+        "H3_CONTEXT_JOURNEY_RENDER",
+        "H3_CONTEXT_JOURNEY_SOURCE_MEDIA",
+        "H3_CONTEXT_SIDEBAR_RESIZE_EVIDENCE",
+        "H3_CONTEXT_SIDEBAR_RESIZE_HOST",
+        "H3_CONTEXT_PREVIEW_HOST",
+        "H3_CONTEXT_MANIPULATION_HOST",
+        "H3_CONTEXT_TIMELINE_TOOLS_HOST",
+        "H3_CONTEXT_IMPORT_ARTIFACT_LOCATOR",
+        "H3_CONTEXT_MEDIA_LEASE_HOST",
+        "H3_CONTEXT_FILMSTRIP_HOST",
+        "H3_CONTEXT_WAVEFORM_HOST",
+        "H3_CONTEXT_WAVEFORM_RESOURCE_RECEIPT",
+        "H3_CONTEXT_FIDELITY_HOST",
+        "H3_CONTEXT_FIDELITY_EXPECTATION",
+        "H3_CONTEXT_FIDELITY_OBSERVER_FFMPEG",
+        "H3_CONTEXT_FIDELITY_OBSERVER_FFPROBE",
+        "H3_CONTEXT_FIDELITY_SCHEDULER_TRACE",
+        "H3_CONTEXT_WORKSPACE_HOST",
+        "H3_CONTEXT_AUDIO_OBSERVER_JOURNEY",
+        "H3_CONTEXT_CONTENT_EXTENT_HOST",
+        "H3_CONTEXT_TIMELINE_WHEEL_HOST",
         "H3_CONTEXT_NLE_WORKSPACE_HOST",
         "H3_CONTEXT_NLE_WORKSPACE_FIXTURE",
         "H3_CONTEXT_REFERENCE_MEDIA_FIXTURE",
@@ -78,19 +78,19 @@ ROW_CONTROL_ALLOWLIST = frozenset(
 _SWITCH_ROW_CONTROLS = frozenset(
     {
         "H3_CONTEXT_HOST_HEADED",
-        "H3_CONTEXT_M25_34_RENDER",
-        "H3_CONTEXT_M25_53_SCHEDULER_TRACE",
-        "H3_CONTEXT_M25_56_UX14",
+        "H3_CONTEXT_JOURNEY_RENDER",
+        "H3_CONTEXT_FIDELITY_SCHEDULER_TRACE",
+        "H3_CONTEXT_AUDIO_OBSERVER_JOURNEY",
         "H3_CONTEXT_WEIGHT_SAMPLE",
     }
 )
 DENIED_EXECUTION_FLAGS = frozenset(
     {
-        "H3_CONTEXT_M23_19_REAL_I2VA",
-        "H3_CONTEXT_M23_19_HOST_PYTHON",
-        "H3_CONTEXT_M23_32_LATE_ARTIFACT_LOCATOR",
-        "H3_CONTEXT_M23_32_TERMINAL_WAITING",
-        "H3_CONTEXT_M23_39_RUNTIME_FAILURE",
+        "H3_CONTEXT_REAL_I2VA",
+        "H3_CONTEXT_I2VA_HOST_PYTHON",
+        "H3_CONTEXT_LATE_ARTIFACT_LOCATOR",
+        "H3_CONTEXT_TERMINAL_WAITING",
+        "H3_CONTEXT_RUNTIME_FAILURE",
     }
 )
 RECEIPT_SCHEMA = "h3.context.host_log_scan_receipt.v1"
@@ -102,24 +102,23 @@ REFERENCE_EXECUTION_TITLE = (
 REFERENCE_SAMPLE_TITLE = (
     "authorized Ref2VA sidebar sample executes all media kinds and writes a real artifact"
 )
-M25_52_SPEC = "tests/e2e/journeys/host/m25_52EmbeddedAudioWaveform.spec.ts"
-M25_52_TITLE = "M25-52 proves the real peaks route and mixed-load playback on the supplied host"
-M25_52_EVIDENCE_ATTACHMENT = "m25-52-real-route-mixed-load"
-M25_52_EVIDENCE_SCHEMA = "h3.context.m25_52.real_route_mixed_load.v1"
-M25_52_FAILURE_ATTACHMENT = "m25-52-full-route-failure-facts"
-M25_52_FAILURE_SCHEMA = "h3.context.m25_52.full_route_failure_facts.v1"
-M25_53_SPEC = "tests/e2e/journeys/host/m25_53ReferenceFidelity.spec.ts"
-M25_53_TITLE = "M25-53 reference fidelity editing through verified export"
-M25_53_EVIDENCE_ATTACHMENT = "m25-53-reference-fidelity"
-M25_53_EVIDENCE_SCHEMA = "h3.context.m25_53.reference_fidelity.v1"
-M25_56_SPEC = "tests/e2e/journeys/host/productionAuthoringImportHost.spec.ts"
-M25_56_TITLE = (
-    "M25-56 supplied host: a real Production import decodes, plays, pauses and releases its "
-    "monitor source"
+WAVEFORM_SPEC = "tests/e2e/journeys/host/embeddedAudioWaveform.spec.ts"
+WAVEFORM_TITLE = "proves the real peaks route and mixed-load playback on the supplied host"
+WAVEFORM_EVIDENCE_ATTACHMENT = "real-route-mixed-load"
+WAVEFORM_EVIDENCE_SCHEMA = "h3.context.real_route_mixed_load.v1"
+WAVEFORM_FAILURE_ATTACHMENT = "full-route-failure-facts"
+WAVEFORM_FAILURE_SCHEMA = "h3.context.full_route_failure_facts.v1"
+FIDELITY_SPEC = "tests/e2e/journeys/host/referenceFidelity.spec.ts"
+FIDELITY_TITLE = "reference fidelity editing through verified export"
+FIDELITY_EVIDENCE_ATTACHMENT = "reference-fidelity"
+FIDELITY_EVIDENCE_SCHEMA = "h3.context.reference_fidelity.v1"
+AUDIO_OBSERVER_SPEC = "tests/e2e/journeys/host/productionAuthoringImportHost.spec.ts"
+AUDIO_OBSERVER_TITLE = (
+    "supplied host: a real Production import decodes, plays, pauses and releases its monitor source"
 )
-M25_56_EVIDENCE_ATTACHMENT = "m25-56-ux14-host"
-M25_56_EVIDENCE_SCHEMA = "h3.context.m25_56.ux14_host_evidence.v1"
-M25_56_MINIMUM_DECODED_PIXEL_SAMPLES = 16
+AUDIO_OBSERVER_EVIDENCE_ATTACHMENT = "ux14-host"
+AUDIO_OBSERVER_EVIDENCE_SCHEMA = "h3.context.ux14_host_evidence.v1"
+AUDIO_OBSERVER_MINIMUM_DECODED_PIXEL_SAMPLES = 16
 
 
 class AdmissionError(RuntimeError):
@@ -248,9 +247,9 @@ def parse_row_environment(values: Iterable[str]) -> dict[str, str]:
             or any(character in content for character in "\r\n\0")
         ):
             raise ValueError(f"invalid value for admitted row control {name}")
-        if name == "H3_CONTEXT_M25_34_MEDIA_JOURNEY" and content not in {"ready", "local"}:
+        if name == "H3_CONTEXT_MEDIA_JOURNEY" and content not in {"ready", "local"}:
             raise ValueError(f"invalid value for admitted row control {name}")
-        if name == "H3_CONTEXT_M25_34_EXPECTED_SOURCE" and content not in {
+        if name == "H3_CONTEXT_JOURNEY_EXPECTED_SOURCE" and content not in {
             "explicit_override",
             "local_selection",
             "managed",
@@ -439,16 +438,16 @@ def _decode_reference_evidence(
     return decoded
 
 
-def _decode_m25_52_evidence(
+def _decode_waveform_evidence(
     attachments: Sequence[Mapping[str, object]],
 ) -> Mapping[str, object] | None:
-    matches = [value for value in attachments if value.get("name") == M25_52_EVIDENCE_ATTACHMENT]
+    matches = [value for value in attachments if value.get("name") == WAVEFORM_EVIDENCE_ATTACHMENT]
     if len(matches) != 1:
         return None
     decoded = _decode_json_attachment(
-        matches[0], name=M25_52_EVIDENCE_ATTACHMENT, maximum_bytes=256 * 1024
+        matches[0], name=WAVEFORM_EVIDENCE_ATTACHMENT, maximum_bytes=256 * 1024
     )
-    if decoded is None or decoded.get("schema") != M25_52_EVIDENCE_SCHEMA:
+    if decoded is None or decoded.get("schema") != WAVEFORM_EVIDENCE_SCHEMA:
         return None
     candidate = decoded.get("candidate")
     playback = decoded.get("playback")
@@ -475,34 +474,34 @@ def _decode_m25_52_evidence(
     return decoded
 
 
-def _decode_m25_52_failure_facts(
+def _decode_waveform_failure_facts(
     attachments: Sequence[Mapping[str, object]],
 ) -> Mapping[str, object] | None:
-    matches = [value for value in attachments if value.get("name") == M25_52_FAILURE_ATTACHMENT]
+    matches = [value for value in attachments if value.get("name") == WAVEFORM_FAILURE_ATTACHMENT]
     if len(matches) != 1:
         return None
     decoded = _decode_json_attachment(
-        matches[0], name=M25_52_FAILURE_ATTACHMENT, maximum_bytes=256 * 1024
+        matches[0], name=WAVEFORM_FAILURE_ATTACHMENT, maximum_bytes=256 * 1024
     )
     if (
         decoded is None
-        or decoded.get("schema") != M25_52_FAILURE_SCHEMA
+        or decoded.get("schema") != WAVEFORM_FAILURE_SCHEMA
         or not isinstance(decoded.get("stage"), str)
     ):
         return None
     return decoded
 
 
-def _decode_m25_53_evidence(
+def _decode_fidelity_evidence(
     attachments: Sequence[Mapping[str, object]],
 ) -> Mapping[str, object] | None:
-    matches = [value for value in attachments if value.get("name") == M25_53_EVIDENCE_ATTACHMENT]
+    matches = [value for value in attachments if value.get("name") == FIDELITY_EVIDENCE_ATTACHMENT]
     if len(matches) != 1:
         return None
     decoded = _decode_json_attachment(
-        matches[0], name=M25_53_EVIDENCE_ATTACHMENT, maximum_bytes=512 * 1024
+        matches[0], name=FIDELITY_EVIDENCE_ATTACHMENT, maximum_bytes=512 * 1024
     )
-    if decoded is None or decoded.get("schema") != M25_53_EVIDENCE_SCHEMA:
+    if decoded is None or decoded.get("schema") != FIDELITY_EVIDENCE_SCHEMA:
         return None
     candidate = decoded.get("candidate")
     sources = decoded.get("sources")
@@ -631,16 +630,18 @@ def _decode_m25_53_evidence(
     return decoded
 
 
-def _decode_m25_56_evidence(
+def _decode_audio_observer_evidence(
     attachments: Sequence[Mapping[str, object]],
 ) -> Mapping[str, object] | None:
-    matches = [value for value in attachments if value.get("name") == M25_56_EVIDENCE_ATTACHMENT]
+    matches = [
+        value for value in attachments if value.get("name") == AUDIO_OBSERVER_EVIDENCE_ATTACHMENT
+    ]
     if len(matches) != 1:
         return None
     decoded = _decode_json_attachment(
-        matches[0], name=M25_56_EVIDENCE_ATTACHMENT, maximum_bytes=128 * 1024
+        matches[0], name=AUDIO_OBSERVER_EVIDENCE_ATTACHMENT, maximum_bytes=128 * 1024
     )
-    if decoded is None or decoded.get("schema") != M25_56_EVIDENCE_SCHEMA:
+    if decoded is None or decoded.get("schema") != AUDIO_OBSERVER_EVIDENCE_SCHEMA:
         return None
     candidate = decoded.get("candidate")
     original = decoded.get("originalState")
@@ -681,7 +682,7 @@ def _decode_m25_56_evidence(
         or not isinstance(current.get("audioState"), str)
         or current["audioState"] not in {"silent", "following", "seeking", "suspended"}
         or type(current.get("decodedPixelSamplesAfterPause")) is not int
-        or current["decodedPixelSamplesAfterPause"] < M25_56_MINIMUM_DECODED_PIXEL_SAMPLES
+        or current["decodedPixelSamplesAfterPause"] < AUDIO_OBSERVER_MINIMUM_DECODED_PIXEL_SAMPLES
         or current.get("monitorStatus") != "Monitor paused."
     ):
         return None
@@ -889,9 +890,9 @@ def admit_results(
                         )
                     ):
                         reasons.append("missing_or_invalid_row_evidence")
-                elif (row.spec, row.title) == (M25_52_SPEC, M25_52_TITLE):
-                    failure_facts = _decode_m25_52_failure_facts(attachment_rows)
-                    evidence = _decode_m25_52_evidence(attachment_rows)
+                elif (row.spec, row.title) == (WAVEFORM_SPEC, WAVEFORM_TITLE):
+                    failure_facts = _decode_waveform_failure_facts(attachment_rows)
+                    evidence = _decode_waveform_evidence(attachment_rows)
                     evidence_candidate = evidence.get("candidate") if evidence is not None else None
                     if (
                         evidence is None
@@ -919,8 +920,8 @@ def admit_results(
                             reasons.append("missing_or_invalid_composited_timeline_capture")
                     elif (capture_evidence_dir is None) != (capture_attempt is None):
                         reasons.append("missing_or_invalid_composited_timeline_capture")
-                elif (row.spec, row.title) == (M25_53_SPEC, M25_53_TITLE):
-                    evidence = _decode_m25_53_evidence(attachment_rows)
+                elif (row.spec, row.title) == (FIDELITY_SPEC, FIDELITY_TITLE):
+                    evidence = _decode_fidelity_evidence(attachment_rows)
                     evidence_candidate = evidence.get("candidate") if evidence is not None else None
                     if (
                         evidence is None
@@ -936,8 +937,8 @@ def admit_results(
                         )
                     ):
                         reasons.append("missing_or_invalid_row_evidence")
-                elif (row.spec, row.title) == (M25_56_SPEC, M25_56_TITLE):
-                    evidence = _decode_m25_56_evidence(attachment_rows)
+                elif (row.spec, row.title) == (AUDIO_OBSERVER_SPEC, AUDIO_OBSERVER_TITLE):
+                    evidence = _decode_audio_observer_evidence(attachment_rows)
                     evidence_candidate = evidence.get("candidate") if evidence is not None else None
                     if (
                         evidence is None
@@ -1009,7 +1010,7 @@ def retain_composited_timeline_capture(
     if not isinstance(capture, dict):
         raise AdmissionError("composited timeline capture is missing")
     encoded = capture.get("pngBase64")
-    maximum_encoded_length = ((MAX_M25_52_TIMELINE_CAPTURE_BYTES + 2) // 3) * 4
+    maximum_encoded_length = ((MAX_WAVEFORM_TIMELINE_CAPTURE_BYTES + 2) // 3) * 4
     if (
         capture.get("source") != 'Playwright composed crop of [data-h3-nle-area="timeline"]'
         or capture.get("contentType") != "image/png"
@@ -1027,7 +1028,7 @@ def retain_composited_timeline_capture(
     height = capture.get("cropHeightPx")
     viewport = capture.get("viewport")
     if (
-        not 24 <= len(png) <= MAX_M25_52_TIMELINE_CAPTURE_BYTES
+        not 24 <= len(png) <= MAX_WAVEFORM_TIMELINE_CAPTURE_BYTES
         or type(declared_length) is not int
         or declared_length != len(png)
         or capture.get("sha256") != hashlib.sha256(png).hexdigest()

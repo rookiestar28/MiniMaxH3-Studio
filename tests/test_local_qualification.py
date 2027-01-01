@@ -33,7 +33,7 @@ from comfyui_h3_context.core.local_qualification import (
     build_default_local_qualification_plan,
     evaluate_local_qualification,
 )
-from scripts.m14_04_local_qualification_fixture import run
+from scripts.qualification_disposition_fixture import run
 
 ROOT = Path(__file__).resolve().parents[1]
 SHA_A = "sha256:" + "a" * 64

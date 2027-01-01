@@ -1,4 +1,4 @@
-//  (R10, A64-4): the inspector's exact decimal adapter. Canonical integers (bp, per-mille,
+// (R10, A64-4): the inspector's exact decimal adapter. Canonical integers (bp, per-mille,
 // millidegrees) are shown and entered as % and degrees, converted by string arithmetic only, so
 // every value the adapter prints parses back to the same integer and no float ever rounds one.
 
@@ -13,7 +13,7 @@ import {
   unitSymbol,
 } from "../src/runtime/nleInspectorUnits";
 
-describe("M25-64 R10 inspector units", () => {
+describe("R10 inspector units", () => {
   it("converts the plan's three examples exactly", () => {
     expect(parseUnitValue("12.34", "bp", -40_000, 40_000)).toEqual({
       ok: true,

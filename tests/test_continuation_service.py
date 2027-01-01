@@ -15,8 +15,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from test_m26_03_prepared_context import _prepared_service
-from test_m26_04_managed_sequence_service import (
+from test_managed_sequence_service import (
     _authorization,
     _authorize_request,
     _fp,
@@ -24,6 +23,7 @@ from test_m26_04_managed_sequence_service import (
     _ProductionRegistry,
     _qualification,
 )
+from test_prepared_context import _prepared_service
 
 from comfyui_h3_context.adapters import managed_sequence_service as service_module
 from comfyui_h3_context.adapters.comfyui_sidebar_workspace import SidebarWorkspaceRegistry

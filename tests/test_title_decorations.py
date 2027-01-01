@@ -8,10 +8,10 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from test_m25_authoring_render_executor import executors, process_control, stores
-from test_m25_composition_contract import fixture_snapshot, resign
-from test_m25_render_job_leases import image_bound as image_bound
-from test_m25_render_planner import _snapshot
+from test_authoring_render_executor import executors, process_control, stores
+from test_composition_contract import fixture_snapshot, resign
+from test_render_job_leases import image_bound as image_bound
+from test_render_planner import _snapshot
 
 from comfyui_h3_context.adapters.authoring_fonts import load_packaged_font_manifest
 from comfyui_h3_context.core.composition_contract import (
@@ -124,8 +124,8 @@ def test_every_title_stages_literal_lf_free_lines_and_retains_blank_bands(
 def test_decorated_graph_separates_coverage_and_holds_before_temporal_operations(
     tmp_path: Path, image_bound: Any, content: str
 ) -> None:
-    from test_m25_render_job_leases import acquire
-    from test_m25_render_planner import _snapshot_wire
+    from test_render_job_leases import acquire
+    from test_render_planner import _snapshot_wire
 
     from comfyui_h3_context.adapters.authoring_render_graph import build_render_graph
     from comfyui_h3_context.adapters.authoring_render_source import prepare_bound_render_plan
@@ -194,8 +194,8 @@ def test_decorated_graph_separates_coverage_and_holds_before_temporal_operations
 def test_half_integer_line_advance_matches_canvas_positive_rounding(
     tmp_path: Path, image_bound: Any, size: int, line_height: int, decorated: bool, terminal: bool
 ) -> None:
-    from test_m25_render_job_leases import acquire
-    from test_m25_render_planner import _snapshot_wire
+    from test_render_job_leases import acquire
+    from test_render_planner import _snapshot_wire
 
     from comfyui_h3_context.adapters.authoring_render_graph import build_render_graph
     from comfyui_h3_context.adapters.authoring_render_source import prepare_bound_render_plan
@@ -243,8 +243,8 @@ def test_half_integer_line_advance_matches_canvas_positive_rounding(
 def test_decorations_survive_project_and_fresh_recovery_undo_redo() -> None:
     import copy
 
-    from test_m25_timeline_history_v2 import transaction
     from test_project_document import document_wire
+    from test_timeline_history_v2 import transaction
 
     from comfyui_h3_context.core.editor_recovery import history_data, restore_history_data
     from comfyui_h3_context.core.project_document import (
@@ -318,8 +318,8 @@ def test_decorations_survive_project_and_fresh_recovery_undo_redo() -> None:
 def test_prepared_media_and_fonts_are_named_as_the_caller_locates_them(
     tmp_path: Path, image_bound: Any
 ) -> None:
-    from test_m25_render_job_leases import acquire
-    from test_m25_render_planner import _snapshot_wire
+    from test_render_job_leases import acquire
+    from test_render_planner import _snapshot_wire
 
     from comfyui_h3_context.adapters.authoring_render_graph import build_render_graph
     from comfyui_h3_context.adapters.authoring_render_source import prepare_bound_render_plan

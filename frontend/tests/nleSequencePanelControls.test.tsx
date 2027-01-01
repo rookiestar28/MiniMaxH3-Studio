@@ -1,4 +1,4 @@
-//  sequence pane at the component seam: every planning, readiness, B1 and assembly
+// sequence pane at the component seam: every planning, readiness, B1 and assembly
 // control is wired to exactly one explicit binding action, and its `disabled` gate follows the
 // typed state (unavailable Production/Context, busy, stale, missing admission/proposal/plan,
 // readiness status, B1 UI state, Production allowed actions). The session semantics behind the
@@ -72,7 +72,7 @@ function subject(overrides: Overrides = {}) {
   const editor = view.container.querySelector<HTMLElement>(
     '[data-h3-nle-region="sequence"]',
   )!;
-  //  (A63-4): in every state below the editor's Sequence tab has no planning control; the
+  // (A63-4): in every state below the editor's Sequence tab has no planning control; the
   // planning form is Production's.
   expect(editor.querySelector('[data-h3-nle-control^="planning."]')).toBeNull();
   return { binding, view, control, editor };
@@ -188,7 +188,7 @@ const PLANNING_CONTROLS = [
   "planning.approve_import",
 ];
 
-describe("M25-16 sequence pane planning controls", () => {
+describe("sequence pane planning controls", () => {
   it("disables every planning control without a Production target or Context claim", () => {
     const withoutProduction = subject({ production: { status: "absent" } });
     expect(
@@ -445,7 +445,7 @@ function readyPlanning(): Overrides {
   };
 }
 
-describe("M25-16 sequence pane B1 controls", () => {
+describe("sequence pane B1 controls", () => {
   it("starts only when the session reports the exact plan startable", () => {
     const notStartable = subject({ ...readyPlanning(), startable: false });
     expect(notStartable.control("sequence.start").disabled).toBe(true);
@@ -591,7 +591,7 @@ describe("M25-16 sequence pane B1 controls", () => {
   });
 });
 
-describe("M25-16 sequence pane assembly controls", () => {
+describe("sequence pane assembly controls", () => {
   it("enables exactly the assembly action Production allows and dispatches it", () => {
     const assemble = subject({
       production: {
@@ -718,7 +718,7 @@ describe("M25-16 sequence pane assembly controls", () => {
   });
 });
 
-describe("M25-63 the editor's Sequence tab", () => {
+describe("the editor's Sequence tab", () => {
   it("says planning happens in Production and keeps the readiness request under its own gate", () => {
     const blocked = subject();
     expect(

@@ -2,7 +2,7 @@
 
 `assert_accepted__successor_identity` compares a successor plan and graph with four pinned
 fingerprints, but its only runtime caller is the manual supported-host smoke, and the one offline
-test that reaches it (`test_unpinned__looking_fixture_is_rejected`) is negative: it passes
+test that reaches it (`test_unpinned_looking_fixture_is_rejected`) is negative: it passes
 whatever the pins are. A tree change of 2026-08-18 therefore left the I2VA plan pin stale without
 failing any test, until the host row ran on 2026-11-25.
 
@@ -34,7 +34,7 @@ from comfyui_h3_context.core import (
 from comfyui_h3_context.core import continuity_handoff as handoff
 
 ROOT: Final = Path(__file__).resolve().parents[1]
-SMOKE: Final = ROOT / "scripts" / "m17_10_supported_host_smoke.py"
+SMOKE: Final = ROOT / "scripts" / "supported_host_smoke.py"
 
 # The fixed smoke input, held here a second time on purpose: changing the literal and the check
 # beside it together must still fail this file, so a regeneration is a visible decision.
@@ -89,7 +89,7 @@ def smoke(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> ModuleType:
     (tmp_path / "comfy_api" / "latest").mkdir(parents=True)
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(sys, "path", [*sys.path])
-    spec = importlib.util.spec_from_file_location("m17_10_smoke_under_test", SMOKE)
+    spec = importlib.util.spec_from_file_location("smoke_under_test", SMOKE)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

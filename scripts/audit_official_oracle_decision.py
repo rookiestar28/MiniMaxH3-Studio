@@ -1,4 +1,4 @@
-"""Audit the ignored, dated M9-04 official-oracle decision artifact.
+"""Audit the ignored, dated official-oracle decision artifact.
 
 The checker validates the repository decision record only. It never fetches a source, resolves a
 credential, or turns a negative decision into authorization.
@@ -141,7 +141,7 @@ def _validate_source(source: JsonObject, index: int) -> tuple[str, str]:
 def validate_decision(document: object) -> JsonObject:
     root = _object(document, "decision")
     if root.get("schema") != SCHEMA:
-        raise DecisionAuditError("decision schema is not the M9-04 governance artifact schema")
+        raise DecisionAuditError("decision schema is not the governance artifact schema")
     for field in (
         "decision_id",
         "decision_revision",

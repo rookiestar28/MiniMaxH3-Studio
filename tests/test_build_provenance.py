@@ -1,4 +1,4 @@
-"""build provenance, served-byte observation and runtime parity contracts."""
+"""this stage build provenance, served-byte observation and runtime parity contracts."""
 
 from __future__ import annotations
 
@@ -37,7 +37,7 @@ from comfyui_h3_context.core.build_provenance import (
 )
 from comfyui_h3_context.core.product_shell import SUPPORTED_FRONTEND_VERSION
 from scripts.build_provenance import _source_input_paths
-from scripts.hc_09_host_seam_test_double import host_prompt_server_module
+from scripts.host_seam_test_double import host_prompt_server_module
 from scripts.runtime_parity import RuntimeParityError, compare_runtime_trees
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -465,7 +465,7 @@ class BuildProvenanceRevisionTests(unittest.TestCase):
                 self.assertIn(reason, buffer.getvalue())
 
     def test_an_unwritable_record_never_prints_its_path(self) -> None:
-        # AGENTS.md section 3: a private path must not reach Full Gate evidence. An OSError
+        # the project policy: a private path must not reach Full Gate evidence. An OSError
         # carries the absolute path it failed on, so it must not be formatted into the output.
         # The write is the boundary that actually raises one -- a missing record is refused
         # earlier as a typed ProvenanceEmissionError, so aiming this at --check would assert

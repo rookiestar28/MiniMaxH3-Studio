@@ -1,4 +1,4 @@
-"""Content-free M17 recompute and transaction transparency projection."""
+"""Content-free recompute and transaction transparency projection."""
 
 from __future__ import annotations
 

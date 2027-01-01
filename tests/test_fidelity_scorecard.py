@@ -32,9 +32,9 @@ from comfyui_h3_context.core.fidelity_scorecard import (
 )
 
 ROOT = Path(__file__).resolve().parents[1]
-FIXTURE = ROOT / "tests" / "fixtures" / "m14_08_fidelity_scorecard.json"
+FIXTURE = ROOT / "tests" / "fixtures" / "fidelity_scorecard.json"
 SCHEMA = ROOT / "governance" / "contracts" / "fidelity_scorecard_v1.schema.json"
-GENERATOR = ROOT / "scripts" / "m14_08_fidelity_scorecard_fixture.py"
+GENERATOR = ROOT / "scripts" / "fidelity_scorecard_fixture.py"
 
 
 class _EqualityTrap(str):

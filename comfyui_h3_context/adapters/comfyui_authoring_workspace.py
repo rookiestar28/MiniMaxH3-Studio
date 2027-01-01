@@ -1255,7 +1255,7 @@ class AuthoringWorkspaceRegistry:
         return history.snapshot
 
     def bind_timeline_history_snapshot(self, snapshot: PublicCompositionSnapshot) -> None:
-        """Bind one backend-accepted M25 snapshot to its existing authoring workspace."""
+        """Bind one backend-accepted snapshot to its existing authoring workspace."""
 
         if not isinstance(snapshot, PublicCompositionSnapshot):
             raise AuthoringWorkbenchError(422, "timeline_snapshot_invalid")

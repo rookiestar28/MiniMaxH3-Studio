@@ -72,7 +72,7 @@ const VOCABULARY: ReadonlyArray<
   ],
 ];
 
-describe("M17-21 production state label layer", () => {
+describe("production state label layer", () => {
   it("maps every known backend code in all supported locales", () => {
     for (const locale of LOCALES)
       for (const [dimension, codes] of VOCABULARY)

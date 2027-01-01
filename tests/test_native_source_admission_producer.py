@@ -11,8 +11,8 @@ from typing import Any
 
 import pytest
 from native_source_doubles import EQUIVALENT_BLOB, composition_observation, observed_source
-from test_m26_03_planning_service import action, environment, prepared_proposal, selectors
-from test_m26_04_qualification_producer import _install_loader_inventory
+from test_managed_qualification_producer import _install_loader_inventory
+from test_planning_service import action, environment, prepared_proposal, selectors
 
 from comfyui_h3_context.adapters import composition_root
 from comfyui_h3_context.adapters import managed_mode_qualification as producer_module

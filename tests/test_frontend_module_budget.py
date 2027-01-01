@@ -18,7 +18,7 @@ QUEUE_READ = re.compile(r"\.\s*queuePrompt\b")
 
 def _load_fitness() -> Any:
     path = REPO_ROOT / "scripts/architecture_fitness.py"
-    spec = importlib.util.spec_from_file_location("_m23_28_architecture_fitness", path)
+    spec = importlib.util.spec_from_file_location("_architecture_fitness", path)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

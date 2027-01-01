@@ -66,35 +66,31 @@ import {
 } from "../../support/surroundingsDiff";
 
 export const hostUrl = process.env.H3_CONTEXT_HOST_URL;
-export const m23I2vaInputLocator =
-  process.env.H3_CONTEXT_M23_18_I2VA_INPUT_LOCATOR;
-export const m23RealI2vaAuthorized =
-  process.env.H3_CONTEXT_M23_19_REAL_I2VA === "1";
-export const m23RealI2vaHostPython =
-  process.env.H3_CONTEXT_M23_19_HOST_PYTHON ?? "";
-export const m23RuntimeFailureAuthorized =
-  process.env.H3_CONTEXT_M23_39_RUNTIME_FAILURE ===
-  "comfy_math_divide_by_zero_v1";
-export const m23TerminalWaitingAuthorized =
-  process.env.H3_CONTEXT_M23_32_TERMINAL_WAITING ===
+export const i2vaInputLocator = process.env.H3_CONTEXT_I2VA_INPUT_LOCATOR;
+export const realI2vaAuthorized = process.env.H3_CONTEXT_REAL_I2VA === "1";
+export const realI2vaHostPython = process.env.H3_CONTEXT_I2VA_HOST_PYTHON ?? "";
+export const runtimeFailureAuthorized =
+  process.env.H3_CONTEXT_RUNTIME_FAILURE === "comfy_math_divide_by_zero_v1";
+export const terminalWaitingAuthorized =
+  process.env.H3_CONTEXT_TERMINAL_WAITING ===
   "real_success_then_fixture_artifact_v1";
-export type M23TerminalWaitingArtifactLocator = Readonly<{
+export type TerminalWaitingArtifactLocator = Readonly<{
   filename: string;
   subfolder: string;
   type: "output";
 }>;
-function decodeM23TerminalWaitingArtifactLocator(
+function decodeTerminalWaitingArtifactLocator(
   value: string | undefined,
-): M23TerminalWaitingArtifactLocator | null {
+): TerminalWaitingArtifactLocator | null {
   if (value === undefined) return null;
   let wire: unknown;
   try {
     wire = JSON.parse(value);
   } catch {
-    throw new Error("the M23-32 late-artifact locator is malformed");
+    throw new Error("the late-artifact locator is malformed");
   }
   if (wire === null || typeof wire !== "object" || Array.isArray(wire))
-    throw new Error("the M23-32 late-artifact locator is malformed");
+    throw new Error("the late-artifact locator is malformed");
   const record = wire as Record<string, unknown>;
   const filename = record.filename;
   const subfolder = record.subfolder;
@@ -115,15 +111,15 @@ function decodeM23TerminalWaitingArtifactLocator(
         .every((part) => /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(part))) ||
     record.type !== "output"
   )
-    throw new Error("the M23-32 late-artifact locator is malformed");
+    throw new Error("the late-artifact locator is malformed");
   return Object.freeze({ filename, subfolder, type: "output" });
 }
-export const m23TerminalWaitingArtifactLocator =
-  decodeM23TerminalWaitingArtifactLocator(
-    process.env.H3_CONTEXT_M23_32_LATE_ARTIFACT_LOCATOR,
+export const terminalWaitingArtifactLocator =
+  decodeTerminalWaitingArtifactLocator(
+    process.env.H3_CONTEXT_LATE_ARTIFACT_LOCATOR,
   );
-export const m22ReadOnlyComposition =
-  process.env.H3_CONTEXT_M22_16_READ_ONLY_COMPOSITION === "1";
+export const readOnlyComposition =
+  process.env.H3_CONTEXT_READ_ONLY_COMPOSITION === "1";
 export const repositoryRoot = fileURLToPath(
   new URL("../../../..", import.meta.url),
 );
@@ -277,7 +273,7 @@ export async function assertCandidateBundleInjection(
   // false missing-candidate failure. The route count/hash/path above plus the live registry are
   // the authoritative request-byte and execution-effect proof.
 }
-//  registration phase One.
+// registration phase One.
 // prettier-ignore
 import type { LayoutState, AppModePhase, LayoutGridKind, LayoutVariant, LayoutPlacement, LayoutWidthMode, LayoutLocale, LayoutTheme, LayoutLifecycle, HostPersistenceSnapshot, LayoutCaptureEvidence, LayoutEvidenceJoin, LayoutEvidenceRow, LayoutCell, LayoutStateContract, LayoutRect, LayoutOwnerStyle, LayoutControlGeometry, LayoutNavigationTab, LayoutHeaderGeometry, LayoutFocusTargetKind, LayoutMeasurement, SerializedGraph, ManagedRouteReceipt, HostAssetResolutionReceipt, SampleProgress, RealI2vaArtifactMetadata, RealI2vaEnvironment, FrontendPerformanceReceipt } from "./environment";
 export async function runRegistrationPhaseOne(state: {
@@ -287,7 +283,7 @@ export async function runRegistrationPhaseOne(state: {
   testInfo: import("@playwright/test").TestInfo;
 }) {
   // prettier-ignore
-  const { hostUrl, m23I2vaInputLocator, m23RealI2vaAuthorized, m23RealI2vaHostPython, m23RuntimeFailureAuthorized, m22ReadOnlyComposition, repositoryRoot, officialAssetManifest, candidateBackendMode, candidateBundle, candidateBackendRuntime, CANDIDATE_BUNDLE_RESOURCE_PATH, expectedCoInstallSidebarIds, repositoryUrl, candidateInjectionStates, candidateBundleResourceUrl, candidateInjectionCount, assertCandidateBundleInjection, setSupportedH3Language, HOST_PERSISTENCE_KEY_FAMILY, HOST_PERSISTENCE_SENTINEL_VALUE, layoutMatrix, layoutStateContracts, layoutStateCriteria, layoutDiagnostic, assertLayoutMeasurement, SAMPLE_AUTHORIZED, SAMPLE_UNET, SAMPLE_CLIP, instrumentHostGraphLoads, hostGraphLoads, resetHostGraphLoads, hostWorkflowAuthorityReceipt, supportedHostQueueCounts, monitorManagedRouteResponses, appModeQueueDiagnostic, waitForAppModeQueue, privateDiagnosticLeakReceipt, waitForHostGraphSettled, openH3AppModeTab, readVisibleGraph, subgraphNodes, compiledLoaderAssets, hostAssetResolutionReceipt, expectCompleteHostAssetResolution, watchHostExecution, sampleProgress, awaitHostExecution, reportedArtifactNames, preflightRealI2vaEnvironment, inspectRealI2vaArtifactUnsafe, inspectRealI2vaArtifact, monitorH3Network, monitorCandidateInitiatorNetwork, waitForH3Registration, beginSettledH3InteractionPhase, expectCandidateInteractionNetworkLocal, captureM17CanonicalIdentity } = state.shared;
+  const { hostUrl, i2vaInputLocator, realI2vaAuthorized, realI2vaHostPython, runtimeFailureAuthorized, readOnlyComposition, repositoryRoot, officialAssetManifest, candidateBackendMode, candidateBundle, candidateBackendRuntime, CANDIDATE_BUNDLE_RESOURCE_PATH, expectedCoInstallSidebarIds, repositoryUrl, candidateInjectionStates, candidateBundleResourceUrl, candidateInjectionCount, assertCandidateBundleInjection, setSupportedH3Language, HOST_PERSISTENCE_KEY_FAMILY, HOST_PERSISTENCE_SENTINEL_VALUE, layoutMatrix, layoutStateContracts, layoutStateCriteria, layoutDiagnostic, assertLayoutMeasurement, SAMPLE_AUTHORIZED, SAMPLE_UNET, SAMPLE_CLIP, instrumentHostGraphLoads, hostGraphLoads, resetHostGraphLoads, hostWorkflowAuthorityReceipt, supportedHostQueueCounts, monitorManagedRouteResponses, appModeQueueDiagnostic, waitForAppModeQueue, privateDiagnosticLeakReceipt, waitForHostGraphSettled, openH3AppModeTab, readVisibleGraph, subgraphNodes, compiledLoaderAssets, hostAssetResolutionReceipt, expectCompleteHostAssetResolution, watchHostExecution, sampleProgress, awaitHostExecution, reportedArtifactNames, preflightRealI2vaEnvironment, inspectRealI2vaArtifactUnsafe, inspectRealI2vaArtifact, monitorH3Network, monitorCandidateInitiatorNetwork, waitForH3Registration, beginSettledH3InteractionPhase, expectCandidateInteractionNetworkLocal, captureCanonicalIdentity } = state.shared;
   // prettier-ignore
   const { context, page, testInfo } = state;
   // this row's managed run executes the sidebar-default t2va path for
@@ -529,7 +525,7 @@ export async function runRegistrationPhaseOne(state: {
           .filter(
             (candidate) =>
               /splitter|sidebar|panel|h3-context/i.test(candidate) &&
-              //  discloses exactly one repository key: the bounded
+              // discloses exactly one repository key: the bounded
               // managed-run journal mirror, written on every lifecycle
               // transition this row itself drives. Every other key must
               // stay byte-identical across the row.
@@ -739,7 +735,7 @@ export async function runRegistrationPhaseOne(state: {
       reducedMotion: cell.accessibilityVariant ? "reduce" : "no-preference",
       forcedColors: cell.accessibilityVariant ? "active" : "none",
     });
-    // The product's own language setting and the host's theme signal (planner ruling REPLY-2201).
+    // The product's own language setting and the host's theme signal.
     await setSupportedH3Language(page, cell.locale);
     await page.evaluate(setHostThemeSignal, cell.theme);
     await page.evaluate(

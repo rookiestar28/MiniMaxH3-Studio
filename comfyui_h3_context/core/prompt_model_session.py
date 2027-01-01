@@ -66,7 +66,7 @@ MAX_IMAGE_PAYLOADS = 8
 MAX_IMAGE_PAYLOAD_CHARACTERS = 8_000_000
 MAX_IDENTIFIER_CHARACTERS = 128
 
-# The two local families this item delivers. `in_process_gguf` is declared by and is
+# The two local families this item delivers. `in_process_gguf` is declared by that stage and is
 # deliberately absent: an in-process native runtime raises the item's risk class, so it gets the
 # out-of-process probe contract here and a transport only from an item that accepts that risk.
 LOCAL_TRANSPORT_FAMILIES: frozenset[PromptModelFamily] = frozenset(
@@ -333,7 +333,7 @@ def admit_session_request(request: object) -> PromptModelOutcome:
             parameters=(("family", request.family.value),),
         )
     accepted = request.capabilities.accepted_media
-    # . The local Ollama lane is text-only by family, not by catalog data. The curated model
+    # The local Ollama lane is text-only by family, not by catalog data. The curated model
     # itself reports a `vision` capability, so a row that copied its capabilities off `/api/show`
     # instead of the curated policy would otherwise open a media path this lane never qualified.
     if request.family is PromptModelFamily.OLLAMA:

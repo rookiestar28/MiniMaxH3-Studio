@@ -57,7 +57,7 @@ describe("packaged title glyph guidance", () => {
   );
 });
 
-describe("M25-48 Text bin", () => {
+describe("Text bin", () => {
   it.each(["en", "zh-TW", "zh-CN"] as const)(
     "disables an exhausted track pool with current %s refusal copy and no intent",
     (locale) => {

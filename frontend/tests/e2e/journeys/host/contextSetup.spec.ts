@@ -29,9 +29,9 @@ import { CANDIDATE_BACKEND_HOST_ROOT_ENV, CANDIDATE_BUNDLE_PATH_ENV, CANDIDATE_B
 import { diffGraphSurroundings, type SurroundingsDiffReport, } from "../../../support/surroundingsDiff";
 
 // prettier-ignore
-import { hostUrl, m23I2vaInputLocator, m23RealI2vaAuthorized, m23RealI2vaHostPython, m23RuntimeFailureAuthorized, m22ReadOnlyComposition, repositoryRoot, officialAssetManifest, candidateBackendMode, candidateBundle, candidateBackendRuntime, CANDIDATE_BUNDLE_RESOURCE_PATH, expectedCoInstallSidebarIds, repositoryUrl, candidateInjectionStates, candidateBundleResourceUrl, candidateInjectionCount, assertCandidateBundleInjection, monitorH3Network, monitorCandidateInitiatorNetwork, waitForH3Registration, beginSettledH3InteractionPhase, expectCandidateInteractionNetworkLocal, captureM17CanonicalIdentity, setSupportedH3Language, HOST_PERSISTENCE_KEY_FAMILY, HOST_PERSISTENCE_SENTINEL_VALUE, layoutMatrix, layoutStateContracts, layoutStateCriteria, layoutDiagnostic, assertLayoutMeasurement, SAMPLE_AUTHORIZED, SAMPLE_UNET, SAMPLE_CLIP, instrumentHostGraphLoads, hostGraphLoads, resetHostGraphLoads, hostWorkflowAuthorityReceipt, supportedHostQueueCounts, monitorManagedRouteResponses, appModeQueueDiagnostic, waitForAppModeQueue, privateDiagnosticLeakReceipt, waitForHostGraphSettled, openH3AppModeTab, readVisibleGraph, subgraphNodes, compiledLoaderAssets, hostAssetResolutionReceipt, expectCompleteHostAssetResolution, watchHostExecution, sampleProgress, awaitHostExecution, reportedArtifactNames, preflightRealI2vaEnvironment, inspectRealI2vaArtifactUnsafe, inspectRealI2vaArtifact, type HostOfficialAssetManifest, type CandidateInjectionState, type FrontendPerformanceReceipt, type LayoutState, type AppModePhase, type LayoutGridKind, type LayoutVariant, type LayoutPlacement, type LayoutWidthMode, type LayoutLocale, type LayoutTheme, type LayoutLifecycle, type HostPersistenceSnapshot, type LayoutCaptureEvidence, type LayoutEvidenceJoin, type LayoutEvidenceRow, type LayoutCell, type LayoutStateContract, type LayoutRect, type LayoutOwnerStyle, type LayoutControlGeometry, type LayoutNavigationTab, type LayoutHeaderGeometry, type LayoutFocusTargetKind, type LayoutMeasurement, type SerializedGraph, type ManagedRouteReceipt, type HostAssetResolutionReceipt, type SampleProgress, type RealI2vaArtifactMetadata, type RealI2vaEnvironment, } from "../../host/environment";
+import { hostUrl, i2vaInputLocator, realI2vaAuthorized, realI2vaHostPython, runtimeFailureAuthorized, readOnlyComposition, repositoryRoot, officialAssetManifest, candidateBackendMode, candidateBundle, candidateBackendRuntime, CANDIDATE_BUNDLE_RESOURCE_PATH, expectedCoInstallSidebarIds, repositoryUrl, candidateInjectionStates, candidateBundleResourceUrl, candidateInjectionCount, assertCandidateBundleInjection, monitorH3Network, monitorCandidateInitiatorNetwork, waitForH3Registration, beginSettledH3InteractionPhase, expectCandidateInteractionNetworkLocal, captureCanonicalIdentity, setSupportedH3Language, HOST_PERSISTENCE_KEY_FAMILY, HOST_PERSISTENCE_SENTINEL_VALUE, layoutMatrix, layoutStateContracts, layoutStateCriteria, layoutDiagnostic, assertLayoutMeasurement, SAMPLE_AUTHORIZED, SAMPLE_UNET, SAMPLE_CLIP, instrumentHostGraphLoads, hostGraphLoads, resetHostGraphLoads, hostWorkflowAuthorityReceipt, supportedHostQueueCounts, monitorManagedRouteResponses, appModeQueueDiagnostic, waitForAppModeQueue, privateDiagnosticLeakReceipt, waitForHostGraphSettled, openH3AppModeTab, readVisibleGraph, subgraphNodes, compiledLoaderAssets, hostAssetResolutionReceipt, expectCompleteHostAssetResolution, watchHostExecution, sampleProgress, awaitHostExecution, reportedArtifactNames, preflightRealI2vaEnvironment, inspectRealI2vaArtifactUnsafe, inspectRealI2vaArtifact, type HostOfficialAssetManifest, type CandidateInjectionState, type FrontendPerformanceReceipt, type LayoutState, type AppModePhase, type LayoutGridKind, type LayoutVariant, type LayoutPlacement, type LayoutWidthMode, type LayoutLocale, type LayoutTheme, type LayoutLifecycle, type HostPersistenceSnapshot, type LayoutCaptureEvidence, type LayoutEvidenceJoin, type LayoutEvidenceRow, type LayoutCell, type LayoutStateContract, type LayoutRect, type LayoutOwnerStyle, type LayoutControlGeometry, type LayoutNavigationTab, type LayoutHeaderGeometry, type LayoutFocusTargetKind, type LayoutMeasurement, type SerializedGraph, type ManagedRouteReceipt, type HostAssetResolutionReceipt, type SampleProgress, type RealI2vaArtifactMetadata, type RealI2vaEnvironment, } from "../../host/environment";
 
-test("M17-19 supported host returns projected Context to setup without host side effects", async ({
+test("supported host returns projected Context to setup without host side effects", async ({
   context,
   page,
 }) => {
@@ -57,7 +57,7 @@ test("M17-19 supported host returns projected Context to setup without host side
   }
   const appModeContainer = await openH3AppModeTab(
     page,
-    "h3-context-m17-19-e2e-container",
+    "h3-context-e2e-container",
   );
   await expect(
     appModeContainer.locator('[data-shell-status="interactive"]'),
@@ -77,14 +77,14 @@ test("M17-19 supported host returns projected Context to setup without host side
         api: { api: { addEventListener: Function; queuePrompt: Function } };
       };
       __h3Executed?: Array<{ node?: unknown; workspace?: unknown }>;
-      __h3M17QueueCount?: number;
+      __h3ShellQueueCount?: number;
     };
     const api = runtime.comfyAPI.api.api;
     runtime.__h3Executed = [];
-    runtime.__h3M17QueueCount = 0;
+    runtime.__h3ShellQueueCount = 0;
     const originalQueuePrompt = api.queuePrompt;
     api.queuePrompt = function (...args: unknown[]) {
-      runtime.__h3M17QueueCount = (runtime.__h3M17QueueCount ?? 0) + 1;
+      runtime.__h3ShellQueueCount = (runtime.__h3ShellQueueCount ?? 0) + 1;
       return originalQueuePrompt.apply(this, args);
     };
     api.addEventListener("executed", (event: Event) => {
@@ -109,7 +109,7 @@ test("M17-19 supported host returns projected Context to setup without host side
   await page.evaluate(async (promptValue) => {
     const app = (window as unknown as { comfyAPI: { app: { app: any } } })
       .comfyAPI.app.app;
-    app.loadApiJson(promptValue, "m17-19-supported-host-e2e");
+    app.loadApiJson(promptValue, "supported-host-e2e");
     await new Promise((resolvePromise) => setTimeout(resolvePromise, 0));
   }, prompt);
   const response = await page.evaluate(
@@ -146,12 +146,12 @@ test("M17-19 supported host returns projected Context to setup without host side
     const runtime = window as unknown as {
       comfyAPI: { app: { app: any } };
       __h3Executed?: unknown[];
-      __h3M17QueueCount?: number;
+      __h3ShellQueueCount?: number;
     };
     return {
       graph: JSON.stringify(runtime.comfyAPI.app.app.graph.serialize()),
       executed: runtime.__h3Executed?.length ?? 0,
-      queue: runtime.__h3M17QueueCount ?? 0,
+      queue: runtime.__h3ShellQueueCount ?? 0,
     };
   });
   const networkBefore = networkAttribution.snapshot();
@@ -244,12 +244,12 @@ test("M17-19 supported host returns projected Context to setup without host side
     const runtime = window as unknown as {
       comfyAPI: { app: { app: any } };
       __h3Executed?: unknown[];
-      __h3M17QueueCount?: number;
+      __h3ShellQueueCount?: number;
     };
     return {
       graph: JSON.stringify(runtime.comfyAPI.app.app.graph.serialize()),
       executed: runtime.__h3Executed?.length ?? 0,
-      queue: runtime.__h3M17QueueCount ?? 0,
+      queue: runtime.__h3ShellQueueCount ?? 0,
     };
   });
   expect(duringEdit).toEqual(beforeEdit);
@@ -268,12 +268,12 @@ test("M17-19 supported host returns projected Context to setup without host side
     const runtime = window as unknown as {
       comfyAPI: { app: { app: any } };
       __h3Executed?: unknown[];
-      __h3M17QueueCount?: number;
+      __h3ShellQueueCount?: number;
     };
     return {
       graph: JSON.stringify(runtime.comfyAPI.app.app.graph.serialize()),
       executed: runtime.__h3Executed?.length ?? 0,
-      queue: runtime.__h3M17QueueCount ?? 0,
+      queue: runtime.__h3ShellQueueCount ?? 0,
     };
   });
   expect(afterCancel).toEqual(beforeEdit);

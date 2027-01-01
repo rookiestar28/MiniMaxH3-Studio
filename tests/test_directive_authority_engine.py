@@ -275,7 +275,7 @@ class DirectiveAuthorityEngineTests(unittest.TestCase):
             "comfyui-h3-context://contracts/directive_authority_engine_v1.schema.json",
         )
         fixture = json.loads(
-            (ROOT / "tests" / "fixtures" / "m13_04_directive_authority_engine.json").read_text()
+            (ROOT / "tests" / "fixtures" / "directive_authority_engine.json").read_text()
         )
         self.assertEqual(fixture["schema"], "h3.directive_authority_engine.v1")
 

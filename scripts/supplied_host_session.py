@@ -1,13 +1,13 @@
 """Start the explicitly supplied ComfyUI host with its output captured, for a supplied-host lane.
 
-`tests/TEST_SOP.md` section 4 requires every supplied-host row to scan the host log written during
+the test procedure requires every supplied-host row to scan the host log written during
 the row, and `frontend/tests/e2e/host/logScan.ts` reads that log through `H3_CONTEXT_HOST_LOG`.
 Nothing produced such a file: the supplied host has always been started by hand in a terminal, so
 its output existed only as scrollback and the scan had nothing to read. This script is the missing
 half -- it starts the host the maintainer names and writes its combined output to the path the lane
 will scan.
 
-CRITICAL: this never discovers, upgrades or patches a host, and no spec may invoke it. AGENTS.md
+CRITICAL: this never discovers, upgrades or patches a host, and no spec may invoke it. The policy
 section 11 admits only an explicitly supplied pinned host and forbids auto-starting one, so every
 path here is a required argument with no default and no search: a missing `--host-root` is an
 error, never a reason to go looking. The maintainer runs this, reads the URL it prints, and passes

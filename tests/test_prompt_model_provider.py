@@ -558,9 +558,9 @@ class PromptModelCatalogTests(unittest.TestCase):
             ),
         )
         # only rows with reduced evidence from an executed qualification are runnable.
-        #  added the reachability basis and OpenAI qualified on it -- a real exchange the
+        # this stage added the reachability basis and OpenAI qualified on it -- a real exchange the
         # service answered with a quota refusal, which proves the route without buying a completion.
-        #  then qualified Gemini on the ordinary completion basis, after two earlier attempts
+        # then qualified Gemini on the ordinary completion basis, after two earlier attempts
         # were answered 503 by an upstream that was simply unavailable at the time. Every shipped
         # row is now runnable, which is a statement about evidence and not about ambition: each one
         # names the exchange it was obtained from.
@@ -720,7 +720,7 @@ class PromptModelSchemaTests(unittest.TestCase):
             outcome.severity = ValidationSeverity.INFO  # type: ignore[misc]
 
 
-# --- : reading a local runtime strictly enough to call a model qualified ----------------
+# ---: reading a local runtime strictly enough to call a model qualified ----------------
 
 LICENSE_TEXT = "Fixture licence notice. Not the real one, and never stored beyond its digest."
 LICENSE_SHA = "sha256:" + sha256(LICENSE_TEXT.encode("utf-8")).hexdigest()
@@ -772,7 +772,7 @@ def fixture_evidence(**overrides: object) -> PromptModelQualificationEvidence:
         "license_text_sha256": LICENSE_SHA,
         "adapter_version": "1.0.0",
         "parser_version": "h3.prompt_model.draft_json.v1",
-        "evidence_basis_id": "M22-13.fixture.1",
+        "evidence_basis_id": "census.fixture.1",
     }
     arguments.update(overrides)
     return build_qualification_evidence(**arguments)  # type: ignore[arg-type]
@@ -1027,7 +1027,7 @@ class ShippedSurfaceReconciliationTests(unittest.TestCase):
     def test_activating_the_prompt_model_did_not_claim_the_evaluation_lane_passed(self) -> None:
         """Two different qualifications, and only one of them was earned by this item.
 
-         qualifies one local prompt model for drafting. It says nothing about the M14
+        this stage qualifies one local prompt model for drafting. It says nothing about the
         evaluation lane, whose `product_scope` reports whether an assisted profile has been
         qualified through candidate receipts, ablations and a Pareto set. Those surfaces stay
         `MANUAL_ONLY_SCOPED`, and this test exists so that flipping one is a deliberate act.

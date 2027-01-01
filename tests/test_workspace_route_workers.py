@@ -33,7 +33,7 @@ from comfyui_h3_context.adapters import (
     production_planning_service as planning,
 )
 from comfyui_h3_context.adapters.route_workers import RouteWorker, RouteWorkerCapacityError
-from scripts.hc_09_host_seam_test_double import host_prompt_server_module
+from scripts.host_seam_test_double import host_prompt_server_module
 
 
 def test_concurrent_route_mutations_preserve_actual_workspace_cas() -> None:
@@ -322,7 +322,7 @@ def test_real_server_disconnect_overload_origin_and_unrelated_route(
     aiohttp = pytest.importorskip("aiohttp")
     web = pytest.importorskip("aiohttp.web")
     # This repository-owned harness uses ComfyUI's handler_cancellation=False default.
-    from test_m25_42_disconnected_route_responses import HostDefaultServer
+    from test_disconnected_route_responses import HostDefaultServer
 
     release, lock = threading.Event(), threading.Lock()
     started = 0

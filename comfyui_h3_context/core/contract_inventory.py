@@ -1,4 +1,4 @@
-"""Deterministic contract-surface inventory and boundary classification for.
+"""Deterministic contract-surface inventory and boundary classification.
 
 The inventory answers one question per contract: who owns it, who reads it, what boundary it sits
 on, and may it be simplified or retired.  It records; it never changes a wire value, a fingerprint

@@ -667,14 +667,14 @@ test("an interrupted first attempt stays empty and the next ordinary Start commi
   ).toBeEnabled();
   // An explicit open of the full editor initializes the timeline history, so the import below
   // adopts an editor that already has one (the compact editor's "Load professional timeline" did
-  // this before).
+  // this before that stage).
   await page.locator('[data-h3-nle-entry="open"]').click();
   const overlay = page.locator('[data-h3-nle-surface="overlay_v1"]');
   await expect(overlay).toHaveAttribute("data-h3-nle-state", "expanded");
   await expect(
     overlay.locator('[data-h3-nle-status="timeline"]'),
   ).toHaveAttribute("data-h3-nle-authoring", "ready");
-  // B-M2561-01: since the Production import lives in the open editor's Media pane.
+  // since the Production import lives in the open editor's Media pane.
   await overlay.locator('[data-h3-nle-pane="assets"]').click();
   const importSelected = overlay.locator(
     '[data-h3-nle-control="asset.import_production"]',
@@ -684,7 +684,7 @@ test("an interrupted first attempt stays empty and the next ordinary Start commi
   await expect(
     page.getByRole("tab", { name: "Clip editor", exact: true }),
   ).toHaveAttribute("aria-selected", "true");
-  // IMPORTANT (B-M2544-07): a succeeded import is published before its confirming history read,
+  // IMPORTANT: a succeeded import is published before its confirming history read,
   // and in the editor no tab switch separates the click from the sample, so wait for the recorded
   // list rather than sampling it once.
   await expect

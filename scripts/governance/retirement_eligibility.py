@@ -1,6 +1,6 @@
 """Which redundant schemas could be retired, which were, and why the rest were not.
 
-'s rule was written as "retire entries proven to be process-local". A JSON Schema can never
+the rule was written as "retire entries proven to be process-local". A JSON Schema can never
 be proven process-local, because `scripts/contract_inventory.py::_boundary` classifies every schema
 `public` before it reaches the process-local branch.  That is a correct conservative default -- a
 schema shipped in a wheel is readable by anyone -- but it makes the literal rule unsatisfiable, and

@@ -3,7 +3,7 @@
 // EntrySidebar fragment via a real createShellSession/createNleWorkspaceSession), not only at
 // the bespoke harness-parent component nleWorkspace.spec.ts measures. See
 // frontend/e2e/nleShell.tsx for the two sibling Profilers and the authoring-action wire
-// translator that reuses the accepted scripts/_timeline_fixture.py oracle.
+// translator that reuses the accepted scripts/timeline_fixture.py oracle.
 import { test, expect, type Page, type Request } from "@playwright/test";
 import { writeFile } from "node:fs/promises";
 import { buildPresentationStageReport } from "../../../e2e/presentationStageReport";
@@ -548,7 +548,7 @@ for (const shape of ["smoke", "virtualized"] as const) {
         name: "Position X (%)",
         exact: true,
       });
-      //  (R10): 1 % is the 100 bp this series has always alternated with 0.
+      // (R10): 1 % is the 100 bp this series has always alternated with 0.
       await input.fill(index % 2 === 0 ? "1" : "0");
       await page.waitForTimeout(100);
       await page.evaluate(() => window.nleShellHarness.resetMeasurements());

@@ -66,7 +66,7 @@ REFERENCE_SET_AUTHORING_SCHEMA = "h3-context-reference-set-authoring/1"
 LEGACY_PAIRED_AUDIO_DISPOSITION = "KEEP_COMPAT"
 
 #: H3-Base admission bounds the total canonical reference files independently of the per-socket
-#: maxima (research `260816_MINIMAX_REFPACK_MULTI_REFERENCE_INTEGRATION_RESEARCH.md` §3): the four
+#: maxima: the four
 #: socket ceilings sum to eighteen, and presenting them as simultaneously reachable is exactly the
 #: defect the capacity projection exists to prevent.
 H3_BASE_AGGREGATE_REFERENCE_FILES = 12

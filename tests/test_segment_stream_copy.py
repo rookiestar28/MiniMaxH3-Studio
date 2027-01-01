@@ -23,15 +23,15 @@ from typing import cast
 import pytest
 from test_av_reconstruction_media import _stub_media_pins
 from test_production_import import (
-    _m26_audio,
-    _m26_execute,
-    _m26_runtime,
-    _m26_subject,
-    _m26_successful_low_level_executor,
-    _M26Clock,
-    _M26DerivedLease,
-    _M26MediaBridge,
-    _M26OriginalSource,
+    _assembly_audio,
+    _assembly_execute,
+    _assembly_runtime,
+    _assembly_subject,
+    _assembly_successful_low_level_executor,
+    _AssemblyClock,
+    _AssemblyDerivedLease,
+    _AssemblyMediaBridge,
+    _AssemblyOriginalSource,
 )
 
 from comfyui_h3_context.adapters.av_reconstruction_media import (
@@ -157,7 +157,7 @@ class _StreamCopy:
         raise AssertionError("the injected media bridge must own the copy")
 
 
-class _RefusingBridge(_M26MediaBridge):
+class _RefusingBridge(_AssemblyMediaBridge):
     """Refuses the originals of the named segments, and their copies when `copies_too`."""
 
     def __init__(
@@ -182,7 +182,7 @@ class _RefusingBridge(_M26MediaBridge):
         contribution_frames: int,
         contribution_samples: int,
         cancellation: CancellationProbe | None = None,
-    ) -> _M26DerivedLease:
+    ) -> _AssemblyDerivedLease:
         copy = original_source if isinstance(original_source, _StreamCopy) else None
         self.calls.append((segment_id, "original" if copy is None else "copy"))
         if segment_id in self.refused and (copy is None or self.copies_too):
@@ -190,7 +190,9 @@ class _RefusingBridge(_M26MediaBridge):
         lease = super().derive_m26_input(
             segment_id=segment_id,
             original_receipt_fingerprint=original_receipt_fingerprint,
-            original_source=(original_source if copy is None else _M26OriginalSource(copy.receipt)),
+            original_source=(
+                original_source if copy is None else _AssemblyOriginalSource(copy.receipt)
+            ),
             contribution_frames=contribution_frames,
             contribution_samples=contribution_samples,
             cancellation=cancellation,
@@ -201,7 +203,7 @@ class _RefusingBridge(_M26MediaBridge):
                 lease.original_descriptor,
                 artifact_output_fingerprint=copy.content_fingerprint,
                 artifact_byte_length=copy.byte_length,
-                audio=_m26_audio(contribution_samples + 1_536),
+                audio=_assembly_audio(contribution_samples + 1_536),
             )
         return lease
 
@@ -225,7 +227,7 @@ class _Copier:
         self.calls.append((adapter, source))
         if self.error is not None:
             raise self.error
-        assert isinstance(source, _M26OriginalSource)
+        assert isinstance(source, _AssemblyOriginalSource)
         return _StreamCopy(source.receipt)
 
 
@@ -233,14 +235,16 @@ _Subject = tuple[ProductionAutomaticPlanAuthorityV2, object, tuple[SegmentArtifa
 
 
 def _subject() -> _Subject:
-    _context, _proposal, _registry, _projection, authority, sequence, receipts = _m26_subject(
+    _context, _proposal, _registry, _projection, authority, sequence, receipts = _assembly_subject(
         SegmentationPolicyV1.FIXED_15
     )
     return authority, sequence, receipts
 
 
-def _runtime(root: Path, bridge: _M26MediaBridge | None = None) -> M26ProductionAssemblyRuntime:
-    runtime, _bridge = _m26_runtime(
+def _runtime(
+    root: Path, bridge: _AssemblyMediaBridge | None = None
+) -> M26ProductionAssemblyRuntime:
+    runtime, _bridge = _assembly_runtime(
         root, PrivateSegmentArtifactStore(root / "artifacts", clock_ms=lambda: 2_000)
     )
     return runtime if bridge is None else replace(runtime, media_bridge=bridge)
@@ -251,7 +255,7 @@ def _execute(
     subject: _Subject,
     copier: object,
     *,
-    source_factory: Callable[[SegmentArtifactReceipt], AVSegmentSource] = _M26OriginalSource,
+    source_factory: Callable[[SegmentArtifactReceipt], AVSegmentSource] = _AssemblyOriginalSource,
 ) -> M26ProductionAssemblyExecution:
     authority, sequence, receipts = subject
     authorization = mint_m26_assembly_authorization(
@@ -272,8 +276,8 @@ def _execute(
         generation_sequence=sequence,  # type: ignore[arg-type]
         artifact_receipts=receipts,
         cut_boundary_receipts=authority.cut_boundary_receipts,
-        clock_ms=_M26Clock(),
-        low_level_executor=_m26_successful_low_level_executor,
+        clock_ms=_AssemblyClock(),
+        low_level_executor=_assembly_successful_low_level_executor,
         source_factory=source_factory,
         segment_copier=copier,  # type: ignore[arg-type]
     )
@@ -291,12 +295,12 @@ def test_an_accepted_segment_is_not_copied_and_gives_the_same_receipt(
     tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     authority, sequence, receipts = subject = _subject()
-    baseline = _m26_execute(
+    baseline = _assembly_execute(
         runtime=_runtime(tmp_path / "baseline"),
         authority=authority,
         sequence=sequence,  # type: ignore[arg-type]
         receipts=receipts,
-        clock=_M26Clock(),
+        clock=_AssemblyClock(),
     )
     copier = _Copier(AssertionError("an accepted segment was copied"))
 
@@ -322,7 +326,7 @@ def test_a_refused_segment_is_read_from_one_copy_and_keeps_the_stored_identity(
     assert len(copier.calls) == 1
     adapter, source = copier.calls[0]
     assert adapter is runtime.low_level_adapter
-    assert isinstance(source, _M26OriginalSource) and source.receipt == stored
+    assert isinstance(source, _AssemblyOriginalSource) and source.receipt == stored
     for receipt in receipts:
         assert bridge.kinds(receipt.segment_id) == (
             ["original", "copy"] if receipt == stored else ["original"]
@@ -347,7 +351,7 @@ def test_every_refused_segment_gets_its_own_copy(
 
     _execute(_runtime(tmp_path, bridge), subject, copier)
 
-    copied = [cast(_M26OriginalSource, source).receipt for _adapter, source in copier.calls]
+    copied = [cast(_AssemblyOriginalSource, source).receipt for _adapter, source in copier.calls]
     assert copied == list(receipts)
     assert _copy_warnings(caplog) == [COPY_WARNING] * len(receipts)
 
@@ -411,13 +415,13 @@ def test_no_other_derive_failure_is_copied(tmp_path: Path, code: str, cause: str
     assert bridge.kinds(receipts[1].segment_id) == ["original"]
 
 
-class _OtherFingerprint(_M26OriginalSource):
+class _OtherFingerprint(_AssemblyOriginalSource):
     @property
     def content_fingerprint(self) -> str:
         return _fingerprint(b"other stored bytes")
 
 
-class _OtherLength(_M26OriginalSource):
+class _OtherLength(_AssemblyOriginalSource):
     @property
     def byte_length(self) -> int:
         return self.receipt.byte_length - 1
@@ -425,7 +429,7 @@ class _OtherLength(_M26OriginalSource):
 
 @pytest.mark.parametrize("mismatched", [_OtherFingerprint, _OtherLength])
 def test_stored_bytes_that_do_not_match_the_receipt_are_never_copied(
-    tmp_path: Path, mismatched: type[_M26OriginalSource]
+    tmp_path: Path, mismatched: type[_AssemblyOriginalSource]
 ) -> None:
     _authority, _sequence, receipts = subject = _subject()
     stored = receipts[1]
@@ -438,7 +442,7 @@ def test_stored_bytes_that_do_not_match_the_receipt_are_never_copied(
             subject,
             copier,
             source_factory=lambda receipt: (
-                mismatched(receipt) if receipt == stored else _M26OriginalSource(receipt)
+                mismatched(receipt) if receipt == stored else _AssemblyOriginalSource(receipt)
             ),
         )
 
@@ -646,7 +650,7 @@ def test_a_busy_adapter_stages_nothing(tmp_path: Path, monkeypatch: pytest.Monke
 
 
 def _real_adapter(root: Path) -> tuple[QualifiedAVMediaAdapter, Path]:
-    for prefix in ("H3_CONTEXT_AUTHORIZED", "H3_M17_11"):
+    for prefix in ("H3_CONTEXT_AUTHORIZED", "H3_STREAM_COPY"):
         ffmpeg = os.environ.get(f"{prefix}_FFMPEG_PATH")
         ffprobe = os.environ.get(f"{prefix}_FFPROBE_PATH")
         if ffmpeg and ffprobe:

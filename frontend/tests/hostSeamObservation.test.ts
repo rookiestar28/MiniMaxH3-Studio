@@ -15,7 +15,7 @@ import { observeFrontendHostSeamsInPage } from "./support/hostSeamLiveProbe";
 
 const repositoryRoot = resolve(import.meta.dirname, "../..");
 
-describe("HC-09 live host-seam observation normalizer", () => {
+describe("live host-seam observation normalizer", () => {
   it("returns the exact canonical frontend row order before normalization", async () => {
     const observed = (await observeFrontendHostSeamsInPage()).observations;
     const expected = rawFixture.observations

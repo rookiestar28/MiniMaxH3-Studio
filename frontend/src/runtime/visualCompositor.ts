@@ -59,7 +59,7 @@ export type PreviewBox = Readonly<{
  * The rung a composition renders on.
  *
  * `native` draws each layer straight onto the one canvas with the engine's own alpha, blend and
- * colour filter; `software` is the incumbent read-modify-write transaction. 's measured
+ * colour filter; `software` is the incumbent read-modify-write transaction. the measured
  * matrix chose between them: see the item's implementation record, decisions D1 to D4.
  */
 export type PreviewPath = "native" | "software";
@@ -507,7 +507,7 @@ function adjustVisualColorInPlace(
   )
     return result;
 
-  // GUARD ( B-64): the preview predicts the final artifact, and the final artifact is the
+  // GUARD (B-64): the preview predicts the final artifact, and the final artifact is the
   // native renderer's `eq` filter run on 8-bit full-range BT.709 planes. Each plane is an integer
   // between the conversion and the adjustment, and each plane saturates on its own: a chroma
   // plane driven past 255 by a saturation of 2.0 clamps there while the luma stays where it was.
@@ -647,7 +647,7 @@ const BLEND_OPERATIONS: Readonly<
  * IMPORTANT: this is `eqPlane` above without its saturating clamp, and the
  * `- contrast_fixed / 32` term is what makes contrast pivot around mid grey. Dropping it moves
  * every channel of every pixel by tens of code values -- it is the whole difference between a
- * filter that matches the renderer within 8 and one that is 163 away (bug register B-M2545-02).
+ * filter that matches the renderer within 8 and one that is 163 away (bug register).
  * Both functions must move together, and with `semantic_conformance_expect._eq_plane`.
  */
 function eqPlaneTerms(
@@ -669,7 +669,7 @@ function eqPlaneTerms(
 /**
  * The colour adjustment as the two sRGB `feColorMatrix` stages that the renderer's `eq` is.
  *
- * IMPORTANT (, bug register B-M2545-22): this cannot be one matrix, however algebraically
+ * IMPORTANT (bug register): this cannot be one matrix, however algebraically
  * inviting that is. The renderer runs `eq` on three separate 8-bit planes, and each plane
  * saturates on its own before the inverse colour-space map reads it: a brightness that lifts luma
  * past white leaves the chroma planes where they were, so a bright red comes back (255, 221, 221)
@@ -1376,7 +1376,7 @@ function blockerFrom(error: unknown): VisualCompositorBlocker {
 /**
  * The owned `<svg>` holding one `<filter>` per distinct colour adjustment in the composition.
  *
- * IMPORTANT (, bug register B-M2545-01): `url(#id)` resolves by document id, so the host
+ * IMPORTANT (bug register): `url(#id)` resolves by document id, so the host
  * element must never carry a filter's id -- an unresolvable reference makes `context.filter` a
  * silent no-op, which looks exactly like a fast and perfectly accurate filter. The host is
  * appended beside the canvas, inside the extension's own root, and removed on close; no foreign

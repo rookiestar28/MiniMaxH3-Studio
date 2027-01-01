@@ -1,4 +1,4 @@
-"""M4-06 mocked host-boundary path for the optional official Context-IR node."""
+"""mocked host-boundary path for the optional official Context-IR node."""
 
 from __future__ import annotations
 

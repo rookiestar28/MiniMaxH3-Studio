@@ -337,7 +337,7 @@ test("Production proposal review remains source-owned and responsive", async ({
   await page.getByRole("button", { name: "Production" }).click();
   const understand = page.getByRole("button", { name: "Understand segment" });
   await expect(understand).toBeEnabled();
-  // Changed assertion (; OWNER-360): board 05's key height, the Context page's.
+  // Changed assertion: board 05's key height, the Context page's.
   expect((await understand.boundingBox())?.height).toBeCloseTo(32, 0);
   await understand.click();
   await expect(page.getByText("Synthetic morning scene")).toBeVisible();
@@ -376,7 +376,7 @@ test("bounded preview uses one player, twelve samples and exact teardown", async
   await expect(
     page.getByRole("button", { name: "Boundary before segment 2" }),
   ).toBeVisible();
-  // OWNER-360: an output row's key takes board 05's height (32 px), not the 44 px it had.
+  // an output row's key takes board 05's height (32 px), not the 44 px it had.
   expect((await opener.boundingBox())?.height).toBeCloseTo(32, 0);
   await page.locator(".h3p-vs").evaluate((node) => {
     const metrics = { times: [] as number[], draws: 0, clears: 0 };
@@ -479,9 +479,9 @@ test("bounded preview uses one player, twelve samples and exact teardown", async
     .toBe(12);
 });
 
-// . A plan the server made has no idea proposal in the page. The Inspect block says so once,
+// A plan the server made has no idea proposal in the page. The Inspect block says so once,
 // calmly, and a mixed selection keeps one card per segment with the neutral edge on the ordinary one.
-// `H3__SHOT_DIR` and `H3__SHOT_TAG` (both optional) write the before/after pictures; the
+// `H3_PRODUCTION_SHOT_DIR` and `H3_PRODUCTION_SHOT_TAG` (both optional) write the before/after pictures; the
 // picture is taken before the assertions so a run on the old source still leaves its picture.
 const NO_PROPOSAL_TEXT =
   "No idea proposal to review. Understand works on segments created from one.";
@@ -490,9 +490,9 @@ async function inspectPicture(
   page: import("@playwright/test").Page,
   name: string,
 ): Promise<void> {
-  const dir = process.env.H3_M26_55_SHOT_DIR;
+  const dir = process.env.H3_PRODUCTION_SHOT_DIR;
   if (dir === undefined || dir === "") return;
-  const tag = process.env.H3_M26_55_SHOT_TAG ?? "run";
+  const tag = process.env.H3_PRODUCTION_SHOT_TAG ?? "run";
   await page
     .locator("#production-sidebar-container")
     .screenshot({ path: `${dir}/${name}-${tag}.png` });

@@ -386,7 +386,7 @@ def test_segment_preview_builder_joins_exact_member_and_closes_eligibility_ladde
         "build_segment_media_preview_source_authority",
         None,
     )
-    assert callable(builder), "M24-02 segment preview authority builder is absent"
+    assert callable(builder), "segment preview authority builder is absent"
     plan, _approval, _sequence, _artifacts = _all_current_production_plan(
         b"segment-builder-source",
         derive_segment=True,

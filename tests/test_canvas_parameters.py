@@ -11,9 +11,9 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-import test_m26_03_prepared_context as prepared_fixture
-import test_m26_04_managed_sequence_service as service_fixture
-from test_m26_04_managed_sequence_route import (
+import test_managed_sequence_service as service_fixture
+import test_prepared_context as prepared_fixture
+from test_managed_sequence_route import (
     _authorization,
     _authorize_payload,
     _service,

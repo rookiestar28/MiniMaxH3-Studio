@@ -166,7 +166,7 @@ const authoringMediaSourceLeaseClient = createAuthoringMediaSourceLeaseClient({
   ) => Promise<Response>,
 });
 
-// the dedicated import route and the M26 planning/readiness clients. Each is
+// the dedicated import route and the planning/readiness clients. Each is
 // constructed once here and reached only through explicit user intent in the NLE session.
 const productionAuthoringImportClient = createProductionAuthoringImportClient({
   fetchApi,

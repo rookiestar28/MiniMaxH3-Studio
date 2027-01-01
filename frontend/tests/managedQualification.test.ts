@@ -218,7 +218,7 @@ describe("managed qualification closed boundary", () => {
     ).toThrow();
   });
 
-  // . Start decides the generation acceleration once and the intent carries it, closed, into
+  // Start decides the generation acceleration once and the intent carries it, closed, into
   // the authorization. A shape that is not the closed per-group record never reaches the backend.
   it.each([
     [{ image_to_video: { mode: "lightning", steps: 1 } }],

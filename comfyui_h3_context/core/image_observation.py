@@ -2,7 +2,7 @@
 
 This module never opens media or interprets OCR as instructions. It retains source identity,
 provenance, uncertainty, orientation, normalized regions, and optional source time spans while
-delegating execution to an explicitly selected M5-01 local adapter.
+delegating execution to an explicitly selected local adapter.
 """
 
 from __future__ import annotations
@@ -552,7 +552,7 @@ def execute_image_observation(
     clock: Callable[[], float] | None = None,
     memory_meter: Callable[[], int] | None = None,
 ) -> ImageObservationBatch:
-    """Run one explicitly selected observer through the M5-01 bounded runtime seam."""
+    """Run one explicitly selected observer through the bounded runtime seam."""
 
     if not isinstance(adapter, ImageObservationAdapter):
         raise ImageObservationError("adapter must implement ImageObservationAdapter")

@@ -13,7 +13,7 @@ from types import SimpleNamespace
 from typing import Any, NoReturn, cast
 
 import pytest
-from test_m25_29_production_authoring_import import _registries_with_ready_output
+from test_production_authoring_import import _registries_with_ready_output
 
 from comfyui_h3_context.adapters.av_reconstruction_media import (
     AVMediaAdapterError,

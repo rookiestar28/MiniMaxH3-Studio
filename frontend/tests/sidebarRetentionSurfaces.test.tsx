@@ -1,4 +1,4 @@
-//  section 14.4: per-surface editing-state retention for the Production workbench. Each
+// section 14.4: per-surface editing-state retention for the Production workbench. Each
 // case edits through real user interactions, releases the view
 // (unmount), remounts against the same session store and reads the restored controls back, then
 // proves the declared invalidation, truthful-notice and no-replay rules.
@@ -115,7 +115,7 @@ function editDistinctiveDrafts(): void {
 }
 
 /**
- * B-M1605-DRAFT-01: mount `loading`, then deliver `ready` and edit `find()` from the mutation
+ * mount `loading`, then deliver `ready` and edit `find` from the mutation
  * microtask of the delivering commit, i.e. after that commit and before the scheduler task that runs
  * its passive effects, where a real input event can also land. Rendering here bypasses `act`, which
  * would otherwise flush those effects first and hide the window. Returns the control's value once
@@ -176,7 +176,7 @@ async function editInsideDeliveringCommit(
   }
 }
 
-describe("M25-21 Production workbench retention", () => {
+describe("Production workbench retention", () => {
   it("restores drafts, anchor and expansion after view release without replaying intents", () => {
     const retention = createSidebarRetention();
     const onIntent = vi.fn();
@@ -361,7 +361,7 @@ describe("M25-21 Production workbench retention", () => {
     expect(screen.queryByText(NOTICE)).toBeNull();
   });
 
-  it("B-M1605-DRAFT-01 keeps a relation edit made before the delivering commit's passive effects", async () => {
+  it("keeps a relation edit made before the delivering commit's passive effects", async () => {
     const retention = createSidebarRetention();
     const workbench = (state: ProductionViewState) => (
       <ProductionWorkbench

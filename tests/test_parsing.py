@@ -1,4 +1,4 @@
-"""M2-05 prompt parser and manual-validation tests."""
+"""prompt parser and manual-validation tests."""
 
 from __future__ import annotations
 

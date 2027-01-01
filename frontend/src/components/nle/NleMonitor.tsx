@@ -1,4 +1,4 @@
-//  monitor: the accepted composition session bound to one canvas, with the
+// monitor: the accepted composition session bound to one canvas, with the
 // extension-owned transport (play, pause, step, frame-domain slider) and the read-only
 // embedded-audio status. Transport is `local_transport`: it issues no command and
 // touches no revision or history. No media element exposes UA controls.
@@ -70,7 +70,7 @@ function ignore(operation: Promise<unknown>): void {
   void operation.catch(() => undefined);
 }
 
-/**  (row #26): "Preview" and the accepted output's size and rate, when it states them. */
+/** (row #26): "Preview" and the accepted output's size and rate, when it states them. */
 function MonitorHeader({
   text,
   facts,
@@ -89,9 +89,9 @@ function MonitorHeader({
 }
 
 /**
- *  (row #27): why the picture area has no picture, centred in it, with at most one action.
+ * (row #27): why the picture area has no picture, centred in it, with at most one action.
  *
- * IMPORTANT (A64-1, after B-M2563-09): the overlay never takes a pointer event except on its own
+ * IMPORTANT (A64-1): the overlay never takes a pointer event except on its own
  * action. It paints over the picture, and a transform handle or the move target of a selected
  * layer can lie beneath it; the transport row is outside the picture area, and the overlay never
  * reaches it. `nleMonitorPicture.spec.ts` checks both with a box and an `elementFromPoint` probe.
@@ -242,7 +242,7 @@ export function NleMonitor({
         current.authority === sourcePreviewAuthority
       )
         return;
-      // IMPORTANT (B-M2545-35): bind queued intent to the exact projection and selection before
+      // IMPORTANT: bind queued intent to the exact projection and selection before
       // React commits it. Otherwise an Open and a projection replacement in one batch can mount
       // the stale intent against the replacement identity before the invalidation effect runs.
       sourcePreviewIntent.current = {
@@ -291,13 +291,13 @@ export function NleMonitor({
   // The retained frame being restored; until the monitor presents it (or the user takes the
   // transport) the presented frame is not the user's position and is not retained.
   const restoreTarget = useRef<number | null>(null);
-  // IMPORTANT ( B3-D10): the slider shows, and steps from, the frame the user last sought
+  // IMPORTANT (B3-D10): the slider shows, and steps from, the frame the user last sought
   // until that seek settles. Stepping from the presented frame lost every key press that arrived
   // before the previous seek was presented (two quick PageUps moved one second), and React reset
   // the controlled range to the presented frame, collapsing held arrow keys the same way. It is
   // state, not a ref: the controlled input must re-render with the requested value.
   const [requestedFrame, setRequestedFrame] = useState<number | null>(null);
-  // IMPORTANT ( B3-D33): the mount effect's cleanup is created once and would close over the
+  // IMPORTANT (B3-D33): the mount effect's cleanup is created once and would close over the
   // first render's `requestedFrame`. Retention reads the position through this ref instead.
   const requestedFrameRef = useRef(requestedFrame);
   const onTimelineRequestRef = useRef(onTimelineRequest);
@@ -359,7 +359,7 @@ export function NleMonitor({
     if (clearRequestedFrame) settleActiveTimelineRequest();
   };
 
-  // B-M2561-04: a rebind keeps the user's position. A seek in flight keeps its requested frame
+  // a rebind keeps the user's position. A seek in flight keeps its requested frame
   // (the runtime holds it for the new owner), so only a Play deferred behind that seek and a
   // pending restore are invalidated, as a replacement always did.
   const rebindTransport = () => {
@@ -543,7 +543,7 @@ export function NleMonitor({
     return () => {
       // Keep the user's position before teardown clears it. A restore still in flight means
       // the presented frame is not theirs yet, so the earlier retained position stands.
-      // IMPORTANT ( B3-D33): a seek the user has made but the media has not presented yet
+      // IMPORTANT (B3-D33): a seek the user has made but the media has not presented yet
       // is still their position -- the transport already shows it (B3-D10) -- so the requested
       // frame wins over the presented one. Retaining only the presented frame lost every seek
       // made within a media fetch of the release: the user sought a second in, collapsed the
@@ -569,7 +569,7 @@ export function NleMonitor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [binding === null, leaseScheduler]);
 
-  // IMPORTANT ( B3-D56): this effect is the fallback, not the only path. Reacting to the
+  // IMPORTANT (B3-D56): this effect is the fallback, not the only path. Reacting to the
   // binding prop means the replacement can only start *after* the commit that adopted the accepted
   // revision, so the monitor's `opening` state is necessarily a second React commit. The session
   // owner that adopts the revision therefore starts the replacement itself, through the trigger
@@ -601,7 +601,7 @@ export function NleMonitor({
   }, [bindReplace, logicalFrame]);
 
   const composition = status.composition;
-  // B-M2561-04: a rebind to an accepted revision keeps the transport available; the runtime
+  // a rebind to an accepted revision keeps the transport available; the runtime
   // holds what the controls send until the new owner is ready.
   const controlsAvailable =
     composition.status === "paused" ||
@@ -644,7 +644,7 @@ export function NleMonitor({
         publishTimelineRequest(null, request.generation);
     };
     const task = active.seek(target).then(settle, settle);
-    // IMPORTANT ( B3-D29): the user's next transport intent has to queue behind this seek.
+    // IMPORTANT (B3-D29): the user's next transport intent has to queue behind this seek.
     // Play judges the endpoint by the frame actually presented, so a Play issued while a seek
     // away from the last frame is still in flight is refused as "already at the end" and the
     // session silently republishes `paused` -- the button does nothing until it is pressed a
@@ -656,7 +656,7 @@ export function NleMonitor({
       if (pendingSeek.current === task) pendingSeek.current = null;
     });
   };
-  // IMPORTANT ( B-M2544-05): a frame step while a requested seek is still unpresented steps
+  // IMPORTANT: a frame step while a requested seek is still unpresented steps
   // from that seek, as the slider's arrow keys do (B3-D10). The session's step pauses first, and a
   // pause with a move in flight supersedes it with a seek back to the last presented frame, so
   // handing this case to `session.step` cancels the user's seek: Home, then Next frame, landed on
@@ -871,7 +871,7 @@ export function NleMonitor({
    * while focus is inside the monitor.
    *
    * IMPORTANT: they are owned here, on the monitor, and every consumed key is stopped. A supplied
-   * host binds page-wide hotkeys on `document` without exempting the modal ( runtime-18), so
+   * host binds page-wide hotkeys on `document` without exempting the modal (runtime-18), so
    * a key this transport acts on must not also reach the host. Editable fields and focused buttons
    * keep their own behaviour: Space on a focused button already activates it, and handling it here
    * as well plays and pauses in the same press. The seek range stops its own arrows before they
@@ -930,7 +930,7 @@ export function NleMonitor({
         <canvas
           ref={canvasRef}
           data-h3-nle-canvas="composition"
-          // B-M2564-12: the frame on the canvas, which observers wait on before they read its
+          // the frame on the canvas, which observers wait on before they read its
           // pixels -- not the transport's kept frame, which it trails during a rebind.
           data-h3-nle-presented-frame={status.presentedFrame ?? undefined}
           role="img"
@@ -997,7 +997,7 @@ export function NleMonitor({
         {/* Recovery belongs where the user is looking when the picture is gone, and only then:
             a permanently rendered, permanently disabled Retry reads as a broken control rather
             than as an offer that applies to one state. It outranks the empty-timeline overlay,
-            which offers nothing to do in the monitor. : no clip is not a monitor or runtime
+            which offers nothing to do in the monitor.: no clip is not a monitor or runtime
             failure, so an empty timeline says what to do instead. */}
         {recoveryAvailable ? (
           <PictureOverlay

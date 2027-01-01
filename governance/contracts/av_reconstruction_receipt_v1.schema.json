@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "comfyui-h3-context://contracts/av_reconstruction_receipt_v1.schema.json",
   "title": "AVReconstructionReceipt v1",
-  "description": "The sole portable M17-11 reconstruction receipt. It contains opaque handles and content-free identities only.",
+  "description": "The sole portable reconstruction receipt. It contains opaque handles and content-free identities only.",
   "type": "object",
   "additionalProperties": false,
   "properties": {

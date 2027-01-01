@@ -1,4 +1,4 @@
-"""M6-03 explicit subject and cross-reference graph contracts without perception runtimes."""
+"""explicit subject and cross-reference graph contracts without perception runtimes."""
 
 from __future__ import annotations
 
@@ -482,9 +482,7 @@ class CrossReferenceGraphTests(unittest.TestCase):
             )
         )
         fixture = json.loads(
-            (ROOT / "tests" / "fixtures" / "m6_cross_reference_graph.json").read_text(
-                encoding="utf-8"
-            )
+            (ROOT / "tests" / "fixtures" / "cross_reference_graph.json").read_text(encoding="utf-8")
         )
         self.assertEqual(fixture["schema"], CROSS_REFERENCE_GRAPH_SCHEMA)
         self.assertNotIn("bytes", json.dumps(fixture).casefold())

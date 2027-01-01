@@ -1,5 +1,5 @@
 // App Mode contract: constants, exported types, the refusal/error vocabulary and the
-// pure validation and identity helpers every App Mode module shares ( split).
+// pure validation and identity helpers every App Mode module shares (split).
 
 import { sha256Text } from "../contracts/canonicalFingerprint";
 import { AppModeError } from "./appModeError";
@@ -52,7 +52,7 @@ export const APP_MODE_MAX_FRAME_COUNT = 3592;
 // are outer sanity bounds for a host payload, not a restatement of the frame
 // lattice: the producible set is decided by the backend alignment authority.
 //
-//  distinct review: these were 150 s, taken from the host's 3600-frame
+// distinct review: these were 150 s, taken from the host's 3600-frame
 // ceiling divided by 24. That ceiling is not the longest producible video --
 // 3593..3600 frames all align to 3609, above it -- so the old bound offered
 // about 313 ms of durations that could never resolve. The backend publishes the
@@ -863,7 +863,7 @@ export function validateExistingInputs(inputs: AppModeInputs): void {
 /**
  * The declared soundtrack state, or the default that preserves accepted routes.
  *
- * . `included` is the default because it is what every accepted ref2va
+ * `included` is the default because it is what every accepted ref2va
  * route already produced; the correction declares that state rather than
  * changing it.
  */
@@ -995,7 +995,7 @@ export function graphProjectionIdentity(value: unknown, nodeId?: string) {
 /**
  * The official duration-to-length expression, pinned by content.
  *
- *  proved this expression equals `core/length.py` over every integer
+ * proved this expression equals `core/length.py` over every integer
  * millisecond of the accepted domain. Recognising it here is what lets App Mode
  * admit a `length` that arrives as a link instead of a number without restating
  * the lattice: the canvas is running the same rule, and this asserts that it is
@@ -1004,7 +1004,7 @@ export function graphProjectionIdentity(value: unknown, nodeId?: string) {
 /**
  * The root every materialized artifact is written under.
  *
- *  D5. The pinned templates all ship `video/MiniMax_H3`, so two revisions
+ * D5. The pinned templates all ship `video/MiniMax_H3`, so two revisions
  * of the same segment would write into one place and a regeneration would be
  * indistinguishable from the run it replaced. This repository writes its own
  * root instead, and the prefix below adds the scope and the revision identity.

@@ -1,4 +1,4 @@
-"""Offline validator/auditor for the M9-07 metadata-only baseline fixture."""
+"""Offline validator/auditor for the metadata-only baseline fixture."""
 
 from __future__ import annotations
 

@@ -57,11 +57,12 @@ REFERENCE_EXEMPT = frozenset(
 )
 
 #: Where a surviving reference could hide.  Wider than the contract inventory's own `SCAN_ROOTS`,
-#: deliberately: `docs/` and `examples/` ship (see `MANIFEST.in`) and AC--05 names docs
-#: explicitly, so a retirement must be checked against them even though they hold no contract.
+#: deliberately: `examples/` ships (see `MANIFEST.in`) even though it holds no contract.
+#: CRITICAL: no public document is in here, although AC--05 names docs. A page that mentions a
+#: retired name describes it; scanning pages let a sentence in `README.md` or `docs/` stop the build
+#: of this record. Public documents stay free to change without a check turning red.
 REFERENCE_ROOTS = (
     "comfyui_h3_context",
-    "docs",
     "examples",
     "frontend/src",
     "frontend/tests",
@@ -72,7 +73,7 @@ REFERENCE_ROOTS = (
 )
 
 #: Top-level shipped files that belong to no root above.
-REFERENCE_FILES = ("MANIFEST.in", "NOTICE", "README.md", "pyproject.toml")
+REFERENCE_FILES = ("MANIFEST.in", "pyproject.toml")
 
 #: Directories never worth reading: third-party trees and build output.
 REFERENCE_SKIP = frozenset({".git", ".tmp", "__pycache__", "build", "dist", "node_modules"})
@@ -88,21 +89,21 @@ RETIRED: tuple[RetirementClaim, ...] = (
         schema_path="comfyui_h3_context/contracts/base_assistant_v1.schema.json",
         rollback_commit=RETIREMENT_ROLLBACK_COMMIT,
         surviving_authority="comfyui_h3_context/core/base_assistant.py",
-        item="M18-05",
+        item="contract-identity",
     ),
     RetirementClaim(
         contract_id="comfyui-h3-context://contracts/ui_projection_v1.schema.json",
         schema_path="comfyui_h3_context/contracts/ui_projection_v1.schema.json",
         rollback_commit=RETIREMENT_ROLLBACK_COMMIT,
         surviving_authority="comfyui_h3_context/core/ui_projection.py",
-        item="M18-05",
+        item="contract-identity",
     ),
     RetirementClaim(
         contract_id="comfyui-h3-context://contracts/validation_lifecycle_v1.schema.json",
         schema_path="comfyui_h3_context/contracts/validation_lifecycle_v1.schema.json",
         rollback_commit=RETIREMENT_ROLLBACK_COMMIT,
         surviving_authority="comfyui_h3_context/core/validation_lifecycle.py",
-        item="M18-05",
+        item="contract-identity",
     ),
     RetirementClaim(
         contract_id=(
@@ -111,7 +112,7 @@ RETIRED: tuple[RetirementClaim, ...] = (
         schema_path="comfyui_h3_context/contracts/execution_coordinator_v1.schema.json",
         rollback_commit=RETIREMENT_ROLLBACK_COMMIT,
         surviving_authority="comfyui_h3_context/core/execution_coordinator.py",
-        item="M18-05",
+        item="contract-identity",
     ),
 )
 
@@ -168,7 +169,7 @@ def _reference_candidates() -> list[Path]:
         for path in base.rglob("*"):
             if not path.is_file() or REFERENCE_SKIP & set(path.parts):
                 continue
-            if path.suffix.lower() in {".py", ".ts", ".tsx", ".json", ".md", ".toml", ".in"}:
+            if path.suffix.lower() in {".py", ".ts", ".tsx", ".json", ".toml", ".in"}:
                 found.append(path)
     return found
 

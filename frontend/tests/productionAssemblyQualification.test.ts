@@ -50,7 +50,7 @@ function unavailableProjectionWire() {
   };
 }
 
-describe("M26-05 candidate assembly qualification", () => {
+describe("candidate assembly qualification", () => {
   it("decodes the current unavailable projection and refuses assembly before transport", async () => {
     const wire = unavailableProjectionWire();
     const fetchApi = vi.fn(async () => ({

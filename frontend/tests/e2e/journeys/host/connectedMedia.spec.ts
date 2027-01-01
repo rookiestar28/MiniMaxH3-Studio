@@ -29,9 +29,9 @@ import { CANDIDATE_BACKEND_HOST_ROOT_ENV, CANDIDATE_BUNDLE_PATH_ENV, CANDIDATE_B
 import { diffGraphSurroundings, type SurroundingsDiffReport, } from "../../../support/surroundingsDiff";
 
 // prettier-ignore
-import { hostUrl, m23I2vaInputLocator, m23RealI2vaAuthorized, m23RealI2vaHostPython, m23RuntimeFailureAuthorized, m22ReadOnlyComposition, repositoryRoot, officialAssetManifest, candidateBackendMode, candidateBundle, candidateBackendRuntime, CANDIDATE_BUNDLE_RESOURCE_PATH, expectedCoInstallSidebarIds, repositoryUrl, candidateInjectionStates, candidateBundleResourceUrl, candidateInjectionCount, assertCandidateBundleInjection, monitorH3Network, monitorCandidateInitiatorNetwork, waitForH3Registration, beginSettledH3InteractionPhase, expectCandidateInteractionNetworkLocal, captureM17CanonicalIdentity, setSupportedH3Language, HOST_PERSISTENCE_KEY_FAMILY, HOST_PERSISTENCE_SENTINEL_VALUE, layoutMatrix, layoutStateContracts, layoutStateCriteria, layoutDiagnostic, assertLayoutMeasurement, SAMPLE_AUTHORIZED, SAMPLE_UNET, SAMPLE_CLIP, instrumentHostGraphLoads, hostGraphLoads, resetHostGraphLoads, hostWorkflowAuthorityReceipt, supportedHostQueueCounts, monitorManagedRouteResponses, appModeQueueDiagnostic, waitForAppModeQueue, privateDiagnosticLeakReceipt, waitForHostGraphSettled, openH3AppModeTab, readVisibleGraph, subgraphNodes, compiledLoaderAssets, hostAssetResolutionReceipt, expectCompleteHostAssetResolution, watchHostExecution, sampleProgress, awaitHostExecution, reportedArtifactNames, preflightRealI2vaEnvironment, inspectRealI2vaArtifactUnsafe, inspectRealI2vaArtifact, type HostOfficialAssetManifest, type CandidateInjectionState, type FrontendPerformanceReceipt, type LayoutState, type AppModePhase, type LayoutGridKind, type LayoutVariant, type LayoutPlacement, type LayoutWidthMode, type LayoutLocale, type LayoutTheme, type LayoutLifecycle, type HostPersistenceSnapshot, type LayoutCaptureEvidence, type LayoutEvidenceJoin, type LayoutEvidenceRow, type LayoutCell, type LayoutStateContract, type LayoutRect, type LayoutOwnerStyle, type LayoutControlGeometry, type LayoutNavigationTab, type LayoutHeaderGeometry, type LayoutFocusTargetKind, type LayoutMeasurement, type SerializedGraph, type ManagedRouteReceipt, type HostAssetResolutionReceipt, type SampleProgress, type RealI2vaArtifactMetadata, type RealI2vaEnvironment, } from "../../host/environment";
+import { hostUrl, i2vaInputLocator, realI2vaAuthorized, realI2vaHostPython, runtimeFailureAuthorized, readOnlyComposition, repositoryRoot, officialAssetManifest, candidateBackendMode, candidateBundle, candidateBackendRuntime, CANDIDATE_BUNDLE_RESOURCE_PATH, expectedCoInstallSidebarIds, repositoryUrl, candidateInjectionStates, candidateBundleResourceUrl, candidateInjectionCount, assertCandidateBundleInjection, monitorH3Network, monitorCandidateInitiatorNetwork, waitForH3Registration, beginSettledH3InteractionPhase, expectCandidateInteractionNetworkLocal, captureCanonicalIdentity, setSupportedH3Language, HOST_PERSISTENCE_KEY_FAMILY, HOST_PERSISTENCE_SENTINEL_VALUE, layoutMatrix, layoutStateContracts, layoutStateCriteria, layoutDiagnostic, assertLayoutMeasurement, SAMPLE_AUTHORIZED, SAMPLE_UNET, SAMPLE_CLIP, instrumentHostGraphLoads, hostGraphLoads, resetHostGraphLoads, hostWorkflowAuthorityReceipt, supportedHostQueueCounts, monitorManagedRouteResponses, appModeQueueDiagnostic, waitForAppModeQueue, privateDiagnosticLeakReceipt, waitForHostGraphSettled, openH3AppModeTab, readVisibleGraph, subgraphNodes, compiledLoaderAssets, hostAssetResolutionReceipt, expectCompleteHostAssetResolution, watchHostExecution, sampleProgress, awaitHostExecution, reportedArtifactNames, preflightRealI2vaEnvironment, inspectRealI2vaArtifactUnsafe, inspectRealI2vaArtifact, type HostOfficialAssetManifest, type CandidateInjectionState, type FrontendPerformanceReceipt, type LayoutState, type AppModePhase, type LayoutGridKind, type LayoutVariant, type LayoutPlacement, type LayoutWidthMode, type LayoutLocale, type LayoutTheme, type LayoutLifecycle, type HostPersistenceSnapshot, type LayoutCaptureEvidence, type LayoutEvidenceJoin, type LayoutEvidenceRow, type LayoutCell, type LayoutStateContract, type LayoutRect, type LayoutOwnerStyle, type LayoutControlGeometry, type LayoutNavigationTab, type LayoutHeaderGeometry, type LayoutFocusTargetKind, type LayoutMeasurement, type SerializedGraph, type ManagedRouteReceipt, type HostAssetResolutionReceipt, type SampleProgress, type RealI2vaArtifactMetadata, type RealI2vaEnvironment, } from "../../host/environment";
 
-test("M17-30 supported host connects graph-owned media and intercepts exactly one queue", async ({
+test("supported host connects graph-owned media and intercepts exactly one queue", async ({
   context,
   page,
 }) => {
@@ -111,7 +111,7 @@ test("M17-30 supported host connects graph-owned media and intercepts exactly on
   expect(prepared.imageSources).toBeGreaterThanOrEqual(1);
   expect(prepared.contextNodes).toBe(0);
 
-  const container = await openH3AppModeTab(page, "h3-context-m17-30-container");
+  const container = await openH3AppModeTab(page, "h3-context-container");
   await beginSettledH3InteractionPhase(
     page,
     networkAttribution,
@@ -174,13 +174,13 @@ test("M17-30 supported host connects graph-owned media and intercepts exactly on
   await page.evaluate(() => {
     const runtime = window as unknown as {
       comfyAPI: { api: { api: any } };
-      __h3M1730Queue?: Array<{
+      __h3ConnectedQueue?: Array<{
         requestNodes: number;
         registryNodes: number;
         nativeAnchors: number;
         sinks: number;
       }>;
-      __h3M1730Compile?: {
+      __h3Compile?: {
         calls: number;
         status: "pending" | "compiled" | "error";
         requestNodes: number;
@@ -197,20 +197,20 @@ test("M17-30 supported host connects graph-owned media and intercepts exactly on
         lengthKind: string;
         derivedDurationSeconds: unknown;
       };
-      __h3M1730Restore?: () => void;
-      __h3M1730SeamsRestored?: boolean;
+      __h3Restore?: () => void;
+      __h3SeamsRestored?: boolean;
     };
     const app = (window as unknown as { comfyAPI: { app: { app: any } } })
       .comfyAPI.app.app;
     const originalGraphToPrompt = app.graphToPrompt;
     const originalQueuePrompt = runtime.comfyAPI.api.api.queuePrompt;
-    runtime.__h3M1730SeamsRestored = false;
-    runtime.__h3M1730Restore = () => {
+    runtime.__h3SeamsRestored = false;
+    runtime.__h3Restore = () => {
       app.graphToPrompt = originalGraphToPrompt;
       runtime.comfyAPI.api.api.queuePrompt = originalQueuePrompt;
-      runtime.__h3M1730SeamsRestored = true;
+      runtime.__h3SeamsRestored = true;
     };
-    runtime.__h3M1730Compile = {
+    runtime.__h3Compile = {
       calls: 0,
       status: "pending",
       requestNodes: 0,
@@ -228,7 +228,7 @@ test("M17-30 supported host connects graph-owned media and intercepts exactly on
       derivedDurationSeconds: null,
     };
     app.graphToPrompt = async (...args: unknown[]) => {
-      runtime.__h3M1730Compile!.calls += 1;
+      runtime.__h3Compile!.calls += 1;
       try {
         const compiled = await originalGraphToPrompt.apply(app, args);
         const nodes = Object.values(compiled?.output ?? {}) as Array<{
@@ -272,7 +272,7 @@ test("M17-30 supported host connects graph-owned media and intercepts exactly on
         const primitive = Array.isArray(operand)
           ? byId.get(String(operand[0]))
           : undefined;
-        Object.assign(runtime.__h3M1730Compile!, {
+        Object.assign(runtime.__h3Compile!, {
           status: "compiled",
           requestNodes: nodes.filter(
             (node) =>
@@ -311,11 +311,11 @@ test("M17-30 supported host connects graph-owned media and intercepts exactly on
         });
         return compiled;
       } catch (error) {
-        runtime.__h3M1730Compile!.status = "error";
+        runtime.__h3Compile!.status = "error";
         throw error;
       }
     };
-    runtime.__h3M1730Queue = [];
+    runtime.__h3ConnectedQueue = [];
     // CRITICAL: do not call through. This lane proves the host compile and the
     // product's irreversible-boundary call, not model execution.
     runtime.comfyAPI.api.api.queuePrompt = (
@@ -328,7 +328,7 @@ test("M17-30 supported host connects graph-owned media and intercepts exactly on
       },
     ) => {
       const nodes = Object.values(compiled.output ?? {});
-      runtime.__h3M1730Queue?.push({
+      runtime.__h3ConnectedQueue?.push({
         requestNodes: nodes.filter(
           (node) => node.class_type === "comfyui_h3_context.H3Context.Request",
         ).length,
@@ -356,37 +356,37 @@ test("M17-30 supported host connects graph-owned media and intercepts exactly on
       await page.waitForTimeout(2_000);
       return await container.evaluate((element) => {
         const runtime = window as unknown as {
-          __h3M1730Queue?: unknown[];
+          __h3ConnectedQueue?: unknown[];
           __h3GraphLoads?: number;
-          __h3M1730Compile?: unknown;
+          __h3Compile?: unknown;
         };
         const shell = element.querySelector<HTMLElement>("[data-shell-status]");
         return {
-          queueCount: runtime.__h3M1730Queue?.length ?? 0,
+          queueCount: runtime.__h3ConnectedQueue?.length ?? 0,
           graphLoads: runtime.__h3GraphLoads ?? 0,
           status: shell?.dataset.shellStatus ?? null,
           reason: shell?.dataset.shellReason ?? null,
           alert:
             element.querySelector<HTMLElement>('[role="alert"]')?.textContent,
-          compile: runtime.__h3M1730Compile,
+          compile: runtime.__h3Compile,
         };
       });
     } finally {
       await page.evaluate(() => {
         const runtime = window as unknown as {
-          __h3M1730Restore?: () => void;
+          __h3Restore?: () => void;
         };
-        runtime.__h3M1730Restore?.();
-        delete runtime.__h3M1730Restore;
+        runtime.__h3Restore?.();
+        delete runtime.__h3Restore;
       });
     }
   })();
   const seamsRestored = await page.evaluate(() => {
     const runtime = window as unknown as {
-      __h3M1730SeamsRestored?: boolean;
+      __h3SeamsRestored?: boolean;
     };
-    const restored = runtime.__h3M1730SeamsRestored;
-    delete runtime.__h3M1730SeamsRestored;
+    const restored = runtime.__h3SeamsRestored;
+    delete runtime.__h3SeamsRestored;
     return restored;
   });
   expect(seamsRestored).toBe(true);
@@ -414,14 +414,14 @@ test("M17-30 supported host connects graph-owned media and intercepts exactly on
     () =>
       (
         window as unknown as {
-          __h3M1730Queue?: Array<{
+          __h3ConnectedQueue?: Array<{
             requestNodes: number;
             registryNodes: number;
             nativeAnchors: number;
             sinks: number;
           }>;
         }
-      ).__h3M1730Queue?.[0],
+      ).__h3ConnectedQueue?.[0],
   );
   expect(receipt).toEqual({
     requestNodes: 1,

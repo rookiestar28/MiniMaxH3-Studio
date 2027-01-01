@@ -1,5 +1,5 @@
 /**
- *  phase 2, decision D11 option (b): App Mode materializes by loading the
+ * phase 2, decision D11 option (b): App Mode materializes by loading the
  * pinned official template workflow and splicing the H3 context pipeline into
  * it, rather than by expanding the template into an API prompt.
  *

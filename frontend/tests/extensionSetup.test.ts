@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { createExtensionSetupLifecycle } from "../src/lifecycle/extensionSetup";
 
-describe("M17-00 entry setup ownership", () => {
+describe("entry setup ownership", () => {
   it("installs once before disposal and cleans up once", () => {
     const lifecycle = createExtensionSetupLifecycle();
     const install = vi.fn();

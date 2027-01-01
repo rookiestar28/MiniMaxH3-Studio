@@ -115,7 +115,7 @@ def _previous_pair() -> tuple[Path, Path]:
 def _imported_output(root: Path, adapter: Any, encoded: bytes) -> tuple[Any, str, Any, Any]:
     """One production output imported into a fresh editor, with its claim and its request."""
 
-    from test_m25_29_production_authoring_import import (
+    from test_production_authoring_import import (
         _import_request,
         _registries_with_ready_output,
     )
@@ -147,8 +147,8 @@ def _imported_output(root: Path, adapter: Any, encoded: bytes) -> tuple[Any, str
 def test_a_saved_project_restores_and_imports_under_the_configured_pair(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from test_m25_authoring_audio_rate_compatibility import _ffmpeg, _qualified_tools
-    from test_m25_authoring_render_process import expected_limits_verified
+    from test_authoring_audio_rate_compatibility import _ffmpeg, _qualified_tools
+    from test_authoring_render_process import expected_limits_verified
     from test_project_document_relink import (
         relinked,
         rendered_pictures,

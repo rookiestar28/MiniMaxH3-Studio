@@ -1,4 +1,4 @@
-"""Canonical M17 identity and lifecycle around existing pipeline receipts."""
+"""Canonical identity and lifecycle around existing pipeline receipts."""
 
 from __future__ import annotations
 
@@ -232,7 +232,7 @@ def prepare_pipeline_transaction(
     graph_fingerprint: str | None = None,
     compiled_prompt_fingerprint: str | None = None,
 ) -> PipelineTransaction:
-    """Join accepted M17 authorities to existing pipeline receipt identities."""
+    """Join accepted authorities to existing pipeline receipt identities."""
 
     if type(workspace) is not MultiSegmentWorkspace:
         raise PipelineTransactionError("workspace_type")

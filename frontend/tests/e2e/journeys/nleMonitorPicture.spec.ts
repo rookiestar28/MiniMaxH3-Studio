@@ -195,7 +195,7 @@ const TIERS = [
 const LOCALES = ["en", "zh_hant", "zh_hans"] as const;
 
 /**
- *  (row #25, R7): the transport's layout read from the page -- the five buttons, the
+ * (row #25, R7): the transport's layout read from the page -- the five buttons, the
  * timecode parts that are shown, and the row's own inner width -- in one pass.
  */
 function transportLayout(page: Page) {
@@ -437,7 +437,7 @@ test("A64-1: the preview-unavailable overlay offers Retry on the recover path an
   await expect(overlay.locator("[data-h3-nle-overlay-title]")).toHaveText(
     "Preview unavailable",
   );
-  //  (A64-6): the overlay gives a plain reason; the status sentence stays the diagnostics.
+  // (A64-6): the overlay gives a plain reason; the status sentence stays the diagnostics.
   await expect(overlay.locator("[data-h3-nle-overlay-detail]")).toHaveText(
     "The browser could not draw the picture.",
   );
@@ -555,8 +555,8 @@ test("the transport row sits under the picture area and seek authority lives on 
   );
 });
 
-//  (B-M2545-32): two facts the transport row owns, and neither had a fast pin. The row
-//  moves seek authority to the timeline ruler. A ruler scrub pauses once before seeking and
+// two facts the transport row owns, and neither had a fast pin. The row
+// moves seek authority to the timeline ruler. A ruler scrub pauses once before seeking and
 // stays paused; an explicit Play then resumes from the accepted target. This is intentionally
 // different from the removed monitor range's manual-move behavior.
 test("a ruler seek during playback pauses, then explicit Play resumes from its target", async ({

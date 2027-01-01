@@ -1,4 +1,4 @@
-//  section 14.4: the bounded session retention store. Restore is exact-scope only, one
+// section 14.4: the bounded session retention store. Restore is exact-scope only, one
 // snapshot per slot, plain bounded data only, and complete disposal fences every older writer.
 
 import { describe, expect, it } from "vitest";
@@ -9,7 +9,7 @@ import {
   samePlain,
 } from "../src/state/sidebarRetention";
 
-describe("M25-21 Sidebar retention store", () => {
+describe("Sidebar retention store", () => {
   it("restores a slot only for the exact scope it was written under", () => {
     const retention = createSidebarRetention();
     const generation = retention.generation();

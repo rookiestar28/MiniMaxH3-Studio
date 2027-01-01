@@ -101,7 +101,7 @@ class RoundingConventionTests(unittest.TestCase):
         self.assertEqual(frames_from_milliseconds(188), MIN_FRAME_COUNT)
 
     def test_the_ceiling_convention_this_item_replaced_disagrees_and_is_longer(self) -> None:
-        """The pre- convention rounded seconds up. Recomputed here rather
+        """The earlier convention rounded seconds up. Recomputed here rather
         than quoted from the plan, so the headline number is evidence."""
 
         divergences = 0
@@ -213,7 +213,7 @@ class MigrationTests(unittest.TestCase):
         introduces a third answer, and it is never silent.
 
         The domain is `MIN_FRAME_COUNT .. MAX_PRODUCIBLE_FRAME_COUNT`, and that is
-        the correction 's distinct review forced. This test used to sweep to
+        the correction the distinct review forced. This test used to sweep to
         `MAX_FRAME_COUNT` and carry an `if aligned > MAX_FRAME_COUNT: assertRaises;
         continue` escape hatch, which let its own name promise "equals alignment"
         while it asserted a raise for eight of the values it covered. The eight are

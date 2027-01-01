@@ -1,7 +1,7 @@
 import { act, cleanup, render, renderHook } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
-import fixture from "../../tests/fixtures/m25_10_composition_contract_v1.json";
+import fixture from "../../tests/fixtures/composition_contract_v1.json";
 import { NleMediaBin } from "../src/components/nle/NleMediaBin";
 import { useNleFilmstrips } from "../src/components/nle/useNleFilmstrips";
 import { useNleWaveforms } from "../src/components/nle/useNleWaveforms";

@@ -1,5 +1,5 @@
-import fixture from "../../../tests/fixtures/m25_10_composition_contract_v1.json";
-import vfrTiming from "../../../tests/fixtures/m25_12_runtime/timing.json";
+import fixture from "../../../tests/fixtures/composition_contract_v1.json";
+import vfrTiming from "../../../tests/fixtures/runtime_playback/timing.json";
 import {
   decodePublicCompositionSnapshot,
   publicCompositionFingerprint,

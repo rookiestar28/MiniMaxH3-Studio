@@ -37,7 +37,7 @@ from comfyui_h3_context.core.authoring_preview_protocol import (
     AUTHORING_PREVIEW_REQUEST_SCHEMA,
     MAX_AUTHORING_PREVIEW_REQUEST_BYTES,
 )
-from scripts.hc_09_host_seam_test_double import host_prompt_server_module
+from scripts.host_seam_test_double import host_prompt_server_module
 
 FP = "sha256:" + "a" * 64
 

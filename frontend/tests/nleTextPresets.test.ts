@@ -12,7 +12,7 @@ import {
   decodePublicCompositionSnapshot,
   publicCompositionFingerprint,
 } from "../src/contracts/compositionCodec";
-import compositionFixture from "../../tests/fixtures/m25_10_composition_contract_v1.json";
+import compositionFixture from "../../tests/fixtures/composition_contract_v1.json";
 import { textStyleWire } from "../src/components/nle/nleCommandBuilders";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";

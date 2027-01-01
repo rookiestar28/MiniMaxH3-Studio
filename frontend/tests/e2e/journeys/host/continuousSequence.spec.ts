@@ -59,11 +59,11 @@ import {
 } from "../../host/environment";
 import { expect, test, type Page } from "../../host/fixture";
 import {
-  ensureM2508CapturedWorkflowAuthority,
-  materializeM2508VisiblePromptInCapturedWorkflow,
-  type M2508Prompt,
-} from "../../host/m25_08Bootstrap";
-import { normalizeM2508HostApiPath } from "../../host/m25_08RequestClassification";
+  ensureCapturedWorkflowAuthority,
+  materializeVisiblePromptInCapturedWorkflow,
+  type Prompt,
+} from "../../host/hostBootstrap";
+import { normalizeHostApiPath } from "../../host/requestClassification";
 import { post } from "../../host/productionRuntimeRow";
 import { projectOwnedPath } from "../../host/projectOwnedPath";
 
@@ -153,11 +153,11 @@ async function bootstrapTextContext(page: Page, shotText: string) {
       throw new Error(
         "model-free Context bootstrap contains an execution node",
       );
-  await page.evaluate(materializeM2508VisiblePromptInCapturedWorkflow, {
+  await page.evaluate(materializeVisiblePromptInCapturedWorkflow, {
     ...prompt,
     "7": fixture.prompt["7"],
-  } satisfies M2508Prompt);
-  await page.evaluate(ensureM2508CapturedWorkflowAuthority);
+  } satisfies Prompt);
+  await page.evaluate(ensureCapturedWorkflowAuthority);
   await waitForHostGraphSettled(page);
   const promptId = await page.evaluate(async (prompt) => {
     const runtime = window as unknown as {
@@ -313,7 +313,7 @@ for (const rowName of [...Object.keys(ROWS), PLANNED_ROW]) {
     page.on("response", (response) => {
       const request = response.request();
       if (request.method() !== "POST") return;
-      const path = normalizeM2508HostApiPath(new URL(response.url()).pathname);
+      const path = normalizeHostApiPath(new URL(response.url()).pathname);
       const status = response.status();
       // CRITICAL: read a request body only for a route this row reads. A host may carry custom
       // nodes that POST form data (an image chooser posts when a prompt starts), and
@@ -909,7 +909,7 @@ for (const rowName of [...Object.keys(ROWS), PLANNED_ROW]) {
         if (await checkbox.isChecked()) continue;
         const selected = page.waitForResponse(
           (response) =>
-            normalizeM2508HostApiPath(new URL(response.url()).pathname) ===
+            normalizeHostApiPath(new URL(response.url()).pathname) ===
               PRODUCTION_ROUTE &&
             response.request().postDataJSON()?.action === "set_selection",
         );
@@ -960,7 +960,7 @@ for (const rowName of [...Object.keys(ROWS), PLANNED_ROW]) {
             .locator('input[type="checkbox"]');
           const deselected = page.waitForResponse(
             (response) =>
-              normalizeM2508HostApiPath(new URL(response.url()).pathname) ===
+              normalizeHostApiPath(new URL(response.url()).pathname) ===
                 PRODUCTION_ROUTE &&
               response.request().postDataJSON()?.action === "set_selection",
           );

@@ -1,4 +1,4 @@
-"""M3-01 declarative ComfyUI node and socket contract tests."""
+"""declarative ComfyUI node and socket contract tests."""
 
 from __future__ import annotations
 
@@ -67,8 +67,8 @@ def contract(
         outputs if outputs is not None else (socket("result"),),
         HostApiFamily.V1,
         HostVersion(0, 30, 0),
-        "M3-01 test contract; future changes require migration.",
-        "M3-01",
+        "test contract; future changes require migration.",
+        "M99-01",
     )
 
 
@@ -403,7 +403,7 @@ class NodeContractTests(unittest.TestCase):
                 HostApiFamily.V1,
                 HostVersion(0, 30, 0),
                 "migration",
-                "M3-01",
+                "M99-01",
             )
         with self.assertRaises(NodeContractError):
             NodeContract(
@@ -415,7 +415,7 @@ class NodeContractTests(unittest.TestCase):
                 HostApiFamily.V1,
                 HostVersion(0, 30, 0),
                 "https://example.invalid/migration",
-                "M3-01",
+                "M99-01",
             )
 
     def test_foreign_collision_check_does_not_mutate_input(self) -> None:

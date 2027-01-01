@@ -15,7 +15,7 @@ from comfyui_h3_context.core import (
     VisualMetricKind,
     build_default_visual_benchmark_plan,
 )
-from scripts.m11_01_visual_benchmark_fixture import run
+from scripts.visual_benchmark_fixture import run
 
 ROOT = Path(__file__).resolve().parents[1]
 

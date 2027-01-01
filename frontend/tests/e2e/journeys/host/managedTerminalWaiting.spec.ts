@@ -22,8 +22,8 @@ import {
   expectCandidateInteractionNetworkLocal,
   hostUrl,
   instrumentHostGraphLoads,
-  m23TerminalWaitingArtifactLocator,
-  m23TerminalWaitingAuthorized,
+  terminalWaitingArtifactLocator,
+  terminalWaitingAuthorized,
   monitorCandidateInitiatorNetwork,
   monitorH3Network,
   monitorManagedRouteResponses,
@@ -45,7 +45,7 @@ type CloseReceipt = Readonly<{
   artifactAuthority: boolean;
 }>;
 
-function installM2332ManagedExecutionProjection(): void {
+function installWaitingExecutionProjection(): void {
   type CompiledNode = {
     class_type?: unknown;
     inputs?: Record<string, unknown>;
@@ -75,7 +75,7 @@ function installM2332ManagedExecutionProjection(): void {
       compiled: CompiledPrompt,
     ) => CompiledPrompt;
     __h3M2508ExecutionIdentityTrace?: Array<Record<string, unknown>>;
-    __h3M2332QueueReceipt?: QueueReceipt;
+    __h3QueueReceipt?: QueueReceipt;
   };
   const api = runtime.comfyAPI.api.api;
   if (typeof api.queuePrompt !== "function")
@@ -146,7 +146,7 @@ function installM2332ManagedExecutionProjection(): void {
     queuedProductShellCount: 0,
     originalSinkNodeId: "",
   };
-  runtime.__h3M2332QueueReceipt = receipt;
+  runtime.__h3QueueReceipt = receipt;
   runtime.__h3M2508ExecutionIdentityTrace = [];
   let projectedCanonical: string | undefined;
 
@@ -158,7 +158,7 @@ function installM2332ManagedExecutionProjection(): void {
     const compiled = structuredClone(compiledValue);
     const output = compiled.output;
     if (output === undefined)
-      throw new Error("the M23-32 compiled execution output is unavailable");
+      throw new Error("the compiled execution output is unavailable");
     const rows = Object.entries(output);
     const count = (types: ReadonlySet<string>): number =>
       rows.filter(([, node]) => types.has(String(node.class_type ?? "")))
@@ -175,13 +175,13 @@ function installM2332ManagedExecutionProjection(): void {
       productShells.length !== 1 ||
       sinks.length !== 1
     )
-      throw new Error("the M23-32 full generation envelope is unavailable");
+      throw new Error("the full generation envelope is unavailable");
     const sinkNodeId = sinks[0]![0];
     if (
       receipt.originalSinkNodeId !== "" &&
       receipt.originalSinkNodeId !== sinkNodeId
     )
-      throw new Error("the M23-32 original artifact sink identity changed");
+      throw new Error("the original artifact sink identity changed");
     receipt.originalSinkNodeId = sinkNodeId;
     receipt.fullEnvelopeCalls += 1;
 
@@ -192,7 +192,7 @@ function installM2332ManagedExecutionProjection(): void {
       if (included.has(nodeId)) continue;
       const node = output[nodeId];
       if (node === undefined)
-        throw new Error("the M23-32 closure references a missing node");
+        throw new Error("the closure references a missing node");
       included.add(nodeId);
       for (const value of Object.values(node.inputs ?? {}))
         if (
@@ -203,7 +203,7 @@ function installM2332ManagedExecutionProjection(): void {
         )
           pending.push(String(value[0]));
       if (included.size > 128)
-        throw new Error("the M23-32 execution closure exceeded its node bound");
+        throw new Error("the execution closure exceeded its node bound");
     }
     const projectionOutput = Object.fromEntries(
       rows
@@ -221,11 +221,11 @@ function installM2332ManagedExecutionProjection(): void {
         (type) => type === "comfyui_h3_context.H3Context.ProductShell",
       ).length !== 1
     )
-      throw new Error("the M23-32 runtime projection is not asset-free");
+      throw new Error("the runtime projection is not asset-free");
     const projected = { ...compiled, output: projectionOutput };
     const canonical = canonicalJson(projected);
     if (canonical === null)
-      throw new Error("the M23-32 runtime projection is not canonical JSON");
+      throw new Error("the runtime projection is not canonical JSON");
     receipt.projectorCalls += 1;
     if (projectedCanonical === undefined) projectedCanonical = canonical;
     else receipt.projectionStable &&= projectedCanonical === canonical;
@@ -268,22 +268,22 @@ function installM2332ManagedExecutionProjection(): void {
       !receipt.delegatedUnchanged ||
       !receipt.queuedAssetFree
     )
-      throw new Error("the M23-32 validated queue identity is not exact");
+      throw new Error("the validated queue identity is not exact");
     return await originalQueuePrompt(batch, delegated);
   };
 }
 
-test("M23-32 real host success waits for a later verified artifact", async ({
+test("real host success waits for a later verified artifact", async ({
   context,
   page,
 }) => {
   test.skip(
-    !m23TerminalWaitingAuthorized ||
-      m23TerminalWaitingArtifactLocator === null ||
+    !terminalWaitingAuthorized ||
+      terminalWaitingArtifactLocator === null ||
       candidateBundle === null ||
       candidateBackendRuntime === null ||
       candidateBackendMode !== "exact",
-    "M23-32 requires the explicit fixture locator and an exact installed candidate",
+    "requires the explicit fixture locator and an exact installed candidate",
   );
   test.setTimeout(10 * 60_000);
   if (hostUrl === undefined) throw new Error("H3_CONTEXT_HOST_URL is required");
@@ -427,12 +427,12 @@ test("M23-32 real host success waits for a later verified artifact", async ({
   const workflowBefore = await page.evaluate(() => {
     const runtime = window as unknown as {
       comfyAPI: { app: { app: any } };
-      __h3M2332WorkflowAuthority?: object | null;
+      __h3WorkflowAuthority?: object | null;
     };
     const store = runtime.comfyAPI.app.app.extensionManager?.workflow;
     if (!Array.isArray(store?.openWorkflows))
       throw new Error("the public host workflow store is unavailable");
-    runtime.__h3M2332WorkflowAuthority = store.activeWorkflow;
+    runtime.__h3WorkflowAuthority = store.activeWorkflow;
     return {
       openCount: store.openWorkflows.length,
       activeKnown:
@@ -443,17 +443,14 @@ test("M23-32 real host success waits for a later verified artifact", async ({
   });
   expect(workflowBefore.activeKnown).toBe(true);
 
-  const container = await openH3AppModeTab(
-    page,
-    "h3-context-m23-32-terminal-waiting",
-  );
+  const container = await openH3AppModeTab(page, "h3-context-terminal-waiting");
   await beginSettledH3InteractionPhase(
     page,
     networkAttribution,
     candidateNetworkAttribution,
   );
   await watchHostExecution(page);
-  await page.evaluate(installM2332ManagedExecutionProjection);
+  await page.evaluate(installWaitingExecutionProjection);
   const projectionBoundary = await page.evaluate(() => ({
     webdriver: navigator.webdriver === true,
     projector:
@@ -515,7 +512,7 @@ test("M23-32 real host success waits for a later verified artifact", async ({
     await expect.poll(() => closeResponses.length, { timeout: 60_000 }).toBe(1);
   } catch (error) {
     console.info(
-      "M23_32_TERMINAL_WAITING_DIAGNOSTIC " +
+      "TERMINAL_WAITING_DIAGNOSTIC " +
         JSON.stringify({
           routes: routeReceipts.map((receipt) => ({
             route: receipt.route,
@@ -561,7 +558,7 @@ test("M23-32 real host success waits for a later verified artifact", async ({
     const runtime = window as unknown as {
       __h3Sample?: { promptIds?: string[] };
       __h3M2508ExecutionIdentityTrace?: Array<Record<string, unknown>>;
-      __h3M2332QueueReceipt?: {
+      __h3QueueReceipt?: {
         projectorCalls: number;
         fullEnvelopeCalls: number;
         queueCalls: number;
@@ -580,7 +577,7 @@ test("M23-32 real host success waits for a later verified artifact", async ({
     const promptIds = (runtime.__h3Sample?.promptIds ?? []).slice(offset);
     return {
       promptIds,
-      queue: runtime.__h3M2332QueueReceipt,
+      queue: runtime.__h3QueueReceipt,
       trace: [...(runtime.__h3M2508ExecutionIdentityTrace ?? [])],
     };
   }, fromSubmission);
@@ -684,7 +681,7 @@ test("M23-32 real host success waits for a later verified artifact", async ({
                     fps: 24,
                     frame_count: 192,
                   },
-                  id: "asset-m23-32-fixture",
+                  id: "asset-fixture",
                 },
               ],
               animated: [true],
@@ -696,7 +693,7 @@ test("M23-32 real host success waits for a later verified artifact", async ({
     {
       acceptedPromptId: promptId,
       outputNodeId: executionIdentity.queue!.originalSinkNodeId,
-      locator: m23TerminalWaitingArtifactLocator!,
+      locator: terminalWaitingArtifactLocator!,
     },
   );
   releaseHistoryReads();
@@ -801,15 +798,14 @@ test("M23-32 real host success waits for a later verified artifact", async ({
   const workflowAfter = await page.evaluate(() => {
     const runtime = window as unknown as {
       comfyAPI: { app: { app: any } };
-      __h3M2332WorkflowAuthority?: object | null;
+      __h3WorkflowAuthority?: object | null;
     };
     const store = runtime.comfyAPI.app.app.extensionManager?.workflow;
     return {
       openCount: Array.isArray(store?.openWorkflows)
         ? store.openWorkflows.length
         : -1,
-      activeStable:
-        store?.activeWorkflow === runtime.__h3M2332WorkflowAuthority,
+      activeStable: store?.activeWorkflow === runtime.__h3WorkflowAuthority,
     };
   });
   expect(workflowAfter).toEqual({
@@ -844,7 +840,7 @@ test("M23-32 real host success waits for a later verified artifact", async ({
   expect(networkAttribution.snapshot().interactionProviderCount).toBe(0);
 
   const evidence = {
-    schema: "h3.context.m23_32_terminal_waiting_host_evidence.v1",
+    schema: "h3.context.terminal_waiting_host_evidence.v1",
     actualHostTerminal: "success",
     lateEventSource: "test_fixture",
     closeDispositions: closeResponses.map((receipt) => receipt.disposition),
@@ -865,5 +861,5 @@ test("M23-32 real host success waits for a later verified artifact", async ({
   const serializedEvidence = JSON.stringify(evidence);
   expect(serializedEvidence).not.toMatch(/[A-Za-z]:[\\/]/);
   expect(serializedEvidence).not.toMatch(/(?:Users|home)[\\/]/i);
-  console.info(`M23_32_TERMINAL_WAITING_EVIDENCE ${serializedEvidence}`);
+  console.info(`TERMINAL_WAITING_EVIDENCE ${serializedEvidence}`);
 });

@@ -22,9 +22,9 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from test_authoring_initialization import initialize
 from test_authoring_reference_capture_path import _capture, _convert, _workspace
 from test_authoring_reference_video_conversion import _source
-from test_m25_authoring_initialization import initialize
 
 from comfyui_h3_context.adapters import comfyui_authoring_media_preview as media_preview
 from comfyui_h3_context.adapters import comfyui_authoring_workspace as authoring_workspace

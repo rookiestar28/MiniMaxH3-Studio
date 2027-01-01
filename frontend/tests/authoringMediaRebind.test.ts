@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import fixture from "../../tests/fixtures/m25_10_composition_contract_v1.json";
+import fixture from "../../tests/fixtures/composition_contract_v1.json";
 import {
   AUTHORING_MEDIA_LEASE_CAPABILITY_HEADER,
   AUTHORING_MEDIA_LEASE_DERIVATIVE_HEADER,

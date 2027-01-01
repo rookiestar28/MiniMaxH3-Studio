@@ -12,7 +12,7 @@ from typing import Any
 from unittest.mock import patch
 
 import pytest
-import test_m25_29_production_authoring_import as accepted
+import test_production_authoring_import as accepted
 
 from comfyui_h3_context.adapters.authoring_generated_source import GeneratedAuthoringVideoSource
 from comfyui_h3_context.adapters.authoring_source_binding import claim_transferred_authoring_source
@@ -20,7 +20,7 @@ from comfyui_h3_context.adapters.av_reconstruction_media import QualifiedAVMedia
 from comfyui_h3_context.adapters.comfyui_production_workspace import PRODUCTION_ACTION_SCHEMA
 from comfyui_h3_context.adapters.segment_artifact_store import _is_link_or_reparse
 from comfyui_h3_context.core.production_workbench import ProductionWorkbenchProjection
-from scripts import m25_16_import_fixture as fixture
+from scripts import import_fixture as fixture
 
 ImportedFixture = tuple[fixture._Service, list[str], Any, GeneratedAuthoringVideoSource]
 

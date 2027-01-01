@@ -1,4 +1,4 @@
-//  section 14.4, Clip editor row: the overlay geometry and pane apply only on an explicit
+// section 14.4, Clip editor row: the overlay geometry and pane apply only on an explicit
 // open (clamped to the current viewport), the timeline view and inspector drafts survive view
 // release for the same authority, the monitor returns paused at the retained frame, and stale
 // revision-bound drafts are dropped with a visible notice. Nothing here is replayed on remount.
@@ -170,7 +170,7 @@ function deferred<T = void>() {
   return { promise, resolve };
 }
 
-describe("M25-21 NLE overlay geometry retention", () => {
+describe("NLE overlay geometry retention", () => {
   function subject() {
     const session = createShellSession();
     const container = document.createElement("div");
@@ -268,7 +268,7 @@ describe("M25-21 NLE overlay geometry retention", () => {
   });
 });
 
-describe("M25-21 NLE timeline view retention", () => {
+describe("NLE timeline view retention", () => {
   function timeline(
     retention: ReturnType<typeof createSidebarRetention>,
     snapshot = snapshotFixture(SMOKE_SHAPE),
@@ -309,7 +309,7 @@ describe("M25-21 NLE timeline view retention", () => {
   });
 
   it("steps the view start itself when a page-wide hotkey cancels its native default", () => {
-    // B-M2605-SEEK-02: ComfyUI-Easy-Use binds the arrows through hotkeys-js on `document`, which
+    // ComfyUI-Easy-Use binds the arrows through hotkeys-js on `document`, which
     // cancels the native step of every range input, so the scroll range lost its arrow keys.
     const foreign = vi.fn((event: KeyboardEvent) => event.preventDefault());
     document.addEventListener("keydown", foreign);
@@ -470,7 +470,7 @@ describe("M25-21 NLE timeline view retention", () => {
   });
 });
 
-describe("M25-50 tab-scoped inspector retention", () => {
+describe("tab-scoped inspector retention", () => {
   const selection = ["clip-3"];
   const NOTICE =
     "An unsent edit in this section was cleared because the timeline changed.";
@@ -512,7 +512,7 @@ describe("M25-50 tab-scoped inspector retention", () => {
     fireEvent.change(opacityDraft(), { target: { value: "43.21" } });
     openTab("Text");
     fireEvent.change(textDraft(), {
-      target: { value: "M25-50 unsent title Ω" },
+      target: { value: "unsent title Ω" },
     });
   }
 
@@ -527,7 +527,7 @@ describe("M25-50 tab-scoped inspector retention", () => {
     expect(
       screen.getByRole("tab", { name: "Text" }).getAttribute("aria-selected"),
     ).toBe("true");
-    expect(textDraft().value).toBe("M25-50 unsent title Ω");
+    expect(textDraft().value).toBe("unsent title Ω");
     openTab("Basic");
     expect(opacityDraft().value).toBe("43.21");
     expect(screen.queryAllByText(NOTICE)).toHaveLength(0);
@@ -555,7 +555,7 @@ describe("M25-50 tab-scoped inspector retention", () => {
     const view = render(inspector(retention));
     openTab("Text");
     fireEvent.change(textDraft(), {
-      target: { value: "M25-50 unsent title Ω" },
+      target: { value: "unsent title Ω" },
     });
     view.rerender(
       inspector(retention, undefined, 11, { selection: ["clip-0"] }),
@@ -620,7 +620,7 @@ describe("M25-50 tab-scoped inspector retention", () => {
   });
 });
 
-describe("M25-21 NLE paused playhead restoration", () => {
+describe("NLE paused playhead restoration", () => {
   function workspace(retention: ReturnType<typeof createSidebarRetention>) {
     const binding = bindingFixture({
       runtime: availableDisposition(),
@@ -665,7 +665,7 @@ describe("M25-21 NLE paused playhead restoration", () => {
   });
 
   it("retains the position the user asked for before the media presents it", async () => {
-    //  B3-D33: a seek the user has made but the media has not presented yet is still their
+    // B3-D33: a seek the user has made but the media has not presented yet is still their
     // position -- the transport shows it (B3-D10) -- so releasing the view immediately after a
     // seek must not retain the frame the seek moved away from.
     const monitor = monitorHarness();

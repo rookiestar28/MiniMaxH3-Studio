@@ -1,7 +1,7 @@
 import { resolveCompositionScene } from "../src/runtime/sceneResolver";
 import packagedTitle from "./fixtures/packagedTitlePreview.json";
 import { describe, expect, it, vi } from "vitest";
-import fixture from "../../tests/fixtures/m25_10_composition_contract_v1.json";
+import fixture from "../../tests/fixtures/composition_contract_v1.json";
 import {
   decodePublicCompositionSnapshot,
   decodeResolvedScene,

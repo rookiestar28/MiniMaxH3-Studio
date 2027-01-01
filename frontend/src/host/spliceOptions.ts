@@ -11,7 +11,7 @@ export type SpliceOptions = {
   /** The values the user set on the canvas; absent where the run keeps the template's. */
   readonly canvasParameters?: CanvasParameters;
   /**
-   *  D5: where this run's artifact is written, as a deterministic
+   * D5: where this run's artifact is written, as a deterministic
    * content-free path prefix. The template ships `video/MiniMax_H3` for every
    * workflow, so two revisions of the same segment would write into the same
    * place and the second would be indistinguishable from the first. The caller
@@ -19,7 +19,7 @@ export type SpliceOptions = {
    */
   readonly artifactPrefix?: string;
   /**
-   *  D13: splice into a graph the user assembled rather than into a
+   * D13: splice into a graph the user assembled rather than into a
    * template this repository materializes.
    *
    * In connect mode the repository owns exactly the splice seam — inserting the

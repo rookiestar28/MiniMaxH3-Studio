@@ -1,7 +1,7 @@
 /**
  * The native preview path's colour filter, against the renderer's own `eq`.
  *
- * B-M2545-22: the software path (`applyVisualColorAdjust`) was pinned against the oracle in
+ * the software path (`applyVisualColorAdjust`) was pinned against the oracle in
  * `visualCompositor.test.ts` and matched it. The native path -- the SVG filter the preview
  * actually uses whenever the probe succeeds, which is every real browser -- was exported and
  * never measured against anything. It composed the three `eq` planes and both colour-space maps
@@ -188,7 +188,7 @@ describe("the native preview filter", () => {
     );
   });
 
-  it("would have caught B-M2545-22: one composed matrix is far outside the bound", () => {
+  it("would catch a single composed matrix: it is far outside the bound", () => {
     // The shipped formulation before the repair, rebuilt here from the two stages so it cannot
     // drift away from what it is a claim about: composing them algebraically is exactly what
     // dropping the intermediate clamp does.

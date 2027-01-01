@@ -354,7 +354,7 @@ test("each alignment button commits one transform at its picture edge or centre"
     name: "Scale (%)",
     exact: true,
   });
-  //  (R10): 50 % is 5,000 bp.
+  // (R10): 50 % is 5,000 bp.
   await scale.fill("50");
   await scale.press("Enter");
   await receipts(page, 2);

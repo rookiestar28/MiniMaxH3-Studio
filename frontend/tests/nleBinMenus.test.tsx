@@ -65,7 +65,7 @@ describe("NleMediaSortFilterMenu", () => {
       ["image", "false"],
       ["added", "false"],
     ]);
-    // B-M2563-10: each group is headed, and only its chosen option carries the check glyph.
+    // each group is headed, and only its chosen option carries the check glyph.
     expect(
       groups.map((group) => [
         group.querySelector("[data-h3-nle-menu-heading]")?.textContent,
@@ -169,7 +169,7 @@ function DialogHarness() {
   );
 }
 
-describe("B-M2563-02 bin menus mount on the editor dialog", () => {
+describe("bin menus mount on the editor dialog", () => {
   it("renders both menus as children of the dialog, outside the bin's area", async () => {
     const view = render(<DialogHarness />);
     await flush();

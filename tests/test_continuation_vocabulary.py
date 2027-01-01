@@ -1,4 +1,4 @@
-"""The ``continuation_v1`` vocabulary on the backend contracts ( section 3.1, gate A1).
+"""The ``continuation_v1`` vocabulary on the backend contracts (section 3.1, gate A1).
 
 Every contract that a continuous join extends is a new schema version, and the cut version keeps its
 exact wire. Each test below pins one half of that: the continuation form carries its added members

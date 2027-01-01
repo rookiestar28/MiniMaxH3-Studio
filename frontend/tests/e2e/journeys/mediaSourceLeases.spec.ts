@@ -18,7 +18,7 @@ import {
 import { canonicalPublicRuntimeAssetFingerprint } from "../../../src/contracts/authoringMediaLeaseCodec";
 import { decodePublicCompositionSnapshot } from "../../../src/contracts/compositionCodec";
 import { buildPublicAssetManifest } from "../../../src/runtime/publicAssetManifest";
-import fixture from "../../../../tests/fixtures/m25_10_composition_contract_v1.json" with { type: "json" };
+import fixture from "../../../../tests/fixtures/composition_contract_v1.json" with { type: "json" };
 import {
   AUTHORING_MEDIA_LEASE_OPEN_ROUTE,
   AUTHORING_MEDIA_LEASE_ROUTE,

@@ -55,7 +55,7 @@ def _purge_stale_build_state() -> list[str]:
     clean temporary directory, correctly does not.
 
     That asymmetry lands squarely in this gate's own `wheel_comparison`, where it reads as
-    `only_in_direct`: exactly the signature of a real packaging mismatch. is the first item
+    `only_in_direct`: exactly the signature of a real packaging mismatch. This is the first item
     to delete a packaged contract, and it surfaced the confusion immediately -- five deleted schemas
     reappeared in the direct wheel.  Purging first makes the comparison a statement about the
     repository rather than about how recently somebody built on this machine, and it keeps the

@@ -1,4 +1,4 @@
-//  hardening of the seven frozen SidebarEditorUiInvariantV1 rows on the REAL integrated
+// hardening of the seven frozen SidebarEditorUiInvariantV1 rows on the REAL integrated
 // shell. Each row has its own accessibility case and its own recovery case (the long
 // UI-CONTRACT-STRESS-V1 workload lives in `nleHardeningStress.spec.ts`). Every case counts the
 // unrequested effects of its navigation or lifecycle interaction -- timeline transactions, render
@@ -49,7 +49,7 @@ type Effects = Readonly<{
 
 /**
  * The bounded reads a view may make: the render-capability read, the Settings page's own
- * projection reads and the Media tools status read (: Settings reads it once, a refused
+ * projection reads and the Media tools status read (Settings reads it once, a refused
  * contextual surface reads why). Every other path (the harness records paths, not methods) counts
  * as work.
  * IMPORTANT: admit exactly the status GET path; `/h3-context/v1/media-runtime/setup` is the
@@ -162,7 +162,7 @@ async function restoreMediaRuntime(page: Page) {
 }
 
 /**
- *  removed the Track form these rows once drafted in. The retained draft is now an
+ * removed the Track form these rows once drafted in. The retained draft is now an
  * uncommitted Basic-tab edit of the selected clip: the inspector writes it to its retention slot
  * while it differs from the accepted value, and the selection it belongs to is accepted timeline
  * state, so a reopen or a remount shows the same clip, the same tab and the same unsent number.
@@ -627,7 +627,7 @@ test.afterEach(async () => {
       expect(await focusInDialog(page)).toBe(true);
       await page.keyboard.press("Tab");
       expect(await focusInDialog(page)).toBe(true);
-      // The chrome bar's first control (: Export, then Close).
+      // The chrome bar's first control (Export, then Close).
       await expect(page.locator(EXPORT_BUTTON)).toBeFocused();
       let presses = 0;
       for (; presses < 40; presses += 1) {

@@ -3,7 +3,7 @@ import { acceptedQueueResponse } from "./queuePromptTestDouble";
 /**
  * A model-free stand-in for what the host does with a queued prompt.
  *
- *  plan section 5 lane 3 asks for hermetic execution adapters that prove
+ * plan section 5 lane 3 asks for hermetic execution adapters that prove
  * topology, state, queue and edit/regenerate control flow "without claiming
  * weight-backed output". This is that adapter, and the second half of the
  * sentence is the important half: it walks the compiled prompt the way ComfyUI's

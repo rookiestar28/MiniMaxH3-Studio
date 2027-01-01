@@ -6,7 +6,7 @@ from typing import NoReturn, cast
 
 import pytest
 from test_frame_mode_sequence_start import frame_start_fixture
-from test_m26_04_managed_sequence_service import _child_correlation, _child_observation
+from test_managed_sequence_service import _child_correlation, _child_observation
 
 from comfyui_h3_context.adapters import managed_sequence_service as m
 from comfyui_h3_context.core.contracts import TaskMode

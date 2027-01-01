@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "comfyui-h3-context://contracts/source_requalification_v1.schema.json",
-  "title": "H3 Context M16-01 source requalification ledger v1",
+  "title": "H3 Context source requalification ledger v1",
   "description": "Closed, content-free source/API/model/host drift dispositions; it never authorizes latest substitution.",
   "type": "object",
   "additionalProperties": false,
@@ -43,7 +43,7 @@
       "additionalProperties": false,
       "required": ["checkpoint_id", "fixture", "fingerprint"],
       "properties": {
-        "checkpoint_id": {"const": "m14_09"},
+        "checkpoint_id": {"const": "source_drift_baseline"},
         "fixture": {"type": "string", "pattern": "^[A-Za-z0-9._/-]+$", "maxLength": 512},
         "fingerprint": {"$ref": "#/$defs/revision"}
       }

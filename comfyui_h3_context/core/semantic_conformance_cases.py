@@ -79,7 +79,7 @@ OBSERVATION_KINDS: Final = (
 )
 
 #: The identifiers the accepted base composition actually uses, quoted from
-#: `tests/fixtures/_semantic_corpus_base_v1.json`. They are named once so a recipe can never
+#: `tests/fixtures/semantic_corpus_base_v1.json`. They are named once so a recipe can never
 #: spell a clip the fixture does not contain -- a recipe naming an absent clip would be refused by
 #: the decoder for the wrong reason and would look like the refusal it was supposed to prove.
 PRIMARY_CLIP: Final = "clip-main"
@@ -181,15 +181,15 @@ REFUSAL_CODES: Final = (
 #: Which composition a row is a case of. A recipe names one of these; a stage resolves the name to
 #: a fixture, and a recipe never carries a path.
 #:
-#: - `corpus`: the accepted 320 x 180 base, `tests/fixtures/_semantic_corpus_base_v1.json`.
-#: Every row written before is one of these and none of them changed.
+#: - `corpus`: the accepted 320 x 180 base, `tests/fixtures/semantic_corpus_base_v1.json`.
+#: Every row written before this stage is one of these and none of them changed.
 #: - `high_resolution`: the same composition at 1280 x 720 with 512-square sources
-#: (`tests/fixtures/_semantic_highres_base_v1.json`, derived by
-#: `scripts/_highres_base_fixture.py`). 's AC45-05 rows, which observe real detail at
+#:   (`tests/fixtures/semantic_highres_base_v1.json`, derived by
+#: `scripts/highres_base_fixture.py`). the AC45-05 rows, which observe real detail at
 #:   the shipped preview's own cap rather than a 128-pixel picture enlarged to fill it.
 #: - `clip_audio`: the accepted base's canvas and image layer over one 248-frame clip of the tone
-#: source (`tests/fixtures/_semantic_clip_audio_base_v1.json`, derived by
-#: `scripts/_clip_audio_base_fixture.py`). 's rows, which measure a clip's audio
+#:   source (`tests/fixtures/semantic_clip_audio_base_v1.json`, derived by
+#: `scripts/clip_audio_base_fixture.py`). the rows, which measure a clip's audio
 #:   adjustments as levels of a steady tone, with room for the longest fade the contract admits.
 CORPUS_BASE: Final = "corpus"
 HIGH_RESOLUTION_BASE: Final = "high_resolution"
@@ -202,9 +202,9 @@ BASE_NAMES: Final = (CORPUS_BASE, HIGH_RESOLUTION_BASE, CLIP_AUDIO_BASE)
 #: rendered. Names only -- this module owns no filesystem path.
 BASE_FIXTURE_NAMES: Final[Mapping[str, str]] = MappingProxyType(
     {
-        CORPUS_BASE: "m25_20_semantic_corpus_base_v1.json",
-        HIGH_RESOLUTION_BASE: "m25_45_semantic_highres_base_v1.json",
-        CLIP_AUDIO_BASE: "m25_77_semantic_clip_audio_base_v1.json",
+        CORPUS_BASE: "semantic_corpus_base_v1.json",
+        HIGH_RESOLUTION_BASE: "semantic_highres_base_v1.json",
+        CLIP_AUDIO_BASE: "semantic_clip_audio_base_v1.json",
     }
 )
 
@@ -225,7 +225,7 @@ BASE_FIXTURE_NAMES: Final[Mapping[str, str]] = MappingProxyType(
 BASE_PRESENTATION: Final[Mapping[str, Mapping[str, float]]] = MappingProxyType(
     {
         # Unmeasured: 320 x 180 is inside the legacy floor, so the product presents it at output
-        # scale in any picture box and the corpus rows are unchanged by.
+        # scale in any picture box and the corpus rows are unchanged by that stage.
         CORPUS_BASE: MappingProxyType(
             {"pane_css_width": 0.0, "pane_css_height": 0.0, "device_pixel_ratio": 1.0}
         ),
@@ -1066,7 +1066,7 @@ _SPLIT_PRIMARY_LATE: Final = CommandStep(
 #: expects, and that is the point of those three rather than an oversight: an overlay that carries
 #: audio, an overlay that reuses the primary's own source, and a visual-only edit must all leave the
 #: output audio bit-identical to the audible base, so their evidence is an unchanged expectation
-#: measured against a changed composition. `tests/test__conformance_cases.py` pins that as a
+#: measured against a changed composition. `tests/test_conformance_cases.py` pins that as a
 #: named group; never satisfy it by inventing an audio difference those rows must not have.
 _EMBEDDED_AUDIO: Final[
     tuple[tuple[str, tuple[SnapshotEdit, ...], tuple[CommandStep, ...]], ...]
@@ -1955,7 +1955,7 @@ def _clip_audio(field_name: str, value: object, subject: str = PRIMARY_CLIP) -> 
     return SnapshotEdit("clip.audio", field_name, value, subject)
 
 
-#: : the named `clip_audio` rows -- each leaf, its edits and the code a refusing leaf carries.
+#: the named `clip_audio` rows -- each leaf, its edits and the code a refusing leaf carries.
 #: A boundary states one field at a time; these state what only a combination or a second clip can.
 #:
 #: GUARD: in the two hand-over rows the appended clip comes before the fade-out, so the copy of

@@ -65,7 +65,7 @@ function shell(onLayout = vi.fn(), layout = DEFAULT_NLE_LAYOUT) {
   return { view, onLayout };
 }
 
-describe("M25-44 reference shell", () => {
+describe("reference shell", () => {
   it("renders exactly four regions and three separators, and no pane mode", () => {
     const { view } = shell();
     const areas = [
@@ -208,7 +208,7 @@ describe("M25-44 reference shell", () => {
   );
 });
 
-describe("M25-44 chrome bar", () => {
+describe("chrome bar", () => {
   it("orders Export before Close, opens the popover and closes it on Escape before the dialog", () => {
     const binding = bindingFixture({ state: expandedState() });
     render(<NleOverlay binding={binding} />);

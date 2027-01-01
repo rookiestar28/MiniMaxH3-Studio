@@ -1,4 +1,4 @@
-"""M1-05 evidence, provenance, and uncertainty contract tests."""
+"""evidence, provenance, and uncertainty contract tests."""
 
 from __future__ import annotations
 

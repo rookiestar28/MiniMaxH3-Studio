@@ -1,4 +1,4 @@
-"""M5-04 constrained semantic enrichment and before/after audit tests."""
+"""constrained semantic enrichment and before/after audit tests."""
 
 from __future__ import annotations
 

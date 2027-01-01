@@ -4,7 +4,7 @@ No number here is remembered, but they are not all sourced the same way and the 
 stating.  Four metrics are read out of an accepted checkpoint's own committed artifact with `git
 show`.  The two manifest byte counts have no machine-readable artifact to read -- the manifests
 never persist their own section sizes -- so they are *measured here* off the shipped manifests
-instead of being copied out of 's prose. Copying was the original implementation and it
+instead of being copied out of the prose. Copying was the original implementation and it
 shipped a wrong number: the recomputable-bytes metric was written as the whole v1-to-v2 residual
 while its own evidence line said "bindings and reachability", two figures that differ by 400 bytes.
 
@@ -65,15 +65,15 @@ from scripts.governance.closeout_matrix import (  # noqa: E402
 
 ARTIFACT_PATH = Path("governance/contracts/closeout_matrix_v1.json")
 
-#: The accepted M18 checkpoints. Baselines are read from the first, finals from the last.
+#: The accepted checkpoints. Baselines are read from the first, finals from the last.
 # IMPORTANT: sanitized checkpoint identities retain byte-identical public probe artifacts.
 # CRITICAL: pin the public checkpoint identities; falling back to old refs or HEAD
 # changes the historical subject and can hide a real checkpoint regression.
-M18_01 = "4e378352656d55fd9a9b37ae561ab77d5a46b0a2"  # pragma: allowlist secret
-M18_04 = "15db3061b5d1c386db46551196a6d164f114baff"  # pragma: allowlist secret
-M18_05 = "b7d276045f74b0d3f4c523f8257d4ae06fb12bd6"  # pragma: allowlist secret
+CONTRACTS_FIRST = "4e378352656d55fd9a9b37ae561ab77d5a46b0a2"  # pragma: allowlist secret
+CONTRACTS_FOURTH = "15db3061b5d1c386db46551196a6d164f114baff"  # pragma: allowlist secret
+CONTRACTS_FINAL = "b7d276045f74b0d3f4c523f8257d4ae06fb12bd6"  # pragma: allowlist secret
 
-# CRITICAL: three packaged paths in this module address the M18 checkpoint *trees*, not the
+# CRITICAL: three packaged paths in this module address the checkpoint *trees*, not the
 # working tree, and they are not all packaged for the same reason. `DOMAIN` below, and the
 # `retirement_eligibility_v1.json` literal in `build_metrics`, name artifacts moved out of
 # the installed package: they must keep the packaged spelling because `git show <commit>:<path>`
@@ -102,7 +102,7 @@ def git_show(commit: str, path: str) -> bytes:
 
 def _schema_files_at(commit: str) -> int:
     # CRITICAL: a third historical spelling, and the one with no declaration protecting it. This
-    # lists the contracts directory *inside `commit`*, an accepted M18 checkpoint where every
+    # lists the contracts directory *inside `commit`*, an accepted checkpoint where every
     # schema was still packaged, so it counts what that tree held and not what HEAD holds. Adding
     # `governance/contracts/` here, or moving the prefix to it, silently returns 0 for every
     # checkpoint and the matrix reports a collapse that never happened. It is absent from
@@ -131,7 +131,7 @@ def _manifest_wire_bytes() -> dict[str, int]:
 
      sized these with sorted compact JSON, and the repository's own `canonical_bytes`
     refuses the manifest, so the same encoding is used here. Measuring rather than copying the
-    numbers out of 's prose is the point: a closeout metric that is a literal cannot fail
+    numbers out of the prose is the point: a closeout metric that is a literal cannot fail
     when the thing it describes changes.
     """
 
@@ -153,16 +153,16 @@ def build_metrics() -> tuple[CloseoutMetric, ...]:
     """Six numbers, each read from the checkpoint or the shipped artifact that produced it."""
 
     manifest = _manifest_wire_bytes()
-    first = _record_at(M18_01, INVENTORY)
-    last = _record_at(M18_05, INVENTORY)
+    first = _record_at(CONTRACTS_FIRST, INVENTORY)
+    last = _record_at(CONTRACTS_FINAL, INVENTORY)
     first_entries: list[dict[str, object]] = first["entries"]  # type: ignore[assignment]
     last_entries: list[dict[str, object]] = last["entries"]  # type: ignore[assignment]
-    final_domain = _record_at(M18_05, DOMAIN)
+    final_domain = _record_at(CONTRACTS_FINAL, DOMAIN)
     final_assignments: list[dict[str, object]] = final_domain["assignments"]  # type: ignore[assignment]
     retired = json.loads(
-        git_show(M18_05, "comfyui_h3_context/contracts/retirement_eligibility_v1.json").decode(
-            "utf-8"
-        )
+        git_show(
+            CONTRACTS_FINAL, "comfyui_h3_context/contracts/retirement_eligibility_v1.json"
+        ).decode("utf-8")
     )
 
     def need_evidence(entries: list[dict[str, object]]) -> int:
@@ -174,8 +174,8 @@ def build_metrics() -> tuple[CloseoutMetric, ...]:
             unit="contracts",
             baseline=need_evidence(first_entries),
             final=need_evidence(last_entries),
-            baseline_commit=M18_01,
-            final_commit=M18_05,
+            baseline_commit=CONTRACTS_FIRST,
+            final_commit=CONTRACTS_FINAL,
             evidence="inventory rows still failing closed as NEED_EVIDENCE",
         ),
         CloseoutMetric(
@@ -183,17 +183,17 @@ def build_metrics() -> tuple[CloseoutMetric, ...]:
             unit="identities",
             baseline=len(final_assignments),
             final=0,
-            baseline_commit=M18_01,
-            final_commit=M18_05,
-            evidence="M18-02 assigned a domain to every identity it later records",
+            baseline_commit=CONTRACTS_FIRST,
+            final_commit=CONTRACTS_FINAL,
+            evidence="assigned a domain to every identity it later records",
         ),
         CloseoutMetric(
             metric_id="public_manifest_wire_bytes",
             unit="bytes",
             baseline=manifest["v1_total"],
             final=manifest["v2_total"],
-            baseline_commit=M18_04,
-            final_commit=M18_04,
+            baseline_commit=CONTRACTS_FOURTH,
+            final_commit=CONTRACTS_FOURTH,
             evidence="the shipped v1 wire against the v2 it projects from, sized here not copied",
         ),
         CloseoutMetric(
@@ -201,8 +201,8 @@ def build_metrics() -> tuple[CloseoutMetric, ...]:
             unit="bytes",
             baseline=manifest["recomputable"],
             final=0,
-            baseline_commit=M18_04,
-            final_commit=M18_04,
+            baseline_commit=CONTRACTS_FOURTH,
+            final_commit=CONTRACTS_FOURTH,
             evidence="the v1 bindings and reachability sections, sized on the shipped manifest",
         ),
         CloseoutMetric(
@@ -210,17 +210,17 @@ def build_metrics() -> tuple[CloseoutMetric, ...]:
             unit="contracts",
             baseline=len(retired["retired"]),
             final=0,
-            baseline_commit=M18_05,
-            final_commit=M18_05,
-            evidence="M18-05's own retirement record, which carries both ends of this number",
+            baseline_commit=CONTRACTS_FINAL,
+            final_commit=CONTRACTS_FINAL,
+            evidence="own retirement record, which carries both ends of this number",
         ),
         CloseoutMetric(
             metric_id="shipped_schema_files",
             unit="files",
-            baseline=_schema_files_at(M18_01),
-            final=_schema_files_at(M18_05),
-            baseline_commit=M18_01,
-            final_commit=M18_05,
+            baseline=_schema_files_at(CONTRACTS_FIRST),
+            final=_schema_files_at(CONTRACTS_FINAL),
+            baseline_commit=CONTRACTS_FIRST,
+            final_commit=CONTRACTS_FINAL,
             evidence="the headline number, which the chain moved by nothing",
         ),
     )

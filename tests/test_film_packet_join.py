@@ -500,8 +500,8 @@ def build_native_plan(
 
 
 def _media_pair() -> tuple[Path, Path]:
-    ffmpeg = os.environ.get("H3_M17_11_FFMPEG_PATH")
-    ffprobe = os.environ.get("H3_M17_11_FFPROBE_PATH")
+    ffmpeg = os.environ.get("H3_STREAM_COPY_FFMPEG_PATH")
+    ffprobe = os.environ.get("H3_STREAM_COPY_FFPROBE_PATH")
     if not ffmpeg or not ffprobe:
         pytest.skip("exact Gate-0 media paths were not explicitly supplied")
     return Path(ffmpeg).resolve(strict=True), Path(ffprobe).resolve(strict=True)

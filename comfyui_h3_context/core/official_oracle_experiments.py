@@ -1,8 +1,8 @@
 """Controlled, offline differential experiments for the official-oracle boundary.
 
-M9-06 is deliberately a measurement harness, not an oracle client.  It accepts an
+this stage is deliberately a measurement harness, not an oracle client. It accepts an
 injected mock or recorded executor, admits every permitted operation through the
-M9-04 governance gate, and emits only bounded fingerprints and aggregate outcomes.
+ governance gate, and emits only bounded fingerprints and aggregate outcomes.
 Live oracle variability is represented as missing until a separately approved lane
 and transport exist; missingness is never converted into an estimate.
 """

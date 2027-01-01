@@ -328,7 +328,7 @@ def test_corrupt_record_is_not_trusted(suite: Path) -> None:
             "reference/rm02/official/workflow_templates/templates/template.json",
         ),
         (
-            "test_m25_20_conformance_join.py",
+            "test_conformance_join.py",
             ".planning/evidence/synthetic/backend-qualification.json",
         ),
     ],
@@ -376,7 +376,7 @@ def test_external_input_changes_invalidate_transitive_consumers(
     corpus = suite / relative
     corpus.parent.mkdir(parents=True)
     corpus.write_text("valid")
-    reader = suite / "tests/test_m25_20_conformance_join.py"
+    reader = suite / "tests/test_conformance_join.py"
     reader.write_text(
         "from pathlib import Path\ndef value():\n"
         f"    return Path({relative!r}).read_text()\n"
@@ -401,7 +401,7 @@ def test_external_input_mutation_during_execution_cannot_record_pass(suite: Path
     corpus = suite / relative
     corpus.parent.mkdir(parents=True)
     corpus.write_text("original")
-    reader = suite / "tests/test_m25_20_conformance_join.py"
+    reader = suite / "tests/test_conformance_join.py"
     reader.write_text(
         "from pathlib import Path\ndef test_mutation():\n"
         f"    Path({relative!r}).write_text('changed')\n"
@@ -420,7 +420,7 @@ def test_selected_binary_bytes_invalidate_the_common_fingerprint(
     authorized.write_bytes(b"explicit authorized binary")
     monkeypatch.setenv("H3_CONTEXT_AUTHORIZED_FFMPEG_PATH", str(authorized))
     if selection == "gate_zero":
-        monkeypatch.setenv("H3_M17_11_FFMPEG_PATH", str(binary))
+        monkeypatch.setenv("H3_STREAM_COPY_FFMPEG_PATH", str(binary))
     else:
         monkeypatch.setattr(
             "scripts.gate_backend.shutil.which",
@@ -428,6 +428,18 @@ def test_selected_binary_bytes_invalidate_the_common_fingerprint(
         )
     before = common_fingerprint(suite, [], "sample", 2)
     binary.write_bytes(b"replacement bytes")
+    assert common_fingerprint(suite, [], "sample", 2) != before
+
+
+def test_a_public_document_is_no_input_of_the_common_fingerprint(suite: Path) -> None:
+    (suite / "docs").mkdir()
+    for name in ("README.md", "docs/guide.md"):
+        (suite / name).write_text("prose\n")
+    before = common_fingerprint(suite, [], "sample", 2)
+    for name in ("README.md", "docs/guide.md"):
+        (suite / name).write_text("different prose\n")
+    assert common_fingerprint(suite, [], "sample", 2) == before
+    (suite / "tests/notes.md").write_text("a test input\n")
     assert common_fingerprint(suite, [], "sample", 2) != before
 
 

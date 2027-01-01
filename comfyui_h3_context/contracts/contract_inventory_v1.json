@@ -49,7 +49,7 @@
         "frontend/src/host/nleAudioPeaksCache.ts",
         "frontend/src/runtime/nleWaveformPainter.ts",
         "frontend/tests/authoringAudioPeaks.test.ts",
-        "frontend/tests/e2e/journeys/host/m25_53ReferenceFidelity.spec.ts",
+        "frontend/tests/e2e/journeys/host/referenceFidelity.spec.ts",
         "frontend/tests/nleAudioPeaksCache.test.ts",
         "governance/contracts/supply_chain_v1.json"
       ],
@@ -133,7 +133,7 @@
         "frontend/tests/publicAssetManifestSharing.test.ts",
         "frontend/tests/syntheticMediaFontBounds.test.ts",
         "governance/contracts/supply_chain_v1.json",
-        "tests/test_m25_45_derivative_table_parity.py"
+        "tests/test_derivative_table_parity.py"
       ],
       "contract_id": "frontend/authoringMediaLeaseCodec",
       "dialect": "not_applicable",
@@ -178,10 +178,10 @@
         "frontend/tests/e2e/journeys/host/authoringOutput.spec.ts",
         "frontend/tests/e2e/journeys/host/linuxMediaToolsHost.spec.ts",
         "frontend/tests/e2e/journeys/host/linuxSuppliedHostMatrix.spec.ts",
-        "frontend/tests/e2e/journeys/host/m25_53ReferenceFidelity.spec.ts",
         "frontend/tests/e2e/journeys/host/nleCausalJourney.spec.ts",
         "frontend/tests/e2e/journeys/host/productionAuthoringImportHost.spec.ts",
         "frontend/tests/e2e/journeys/host/productionRuntimeIntegration.spec.ts",
+        "frontend/tests/e2e/journeys/host/referenceFidelity.spec.ts",
         "frontend/tests/hostFetchPolicy.test.ts",
         "frontend/tests/nleWorkspaceV2.test.tsx",
         "governance/contracts/supply_chain_v1.json"
@@ -278,18 +278,18 @@
         "frontend/tests/e2e/helpers/nleCanonical.ts",
         "frontend/tests/e2e/journeys/host/browserNleHost.spec.ts",
         "frontend/tests/e2e/journeys/host/contentExtentHost.spec.ts",
+        "frontend/tests/e2e/journeys/host/directManipulation.spec.ts",
+        "frontend/tests/e2e/journeys/host/embeddedAudioWaveform.spec.ts",
         "frontend/tests/e2e/journeys/host/linuxMediaToolsHost.spec.ts",
         "frontend/tests/e2e/journeys/host/linuxSuppliedHostMatrix.spec.ts",
-        "frontend/tests/e2e/journeys/host/m25_46DirectManipulation.spec.ts",
-        "frontend/tests/e2e/journeys/host/m25_47TimelineTools.spec.ts",
-        "frontend/tests/e2e/journeys/host/m25_52EmbeddedAudioWaveform.spec.ts",
-        "frontend/tests/e2e/journeys/host/m25_53ReferenceFidelity.spec.ts",
         "frontend/tests/e2e/journeys/host/managedArtifacts.spec.ts",
         "frontend/tests/e2e/journeys/host/mediaSourceLeases.spec.ts",
         "frontend/tests/e2e/journeys/host/nleCausalJourney.spec.ts",
         "frontend/tests/e2e/journeys/host/nleWorkspaceHost.spec.ts",
         "frontend/tests/e2e/journeys/host/productionAuthoringImportHost.spec.ts",
         "frontend/tests/e2e/journeys/host/productionRuntimeIntegration.spec.ts",
+        "frontend/tests/e2e/journeys/host/referenceFidelity.spec.ts",
+        "frontend/tests/e2e/journeys/host/timelineToolsHost.spec.ts",
         "frontend/tests/e2e/journeys/nleHardeningStress.spec.ts",
         "frontend/tests/nleAssetPreparation.test.tsx",
         "frontend/tests/nleAuthoringAssetBin.test.tsx",
@@ -521,11 +521,11 @@
         "frontend/tests/compositionContract.test.ts",
         "frontend/tests/e2e/helpers/nleCanonical.ts",
         "frontend/tests/e2e/helpers/nleCommandRecipes.ts",
+        "frontend/tests/e2e/journeys/audioObserver.spec.ts",
+        "frontend/tests/e2e/journeys/clipAudioParity.spec.ts",
         "frontend/tests/e2e/journeys/host/embeddedAudioFollower.spec.ts",
-        "frontend/tests/e2e/journeys/host/m25_53ReferenceFidelity.spec.ts",
         "frontend/tests/e2e/journeys/host/mediaSourceLeases.spec.ts",
-        "frontend/tests/e2e/journeys/m25_56AudioObserver.spec.ts",
-        "frontend/tests/e2e/journeys/m25_77ClipAudioParity.spec.ts",
+        "frontend/tests/e2e/journeys/host/referenceFidelity.spec.ts",
         "frontend/tests/e2e/journeys/mediaSourceLeases.spec.ts",
         "frontend/tests/e2e/journeys/titleInsertion.spec.ts",
         "frontend/tests/e2e/journeys/titleStylePresets.spec.ts",
@@ -534,8 +534,6 @@
         "frontend/tests/editorRuntimeAdmission.test.ts",
         "frontend/tests/embeddedAudioFollower.test.ts",
         "frontend/tests/fixtures/browserNleRuntimeFixture.ts",
-        "frontend/tests/m25_18RuntimeSourceFacts.test.ts",
-        "frontend/tests/m25_56PtsSceneClockPrototype.test.ts",
         "frontend/tests/nleAuthoringAssetBin.test.tsx",
         "frontend/tests/nleAuthoringAssetBinUnusableSources.test.tsx",
         "frontend/tests/nleAuthoringAssetManifest.test.ts",
@@ -560,8 +558,10 @@
         "frontend/tests/previewCutPictureHandoff.test.ts",
         "frontend/tests/previewLookahead.test.ts",
         "frontend/tests/productionAuthoringImportCodec.test.ts",
-        "frontend/tests/prototypes/m25_56PtsSceneClockPrototype.ts",
+        "frontend/tests/prototypes/ptsSceneClockPrototype.ts",
+        "frontend/tests/ptsSceneClockPrototype.test.ts",
         "frontend/tests/publicAssetManifestSharing.test.ts",
+        "frontend/tests/runtimeSourceFacts.test.ts",
         "frontend/tests/sceneResolver.test.ts",
         "frontend/tests/semanticParity.test.ts",
         "frontend/tests/support/nleAssetPreparationFixture.ts",
@@ -663,7 +663,7 @@
         "scripts/change_lane.py",
         "scripts/derived_artifacts.py",
         "scripts/duration_resolution_contract.py",
-        "tests/fixtures/m23_48_derived_artifact_graph_v1.json",
+        "tests/fixtures/derived_artifact_graph_v1.json",
         "tests/test_duration_resolution_contract.py"
       ],
       "contract_id": "frontend/generatedDurationResolution",
@@ -704,7 +704,7 @@
         "scripts/change_lane.py",
         "scripts/cross_language_surface.py",
         "scripts/derived_artifacts.py",
-        "tests/fixtures/m23_48_derived_artifact_graph_v1.json",
+        "tests/fixtures/derived_artifact_graph_v1.json",
         "tests/test_cross_language_surface.py"
       ],
       "contract_id": "frontend/generatedSurface",
@@ -912,7 +912,7 @@
         "frontend/src/runtime/nleOverlayGeometry.ts",
         "frontend/tests/e2e/helpers/nleTargets.ts",
         "frontend/tests/e2e/journeys/nleReferenceShell.spec.ts",
-        "frontend/tests/m25_61Foundation.test.tsx",
+        "frontend/tests/redesignGlyphs.test.tsx",
         "governance/contracts/supply_chain_v1.json"
       ],
       "contract_id": "frontend/nleReferenceUiContract",
@@ -1204,20 +1204,20 @@
         "frontend/tests/hostFetchPolicy.test.ts",
         "frontend/tests/leftTabRenewal.test.ts",
         "frontend/tests/localeCoverageSweep.test.tsx",
-        "frontend/tests/m17_14ProductionCloseout.test.tsx",
-        "frontend/tests/m21_03ProductionLayout.test.tsx",
         "frontend/tests/managedAccumulationWire.test.ts",
         "frontend/tests/managedAppMode.test.ts",
         "frontend/tests/managedProductionContext.test.ts",
         "frontend/tests/managedProjectMember.test.ts",
         "frontend/tests/mediaToolsPlacements.test.tsx",
         "frontend/tests/nleWorkspaceImport.test.ts",
+        "frontend/tests/productionActionProjection.test.tsx",
         "frontend/tests/productionActions.test.ts",
         "frontend/tests/productionAssemblyFollow.test.ts",
         "frontend/tests/productionAssemblyQualification.test.ts",
         "frontend/tests/productionDestination.test.ts",
         "frontend/tests/productionFilmDownload.test.tsx",
         "frontend/tests/productionGeneration.test.ts",
+        "frontend/tests/productionLayout.test.tsx",
         "frontend/tests/productionMediaPreview.test.ts",
         "frontend/tests/productionProposalDispatcher.test.ts",
         "frontend/tests/productionRereadOnTabReturn.test.ts",
@@ -1503,7 +1503,7 @@
         "governance/contracts/supply_chain_v1.json",
         "scripts/nle_hardening_manifest.py",
         "scripts/nle_semantic_conformance_manifest.py",
-        "tests/test_m25_render_conformance.py"
+        "tests/test_render_conformance.py"
       ],
       "contract_id": "frontend/sidebarEditorUiContract",
       "dialect": "not_applicable",
@@ -1538,6 +1538,7 @@
         "frontend/src/lifecycle/nleStartMedia.ts",
         "frontend/src/lifecycle/shellSession.ts",
         "frontend/src/state/sidebarWorkspace.ts",
+        "frontend/tests/diagnosticLocalisation.test.tsx",
         "frontend/tests/e2e/host/assets.ts",
         "frontend/tests/e2e/host/candidate.ts",
         "frontend/tests/e2e/host/execution.ts",
@@ -1560,10 +1561,9 @@
         "frontend/tests/e2e/journeys/host/runtimeFailure.spec.ts",
         "frontend/tests/e2e/journeys/host/soundtrack.spec.ts",
         "frontend/tests/e2e/journeys/host/weightSample.spec.ts",
-        "frontend/tests/m21_03DiagnosticLocalisation.test.tsx",
-        "frontend/tests/m21_03NoticesAndRemediation.test.tsx",
-        "frontend/tests/m21_03PromptHighlight.test.tsx",
+        "frontend/tests/noticesAndRemediation.test.tsx",
         "frontend/tests/productionRereadOnTabReturn.test.ts",
+        "frontend/tests/promptHighlight.test.tsx",
         "frontend/tests/sidebarPresentation.test.tsx",
         "frontend/tests/sidebarWorkspaceCodec.test.ts",
         "frontend/tests/sidebarWorkspaceFixture.ts",
@@ -1696,6 +1696,7 @@
         "frontend/tests/e2e/host/frameModeSequence.ts",
         "frontend/tests/e2e/host/mediaHostJourney.ts",
         "frontend/tests/e2e/host/visualReferenceSequence.ts",
+        "frontend/tests/e2e/journeys/host/causalClipEditorHost.spec.ts",
         "frontend/tests/e2e/journeys/host/connectedMedia.spec.ts",
         "frontend/tests/e2e/journeys/host/existingRoutePreview.spec.ts",
         "frontend/tests/e2e/journeys/host/frameAuthority.spec.ts",
@@ -1703,7 +1704,6 @@
         "frontend/tests/e2e/journeys/host/geometry-readback.spec.ts",
         "frontend/tests/e2e/journeys/host/guideReadiness.spec.ts",
         "frontend/tests/e2e/journeys/host/imageCrop.spec.ts",
-        "frontend/tests/e2e/journeys/host/m25_08CausalClipEditor.spec.ts",
         "frontend/tests/e2e/journeys/host/managedArtifacts.spec.ts",
         "frontend/tests/e2e/journeys/host/managedTerminalWaiting.spec.ts",
         "frontend/tests/e2e/journeys/host/materialization.spec.ts",
@@ -1717,17 +1717,17 @@
         "frontend/tests/fixtures/entryHostModules.ts",
         "frontend/tests/fixtures/managedT2vaGraph.json",
         "frontend/tests/graphAdapter.test.ts",
+        "frontend/tests/graphDecisionGate.test.ts",
         "frontend/tests/hermeticExecution.test.ts",
+        "frontend/tests/hostBootstrap.test.ts",
         "frontend/tests/imageCropSidebar.test.tsx",
         "frontend/tests/intentTabStepInput.test.tsx",
-        "frontend/tests/m15_13_graph_decision.test.ts",
-        "frontend/tests/m17_14ProductionCloseout.test.tsx",
-        "frontend/tests/m25_08HostBootstrap.test.ts",
         "frontend/tests/managedAppMode.test.ts",
         "frontend/tests/materializedGraphAdmission.test.ts",
         "frontend/tests/ownedGraphIdentity.test.ts",
         "frontend/tests/preparedSequenceObservation.test.ts",
         "frontend/tests/preparedSequenceTemplateGeometry.test.ts",
+        "frontend/tests/productionActionProjection.test.tsx",
         "frontend/tests/productionManagedChildResolver.test.ts",
         "frontend/tests/refusalReasons.test.ts",
         "frontend/tests/segmentContextPlanning.test.ts",
@@ -1755,19 +1755,19 @@
         "governance/contracts/product_shell_v1.schema.json",
         "governance/contracts/sidebar_workspace_v1.schema.json",
         "governance/contracts/sidebar_workspace_v2.schema.json",
+        "scripts/compatibility.py",
         "scripts/continuation_route_study.py",
-        "scripts/m16_01_source_requalification.py",
-        "scripts/m19_07/rows.py",
-        "scripts/m19_08/runs.py",
-        "scripts/m19_08_latent_row_requalification.py",
-        "scripts/m20_05_resume_qualification.py",
-        "scripts/m3_08_host_e2e.py",
-        "scripts/m7_06_compatibility.py",
+        "scripts/host_e2e.py",
+        "scripts/latent_requalification/runs.py",
+        "scripts/latent_row_requalification.py",
+        "scripts/resume_qualification.py",
+        "scripts/source_requalification.py",
+        "scripts/temporal_harness/rows.py",
         "subgraphs/H3 Context Assistant - Base.json",
-        "tests/fixtures/m14_05_fixed_h3_generation.json",
-        "tests/fixtures/m15_05_native_mode_matrix.json",
-        "tests/fixtures/m16_01_source_requalification.json",
+        "tests/fixtures/fixed_h3_generation.json",
         "tests/fixtures/managed_t2va_baseline.json",
+        "tests/fixtures/native_mode_matrix.json",
+        "tests/fixtures/source_requalification.json",
         "tests/native_t2va_fixtures.py",
         "tests/test_base_assistant_subgraph.py",
         "tests/test_compatibility.py",
@@ -1778,7 +1778,6 @@
         "tests/test_generation_profile_adapter.py",
         "tests/test_host_reference_records.py",
         "tests/test_host_version_tolerance.py",
-        "tests/test_m17_14_production_closeout.py",
         "tests/test_native_composition.py",
         "tests/test_native_h3_adapter.py",
         "tests/test_native_keyframe_structure.py",
@@ -1788,6 +1787,7 @@
         "tests/test_native_t2va_structure.py",
         "tests/test_official_context_ir_node.py",
         "tests/test_official_context_ir_node_e2e.py",
+        "tests/test_production_acceptance_matrix.py",
         "tests/test_runtime_foundation_fixture.py",
         "tests/test_supported_host_e2e.py",
         "tests/test_workflow_fixtures.py",
@@ -1852,21 +1852,19 @@
         "frontend/tests/canvasSizeWrite.test.ts",
         "frontend/tests/connectRoute.test.ts",
         "frontend/tests/cropWeightSampleGeometry.test.ts",
-        "frontend/tests/e2e/host/m25_08Bootstrap.ts",
+        "frontend/tests/e2e/host/hostBootstrap.ts",
         "frontend/tests/e2e/host/mediaHostJourney.ts",
         "frontend/tests/e2e/host/referenceFilmChecks.ts",
         "frontend/tests/e2e/host/referenceMaximumOrder.ts",
         "frontend/tests/e2e/host/visualReferenceSequence.ts",
         "frontend/tests/e2e/journeys/host/audioComposition.spec.ts",
+        "frontend/tests/e2e/journeys/host/causalClipEditorHost.spec.ts",
         "frontend/tests/e2e/journeys/host/contentExtentHost.spec.ts",
+        "frontend/tests/e2e/journeys/host/directManipulation.spec.ts",
+        "frontend/tests/e2e/journeys/host/embeddedAudioWaveform.spec.ts",
         "frontend/tests/e2e/journeys/host/frameModeSequences.spec.ts",
         "frontend/tests/e2e/journeys/host/imageCrop.spec.ts",
-        "frontend/tests/e2e/journeys/host/m25_08CausalClipEditor.spec.ts",
-        "frontend/tests/e2e/journeys/host/m25_45LargeSharpPreview.spec.ts",
-        "frontend/tests/e2e/journeys/host/m25_46DirectManipulation.spec.ts",
-        "frontend/tests/e2e/journeys/host/m25_47TimelineTools.spec.ts",
-        "frontend/tests/e2e/journeys/host/m25_52EmbeddedAudioWaveform.spec.ts",
-        "frontend/tests/e2e/journeys/host/m25_53ReferenceFidelity.spec.ts",
+        "frontend/tests/e2e/journeys/host/largeSharpPreview.spec.ts",
         "frontend/tests/e2e/journeys/host/managedTerminalWaiting.spec.ts",
         "frontend/tests/e2e/journeys/host/materialization.spec.ts",
         "frontend/tests/e2e/journeys/host/mediaSourceLeases.spec.ts",
@@ -1874,14 +1872,16 @@
         "frontend/tests/e2e/journeys/host/productionAuthoringImportHost.spec.ts",
         "frontend/tests/e2e/journeys/host/ref2vaBindings.spec.ts",
         "frontend/tests/e2e/journeys/host/referenceExecution.spec.ts",
+        "frontend/tests/e2e/journeys/host/referenceFidelity.spec.ts",
         "frontend/tests/e2e/journeys/host/runtimeFailure.spec.ts",
         "frontend/tests/e2e/journeys/host/sourceRoles.spec.ts",
+        "frontend/tests/e2e/journeys/host/timelineToolsHost.spec.ts",
         "frontend/tests/e2e/journeys/managedLifecycle.spec.ts",
         "frontend/tests/existingRouteAdmission.test.ts",
         "frontend/tests/fixtures/entryHostModules.ts",
         "frontend/tests/generationCanvas.test.ts",
         "frontend/tests/graphAdapter.test.ts",
-        "frontend/tests/m25_08HostBootstrap.test.ts",
+        "frontend/tests/hostBootstrap.test.ts",
         "frontend/tests/managedAppMode.test.ts",
         "frontend/tests/projectionCodecs.test.ts",
         "frontend/tests/referenceOwnership.test.ts",
@@ -1910,15 +1910,15 @@
         "governance/contracts/product_shell_v1.schema.json",
         "governance/contracts/sidebar_workspace_v1.schema.json",
         "governance/contracts/sidebar_workspace_v2.schema.json",
-        "scripts/m16_01_source_requalification.py",
-        "scripts/m19_08_latent_row_requalification.py",
-        "scripts/m3_08_host_e2e.py",
-        "scripts/m7_06_compatibility.py",
+        "scripts/compatibility.py",
+        "scripts/host_e2e.py",
+        "scripts/latent_row_requalification.py",
+        "scripts/source_requalification.py",
         "subgraphs/H3 Context Assistant - Reference.json",
-        "tests/fixtures/m14_05_fixed_h3_generation.json",
-        "tests/fixtures/m15_05_native_mode_matrix.json",
-        "tests/fixtures/m16_01_source_requalification.json",
-        "tests/fixtures/m3_06_native_h3_reference_workflow.json",
+        "tests/fixtures/fixed_h3_generation.json",
+        "tests/fixtures/native_h3_reference_workflow.json",
+        "tests/fixtures/native_mode_matrix.json",
+        "tests/fixtures/source_requalification.json",
         "tests/native_t2va_fixtures.py",
         "tests/test_compatibility.py",
         "tests/test_fixed_h3_generation.py",
@@ -1964,15 +1964,15 @@
       "compatibility": "migration_required",
       "consumers": [
         "governance/contracts/architecture_inventory_v1.schema.json",
-        "governance/contracts/m19_closeout_v1.json",
+        "governance/contracts/modularity_closeout_v1.json",
         "scripts/architecture_inventory.py",
         "scripts/change_lane.py",
         "scripts/derived_artifacts.py",
         "scripts/governance/architecture_inventory.py",
         "scripts/governance/relocate_packaged_artifacts.py",
-        "scripts/m19_closeout.py",
+        "scripts/modularity_closeout.py",
         "scripts/tooling_retirement.py",
-        "tests/fixtures/m23_48_derived_artifact_graph_v1.json",
+        "tests/fixtures/derived_artifact_graph_v1.json",
         "tests/test_architecture_inventory.py"
       ],
       "contract_id": "h3-context-architecture-inventory/1",
@@ -2004,9 +2004,9 @@
         "scripts/derived_artifacts.py",
         "scripts/frontend_build_report.py",
         "scripts/supply_chain_manifest.py",
-        "tests/fixtures/m23_48_derived_artifact_graph_v1.json",
+        "tests/fixtures/derived_artifact_graph_v1.json",
         "tests/test_build_provenance.py",
-        "tests/test_m23_48_derived_artifacts.py",
+        "tests/test_derived_artifacts.py",
         "tests/test_tooling_contract.py"
       ],
       "contract_id": "h3-context-build-provenance/1",
@@ -2037,7 +2037,7 @@
         "scripts/derived_artifacts.py",
         "scripts/governance/closeout_matrix.py",
         "scripts/governance/relocate_packaged_artifacts.py",
-        "tests/fixtures/m23_48_derived_artifact_graph_v1.json",
+        "tests/fixtures/derived_artifact_graph_v1.json",
         "tests/test_closeout_matrix.py",
         "tests/test_tooling_contract.py"
       ],
@@ -2068,10 +2068,10 @@
         "scripts/cross_language_surface.py",
         "scripts/derived_artifacts.py",
         "scripts/governance/cross_language_surface.py",
-        "tests/fixtures/m23_48_derived_artifact_graph_v1.json",
+        "tests/fixtures/derived_artifact_graph_v1.json",
+        "tests/test_clip_audio_contract.py",
         "tests/test_cross_language_surface.py",
-        "tests/test_m23_48_derived_artifacts.py",
-        "tests/test_m25_77_clip_audio_contract.py"
+        "tests/test_derived_artifacts.py"
       ],
       "contract_id": "h3-context-cross-language-surface/1",
       "dialect": "not_applicable",
@@ -2116,23 +2116,23 @@
     },
     {
       "authority_paths": [
-        "governance/contracts/m19_closeout_v1.json"
+        "governance/contracts/modularity_closeout_v1.json"
       ],
       "blockers": [],
       "boundary": "persisted",
       "compatibility": "migration_required",
       "consumers": [
-        "governance/contracts/m19_closeout_v1.schema.json",
+        "governance/contracts/modularity_closeout_v1.schema.json",
         "scripts/change_lane.py",
         "scripts/derived_artifacts.py",
-        "scripts/governance/m19_closeout.py",
+        "scripts/governance/modularity_closeout.py",
         "scripts/governance/relocate_packaged_artifacts.py",
-        "scripts/m19_closeout.py",
-        "tests/fixtures/m23_48_derived_artifact_graph_v1.json",
-        "tests/test_m19_closeout.py",
+        "scripts/modularity_closeout.py",
+        "tests/fixtures/derived_artifact_graph_v1.json",
+        "tests/test_modularity_closeout.py",
         "tests/test_tooling_contract.py"
       ],
-      "contract_id": "h3-context-m19-closeout/1",
+      "contract_id": "h3-context-modularity-closeout/1",
       "dialect": "not_applicable",
       "disposition": "KEEP",
       "evidence": "persisted boundary keeps a reader this repository cannot re-migrate",
@@ -2140,7 +2140,7 @@
       "kind": "json_data",
       "persistence": "persisted",
       "producers": [
-        "governance/contracts/m19_closeout_v1.json"
+        "governance/contracts/modularity_closeout_v1.json"
       ],
       "publication": "repository_only"
     },
@@ -2152,15 +2152,15 @@
       "boundary": "persisted",
       "compatibility": "migration_required",
       "consumers": [
-        "governance/contracts/m19_closeout_v1.json",
+        "governance/contracts/modularity_closeout_v1.json",
         "governance/contracts/node_surface_v1.schema.json",
         "scripts/change_lane.py",
         "scripts/derived_artifacts.py",
         "scripts/governance/node_surface.py",
         "scripts/governance/relocate_packaged_artifacts.py",
-        "scripts/m19_closeout.py",
+        "scripts/modularity_closeout.py",
         "scripts/node_surface.py",
-        "tests/fixtures/m23_48_derived_artifact_graph_v1.json",
+        "tests/fixtures/derived_artifact_graph_v1.json",
         "tests/test_node_surface.py"
       ],
       "contract_id": "h3-context-node-surface/1",
@@ -2210,16 +2210,16 @@
       "boundary": "persisted",
       "compatibility": "migration_required",
       "consumers": [
-        "governance/contracts/m19_closeout_v1.json",
+        "governance/contracts/modularity_closeout_v1.json",
         "governance/contracts/public_surface_v1.schema.json",
         "scripts/build_provenance.py",
         "scripts/change_lane.py",
         "scripts/derived_artifacts.py",
         "scripts/governance/public_surface.py",
         "scripts/governance/relocate_packaged_artifacts.py",
-        "scripts/m19_closeout.py",
+        "scripts/modularity_closeout.py",
         "scripts/public_surface.py",
-        "tests/fixtures/m23_48_derived_artifact_graph_v1.json",
+        "tests/fixtures/derived_artifact_graph_v1.json",
         "tests/test_package_compatibility_policy.py",
         "tests/test_public_surface.py"
       ],
@@ -2250,7 +2250,7 @@
         "scripts/governance/relocate_packaged_artifacts.py",
         "scripts/supply_chain_manifest.py",
         "scripts/validate_comfy_registry_metadata.py",
-        "tests/fixtures/m23_48_derived_artifact_graph_v1.json",
+        "tests/fixtures/derived_artifact_graph_v1.json",
         "tests/test_build_provenance.py",
         "tests/test_supply_chain_manifest.py"
       ],
@@ -2275,8 +2275,8 @@
       "compatibility": "migration_required",
       "consumers": [
         "governance/contracts/workflow_surface_matrix_v1.schema.json",
+        "scripts/compatibility_matrix.py",
         "scripts/fingerprint_domain.py",
-        "scripts/m22_16_compatibility_matrix.py",
         "tests/test_workflow_surface_matrix.py"
       ],
       "contract_id": "h3-context-workflow-surface-matrix/1",
@@ -2304,7 +2304,7 @@
         "scripts/governance/relocate_packaged_artifacts.py",
         "scripts/nle_semantic_conformance.py",
         "scripts/render_qualification/assemble_qualification.py",
-        "tests/test_m23_55_relocation.py",
+        "tests/test_packaged_artifact_relocation.py",
         "tests/test_renderer_qualification_subjects.py"
       ],
       "contract_id": "h3.authoring.native_renderer_qualification.v1",
@@ -2332,7 +2332,7 @@
         "comfyui_h3_context/adapters/authoring_renderer_qualification.py",
         "scripts/render_qualification/install.py",
         "scripts/render_qualification/issue.py",
-        "tests/test_m25_native_renderer.py",
+        "tests/test_native_renderer.py",
         "tests/test_renderer_qualification_profiles.py",
         "tests/test_renderer_qualification_subjects.py"
       ],
@@ -2360,8 +2360,8 @@
       "consumers": [
         "comfyui_h3_context/core/compatibility.py",
         "governance/contracts/compatibility_matrix_v1.schema.json",
-        "scripts/m16_02_reconstruction_regression.py",
-        "tests/fixtures/m16_02_reconstruction_regression.json",
+        "scripts/reconstruction_regression.py",
+        "tests/fixtures/reconstruction_regression.json",
         "tests/test_compatibility.py",
         "tests/test_host_reference_records.py",
         "tests/test_public_release_controller.py"
@@ -2411,8 +2411,8 @@
       "compatibility": "old_readers_unaffected",
       "consumers": [
         "governance/contracts/assisted_authoring_compatibility_v2.schema.json",
-        "scripts/m22_16_compatibility_matrix.py",
-        "tests/test_m22_16_compatibility_closeout.py",
+        "scripts/compatibility_matrix.py",
+        "tests/test_assisted_compatibility_matrix.py",
         "tests/test_tooling_contract.py"
       ],
       "contract_id": "h3.context.assisted_authoring_compatibility.v2",
@@ -2437,25 +2437,25 @@
       "consumers": [
         "comfyui_h3_context/core/host_seam_contract.py",
         "frontend/src/host/hostSeamContract.ts",
-        "frontend/tests/e2e/journeys/hostSeams/hc09HostSeamCapture.spec.ts",
-        "frontend/tests/e2e/journeys/hostSeams/hc10HostSeamDrift.spec.ts",
+        "frontend/tests/e2e/journeys/hostSeams/hostSeamCapture.spec.ts",
+        "frontend/tests/e2e/journeys/hostSeams/hostSeamDrift.spec.ts",
         "frontend/tests/hostSeamDrift.test.ts",
         "frontend/tests/hostSeamObservation.test.ts",
         "governance/contracts/host_seam_census_v1.schema.json",
         "governance/contracts/supply_chain_v1.json",
         "scripts/derived_artifacts.py",
         "scripts/governance/relocate_packaged_artifacts.py",
-        "scripts/hc_09_host_seam_census.py",
-        "scripts/hc_09_host_seam_fixture.py",
-        "scripts/hc_09_host_seam_test_double.py",
+        "scripts/host_seam_census.py",
+        "scripts/host_seam_fixture.py",
+        "scripts/host_seam_test_double.py",
         "scripts/packaged_artifact_readership.py",
         "scripts/supply_chain_manifest.py",
-        "tests/test_hc_09_host_seam_census.py",
-        "tests/test_hc_09_host_seam_contract.py",
-        "tests/test_hc_09_host_seam_fixture.py",
-        "tests/test_hc_09_host_seam_probe_policy.py",
-        "tests/test_m23_48_derived_artifacts.py",
-        "tests/test_m23_55_relocation.py",
+        "tests/test_derived_artifacts.py",
+        "tests/test_host_seam_census.py",
+        "tests/test_host_seam_contract.py",
+        "tests/test_host_seam_fixture.py",
+        "tests/test_host_seam_probe_policy.py",
+        "tests/test_packaged_artifact_relocation.py",
         "tests/test_supply_chain_manifest.py"
       ],
       "contract_id": "h3.context.host_seam_census.v1",
@@ -2565,366 +2565,6 @@
       "persistence": "persisted",
       "producers": [
         "governance/contracts/host_seam_census_transition_frame_sources_v1.json"
-      ],
-      "publication": "repository_only"
-    },
-    {
-      "authority_paths": [
-        "governance/contracts/host_seam_census_transition_m16_05_v1.json"
-      ],
-      "blockers": [],
-      "boundary": "untrusted_input",
-      "compatibility": "old_readers_unaffected",
-      "consumers": [
-        "frontend/tests/hostSeamDrift.test.ts",
-        "frontend/tests/support/hostSeamCompatibility.ts",
-        "frontend/tests/support/hostSeamDrift.ts"
-      ],
-      "contract_id": "h3.context.host_seam_census_transition_m16_05.v1",
-      "dialect": "not_applicable",
-      "disposition": "KEEP",
-      "evidence": "untrusted_input boundary keeps a reader this repository cannot re-migrate",
-      "fingerprint_domain": "none",
-      "kind": "json_data",
-      "persistence": "persisted",
-      "producers": [
-        "governance/contracts/host_seam_census_transition_m16_05_v1.json"
-      ],
-      "publication": "repository_only"
-    },
-    {
-      "authority_paths": [
-        "governance/contracts/host_seam_census_transition_m16_05_release_v1.json"
-      ],
-      "blockers": [],
-      "boundary": "untrusted_input",
-      "compatibility": "old_readers_unaffected",
-      "consumers": [
-        "frontend/tests/hostSeamDrift.test.ts",
-        "frontend/tests/support/hostSeamCompatibility.ts",
-        "frontend/tests/support/hostSeamDrift.ts"
-      ],
-      "contract_id": "h3.context.host_seam_census_transition_m16_05_release.v1",
-      "dialect": "not_applicable",
-      "disposition": "KEEP",
-      "evidence": "untrusted_input boundary keeps a reader this repository cannot re-migrate",
-      "fingerprint_domain": "none",
-      "kind": "json_data",
-      "persistence": "persisted",
-      "producers": [
-        "governance/contracts/host_seam_census_transition_m16_05_release_v1.json"
-      ],
-      "publication": "repository_only"
-    },
-    {
-      "authority_paths": [
-        "governance/contracts/host_seam_census_transition_m23_18_v1.json"
-      ],
-      "blockers": [],
-      "boundary": "untrusted_input",
-      "compatibility": "old_readers_unaffected",
-      "consumers": [
-        "frontend/tests/hostSeamDrift.test.ts",
-        "frontend/tests/support/hostSeamCompatibility.ts",
-        "frontend/tests/support/hostSeamDrift.ts"
-      ],
-      "contract_id": "h3.context.host_seam_census_transition_m23_18.v1",
-      "dialect": "not_applicable",
-      "disposition": "KEEP",
-      "evidence": "untrusted_input boundary keeps a reader this repository cannot re-migrate",
-      "fingerprint_domain": "none",
-      "kind": "json_data",
-      "persistence": "persisted",
-      "producers": [
-        "governance/contracts/host_seam_census_transition_m23_18_v1.json"
-      ],
-      "publication": "repository_only"
-    },
-    {
-      "authority_paths": [
-        "governance/contracts/host_seam_census_transition_m23_19_v1.json"
-      ],
-      "blockers": [],
-      "boundary": "untrusted_input",
-      "compatibility": "old_readers_unaffected",
-      "consumers": [
-        "frontend/tests/hostSeamDrift.test.ts",
-        "frontend/tests/support/hostSeamCompatibility.ts",
-        "frontend/tests/support/hostSeamDrift.ts"
-      ],
-      "contract_id": "h3.context.host_seam_census_transition_m23_19.v1",
-      "dialect": "not_applicable",
-      "disposition": "KEEP",
-      "evidence": "untrusted_input boundary keeps a reader this repository cannot re-migrate",
-      "fingerprint_domain": "none",
-      "kind": "json_data",
-      "persistence": "persisted",
-      "producers": [
-        "governance/contracts/host_seam_census_transition_m23_19_v1.json"
-      ],
-      "publication": "repository_only"
-    },
-    {
-      "authority_paths": [
-        "governance/contracts/host_seam_census_transition_m23_24_v1.json"
-      ],
-      "blockers": [],
-      "boundary": "untrusted_input",
-      "compatibility": "old_readers_unaffected",
-      "consumers": [
-        "frontend/tests/hostSeamDrift.test.ts",
-        "frontend/tests/support/hostSeamCompatibility.ts",
-        "frontend/tests/support/hostSeamDrift.ts"
-      ],
-      "contract_id": "h3.context.host_seam_census_transition_m23_24.v1",
-      "dialect": "not_applicable",
-      "disposition": "KEEP",
-      "evidence": "untrusted_input boundary keeps a reader this repository cannot re-migrate",
-      "fingerprint_domain": "none",
-      "kind": "json_data",
-      "persistence": "persisted",
-      "producers": [
-        "governance/contracts/host_seam_census_transition_m23_24_v1.json"
-      ],
-      "publication": "repository_only"
-    },
-    {
-      "authority_paths": [
-        "governance/contracts/host_seam_census_transition_m23_25_v1.json"
-      ],
-      "blockers": [],
-      "boundary": "untrusted_input",
-      "compatibility": "old_readers_unaffected",
-      "consumers": [
-        "frontend/tests/hostSeamDrift.test.ts",
-        "frontend/tests/support/hostSeamCompatibility.ts",
-        "frontend/tests/support/hostSeamDrift.ts"
-      ],
-      "contract_id": "h3.context.host_seam_census_transition_m23_25.v1",
-      "dialect": "not_applicable",
-      "disposition": "KEEP",
-      "evidence": "untrusted_input boundary keeps a reader this repository cannot re-migrate",
-      "fingerprint_domain": "none",
-      "kind": "json_data",
-      "persistence": "persisted",
-      "producers": [
-        "governance/contracts/host_seam_census_transition_m23_25_v1.json"
-      ],
-      "publication": "repository_only"
-    },
-    {
-      "authority_paths": [
-        "governance/contracts/host_seam_census_transition_m23_28_v1.json"
-      ],
-      "blockers": [],
-      "boundary": "untrusted_input",
-      "compatibility": "old_readers_unaffected",
-      "consumers": [
-        "frontend/tests/hostSeamDrift.test.ts",
-        "frontend/tests/support/hostSeamCompatibility.ts",
-        "frontend/tests/support/hostSeamDrift.ts"
-      ],
-      "contract_id": "h3.context.host_seam_census_transition_m23_28.v1",
-      "dialect": "not_applicable",
-      "disposition": "KEEP",
-      "evidence": "untrusted_input boundary keeps a reader this repository cannot re-migrate",
-      "fingerprint_domain": "none",
-      "kind": "json_data",
-      "persistence": "persisted",
-      "producers": [
-        "governance/contracts/host_seam_census_transition_m23_28_v1.json"
-      ],
-      "publication": "repository_only"
-    },
-    {
-      "authority_paths": [
-        "governance/contracts/host_seam_census_transition_m23_47_v1.json"
-      ],
-      "blockers": [],
-      "boundary": "untrusted_input",
-      "compatibility": "old_readers_unaffected",
-      "consumers": [
-        "frontend/tests/hostSeamDrift.test.ts",
-        "frontend/tests/support/hostSeamCompatibility.ts",
-        "frontend/tests/support/hostSeamDrift.ts"
-      ],
-      "contract_id": "h3.context.host_seam_census_transition_m23_47.v1",
-      "dialect": "not_applicable",
-      "disposition": "KEEP",
-      "evidence": "untrusted_input boundary keeps a reader this repository cannot re-migrate",
-      "fingerprint_domain": "none",
-      "kind": "json_data",
-      "persistence": "persisted",
-      "producers": [
-        "governance/contracts/host_seam_census_transition_m23_47_v1.json"
-      ],
-      "publication": "repository_only"
-    },
-    {
-      "authority_paths": [
-        "governance/contracts/host_seam_census_transition_m25_02_v1.json"
-      ],
-      "blockers": [],
-      "boundary": "untrusted_input",
-      "compatibility": "old_readers_unaffected",
-      "consumers": [
-        "frontend/tests/hostSeamDrift.test.ts",
-        "frontend/tests/support/hostSeamCompatibility.ts",
-        "frontend/tests/support/hostSeamDrift.ts"
-      ],
-      "contract_id": "h3.context.host_seam_census_transition_m25_02.v1",
-      "dialect": "not_applicable",
-      "disposition": "KEEP",
-      "evidence": "untrusted_input boundary keeps a reader this repository cannot re-migrate",
-      "fingerprint_domain": "none",
-      "kind": "json_data",
-      "persistence": "persisted",
-      "producers": [
-        "governance/contracts/host_seam_census_transition_m25_02_v1.json"
-      ],
-      "publication": "repository_only"
-    },
-    {
-      "authority_paths": [
-        "governance/contracts/host_seam_census_transition_m25_13_v1.json"
-      ],
-      "blockers": [],
-      "boundary": "untrusted_input",
-      "compatibility": "old_readers_unaffected",
-      "consumers": [
-        "frontend/tests/hostSeamDrift.test.ts",
-        "frontend/tests/support/hostSeamCompatibility.ts",
-        "frontend/tests/support/hostSeamDrift.ts"
-      ],
-      "contract_id": "h3.context.host_seam_census_transition_m25_13.v1",
-      "dialect": "not_applicable",
-      "disposition": "KEEP",
-      "evidence": "untrusted_input boundary keeps a reader this repository cannot re-migrate",
-      "fingerprint_domain": "none",
-      "kind": "json_data",
-      "persistence": "persisted",
-      "producers": [
-        "governance/contracts/host_seam_census_transition_m25_13_v1.json"
-      ],
-      "publication": "repository_only"
-    },
-    {
-      "authority_paths": [
-        "governance/contracts/host_seam_census_transition_m25_16_v1.json"
-      ],
-      "blockers": [],
-      "boundary": "untrusted_input",
-      "compatibility": "old_readers_unaffected",
-      "consumers": [
-        "frontend/tests/hostSeamDrift.test.ts",
-        "frontend/tests/support/hostSeamCompatibility.ts",
-        "frontend/tests/support/hostSeamDrift.ts"
-      ],
-      "contract_id": "h3.context.host_seam_census_transition_m25_16.v1",
-      "dialect": "not_applicable",
-      "disposition": "KEEP",
-      "evidence": "untrusted_input boundary keeps a reader this repository cannot re-migrate",
-      "fingerprint_domain": "none",
-      "kind": "json_data",
-      "persistence": "persisted",
-      "producers": [
-        "governance/contracts/host_seam_census_transition_m25_16_v1.json"
-      ],
-      "publication": "repository_only"
-    },
-    {
-      "authority_paths": [
-        "governance/contracts/host_seam_census_transition_m25_33_v1.json"
-      ],
-      "blockers": [],
-      "boundary": "untrusted_input",
-      "compatibility": "old_readers_unaffected",
-      "consumers": [
-        "frontend/tests/hostSeamDrift.test.ts",
-        "frontend/tests/support/hostSeamCompatibility.ts",
-        "frontend/tests/support/hostSeamDrift.ts"
-      ],
-      "contract_id": "h3.context.host_seam_census_transition_m25_33.v1",
-      "dialect": "not_applicable",
-      "disposition": "KEEP",
-      "evidence": "untrusted_input boundary keeps a reader this repository cannot re-migrate",
-      "fingerprint_domain": "none",
-      "kind": "json_data",
-      "persistence": "persisted",
-      "producers": [
-        "governance/contracts/host_seam_census_transition_m25_33_v1.json"
-      ],
-      "publication": "repository_only"
-    },
-    {
-      "authority_paths": [
-        "governance/contracts/host_seam_census_transition_m25_38_v1.json"
-      ],
-      "blockers": [],
-      "boundary": "untrusted_input",
-      "compatibility": "old_readers_unaffected",
-      "consumers": [
-        "frontend/tests/hostSeamDrift.test.ts",
-        "frontend/tests/support/hostSeamCompatibility.ts",
-        "frontend/tests/support/hostSeamDrift.ts"
-      ],
-      "contract_id": "h3.context.host_seam_census_transition_m25_38.v1",
-      "dialect": "not_applicable",
-      "disposition": "KEEP",
-      "evidence": "untrusted_input boundary keeps a reader this repository cannot re-migrate",
-      "fingerprint_domain": "none",
-      "kind": "json_data",
-      "persistence": "persisted",
-      "producers": [
-        "governance/contracts/host_seam_census_transition_m25_38_v1.json"
-      ],
-      "publication": "repository_only"
-    },
-    {
-      "authority_paths": [
-        "governance/contracts/host_seam_census_transition_m26_03_v1.json"
-      ],
-      "blockers": [],
-      "boundary": "untrusted_input",
-      "compatibility": "old_readers_unaffected",
-      "consumers": [
-        "frontend/tests/hostSeamDrift.test.ts",
-        "frontend/tests/support/hostSeamCompatibility.ts",
-        "frontend/tests/support/hostSeamDrift.ts"
-      ],
-      "contract_id": "h3.context.host_seam_census_transition_m26_03.v1",
-      "dialect": "not_applicable",
-      "disposition": "KEEP",
-      "evidence": "untrusted_input boundary keeps a reader this repository cannot re-migrate",
-      "fingerprint_domain": "none",
-      "kind": "json_data",
-      "persistence": "persisted",
-      "producers": [
-        "governance/contracts/host_seam_census_transition_m26_03_v1.json"
-      ],
-      "publication": "repository_only"
-    },
-    {
-      "authority_paths": [
-        "governance/contracts/host_seam_census_transition_m26_04_v1.json"
-      ],
-      "blockers": [],
-      "boundary": "untrusted_input",
-      "compatibility": "old_readers_unaffected",
-      "consumers": [
-        "frontend/tests/hostSeamDrift.test.ts",
-        "frontend/tests/support/hostSeamCompatibility.ts",
-        "frontend/tests/support/hostSeamDrift.ts"
-      ],
-      "contract_id": "h3.context.host_seam_census_transition_m26_04.v1",
-      "dialect": "not_applicable",
-      "disposition": "KEEP",
-      "evidence": "untrusted_input boundary keeps a reader this repository cannot re-migrate",
-      "fingerprint_domain": "none",
-      "kind": "json_data",
-      "persistence": "persisted",
-      "producers": [
-        "governance/contracts/host_seam_census_transition_m26_04_v1.json"
       ],
       "publication": "repository_only"
     },
@@ -3074,6 +2714,366 @@
     },
     {
       "authority_paths": [
+        "governance/contracts/host_seam_census_transition_t02_v1.json"
+      ],
+      "blockers": [],
+      "boundary": "untrusted_input",
+      "compatibility": "old_readers_unaffected",
+      "consumers": [
+        "frontend/tests/hostSeamDrift.test.ts",
+        "frontend/tests/support/hostSeamCompatibility.ts",
+        "frontend/tests/support/hostSeamDrift.ts"
+      ],
+      "contract_id": "h3.context.host_seam_census_transition_t02.v1",
+      "dialect": "not_applicable",
+      "disposition": "KEEP",
+      "evidence": "untrusted_input boundary keeps a reader this repository cannot re-migrate",
+      "fingerprint_domain": "none",
+      "kind": "json_data",
+      "persistence": "persisted",
+      "producers": [
+        "governance/contracts/host_seam_census_transition_t02_v1.json"
+      ],
+      "publication": "repository_only"
+    },
+    {
+      "authority_paths": [
+        "governance/contracts/host_seam_census_transition_t03_v1.json"
+      ],
+      "blockers": [],
+      "boundary": "untrusted_input",
+      "compatibility": "old_readers_unaffected",
+      "consumers": [
+        "frontend/tests/hostSeamDrift.test.ts",
+        "frontend/tests/support/hostSeamCompatibility.ts",
+        "frontend/tests/support/hostSeamDrift.ts"
+      ],
+      "contract_id": "h3.context.host_seam_census_transition_t03.v1",
+      "dialect": "not_applicable",
+      "disposition": "KEEP",
+      "evidence": "untrusted_input boundary keeps a reader this repository cannot re-migrate",
+      "fingerprint_domain": "none",
+      "kind": "json_data",
+      "persistence": "persisted",
+      "producers": [
+        "governance/contracts/host_seam_census_transition_t03_v1.json"
+      ],
+      "publication": "repository_only"
+    },
+    {
+      "authority_paths": [
+        "governance/contracts/host_seam_census_transition_t04_v1.json"
+      ],
+      "blockers": [],
+      "boundary": "untrusted_input",
+      "compatibility": "old_readers_unaffected",
+      "consumers": [
+        "frontend/tests/hostSeamDrift.test.ts",
+        "frontend/tests/support/hostSeamCompatibility.ts",
+        "frontend/tests/support/hostSeamDrift.ts"
+      ],
+      "contract_id": "h3.context.host_seam_census_transition_t04.v1",
+      "dialect": "not_applicable",
+      "disposition": "KEEP",
+      "evidence": "untrusted_input boundary keeps a reader this repository cannot re-migrate",
+      "fingerprint_domain": "none",
+      "kind": "json_data",
+      "persistence": "persisted",
+      "producers": [
+        "governance/contracts/host_seam_census_transition_t04_v1.json"
+      ],
+      "publication": "repository_only"
+    },
+    {
+      "authority_paths": [
+        "governance/contracts/host_seam_census_transition_t05_v1.json"
+      ],
+      "blockers": [],
+      "boundary": "untrusted_input",
+      "compatibility": "old_readers_unaffected",
+      "consumers": [
+        "frontend/tests/hostSeamDrift.test.ts",
+        "frontend/tests/support/hostSeamCompatibility.ts",
+        "frontend/tests/support/hostSeamDrift.ts"
+      ],
+      "contract_id": "h3.context.host_seam_census_transition_t05.v1",
+      "dialect": "not_applicable",
+      "disposition": "KEEP",
+      "evidence": "untrusted_input boundary keeps a reader this repository cannot re-migrate",
+      "fingerprint_domain": "none",
+      "kind": "json_data",
+      "persistence": "persisted",
+      "producers": [
+        "governance/contracts/host_seam_census_transition_t05_v1.json"
+      ],
+      "publication": "repository_only"
+    },
+    {
+      "authority_paths": [
+        "governance/contracts/host_seam_census_transition_t06_v1.json"
+      ],
+      "blockers": [],
+      "boundary": "untrusted_input",
+      "compatibility": "old_readers_unaffected",
+      "consumers": [
+        "frontend/tests/hostSeamDrift.test.ts",
+        "frontend/tests/support/hostSeamCompatibility.ts",
+        "frontend/tests/support/hostSeamDrift.ts"
+      ],
+      "contract_id": "h3.context.host_seam_census_transition_t06.v1",
+      "dialect": "not_applicable",
+      "disposition": "KEEP",
+      "evidence": "untrusted_input boundary keeps a reader this repository cannot re-migrate",
+      "fingerprint_domain": "none",
+      "kind": "json_data",
+      "persistence": "persisted",
+      "producers": [
+        "governance/contracts/host_seam_census_transition_t06_v1.json"
+      ],
+      "publication": "repository_only"
+    },
+    {
+      "authority_paths": [
+        "governance/contracts/host_seam_census_transition_t07_v1.json"
+      ],
+      "blockers": [],
+      "boundary": "untrusted_input",
+      "compatibility": "old_readers_unaffected",
+      "consumers": [
+        "frontend/tests/hostSeamDrift.test.ts",
+        "frontend/tests/support/hostSeamCompatibility.ts",
+        "frontend/tests/support/hostSeamDrift.ts"
+      ],
+      "contract_id": "h3.context.host_seam_census_transition_t07.v1",
+      "dialect": "not_applicable",
+      "disposition": "KEEP",
+      "evidence": "untrusted_input boundary keeps a reader this repository cannot re-migrate",
+      "fingerprint_domain": "none",
+      "kind": "json_data",
+      "persistence": "persisted",
+      "producers": [
+        "governance/contracts/host_seam_census_transition_t07_v1.json"
+      ],
+      "publication": "repository_only"
+    },
+    {
+      "authority_paths": [
+        "governance/contracts/host_seam_census_transition_t08_v1.json"
+      ],
+      "blockers": [],
+      "boundary": "untrusted_input",
+      "compatibility": "old_readers_unaffected",
+      "consumers": [
+        "frontend/tests/hostSeamDrift.test.ts",
+        "frontend/tests/support/hostSeamCompatibility.ts",
+        "frontend/tests/support/hostSeamDrift.ts"
+      ],
+      "contract_id": "h3.context.host_seam_census_transition_t08.v1",
+      "dialect": "not_applicable",
+      "disposition": "KEEP",
+      "evidence": "untrusted_input boundary keeps a reader this repository cannot re-migrate",
+      "fingerprint_domain": "none",
+      "kind": "json_data",
+      "persistence": "persisted",
+      "producers": [
+        "governance/contracts/host_seam_census_transition_t08_v1.json"
+      ],
+      "publication": "repository_only"
+    },
+    {
+      "authority_paths": [
+        "governance/contracts/host_seam_census_transition_t09_v1.json"
+      ],
+      "blockers": [],
+      "boundary": "untrusted_input",
+      "compatibility": "old_readers_unaffected",
+      "consumers": [
+        "frontend/tests/hostSeamDrift.test.ts",
+        "frontend/tests/support/hostSeamCompatibility.ts",
+        "frontend/tests/support/hostSeamDrift.ts"
+      ],
+      "contract_id": "h3.context.host_seam_census_transition_t09.v1",
+      "dialect": "not_applicable",
+      "disposition": "KEEP",
+      "evidence": "untrusted_input boundary keeps a reader this repository cannot re-migrate",
+      "fingerprint_domain": "none",
+      "kind": "json_data",
+      "persistence": "persisted",
+      "producers": [
+        "governance/contracts/host_seam_census_transition_t09_v1.json"
+      ],
+      "publication": "repository_only"
+    },
+    {
+      "authority_paths": [
+        "governance/contracts/host_seam_census_transition_t10_v1.json"
+      ],
+      "blockers": [],
+      "boundary": "untrusted_input",
+      "compatibility": "old_readers_unaffected",
+      "consumers": [
+        "frontend/tests/hostSeamDrift.test.ts",
+        "frontend/tests/support/hostSeamCompatibility.ts",
+        "frontend/tests/support/hostSeamDrift.ts"
+      ],
+      "contract_id": "h3.context.host_seam_census_transition_t10.v1",
+      "dialect": "not_applicable",
+      "disposition": "KEEP",
+      "evidence": "untrusted_input boundary keeps a reader this repository cannot re-migrate",
+      "fingerprint_domain": "none",
+      "kind": "json_data",
+      "persistence": "persisted",
+      "producers": [
+        "governance/contracts/host_seam_census_transition_t10_v1.json"
+      ],
+      "publication": "repository_only"
+    },
+    {
+      "authority_paths": [
+        "governance/contracts/host_seam_census_transition_t11_v1.json"
+      ],
+      "blockers": [],
+      "boundary": "untrusted_input",
+      "compatibility": "old_readers_unaffected",
+      "consumers": [
+        "frontend/tests/hostSeamDrift.test.ts",
+        "frontend/tests/support/hostSeamCompatibility.ts",
+        "frontend/tests/support/hostSeamDrift.ts"
+      ],
+      "contract_id": "h3.context.host_seam_census_transition_t11.v1",
+      "dialect": "not_applicable",
+      "disposition": "KEEP",
+      "evidence": "untrusted_input boundary keeps a reader this repository cannot re-migrate",
+      "fingerprint_domain": "none",
+      "kind": "json_data",
+      "persistence": "persisted",
+      "producers": [
+        "governance/contracts/host_seam_census_transition_t11_v1.json"
+      ],
+      "publication": "repository_only"
+    },
+    {
+      "authority_paths": [
+        "governance/contracts/host_seam_census_transition_t13_v1.json"
+      ],
+      "blockers": [],
+      "boundary": "untrusted_input",
+      "compatibility": "old_readers_unaffected",
+      "consumers": [
+        "frontend/tests/hostSeamDrift.test.ts",
+        "frontend/tests/support/hostSeamCompatibility.ts",
+        "frontend/tests/support/hostSeamDrift.ts"
+      ],
+      "contract_id": "h3.context.host_seam_census_transition_t13.v1",
+      "dialect": "not_applicable",
+      "disposition": "KEEP",
+      "evidence": "untrusted_input boundary keeps a reader this repository cannot re-migrate",
+      "fingerprint_domain": "none",
+      "kind": "json_data",
+      "persistence": "persisted",
+      "producers": [
+        "governance/contracts/host_seam_census_transition_t13_v1.json"
+      ],
+      "publication": "repository_only"
+    },
+    {
+      "authority_paths": [
+        "governance/contracts/host_seam_census_transition_t14_v1.json"
+      ],
+      "blockers": [],
+      "boundary": "untrusted_input",
+      "compatibility": "old_readers_unaffected",
+      "consumers": [
+        "frontend/tests/hostSeamDrift.test.ts",
+        "frontend/tests/support/hostSeamCompatibility.ts",
+        "frontend/tests/support/hostSeamDrift.ts"
+      ],
+      "contract_id": "h3.context.host_seam_census_transition_t14.v1",
+      "dialect": "not_applicable",
+      "disposition": "KEEP",
+      "evidence": "untrusted_input boundary keeps a reader this repository cannot re-migrate",
+      "fingerprint_domain": "none",
+      "kind": "json_data",
+      "persistence": "persisted",
+      "producers": [
+        "governance/contracts/host_seam_census_transition_t14_v1.json"
+      ],
+      "publication": "repository_only"
+    },
+    {
+      "authority_paths": [
+        "governance/contracts/host_seam_census_transition_t14_release_v1.json"
+      ],
+      "blockers": [],
+      "boundary": "untrusted_input",
+      "compatibility": "old_readers_unaffected",
+      "consumers": [
+        "frontend/tests/hostSeamDrift.test.ts",
+        "frontend/tests/support/hostSeamCompatibility.ts",
+        "frontend/tests/support/hostSeamDrift.ts"
+      ],
+      "contract_id": "h3.context.host_seam_census_transition_t14_release.v1",
+      "dialect": "not_applicable",
+      "disposition": "KEEP",
+      "evidence": "untrusted_input boundary keeps a reader this repository cannot re-migrate",
+      "fingerprint_domain": "none",
+      "kind": "json_data",
+      "persistence": "persisted",
+      "producers": [
+        "governance/contracts/host_seam_census_transition_t14_release_v1.json"
+      ],
+      "publication": "repository_only"
+    },
+    {
+      "authority_paths": [
+        "governance/contracts/host_seam_census_transition_t15_v1.json"
+      ],
+      "blockers": [],
+      "boundary": "untrusted_input",
+      "compatibility": "old_readers_unaffected",
+      "consumers": [
+        "frontend/tests/hostSeamDrift.test.ts",
+        "frontend/tests/support/hostSeamCompatibility.ts",
+        "frontend/tests/support/hostSeamDrift.ts"
+      ],
+      "contract_id": "h3.context.host_seam_census_transition_t15.v1",
+      "dialect": "not_applicable",
+      "disposition": "KEEP",
+      "evidence": "untrusted_input boundary keeps a reader this repository cannot re-migrate",
+      "fingerprint_domain": "none",
+      "kind": "json_data",
+      "persistence": "persisted",
+      "producers": [
+        "governance/contracts/host_seam_census_transition_t15_v1.json"
+      ],
+      "publication": "repository_only"
+    },
+    {
+      "authority_paths": [
+        "governance/contracts/host_seam_census_transition_t17_v1.json"
+      ],
+      "blockers": [],
+      "boundary": "untrusted_input",
+      "compatibility": "old_readers_unaffected",
+      "consumers": [
+        "frontend/tests/hostSeamDrift.test.ts",
+        "frontend/tests/support/hostSeamCompatibility.ts",
+        "frontend/tests/support/hostSeamDrift.ts"
+      ],
+      "contract_id": "h3.context.host_seam_census_transition_t17.v1",
+      "dialect": "not_applicable",
+      "disposition": "KEEP",
+      "evidence": "untrusted_input boundary keeps a reader this repository cannot re-migrate",
+      "fingerprint_domain": "none",
+      "kind": "json_data",
+      "persistence": "persisted",
+      "producers": [
+        "governance/contracts/host_seam_census_transition_t17_v1.json"
+      ],
+      "publication": "repository_only"
+    },
+    {
+      "authority_paths": [
         "governance/contracts/host_seam_census_transition_tab_switch_v1.json"
       ],
       "blockers": [],
@@ -3128,7 +3128,7 @@
       "boundary": "untrusted_input",
       "compatibility": "old_readers_unaffected",
       "consumers": [
-        "frontend/tests/e2e/journeys/hostSeams/hc10HostSeamDrift.spec.ts",
+        "frontend/tests/e2e/journeys/hostSeams/hostSeamDrift.spec.ts",
         "frontend/tests/hostSeamDrift.test.ts",
         "frontend/tests/support/hostSeamCompatibility.ts",
         "frontend/tests/support/hostSeamDrift.ts"
@@ -3154,7 +3154,7 @@
       "compatibility": "old_readers_unaffected",
       "consumers": [
         "scripts/governance/relocate_packaged_artifacts.py",
-        "tests/test_hc_09_host_seam_probe_policy.py"
+        "tests/test_host_seam_probe_policy.py"
       ],
       "contract_id": "h3.context.host_seam_probe_policy.v1",
       "dialect": "not_applicable",
@@ -3178,8 +3178,8 @@
       "consumers": [
         "comfyui_h3_context/core/host_seam_contract.py",
         "frontend/src/host/hostSeamContract.ts",
-        "frontend/tests/e2e/journeys/hostSeams/hc09HostSeamCapture.spec.ts",
-        "frontend/tests/e2e/journeys/hostSeams/hc10HostSeamDrift.spec.ts",
+        "frontend/tests/e2e/journeys/hostSeams/hostSeamCapture.spec.ts",
+        "frontend/tests/e2e/journeys/hostSeams/hostSeamDrift.spec.ts",
         "frontend/tests/hostSeamDrift.test.ts",
         "frontend/tests/hostSeamObservation.test.ts",
         "frontend/tests/support/hostSeamObservation.ts",
@@ -3189,15 +3189,15 @@
         "governance/contracts/assisted_authoring_compatibility_v2.schema.json",
         "governance/contracts/host_seam_shape_fixture_v1.schema.json",
         "governance/contracts/supply_chain_v1.json",
-        "scripts/hc_09_host_seam_census.py",
-        "scripts/hc_09_host_seam_fixture.py",
-        "scripts/hc_09_host_seam_test_double.py",
-        "scripts/m22_16_compatibility_matrix.py",
+        "scripts/compatibility_matrix.py",
+        "scripts/host_seam_census.py",
+        "scripts/host_seam_fixture.py",
+        "scripts/host_seam_test_double.py",
         "scripts/supply_chain_manifest.py",
-        "tests/test_hc_09_host_seam_contract.py",
-        "tests/test_hc_09_host_seam_fixture.py",
-        "tests/test_hc_09_host_seam_test_double.py",
-        "tests/test_m22_16_compatibility_closeout.py",
+        "tests/test_assisted_compatibility_matrix.py",
+        "tests/test_host_seam_contract.py",
+        "tests/test_host_seam_double.py",
+        "tests/test_host_seam_fixture.py",
         "tests/test_supply_chain_manifest.py",
         "tests/test_tooling_contract.py"
       ],
@@ -3229,7 +3229,7 @@
         "scripts/derived_artifacts.py",
         "scripts/governance/relocate_packaged_artifacts.py",
         "scripts/managed_run_stategraph.py",
-        "tests/fixtures/m23_48_derived_artifact_graph_v1.json",
+        "tests/fixtures/derived_artifact_graph_v1.json",
         "tests/test_managed_run_aggregate.py"
       ],
       "contract_id": "h3.context.managed_run_stategraph.v1",
@@ -3257,8 +3257,8 @@
         "governance/contracts/nle_control_coverage_manifest_v1.schema.json",
         "scripts/nle_hardening_manifest.py",
         "scripts/nle_semantic_conformance_manifest.py",
-        "tests/test_m25_16_control_coverage.py",
-        "tests/test_m25_render_conformance.py",
+        "tests/test_authoring_control_coverage.py",
+        "tests/test_render_conformance.py",
         "tests/test_title_style_presets.py"
       ],
       "contract_id": "h3.context.nle_control_coverage_manifest.v2",
@@ -3287,7 +3287,7 @@
         "scripts/change_lane.py",
         "scripts/derived_artifacts.py",
         "scripts/nle_hardening_manifest.py",
-        "tests/fixtures/m23_48_derived_artifact_graph_v1.json"
+        "tests/fixtures/derived_artifact_graph_v1.json"
       ],
       "contract_id": "h3.context.nle_hardening_coverage_manifest.v1",
       "dialect": "not_applicable",
@@ -3310,14 +3310,14 @@
       "compatibility": "migration_required",
       "consumers": [
         "comfyui_h3_context/core/semantic_conformance.py",
-        "frontend/tests/e2e/journeys/m25_77ClipAudioParity.spec.ts",
+        "frontend/tests/e2e/journeys/clipAudioParity.spec.ts",
         "frontend/tests/nleEvidenceCollection.test.ts",
         "governance/contracts/nle_semantic_conformance_manifest_v1.schema.json",
         "scripts/change_lane.py",
         "scripts/derived_artifacts.py",
         "scripts/nle_semantic_conformance_manifest.py",
-        "tests/fixtures/m23_48_derived_artifact_graph_v1.json",
-        "tests/test_m25_render_conformance.py"
+        "tests/fixtures/derived_artifact_graph_v1.json",
+        "tests/test_render_conformance.py"
       ],
       "contract_id": "h3.context.nle_semantic_conformance_manifest.v1",
       "dialect": "not_applicable",
@@ -3342,7 +3342,7 @@
         "comfyui_h3_context/adapters/comfyui_generation_profile.py",
         "frontend/src/host/officialAssetResolution.ts",
         "frontend/tests/e2e/host/candidate.ts",
-        "frontend/tests/m17_29OfficialAssetResolution.test.ts",
+        "frontend/tests/officialAssetResolution.test.ts",
         "frontend/tests/officialAssetVariants.test.ts",
         "governance/contracts/supply_chain_v1.json",
         "scripts/supply_chain_manifest.py",
@@ -3543,10 +3543,10 @@
       "consumers": [
         "comfyui_h3_context/core/prompt_model_provider.py",
         "comfyui_h3_context/core/remote_provider_policy.py",
-        "scripts/m16_02_reconstruction_regression.py",
-        "tests/fixtures/m16_02_reconstruction_regression.json",
+        "scripts/reconstruction_regression.py",
+        "tests/fixtures/reconstruction_regression.json",
         "tests/historical_prompt_model_fixtures.py",
-        "tests/test_m22_15_anthropic_provider.py",
+        "tests/test_anthropic_provider.py",
         "tests/test_prompt_model_provider.py",
         "tests/test_tooling_contract.py"
       ],
@@ -3645,13 +3645,13 @@
         "scripts/change_lane.py",
         "scripts/derived_artifacts.py",
         "scripts/governance/relocate_packaged_artifacts.py",
-        "scripts/m16_03_release_audit.py",
+        "scripts/release_audit.py",
         "scripts/supply_chain_manifest.py",
         "scripts/validate_comfy_registry_metadata.py",
-        "tests/fixtures/m23_48_derived_artifact_graph_v1.json",
+        "tests/fixtures/derived_artifact_graph_v1.json",
         "tests/test_build_provenance.py",
-        "tests/test_fingerprint_domain.py",
-        "tests/test_m16_03_release_audit.py"
+        "tests/test_closed_release_audit.py",
+        "tests/test_fingerprint_domain.py"
       ],
       "contract_id": "sbom.spdx.json",
       "dialect": "not_applicable",
@@ -3852,7 +3852,7 @@
         "scripts/authoring_output_schemas.py",
         "scripts/change_lane.py",
         "scripts/derived_artifacts.py",
-        "tests/fixtures/m23_48_derived_artifact_graph_v1.json"
+        "tests/fixtures/derived_artifact_graph_v1.json"
       ],
       "contract_id": "comfyui-h3-context://contracts/authoring_output_v1.schema.json",
       "dialect": "https://json-schema.org/draft/2020-12/schema",
@@ -3877,7 +3877,7 @@
         "scripts/authoring_reference_conversion_schemas.py",
         "scripts/change_lane.py",
         "scripts/derived_artifacts.py",
-        "tests/fixtures/m23_48_derived_artifact_graph_v1.json"
+        "tests/fixtures/derived_artifact_graph_v1.json"
       ],
       "contract_id": "comfyui-h3-context://contracts/authoring_reference_conversion_request_v1.schema.json",
       "dialect": "https://json-schema.org/draft/2020-12/schema",
@@ -3902,7 +3902,7 @@
         "scripts/authoring_reference_conversion_schemas.py",
         "scripts/change_lane.py",
         "scripts/derived_artifacts.py",
-        "tests/fixtures/m23_48_derived_artifact_graph_v1.json"
+        "tests/fixtures/derived_artifact_graph_v1.json"
       ],
       "contract_id": "comfyui-h3-context://contracts/authoring_reference_conversion_status_v1.schema.json",
       "dialect": "https://json-schema.org/draft/2020-12/schema",
@@ -3927,8 +3927,8 @@
         "scripts/authoring_render_schemas.py",
         "scripts/change_lane.py",
         "scripts/derived_artifacts.py",
-        "tests/fixtures/m23_48_derived_artifact_graph_v1.json",
-        "tests/test_m25_authoring_render_jobs.py"
+        "tests/fixtures/derived_artifact_graph_v1.json",
+        "tests/test_authoring_render_jobs.py"
       ],
       "contract_id": "comfyui-h3-context://contracts/authoring_render_job_request_v1.schema.json",
       "dialect": "https://json-schema.org/draft/2020-12/schema",
@@ -3953,8 +3953,8 @@
         "scripts/authoring_render_schemas.py",
         "scripts/change_lane.py",
         "scripts/derived_artifacts.py",
-        "tests/fixtures/m23_48_derived_artifact_graph_v1.json",
-        "tests/test_m25_authoring_render_receipts.py"
+        "tests/fixtures/derived_artifact_graph_v1.json",
+        "tests/test_authoring_render_receipts.py"
       ],
       "contract_id": "comfyui-h3-context://contracts/authoring_render_receipt_v1.schema.json",
       "dialect": "https://json-schema.org/draft/2020-12/schema",
@@ -4399,9 +4399,9 @@
       "boundary": "public",
       "compatibility": "old_readers_unaffected",
       "consumers": [
-        "scripts/m14_05_fixed_h3_fixture.py",
-        "scripts/m16_02_reconstruction_regression.py",
-        "tests/fixtures/m16_02_reconstruction_regression.json",
+        "scripts/fixed_h3_fixture.py",
+        "scripts/reconstruction_regression.py",
+        "tests/fixtures/reconstruction_regression.json",
         "tests/test_fixed_h3_generation.py"
       ],
       "contract_id": "comfyui-h3-context://contracts/fixed_h3_generation_v1.schema.json",
@@ -4567,7 +4567,7 @@
       "compatibility": "old_readers_unaffected",
       "consumers": [
         "scripts/governance/relocate_packaged_artifacts.py",
-        "tests/test_hc_09_host_seam_contract.py"
+        "tests/test_host_seam_contract.py"
       ],
       "contract_id": "comfyui-h3-context://contracts/host_seam_census_v1.schema.json",
       "dialect": "https://json-schema.org/draft/2020-12/schema",
@@ -4589,7 +4589,7 @@
       "boundary": "untrusted_input",
       "compatibility": "old_readers_unaffected",
       "consumers": [
-        "tests/test_hc_09_host_seam_contract.py"
+        "tests/test_host_seam_contract.py"
       ],
       "contract_id": "comfyui-h3-context://contracts/host_seam_shape_fixture_v1.schema.json",
       "dialect": "https://json-schema.org/draft/2020-12/schema",
@@ -4611,7 +4611,7 @@
       "boundary": "public",
       "compatibility": "old_readers_unaffected",
       "consumers": [
-        "scripts/m14_06_human_review_fixture.py",
+        "scripts/human_review_fixture.py",
         "tests/test_human_review.py"
       ],
       "contract_id": "comfyui-h3-context://contracts/human_review_v1.schema.json",
@@ -4689,28 +4689,6 @@
       "persistence": "transient",
       "producers": [
         "governance/contracts/local_qualification_v1.schema.json"
-      ],
-      "publication": "repository_only"
-    },
-    {
-      "authority_paths": [
-        "governance/contracts/m19_closeout_v1.schema.json"
-      ],
-      "blockers": [],
-      "boundary": "public",
-      "compatibility": "old_readers_unaffected",
-      "consumers": [
-        "tests/test_m19_closeout.py"
-      ],
-      "contract_id": "comfyui-h3-context://contracts/m19_closeout_v1.schema.json",
-      "dialect": "https://json-schema.org/draft/2020-12/schema",
-      "disposition": "KEEP",
-      "evidence": "public boundary keeps a reader this repository cannot re-migrate",
-      "fingerprint_domain": "none",
-      "kind": "json_schema",
-      "persistence": "transient",
-      "producers": [
-        "governance/contracts/m19_closeout_v1.schema.json"
       ],
       "publication": "repository_only"
     },
@@ -4806,6 +4784,28 @@
     },
     {
       "authority_paths": [
+        "governance/contracts/modularity_closeout_v1.schema.json"
+      ],
+      "blockers": [],
+      "boundary": "public",
+      "compatibility": "old_readers_unaffected",
+      "consumers": [
+        "tests/test_modularity_closeout.py"
+      ],
+      "contract_id": "comfyui-h3-context://contracts/modularity_closeout_v1.schema.json",
+      "dialect": "https://json-schema.org/draft/2020-12/schema",
+      "disposition": "KEEP",
+      "evidence": "public boundary keeps a reader this repository cannot re-migrate",
+      "fingerprint_domain": "none",
+      "kind": "json_schema",
+      "persistence": "transient",
+      "producers": [
+        "governance/contracts/modularity_closeout_v1.schema.json"
+      ],
+      "publication": "repository_only"
+    },
+    {
+      "authority_paths": [
         "governance/contracts/native_mode_matrix_v1.schema.json"
       ],
       "blockers": [],
@@ -4836,7 +4836,7 @@
       "boundary": "persisted",
       "compatibility": "migration_required",
       "consumers": [
-        "tests/test_m25_16_control_coverage.py"
+        "tests/test_authoring_control_coverage.py"
       ],
       "contract_id": "comfyui-h3-context://contracts/nle_control_coverage_manifest_v1.schema.json",
       "dialect": "https://json-schema.org/draft/2020-12/schema",
@@ -4858,7 +4858,7 @@
       "boundary": "persisted",
       "compatibility": "migration_required",
       "consumers": [
-        "tests/test_m25_21_hardening_coverage.py"
+        "tests/test_nle_hardening_coverage.py"
       ],
       "contract_id": "comfyui-h3-context://contracts/nle_hardening_coverage_manifest_v1.schema.json",
       "dialect": "https://json-schema.org/draft/2020-12/schema",
@@ -4880,7 +4880,7 @@
       "boundary": "persisted",
       "compatibility": "migration_required",
       "consumers": [
-        "tests/test_m25_render_conformance.py"
+        "tests/test_render_conformance.py"
       ],
       "contract_id": "comfyui-h3-context://contracts/nle_semantic_conformance_manifest_v1.schema.json",
       "dialect": "https://json-schema.org/draft/2020-12/schema",
@@ -5146,7 +5146,7 @@
       "boundary": "public",
       "compatibility": "old_readers_unaffected",
       "consumers": [
-        "tests/test_m24_05_authority_migration.py"
+        "tests/test_prompt_authority_migration.py"
       ],
       "contract_id": "comfyui-h3-context://contracts/reference_directives_v2.schema.json",
       "dialect": "https://json-schema.org/draft/2020-12/schema",
@@ -5256,7 +5256,7 @@
       "boundary": "public",
       "compatibility": "old_readers_unaffected",
       "consumers": [
-        "tests/test_m24_05_authority_migration.py"
+        "tests/test_prompt_authority_migration.py"
       ],
       "contract_id": "comfyui-h3-context://contracts/semantic_prompt_graph_v2.schema.json",
       "dialect": "https://json-schema.org/draft/2020-12/schema",
@@ -5367,7 +5367,7 @@
       "boundary": "public",
       "compatibility": "old_readers_unaffected",
       "consumers": [
-        "tests/test_m24_05_authority_migration.py",
+        "tests/test_prompt_authority_migration.py",
         "tests/test_source_profiled_prompt.py"
       ],
       "contract_id": "comfyui-h3-context://contracts/source_profiled_prompt_v2.schema.json",
@@ -5390,7 +5390,7 @@
       "boundary": "public",
       "compatibility": "old_readers_unaffected",
       "consumers": [
-        "tests/test_m16_01_source_requalification.py"
+        "tests/test_source_requalification.py"
       ],
       "contract_id": "comfyui-h3-context://contracts/source_requalification_v1.schema.json",
       "dialect": "https://json-schema.org/draft/2020-12/schema",
@@ -5456,7 +5456,7 @@
       "boundary": "public",
       "compatibility": "old_readers_unaffected",
       "consumers": [
-        "tests/test_m24_05_authority_migration.py"
+        "tests/test_prompt_authority_migration.py"
       ],
       "contract_id": "comfyui-h3-context://contracts/task_mode_retention_classifier_v2.schema.json",
       "dialect": "https://json-schema.org/draft/2020-12/schema",
@@ -5725,7 +5725,7 @@
       "boundary": "public",
       "compatibility": "old_readers_unaffected",
       "consumers": [
-        "scripts/m14_07_training_authorization_fixture.py",
+        "scripts/training_authorization_fixture.py",
         "tests/test_training_authorization.py"
       ],
       "contract_id": "governance/contracts/training_authorization_v1.schema.json",
@@ -5748,9 +5748,9 @@
       "boundary": "persisted",
       "compatibility": "migration_required",
       "consumers": [
-        "scripts/m16_02_reconstruction_regression.py",
+        "scripts/reconstruction_regression.py",
         "scripts/validate_comfy_registry_metadata.py",
-        "tests/fixtures/m16_02_reconstruction_regression.json",
+        "tests/fixtures/reconstruction_regression.json",
         "tests/test_capability_manifest.py",
         "tests/test_comfy_registry_metadata.py"
       ],
@@ -5824,7 +5824,7 @@
       "boundary": "public",
       "compatibility": "old_readers_unaffected",
       "consumers": [
-        "tests/test_m16_02_reconstruction_regression.py"
+        "tests/test_reconstruction_regression.py"
       ],
       "contract_id": "h3-context://contracts/reconstruction_regression_v1.schema.json",
       "dialect": "https://json-schema.org/draft/2020-12/schema",
@@ -5918,8 +5918,8 @@
       "compatibility": "old_readers_unaffected",
       "consumers": [
         "governance/contracts/assisted_authoring_compatibility_v2.json",
-        "scripts/m22_16_compatibility_matrix.py",
-        "tests/test_m22_16_compatibility_closeout.py"
+        "scripts/compatibility_matrix.py",
+        "tests/test_assisted_compatibility_matrix.py"
       ],
       "contract_id": "h3.context.assisted_authoring_compatibility.v2",
       "dialect": "https://json-schema.org/draft/2020-12/schema",
@@ -6242,7 +6242,7 @@
       "boundary": "public",
       "compatibility": "old_readers_unaffected",
       "consumers": [
-        "scripts/m14_08_fidelity_scorecard_fixture.py",
+        "scripts/fidelity_scorecard_fixture.py",
         "tests/test_fidelity_scorecard.py"
       ],
       "contract_id": "https://example.invalid/h3/fidelity_scorecard_v1.schema.json",
@@ -6288,8 +6288,8 @@
       "compatibility": "migration_required",
       "consumers": [
         "frontend/tests/support/findContextRepositoryRoot.ts",
-        "tests/test_m21_01_prompt_fidelity.py",
-        "tests/test_m24_05_readiness_ownership.py"
+        "tests/test_prompt_fidelity.py",
+        "tests/test_readiness_ownership.py"
       ],
       "contract_id": "https://rookiestar28.github.io/ComfyUI-MinimaxH3-Context/contracts/prompt_fidelity_v2.schema.json",
       "dialect": "https://json-schema.org/draft/2020-12/schema",
@@ -6406,7 +6406,7 @@
       "boundary": "public",
       "compatibility": "old_readers_unaffected",
       "consumers": [
-        "tests/test_m21_03_sidebar_diagnostic_parameters.py",
+        "tests/test_sidebar_diagnostic_parameters.py",
         "tests/test_sidebar_workspace.py"
       ],
       "contract_id": "https://rookiestar28.github.io/ComfyUI-MinimaxH3-Context/contracts/sidebar_workspace_v2.schema.json",
@@ -6432,9 +6432,9 @@
         "MANIFEST.in",
         "governance/contracts/supply_chain_v1.json",
         "scripts/contract_inventory.py",
-        "scripts/m16_03_release_audit.py",
         "scripts/public_source_policy.py",
         "scripts/registry_payload.py",
+        "scripts/release_audit.py",
         "scripts/security_audit.py",
         "scripts/supply_chain_manifest.py",
         "scripts/validate_comfy_registry_metadata.py",
@@ -6464,9 +6464,9 @@
         "governance/contracts/supply_chain_v1.json",
         "pyproject.toml",
         "scripts/contract_inventory.py",
-        "scripts/m16_03_release_audit.py",
         "scripts/public_build_backend.py",
         "scripts/public_source_policy.py",
+        "scripts/release_audit.py",
         "scripts/retirement_eligibility.py",
         "scripts/security_audit.py",
         "scripts/supply_chain_manifest.py",
@@ -6504,12 +6504,10 @@
         "governance/contracts/supply_chain_v1.json",
         "scripts/change_lane.py",
         "scripts/ci_preflight.py",
+        "scripts/compatibility.py",
         "scripts/contract_inventory.py",
         "scripts/gate_stages.py",
-        "scripts/m16_03_release_audit.py",
-        "scripts/m25_16_service_loopback.py",
-        "scripts/m3_08_host_e2e.py",
-        "scripts/m7_06_compatibility.py",
+        "scripts/host_e2e.py",
         "scripts/nle_hardening_dependency_audit.py",
         "scripts/product_completeness.py",
         "scripts/public_build_backend.py",
@@ -6519,21 +6517,23 @@
         "scripts/registration_smoke.py",
         "scripts/registry_publish_guard.py",
         "scripts/registry_release_controller.py",
+        "scripts/release_audit.py",
         "scripts/release_matrix.py",
         "scripts/release_push_guard.py",
         "scripts/retirement_eligibility.py",
         "scripts/sdist_payload.py",
         "scripts/security_audit.py",
+        "scripts/service_loopback.py",
         "scripts/supply_chain_manifest.py",
         "scripts/validate_comfy_registry_metadata.py",
         "tests/test_change_lane.py",
         "tests/test_ci_preflight.py",
+        "tests/test_closed_release_audit.py",
         "tests/test_comfy_registry_metadata.py",
         "tests/test_gate_stages.py",
         "tests/test_host_version_tolerance.py",
         "tests/test_installation_profiles.py",
-        "tests/test_m16_03_release_audit.py",
-        "tests/test_m25_45_loopback_media_runner.py",
+        "tests/test_loopback_media_runner.py",
         "tests/test_package_boundary.py",
         "tests/test_product_completeness.py",
         "tests/test_product_shell_package.py",
@@ -6617,8 +6617,8 @@
       "boundary": "process_local",
       "compatibility": "old_readers_unaffected",
       "consumers": [
-        "tests/fixtures/m7_01_base_assistant_migration.json",
-        "tests/fixtures/m8_04_release_matrix.json",
+        "tests/fixtures/base_assistant_migration.json",
+        "tests/fixtures/release_matrix.json",
         "tests/test_base_assistant_subgraph.py"
       ],
       "contract_id": "h3-context-base-assistant-migration/1",
@@ -7027,8 +7027,8 @@
       "compatibility": "old_readers_unaffected",
       "consumers": [
         "comfyui_h3_context/core/__init__.py",
-        "tests/fixtures/m7_02_reference_assistant_migration.json",
-        "tests/fixtures/m8_04_release_matrix.json",
+        "tests/fixtures/reference_assistant_migration.json",
+        "tests/fixtures/release_matrix.json",
         "tests/test_reference_assistant_subgraph.py"
       ],
       "contract_id": "h3-context-reference-assistant-migration/1",
@@ -7149,8 +7149,8 @@
         "scripts/contract_inventory.py",
         "scripts/fingerprint_domain.py",
         "scripts/release_matrix.py",
-        "tests/fixtures/m7_01_base_assistant_migration.json",
-        "tests/fixtures/m7_02_reference_assistant_migration.json",
+        "tests/fixtures/base_assistant_migration.json",
+        "tests/fixtures/reference_assistant_migration.json",
         "tests/test_workflow_migration.py"
       ],
       "contract_id": "h3-context-subgraph-fixture/1",
@@ -7269,7 +7269,7 @@
       "consumers": [
         "comfyui_h3_context/core/fixed_h3_generation.py",
         "governance/contracts/fixed_h3_generation_v1.schema.json",
-        "tests/fixtures/m14_05_fixed_h3_generation.json",
+        "tests/fixtures/fixed_h3_generation.json",
         "tests/fixtures/managed_t2va_baseline.json",
         "tests/test_fixed_h3_generation.py",
         "tests/test_native_h3_adapter.py"
@@ -7414,7 +7414,7 @@
         "comfyui_h3_context/adapters/perception_host.py",
         "comfyui_h3_context/core/__init__.py",
         "governance/contracts/audio_analysis_v1.schema.json",
-        "tests/fixtures/m6_audio_analysis.json",
+        "tests/fixtures/full_reference_audio_analysis.json",
         "tests/test_audio_analysis.py",
         "tests/test_full_reference_timeline.py"
       ],
@@ -7552,7 +7552,7 @@
       "consumers": [
         "comfyui_h3_context/core/__init__.py",
         "governance/contracts/audio_evidence_fusion_v1.schema.json",
-        "scripts/m12_06_audio_fusion_fixture.py"
+        "scripts/audio_fusion_fixture.py"
       ],
       "contract_id": "h3.audio.evidence_fusion.v1",
       "dialect": "not_applicable",
@@ -7649,17 +7649,17 @@
         "comfyui_h3_context/core/render_planner.py",
         "frontend/src/contracts/compositionCodec.ts",
         "frontend/tests/authoringWorkbenchCodec.test.ts",
-        "frontend/tests/fixtures/m25_20_primary_without_audio_snapshot.json",
         "frontend/tests/fixtures/packagedTitlePreview.json",
+        "frontend/tests/fixtures/primary_without_audio_snapshot.json",
         "frontend/tests/support/productionAuthoringImportFixture.ts",
-        "tests/fixtures/m23_46_semantic_parity_v1.json",
-        "tests/fixtures/m25_10_composition_contract_v1.json",
-        "tests/fixtures/m25_16_scene_resolver_parity_v1.json",
-        "tests/fixtures/m25_20_semantic_corpus_base_v1.json",
-        "tests/fixtures/m25_45_semantic_highres_base_v1.json",
-        "tests/fixtures/m25_77_semantic_clip_audio_base_v1.json",
+        "tests/fixtures/composition_contract_v1.json",
         "tests/fixtures/production_duration_base_partitions.json",
-        "tests/test_m25_composition_contract.py",
+        "tests/fixtures/scene_resolver_parity_v1.json",
+        "tests/fixtures/semantic_clip_audio_base_v1.json",
+        "tests/fixtures/semantic_corpus_base_v1.json",
+        "tests/fixtures/semantic_highres_base_v1.json",
+        "tests/fixtures/semantic_parity_v1.json",
+        "tests/test_composition_contract.py",
         "tests/test_project_document.py"
       ],
       "contract_id": "h3.authoring.independent_audio_extension.v1",
@@ -7683,9 +7683,9 @@
       "compatibility": "old_readers_unaffected",
       "consumers": [
         "comfyui_h3_context/core/retained_assets.py",
-        "tests/test_m25_75_generation_profile.py",
-        "tests/test_m25_authoring_video_facts.py",
-        "tests/test_m25_media_derivative_generator.py",
+        "tests/test_authoring_video_facts.py",
+        "tests/test_derivative_encoder_settings.py",
+        "tests/test_media_derivative_generator.py",
         "tests/test_retained_assets.py"
       ],
       "contract_id": "h3.authoring.video_source_facts.v2",
@@ -7757,8 +7757,8 @@
         "comfyui_h3_context/core/__init__.py",
         "governance/contracts/base_evaluation_v1.schema.json",
         "governance/contracts/comparative_evaluation_v1.schema.json",
-        "tests/fixtures/m5_base_evaluation_corpus.json",
-        "tests/fixtures/m7_comparative_evaluation_corpus.json",
+        "tests/fixtures/base_evaluation_corpus.json",
+        "tests/fixtures/comparative_evaluation_corpus.json",
         "tests/test_base_evaluation.py"
       ],
       "contract_id": "h3.base.evaluation.v1",
@@ -7806,7 +7806,7 @@
       "consumers": [
         "comfyui_h3_context/core/__init__.py",
         "governance/contracts/comparative_evaluation_v1.schema.json",
-        "tests/fixtures/m7_comparative_evaluation_corpus.json",
+        "tests/fixtures/comparative_evaluation_corpus.json",
         "tests/test_comparative_evaluation.py"
       ],
       "contract_id": "h3.comparative.evaluation.v1",
@@ -7856,7 +7856,7 @@
       "consumers": [
         "comfyui_h3_context/core/semantic_proposal_producer.py",
         "governance/contracts/constrained_semantic_planning_v1.schema.json",
-        "tests/fixtures/m13_08_constrained_semantic_planning.json",
+        "tests/fixtures/constrained_semantic_planning.json",
         "tests/test_constrained_semantic_planning.py",
         "tests/test_semantic_intents.py",
         "tests/test_semantic_proposal_producer.py",
@@ -8060,10 +8060,10 @@
         "frontend/tests/authoringMediaPreparation.test.ts",
         "frontend/tests/authoringMediaSourceLease.test.ts",
         "frontend/tests/e2e/journeys/host/productionAuthoringImportHost.spec.ts",
-        "tests/test_m25_48_asset_scoped_leases.py",
-        "tests/test_m25_75_asset_preparation.py",
-        "tests/test_m25_75_first_use_counts.py",
-        "tests/test_m25_nle_authoring_asset_manifest.py",
+        "tests/test_asset_scoped_leases.py",
+        "tests/test_authoring_asset_preparation.py",
+        "tests/test_first_clip_work_counts.py",
+        "tests/test_nle_authoring_asset_manifest.py",
         "tests/test_project_document_relink.py"
       ],
       "contract_id": "h3.context.authoring_asset_lease.request.v1",
@@ -8150,13 +8150,13 @@
         "frontend/src/contracts/authoringMediaLeaseCodec.ts",
         "frontend/src/contracts/clipTransitionCodec.ts",
         "frontend/tests/e2e/journeys/host/mediaSourceLeases.spec.ts",
+        "tests/test_authoring_asset_preparation.py",
         "tests/test_clip_transition_route.py",
-        "tests/test_m25_74_derivative_rework_counts.py",
-        "tests/test_m25_74_lease_stream_threads.py",
-        "tests/test_m25_75_asset_preparation.py",
-        "tests/test_m25_generated_media_derivatives.py",
-        "tests/test_m25_media_derivative_contract.py",
-        "tests/test_m25_media_derivative_routes.py"
+        "tests/test_derivative_rework_counts.py",
+        "tests/test_generated_media_derivatives.py",
+        "tests/test_lease_stream_threads.py",
+        "tests/test_media_derivative_contract.py",
+        "tests/test_media_derivative_routes.py"
       ],
       "contract_id": "h3.context.authoring_media_lease.request.v1",
       "dialect": "not_applicable",
@@ -8208,14 +8208,14 @@
       "consumers": [
         "comfyui_h3_context/core/nle_authoring_contract.py",
         "frontend/src/contracts/compositionCodec.ts",
-        "frontend/tests/fixtures/m25_20_primary_without_audio_snapshot.json",
         "frontend/tests/fixtures/packagedTitlePreview.json",
-        "tests/fixtures/m23_46_semantic_parity_v1.json",
-        "tests/fixtures/m25_10_composition_contract_v1.json",
-        "tests/fixtures/m25_16_scene_resolver_parity_v1.json",
-        "tests/fixtures/m25_20_semantic_corpus_base_v1.json",
-        "tests/fixtures/m25_45_semantic_highres_base_v1.json",
-        "tests/fixtures/m25_77_semantic_clip_audio_base_v1.json"
+        "frontend/tests/fixtures/primary_without_audio_snapshot.json",
+        "tests/fixtures/composition_contract_v1.json",
+        "tests/fixtures/scene_resolver_parity_v1.json",
+        "tests/fixtures/semantic_clip_audio_base_v1.json",
+        "tests/fixtures/semantic_corpus_base_v1.json",
+        "tests/fixtures/semantic_highres_base_v1.json",
+        "tests/fixtures/semantic_parity_v1.json"
       ],
       "contract_id": "h3.context.authoring_render_vocabulary.v1",
       "dialect": "not_applicable",
@@ -8271,7 +8271,7 @@
         "frontend/tests/support/authoringFixture.ts",
         "tests/test_authoring_preview_protocol.py",
         "tests/test_authoring_workspace.py",
-        "tests/test_m25_causal_clip_editor.py"
+        "tests/test_causal_clip_editor.py"
       ],
       "contract_id": "h3.context.authoring_source_preview.capability.v1",
       "dialect": "not_applicable",
@@ -8298,8 +8298,8 @@
         "frontend/tests/authoringMediaPreview.test.ts",
         "frontend/tests/authoringPreviewCodec.test.ts",
         "frontend/tests/e2e/helpers/mediaRuntimeDouble.ts",
-        "frontend/tests/e2e/host/m25_08Bootstrap.ts",
-        "frontend/tests/m25_08HostBootstrap.test.ts",
+        "frontend/tests/e2e/host/hostBootstrap.ts",
+        "frontend/tests/hostBootstrap.test.ts",
         "tests/test_authoring_media_preview.py",
         "tests/test_authoring_preview_protocol.py"
       ],
@@ -8330,12 +8330,12 @@
         "frontend/src/host/authoringFrameCoordinator.ts",
         "frontend/tests/authoringMediaPreview.test.ts",
         "frontend/tests/authoringPreviewCodec.test.ts",
-        "frontend/tests/e2e/host/m25_08Bootstrap.ts",
+        "frontend/tests/e2e/host/hostBootstrap.ts",
+        "frontend/tests/hostBootstrap.test.ts",
         "frontend/tests/hostFetchPolicy.test.ts",
-        "frontend/tests/m25_08HostBootstrap.test.ts",
         "tests/test_authoring_media_preview.py",
         "tests/test_authoring_preview_protocol.py",
-        "tests/test_m25_42_disconnected_route_responses.py"
+        "tests/test_disconnected_route_responses.py"
       ],
       "contract_id": "h3.context.authoring_source_preview.request.v1",
       "dialect": "not_applicable",
@@ -8387,12 +8387,12 @@
         "frontend/tests/authoringActions.test.ts",
         "frontend/tests/authoringWorkbenchCodec.test.ts",
         "scripts/nle_semantic_import_scenario.py",
+        "tests/test_authoring_initialization.py",
         "tests/test_authoring_workspace.py",
+        "tests/test_causal_clip_editor.py",
         "tests/test_editor_recovery_service.py",
-        "tests/test_m25_29_production_authoring_import.py",
-        "tests/test_m25_40_import_preparation.py",
-        "tests/test_m25_authoring_initialization.py",
-        "tests/test_m25_causal_clip_editor.py"
+        "tests/test_production_authoring_import.py",
+        "tests/test_production_import_preparation.py"
       ],
       "contract_id": "h3.context.authoring_workbench.action.v1",
       "dialect": "not_applicable",
@@ -8421,9 +8421,9 @@
         "frontend/src/contracts/authoringWorkbenchCodec.ts",
         "frontend/tests/support/authoringFixture.ts",
         "tests/test_authoring_workspace.py",
-        "tests/test_m25_composition_contract.py",
-        "tests/test_m25_nle_authoring_state.py",
-        "tests/test_m25_render_planner.py"
+        "tests/test_composition_contract.py",
+        "tests/test_nle_authoring_state.py",
+        "tests/test_render_planner.py"
       ],
       "contract_id": "h3.context.authoring_workbench.projection.v1",
       "dialect": "not_applicable",
@@ -8450,7 +8450,7 @@
         "frontend/src/contracts/authoringWorkbenchCodec.ts",
         "frontend/tests/e2e/helpers/nleImportFixture.ts",
         "frontend/tests/productionAuthoringImportClient.test.ts",
-        "scripts/m25_16_import_fixture.py",
+        "scripts/import_fixture.py",
         "tests/fixtures/authoring_refusal_vocabulary_v1.json",
         "tests/test_authoring_refusal_reason.py"
       ],
@@ -8935,11 +8935,11 @@
       "compatibility": "migration_required",
       "consumers": [
         "comfyui_h3_context/adapters/authoring_derivative_source.py",
-        "scripts/m25_16_service_loopback.py",
-        "tests/test_m25_45_lease_cross_boundary.py",
-        "tests/test_m25_74_derivative_retention.py",
-        "tests/test_m25_composition_contract.py",
-        "tests/test_m25_media_source_leases.py"
+        "scripts/service_loopback.py",
+        "tests/test_composition_contract.py",
+        "tests/test_derivative_retention.py",
+        "tests/test_lease_cross_boundary.py",
+        "tests/test_media_source_leases.py"
       ],
       "contract_id": "h3.context.derivative_manifest.v1",
       "dialect": "not_applicable",
@@ -8988,14 +8988,14 @@
         "frontend/src/contracts/generatedDurationResolution.ts",
         "frontend/src/host/durationResolutionClient.ts",
         "frontend/tests/H3Sidebar.test.tsx",
+        "frontend/tests/alwaysUsableShell.test.tsx",
         "frontend/tests/durationResolutionClient.test.ts",
         "frontend/tests/durationResolutionState.test.ts",
         "frontend/tests/ideaWordingLocales.test.tsx",
         "frontend/tests/imageCropSidebar.test.tsx",
         "frontend/tests/intentTabStepInput.test.tsx",
-        "frontend/tests/m15_13_always_usable.test.tsx",
-        "frontend/tests/m17_14ProductionCloseout.test.tsx",
-        "frontend/tests/m17_17Ref2vaSoundtrackOwnership.test.tsx",
+        "frontend/tests/productionActionProjection.test.tsx",
+        "frontend/tests/ref2vaSoundtrackOwnership.test.tsx",
         "frontend/tests/sidebarLocaleLifecycle.test.tsx",
         "frontend/tests/sidebarPresentation.test.tsx",
         "scripts/duration_resolution_contract.py",
@@ -9110,9 +9110,9 @@
       "compatibility": "migration_required",
       "consumers": [
         "frontend/src/host/sequenceCoordinator.ts",
-        "tests/test_m23_15_sequence_coordinator.py",
-        "tests/test_m23_15_sequence_coordinator_route.py",
-        "tests/test_managed_artifact_runtime.py"
+        "tests/test_managed_artifact_runtime.py",
+        "tests/test_sequence_coordinator.py",
+        "tests/test_sequence_coordinator_route.py"
       ],
       "contract_id": "h3.context.generation_coordinator.action.v1",
       "dialect": "not_applicable",
@@ -9139,7 +9139,7 @@
         "frontend/src/host/sequenceCoordinator.ts",
         "frontend/tests/managedSequence.test.ts",
         "frontend/tests/sequenceCoordinator.test.ts",
-        "tests/test_m23_15_sequence_coordinator.py"
+        "tests/test_sequence_coordinator.py"
       ],
       "contract_id": "h3.context.generation_coordinator.artifact_authority.v1",
       "dialect": "not_applicable",
@@ -9166,8 +9166,8 @@
         "frontend/src/host/sequenceCoordinator.ts",
         "frontend/tests/entryWorkspaceLifecycle.test.tsx",
         "frontend/tests/sequenceCoordinator.test.ts",
-        "tests/test_m23_15_sequence_coordinator.py",
-        "tests/test_m23_15_sequence_coordinator_route.py"
+        "tests/test_sequence_coordinator.py",
+        "tests/test_sequence_coordinator_route.py"
       ],
       "contract_id": "h3.context.generation_coordinator.error.v1",
       "dialect": "not_applicable",
@@ -9224,7 +9224,7 @@
         "frontend/tests/managedAppMode.test.ts",
         "frontend/tests/sequenceCoordinator.test.ts",
         "frontend/tests/support/managedLifecycleWire.ts",
-        "tests/test_m25_35_production_membership.py"
+        "tests/test_production_membership.py"
       ],
       "contract_id": "h3.context.generation_coordinator.managed_member_response.v1",
       "dialect": "not_applicable",
@@ -9259,8 +9259,8 @@
         "frontend/tests/segmentContextPlanning.test.ts",
         "frontend/tests/sequenceCoordinator.test.ts",
         "frontend/tests/support/managedLifecycleWire.ts",
-        "tests/test_m25_35_production_membership.py",
-        "tests/test_managed_child_response.py"
+        "tests/test_managed_child_response.py",
+        "tests/test_production_membership.py"
       ],
       "contract_id": "h3.context.generation_coordinator.response.v1",
       "dialect": "not_applicable",
@@ -9347,11 +9347,11 @@
         "frontend/tests/entryWorkspaceLifecycle.test.tsx",
         "frontend/tests/generationSequenceFixture.ts",
         "frontend/tests/localeCoverageSweep.test.tsx",
-        "frontend/tests/m17_14ProductionCloseout.test.tsx",
-        "frontend/tests/m21_03ProductionLayout.test.tsx",
         "frontend/tests/mediaToolsPlacements.test.tsx",
         "frontend/tests/nleWorkspaceImport.test.ts",
+        "frontend/tests/productionActionProjection.test.tsx",
         "frontend/tests/productionGeneration.test.ts",
+        "frontend/tests/productionLayout.test.tsx",
         "frontend/tests/productionStateLabels.test.ts",
         "frontend/tests/productionWorkbench.test.tsx",
         "frontend/tests/productionWorkbenchCodec.test.ts",
@@ -9437,8 +9437,8 @@
         "frontend/tests/sidebarWorkspaceFixture.ts",
         "governance/contracts/sidebar_workspace_v2.schema.json",
         "governance/contracts/source_profiled_prompt_v2.schema.json",
-        "tests/test_m24_05_guide_conformance.py",
-        "tests/test_m24_05_readiness_ownership.py",
+        "tests/test_guide_conformance.py",
+        "tests/test_readiness_ownership.py",
         "tests/test_sidebar_workspace.py"
       ],
       "contract_id": "h3.context.guide_conformance.v2",
@@ -9464,7 +9464,7 @@
         "comfyui_h3_context/contracts/host_seam_census_v1.json",
         "frontend/src/host/hostSeamContract.ts",
         "governance/contracts/host_seam_census_v1.schema.json",
-        "tests/test_hc_09_host_seam_contract.py"
+        "tests/test_host_seam_contract.py"
       ],
       "contract_id": "h3.context.host_seam_census.v1",
       "dialect": "not_applicable",
@@ -9496,10 +9496,10 @@
         "governance/contracts/assisted_authoring_compatibility_v2.json",
         "governance/contracts/assisted_authoring_compatibility_v2.schema.json",
         "governance/contracts/host_seam_shape_fixture_v1.schema.json",
-        "scripts/hc_09_host_seam_fixture.py",
-        "scripts/m22_16_compatibility_matrix.py",
-        "tests/test_hc_09_host_seam_contract.py",
-        "tests/test_m22_16_compatibility_closeout.py"
+        "scripts/compatibility_matrix.py",
+        "scripts/host_seam_fixture.py",
+        "tests/test_assisted_compatibility_matrix.py",
+        "tests/test_host_seam_contract.py"
       ],
       "contract_id": "h3.context.host_seam_shape_fixture.v1",
       "dialect": "not_applicable",
@@ -9525,7 +9525,7 @@
       "consumers": [
         "frontend/src/host/inputGeometry.ts",
         "frontend/tests/inputGeometry.test.ts",
-        "tests/test_m23_18_input_geometry.py"
+        "tests/test_host_input_geometry.py"
       ],
       "contract_id": "h3.context.input_geometry.error.v1",
       "dialect": "not_applicable",
@@ -9594,8 +9594,8 @@
         "frontend/tests/visualReferenceSequence.test.ts",
         "frontend/tests/visualSequenceMediaBindings.test.ts",
         "frontend/tests/visualSequenceMediaCapture.test.ts",
-        "tests/test_m23_18_input_geometry.py",
-        "tests/test_m23_29_observed_admission.py",
+        "tests/test_host_input_geometry.py",
+        "tests/test_observed_admission.py",
         "tests/test_sequence_media_bindings.py",
         "tests/test_visual_reference_start.py"
       ],
@@ -9677,10 +9677,10 @@
         "frontend/tests/sequenceMediaCapture.test.ts",
         "frontend/tests/visualReferenceObservation.test.ts",
         "frontend/tests/visualSequenceMediaCapture.test.ts",
-        "tests/test_m23_15_sequence_coordinator.py",
-        "tests/test_m23_18_input_geometry.py",
-        "tests/test_m23_29_observed_admission.py",
-        "tests/test_managed_artifact_runtime.py"
+        "tests/test_host_input_geometry.py",
+        "tests/test_managed_artifact_runtime.py",
+        "tests/test_observed_admission.py",
+        "tests/test_sequence_coordinator.py"
       ],
       "contract_id": "h3.context.input_geometry.request.v2",
       "dialect": "not_applicable",
@@ -9737,8 +9737,8 @@
       "compatibility": "old_readers_unaffected",
       "consumers": [
         "tests/fixtures/managed_t2va_baseline.json",
-        "tests/test_m24_05_authority_migration.py",
-        "tests/test_m24_05_scoped_intent.py"
+        "tests/test_prompt_authority_migration.py",
+        "tests/test_prompt_scoped_intent.py"
       ],
       "contract_id": "h3.context.intent_graph.v2",
       "dialect": "not_applicable",
@@ -9827,7 +9827,7 @@
       "compatibility": "old_readers_unaffected",
       "consumers": [
         "governance/contracts/official_context_ir_recording_v1.schema.json",
-        "tests/fixtures/m4_06_official_context_ir_recording.json",
+        "tests/fixtures/official_context_ir_recording.json",
         "tests/test_base_evaluation.py",
         "tests/test_full_reference_evaluation.py"
       ],
@@ -10414,7 +10414,7 @@
         "frontend/tests/productionManagedChildResolver.test.ts",
         "tests/fixtures/managed_t2va_baseline.json",
         "tests/test_continuation_service.py",
-        "tests/test_m26_03_prepared_context.py"
+        "tests/test_prepared_context.py"
       ],
       "contract_id": "h3.context.managed_prepared_context.v1",
       "dialect": "not_applicable",
@@ -10500,8 +10500,8 @@
       "consumers": [
         "frontend/src/host/productionManagedChildResolver.ts",
         "frontend/tests/productionManagedChildResolver.test.ts",
-        "tests/test_m26_03_prepared_context.py",
-        "tests/test_m26_04_managed_sequence_route.py"
+        "tests/test_managed_sequence_route.py",
+        "tests/test_prepared_context.py"
       ],
       "contract_id": "h3.context.managed_prepared_context_action.v1",
       "dialect": "not_applicable",
@@ -10547,7 +10547,7 @@
       "boundary": "process_local",
       "compatibility": "old_readers_unaffected",
       "consumers": [
-        "tests/test_m23_51_detached_lease.py"
+        "tests/test_detached_lease.py"
       ],
       "contract_id": "h3.context.managed_run_detached_projection.v1",
       "dialect": "not_applicable",
@@ -10592,15 +10592,15 @@
       "compatibility": "migration_required",
       "consumers": [
         "frontend/src/host/sequenceCoordinator.ts",
-        "frontend/tests/m23_51ReleaseIntent.test.ts",
+        "frontend/tests/releaseIntent.test.ts",
         "tests/test_coordinator_artifact_concurrency.py",
         "tests/test_joined_delivered_geometry.py",
-        "tests/test_m23_51_release_route_contract.py",
-        "tests/test_m25_35_production_membership.py",
         "tests/test_managed_generation_publication_bridge.py",
         "tests/test_managed_sequence_canvas.py",
         "tests/test_managed_sequence_verified_artifact_settlement.py",
-        "tests/test_selection_during_managed_sequence.py"
+        "tests/test_production_membership.py",
+        "tests/test_selection_during_managed_sequence.py",
+        "tests/test_sequence_release_route_contract.py"
       ],
       "contract_id": "h3.context.managed_run_release_request.v2",
       "dialect": "not_applicable",
@@ -10742,7 +10742,7 @@
         "frontend/src/host/managedSequenceClient.ts",
         "frontend/tests/e2e/journeys/host/managedParentQualification.spec.ts",
         "frontend/tests/managedSequence.test.ts",
-        "tests/test_m26_04_managed_sequence_route.py"
+        "tests/test_managed_sequence_route.py"
       ],
       "contract_id": "h3.context.managed_sequence_action.v1",
       "dialect": "not_applicable",
@@ -10797,7 +10797,7 @@
         "frontend/tests/managedSerialFirstSegmentWorkflow.test.ts",
         "frontend/tests/managedSerialWithheldSuccess.test.ts",
         "frontend/tests/segmentContextPlanning.test.ts",
-        "tests/test_m26_04_managed_sequence_service.py"
+        "tests/test_managed_sequence_service.py"
       ],
       "contract_id": "h3.context.managed_sequence_child_authority.v1",
       "dialect": "not_applicable",
@@ -11109,7 +11109,7 @@
       "boundary": "untrusted_input",
       "compatibility": "old_readers_unaffected",
       "consumers": [
-        "tests/test_m25_30_media_runtime_resolution.py"
+        "tests/test_media_runtime_resolution.py"
       ],
       "contract_id": "h3.context.media_runtime_config.v1",
       "dialect": "not_applicable",
@@ -11139,13 +11139,13 @@
         "comfyui_h3_context/core/authoring_media.py",
         "comfyui_h3_context/core/clip_transition_protocol.py",
         "frontend/src/contracts/clipTransitionCodec.ts",
+        "tests/test_authoring_asset_preparation.py",
         "tests/test_clip_transition_route.py",
-        "tests/test_m25_74_derivative_rework_counts.py",
-        "tests/test_m25_74_lease_stream_threads.py",
-        "tests/test_m25_75_asset_preparation.py",
-        "tests/test_m25_generated_media_derivatives.py",
-        "tests/test_m25_media_derivative_contract.py",
-        "tests/test_m25_media_derivative_routes.py"
+        "tests/test_derivative_rework_counts.py",
+        "tests/test_generated_media_derivatives.py",
+        "tests/test_lease_stream_threads.py",
+        "tests/test_media_derivative_contract.py",
+        "tests/test_media_derivative_routes.py"
       ],
       "contract_id": "h3.context.media_runtime_discovery_request.v1",
       "dialect": "not_applicable",
@@ -11231,14 +11231,14 @@
         "frontend/src/contracts/mediaRuntimeCodec.ts",
         "frontend/tests/e2e/helpers/mediaRuntimeDouble.ts",
         "frontend/tests/mediaRuntimeClient.test.ts",
+        "tests/test_authoring_asset_preparation.py",
         "tests/test_clip_transition_route.py",
-        "tests/test_m25_74_derivative_rework_counts.py",
-        "tests/test_m25_74_lease_stream_threads.py",
-        "tests/test_m25_75_asset_preparation.py",
-        "tests/test_m25_generated_media_derivatives.py",
-        "tests/test_m25_media_derivative_contract.py",
-        "tests/test_m25_media_derivative_routes.py",
-        "tests/test_manual_media_tools.py"
+        "tests/test_derivative_rework_counts.py",
+        "tests/test_generated_media_derivatives.py",
+        "tests/test_lease_stream_threads.py",
+        "tests/test_manual_media_tools.py",
+        "tests/test_media_derivative_contract.py",
+        "tests/test_media_derivative_routes.py"
       ],
       "contract_id": "h3.context.media_runtime_setup_request.v2",
       "dialect": "not_applicable",
@@ -11272,8 +11272,8 @@
         "frontend/tests/e2e/journeys/host/productionAuthoringImportHost.spec.ts",
         "frontend/tests/fixtures/media_runtime_wire_v4.json",
         "frontend/tests/mediaRuntimeCodec.test.ts",
-        "tests/test_m25_32_media_runtime_activation.py",
-        "tests/test_manual_media_tools.py"
+        "tests/test_manual_media_tools.py",
+        "tests/test_media_runtime_activation.py"
       ],
       "contract_id": "h3.context.media_runtime_status.v4",
       "dialect": "not_applicable",
@@ -11343,7 +11343,7 @@
       "consumers": [
         "frontend/src/runtime/nleAuthoringAssetManifest.ts",
         "frontend/tests/nleAuthoringAssetManifest.test.ts",
-        "tests/test_m25_nle_authoring_asset_manifest.py"
+        "tests/test_nle_authoring_asset_manifest.py"
       ],
       "contract_id": "h3.context.nle_asset_manifest.v1",
       "dialect": "not_applicable",
@@ -11381,9 +11381,9 @@
         "frontend/tests/authoringWorkbenchCodec.test.ts",
         "frontend/tests/e2e/helpers/nleCanonical.ts",
         "frontend/tests/e2e/journeys/host/contentExtentHost.spec.ts",
-        "frontend/tests/e2e/journeys/host/m25_52EmbeddedAudioWaveform.spec.ts",
-        "frontend/tests/e2e/journeys/host/m25_53ReferenceFidelity.spec.ts",
+        "frontend/tests/e2e/journeys/host/embeddedAudioWaveform.spec.ts",
         "frontend/tests/e2e/journeys/host/productionAuthoringImportHost.spec.ts",
+        "frontend/tests/e2e/journeys/host/referenceFidelity.spec.ts",
         "frontend/tests/nleAuthoringAssetBin.test.tsx",
         "frontend/tests/nleAuthoringAssetBinUnusableSources.test.tsx",
         "frontend/tests/nleAuthoringAssetManifest.test.ts",
@@ -11394,20 +11394,20 @@
         "frontend/tests/support/nleAssetPreparationFixture.ts",
         "frontend/tests/support/productionAuthoringImportFixture.ts",
         "scripts/nle_semantic_import_scenario.py",
+        "tests/test_authoring_asset_preparation.py",
+        "tests/test_authoring_initialization.py",
         "tests/test_authoring_workspace.py",
+        "tests/test_clip_audio_command.py",
+        "tests/test_clip_audio_contract.py",
         "tests/test_clip_transition_service.py",
-        "tests/test_m25_29_production_authoring_import.py",
-        "tests/test_m25_40_import_preparation.py",
-        "tests/test_m25_74_workspace_retention.py",
-        "tests/test_m25_75_asset_preparation.py",
-        "tests/test_m25_77_clip_audio_command.py",
-        "tests/test_m25_77_clip_audio_contract.py",
-        "tests/test_m25_authoring_initialization.py",
-        "tests/test_m25_composition_contract.py",
-        "tests/test_m25_media_derivative_source.py",
-        "tests/test_m25_nle_authoring_state.py",
-        "tests/test_m25_timeline_history_v2.py",
-        "tests/test_title_glyph_admission.py"
+        "tests/test_composition_contract.py",
+        "tests/test_media_derivative_source.py",
+        "tests/test_nle_authoring_state.py",
+        "tests/test_production_authoring_import.py",
+        "tests/test_production_import_preparation.py",
+        "tests/test_timeline_history_v2.py",
+        "tests/test_title_glyph_admission.py",
+        "tests/test_workspace_retention.py"
       ],
       "contract_id": "h3.context.nle_authoring_state.v1",
       "dialect": "not_applicable",
@@ -11446,8 +11446,8 @@
         "frontend/tests/perceptionHostEntry.test.tsx",
         "frontend/tests/perceptionHostSession.test.ts",
         "frontend/tests/perceptionHostStatus.test.tsx",
-        "tests/test_m25_32_media_runtime_activation.py",
         "tests/test_manual_media_tools.py",
+        "tests/test_media_runtime_activation.py",
         "tests/test_perception_host_status.py",
         "tests/test_perception_settings_lifecycle.py"
       ],
@@ -11477,8 +11477,8 @@
         "comfyui_h3_context/core/fidelity_scorecard.py",
         "governance/contracts/fidelity_scorecard_v1.schema.json",
         "governance/contracts/perturbation_evaluation_v1.schema.json",
-        "tests/fixtures/m14_02_perturbation_evaluation.json",
-        "tests/fixtures/m14_08_fidelity_scorecard.json",
+        "tests/fixtures/fidelity_scorecard.json",
+        "tests/fixtures/perturbation_evaluation.json",
         "tests/test_fidelity_scorecard.py",
         "tests/test_perturbation_evaluation.py"
       ],
@@ -11541,10 +11541,10 @@
         "frontend/tests/managedSerialFirstSegmentWorkflow.test.ts",
         "frontend/tests/managedSerialWithheldSuccess.test.ts",
         "frontend/tests/segmentContextPlanning.test.ts",
-        "tests/test_m23_15_sequence_coordinator.py",
-        "tests/test_m23_15_sequence_coordinator_route.py",
-        "tests/test_m23_29_observed_admission.py",
-        "tests/test_managed_artifact_runtime.py"
+        "tests/test_managed_artifact_runtime.py",
+        "tests/test_observed_admission.py",
+        "tests/test_sequence_coordinator.py",
+        "tests/test_sequence_coordinator_route.py"
       ],
       "contract_id": "h3.context.prepared_graph_observation.v4",
       "dialect": "not_applicable",
@@ -11632,13 +11632,13 @@
       "compatibility": "migration_required",
       "consumers": [
         "comfyui_h3_context/adapters/authoring_derivative_source.py",
-        "scripts/m25_16_service_loopback.py",
         "scripts/semantic_parity.py",
-        "tests/fixtures/m23_46_semantic_parity_v1.json",
-        "tests/test_m25_45_lease_cross_boundary.py",
-        "tests/test_m25_74_derivative_retention.py",
-        "tests/test_m25_composition_contract.py",
-        "tests/test_m25_media_source_leases.py"
+        "scripts/service_loopback.py",
+        "tests/fixtures/semantic_parity_v1.json",
+        "tests/test_composition_contract.py",
+        "tests/test_derivative_retention.py",
+        "tests/test_lease_cross_boundary.py",
+        "tests/test_media_source_leases.py"
       ],
       "contract_id": "h3.context.private_source_manifest.v1",
       "dialect": "not_applicable",
@@ -11824,7 +11824,7 @@
         "frontend/src/contracts/productionAuthoringImportCodec.ts",
         "frontend/tests/productionAuthoringImportCodec.test.ts",
         "frontend/tests/support/productionAuthoringImportFixture.ts",
-        "tests/test_m25_29_production_authoring_import.py"
+        "tests/test_production_authoring_import.py"
       ],
       "contract_id": "h3.context.production_authoring_import.request.v1",
       "dialect": "not_applicable",
@@ -11961,7 +11961,7 @@
         "frontend/tests/support/continuationFixtures.ts",
         "frontend/tests/visualReferenceSequence.test.ts",
         "tests/fixtures/managed_t2va_baseline.json",
-        "tests/test_m26_03_prepared_context.py"
+        "tests/test_prepared_context.py"
       ],
       "contract_id": "h3.context.production_canonical_lowering.v1",
       "dialect": "not_applicable",
@@ -12119,10 +12119,10 @@
       "consumers": [
         "frontend/src/contracts/managedQualificationCodec.ts",
         "frontend/src/contracts/productionPlanningCodec.ts",
-        "tests/test_m26_03_planning_service.py",
-        "tests/test_m26_07_storyboard_source_bridge.py",
-        "tests/test_m26_08_reference_bearing_planning.py",
-        "tests/test_reference_subject_route_wire.py"
+        "tests/test_planning_service.py",
+        "tests/test_reference_bearing_planning.py",
+        "tests/test_reference_subject_route_wire.py",
+        "tests/test_storyboard_source_bridge.py"
       ],
       "contract_id": "h3.context.production_planning.action.v1",
       "dialect": "not_applicable",
@@ -12433,44 +12433,44 @@
         "frontend/tests/e2e/journeys/nleServiceLoopback.spec.ts",
         "frontend/tests/productionActions.test.ts",
         "frontend/tests/productionWorkbenchCodec.test.ts",
-        "scripts/m25_16_import_fixture.py",
+        "scripts/import_fixture.py",
         "tests/test_canonical_global_label_binding.py",
         "tests/test_coordinator_artifact_concurrency.py",
+        "tests/test_cross_registry_invariants.py",
         "tests/test_film_download.py",
         "tests/test_frame_sequence_readiness_start.py",
         "tests/test_full_reference_frame_ownership.py",
+        "tests/test_generated_media_derivatives.py",
         "tests/test_import_fixture_media_source.py",
         "tests/test_joined_delivered_geometry.py",
-        "tests/test_m17_14_production_closeout.py",
-        "tests/test_m23_15_sequence_coordinator.py",
-        "tests/test_m23_31_join_invariants.py",
-        "tests/test_m25_29_production_authoring_import.py",
-        "tests/test_m25_35_production_membership.py",
-        "tests/test_m25_40_import_preparation.py",
-        "tests/test_m25_generated_media_derivatives.py",
-        "tests/test_m26_03_planning_atomicity.py",
-        "tests/test_m26_03_planning_service.py",
-        "tests/test_m26_03_prepared_context.py",
-        "tests/test_m26_04_qualification_producer.py",
-        "tests/test_m26_05_public_assembly_requalification.py",
-        "tests/test_m26_07_storyboard_source_bridge.py",
-        "tests/test_m26_08_reference_bearing_planning.py",
         "tests/test_managed_artifact_runtime.py",
         "tests/test_managed_generation_publication_bridge.py",
+        "tests/test_managed_qualification_producer.py",
         "tests/test_managed_sequence_canvas.py",
         "tests/test_managed_sequence_same_plan_regenerate.py",
         "tests/test_media_preview.py",
+        "tests/test_planning_atomicity.py",
         "tests/test_planning_reference_route.py",
+        "tests/test_planning_service.py",
+        "tests/test_prepared_context.py",
         "tests/test_product_shell_node.py",
+        "tests/test_production_acceptance_matrix.py",
+        "tests/test_production_authoring_import.py",
         "tests/test_production_import.py",
+        "tests/test_production_import_preparation.py",
+        "tests/test_production_membership.py",
         "tests/test_production_plan_import_member_rule.py",
         "tests/test_production_workbench.py",
         "tests/test_production_workbench_static.py",
         "tests/test_project_document_service.py",
+        "tests/test_public_assembly_refusals.py",
+        "tests/test_reference_bearing_planning.py",
         "tests/test_retained_asset_restore.py",
         "tests/test_retained_asset_source.py",
         "tests/test_second_run_on_the_same_plan.py",
-        "tests/test_selection_during_managed_sequence.py"
+        "tests/test_selection_during_managed_sequence.py",
+        "tests/test_sequence_coordinator.py",
+        "tests/test_storyboard_source_bridge.py"
       ],
       "contract_id": "h3.context.production_workbench.action.v1",
       "dialect": "not_applicable",
@@ -12499,14 +12499,14 @@
         "frontend/tests/degradedContinuationJoin.test.tsx",
         "frontend/tests/entryWorkspaceLifecycle.test.tsx",
         "frontend/tests/localeCoverageSweep.test.tsx",
-        "frontend/tests/m17_14ProductionCloseout.test.tsx",
-        "frontend/tests/m21_03ProductionLayout.test.tsx",
         "frontend/tests/mediaToolsPlacements.test.tsx",
         "frontend/tests/nleWorkspaceImport.test.ts",
+        "frontend/tests/productionActionProjection.test.tsx",
         "frontend/tests/productionActions.test.ts",
         "frontend/tests/productionAssemblyQualification.test.ts",
         "frontend/tests/productionFilmDownload.test.tsx",
         "frontend/tests/productionGeneration.test.ts",
+        "frontend/tests/productionLayout.test.tsx",
         "frontend/tests/productionProposalDispatcher.test.ts",
         "frontend/tests/productionWorkbench.test.tsx",
         "frontend/tests/productionWorkbenchCodec.test.ts",
@@ -12573,8 +12573,8 @@
         "frontend/tests/fixtures/entryHostModules.ts",
         "frontend/tests/projectRecovery.test.tsx",
         "frontend/tests/projectUnsavedWork.test.ts",
-        "tests/test_m25_32_media_runtime_activation.py",
-        "tests/test_manual_media_tools.py"
+        "tests/test_manual_media_tools.py",
+        "tests/test_media_runtime_activation.py"
       ],
       "contract_id": "h3.context.project_recovery.status.v1",
       "dialect": "not_applicable",
@@ -12655,8 +12655,8 @@
         "frontend/tests/fixtures/assisted_sidebar_wire_cases.json",
         "governance/contracts/prompt_fidelity_v2.schema.json",
         "tests/test_assisted_draft.py",
-        "tests/test_m21_01_prompt_fidelity.py",
-        "tests/test_m24_05_readiness_ownership.py"
+        "tests/test_prompt_fidelity.py",
+        "tests/test_readiness_ownership.py"
       ],
       "contract_id": "h3.context.prompt_fidelity.v2",
       "dialect": "not_applicable",
@@ -12882,16 +12882,16 @@
         "comfyui_h3_context/core/nle_authoring_contract.py",
         "frontend/src/contracts/compositionCodec.ts",
         "frontend/tests/compositionContract.test.ts",
-        "frontend/tests/fixtures/m25_20_primary_without_audio_snapshot.json",
         "frontend/tests/fixtures/packagedTitlePreview.json",
-        "tests/fixtures/m23_46_semantic_parity_v1.json",
-        "tests/fixtures/m25_10_composition_contract_v1.json",
-        "tests/fixtures/m25_16_scene_resolver_parity_v1.json",
-        "tests/fixtures/m25_20_semantic_corpus_base_v1.json",
-        "tests/fixtures/m25_45_semantic_highres_base_v1.json",
-        "tests/fixtures/m25_77_semantic_clip_audio_base_v1.json",
-        "tests/test_m25_77_clip_audio_contract.py",
-        "tests/test_m25_composition_contract.py"
+        "frontend/tests/fixtures/primary_without_audio_snapshot.json",
+        "tests/fixtures/composition_contract_v1.json",
+        "tests/fixtures/scene_resolver_parity_v1.json",
+        "tests/fixtures/semantic_clip_audio_base_v1.json",
+        "tests/fixtures/semantic_corpus_base_v1.json",
+        "tests/fixtures/semantic_highres_base_v1.json",
+        "tests/fixtures/semantic_parity_v1.json",
+        "tests/test_clip_audio_contract.py",
+        "tests/test_composition_contract.py"
       ],
       "contract_id": "h3.context.public_composition_snapshot.v1",
       "dialect": "not_applicable",
@@ -12948,8 +12948,8 @@
         "frontend/tests/visualCompositionSession.test.ts",
         "frontend/tests/visualCompositor.test.ts",
         "frontend/tests/visualResourceRetention.test.ts",
-        "tests/fixtures/m23_46_semantic_parity_v1.json",
-        "tests/fixtures/m25_16_scene_resolver_parity_v1.json"
+        "tests/fixtures/scene_resolver_parity_v1.json",
+        "tests/fixtures/semantic_parity_v1.json"
       ],
       "contract_id": "h3.context.resolved_scene.v1",
       "dialect": "not_applicable",
@@ -13031,8 +13031,8 @@
         "comfyui_h3_context/adapters/workspace_state_service.py",
         "frontend/src/contracts/retainedAssetsCodec.ts",
         "frontend/tests/retainedAssetFixtures.ts",
-        "tests/test_m25_32_media_runtime_activation.py",
-        "tests/test_manual_media_tools.py"
+        "tests/test_manual_media_tools.py",
+        "tests/test_media_runtime_activation.py"
       ],
       "contract_id": "h3.context.retained_assets_status.v1",
       "dialect": "not_applicable",
@@ -13670,14 +13670,14 @@
         "tests/test_comfyui_assisted_draft.py",
         "tests/test_full_reference_frame_ownership.py",
         "tests/test_instruction_refinement.py",
-        "tests/test_m26_03_planning_atomicity.py",
-        "tests/test_m26_03_planning_source.py",
-        "tests/test_m26_03_prepared_context.py",
-        "tests/test_m26_07_storyboard_source_bridge.py",
+        "tests/test_planning_atomicity.py",
+        "tests/test_planning_source.py",
+        "tests/test_prepared_context.py",
         "tests/test_semantic_proposal_review.py",
         "tests/test_sidebar_workspace.py",
         "tests/test_sidebar_workspace_adapter.py",
         "tests/test_sidebar_workspace_static.py",
+        "tests/test_storyboard_source_bridge.py",
         "tests/test_workspace_route_workers.py"
       ],
       "contract_id": "h3.context.sidebar.action.v2",
@@ -13878,7 +13878,7 @@
       "boundary": "process_local",
       "compatibility": "old_readers_unaffected",
       "consumers": [
-        "tests/test_m25_timeline_history.py"
+        "tests/test_timeline_history.py"
       ],
       "contract_id": "h3.context.timeline_history_cursor.v1",
       "dialect": "not_applicable",
@@ -13907,7 +13907,7 @@
         "frontend/tests/authoringWorkbenchCodec.test.ts",
         "frontend/tests/nleWorkspaceMonitor.test.tsx",
         "frontend/tests/support/nleWorkspaceFixture.ts",
-        "scripts/m25_16_timeline_fixture.py",
+        "scripts/timeline_fixture.py",
         "tests/test_authoring_workspace.py",
         "tests/test_nle_timeline_fixture.py"
       ],
@@ -13939,7 +13939,7 @@
         "frontend/tests/authoringWorkbenchCodec.test.ts",
         "frontend/tests/nleWorkspaceTrim.test.tsx",
         "tests/test_authoring_workspace.py",
-        "tests/test_m25_timeline_history.py"
+        "tests/test_timeline_history.py"
       ],
       "contract_id": "h3.context.timeline_receipt.v1",
       "dialect": "not_applicable",
@@ -13969,13 +13969,13 @@
         "scripts/nle_semantic_import_scenario.py",
         "scripts/render_qualification/command_qualification.py",
         "tests/test_authoring_workspace.py",
-        "tests/test_m25_20_conformance_cases.py",
-        "tests/test_m25_29_production_authoring_import.py",
-        "tests/test_m25_77_clip_audio_command.py",
-        "tests/test_m25_77_clip_audio_edits.py",
-        "tests/test_m25_source_time_history.py",
-        "tests/test_m25_timeline_history.py",
-        "tests/test_m25_timeline_history_v2.py"
+        "tests/test_clip_audio_command.py",
+        "tests/test_clip_audio_edits.py",
+        "tests/test_conformance_cases.py",
+        "tests/test_production_authoring_import.py",
+        "tests/test_source_time_history.py",
+        "tests/test_timeline_history.py",
+        "tests/test_timeline_history_v2.py"
       ],
       "contract_id": "h3.context.timeline_transaction.v1",
       "dialect": "not_applicable",
@@ -14246,8 +14246,8 @@
         "comfyui_h3_context/adapters/retained_asset_service.py",
         "frontend/src/contracts/workspaceStateCodec.ts",
         "tests/fixtures/workspace_state_v1.json",
-        "tests/test_m25_32_media_runtime_activation.py",
-        "tests/test_manual_media_tools.py"
+        "tests/test_manual_media_tools.py",
+        "tests/test_media_runtime_activation.py"
       ],
       "contract_id": "h3.context.workspace_state_status.v1",
       "dialect": "not_applicable",
@@ -14272,7 +14272,7 @@
       "compatibility": "old_readers_unaffected",
       "consumers": [
         "governance/contracts/cross_reference_graph_v1.schema.json",
-        "tests/fixtures/m6_cross_reference_graph.json",
+        "tests/fixtures/cross_reference_graph.json",
         "tests/test_cross_reference_graph.py"
       ],
       "contract_id": "h3.cross_reference.graph.v1",
@@ -14296,7 +14296,7 @@
       "compatibility": "old_readers_unaffected",
       "consumers": [
         "governance/contracts/directive_authority_engine_v1.schema.json",
-        "tests/fixtures/m13_04_directive_authority_engine.json",
+        "tests/fixtures/directive_authority_engine.json",
         "tests/test_directive_authority_engine.py"
       ],
       "contract_id": "h3.directive_authority_engine.v1",
@@ -14411,7 +14411,7 @@
       "compatibility": "old_readers_unaffected",
       "consumers": [
         "governance/contracts/feasible_av_timeline_planner_v1.schema.json",
-        "tests/fixtures/m13_06_feasible_av_timeline.json",
+        "tests/fixtures/feasible_av_timeline.json",
         "tests/test_feasible_av_timeline_planner.py"
       ],
       "contract_id": "h3.feasible_av_timeline_planner.v1",
@@ -14435,7 +14435,7 @@
       "compatibility": "old_readers_unaffected",
       "consumers": [
         "governance/contracts/fidelity_scorecard_v1.schema.json",
-        "tests/fixtures/m14_08_fidelity_scorecard.json",
+        "tests/fixtures/fidelity_scorecard.json",
         "tests/test_fidelity_scorecard.py"
       ],
       "contract_id": "h3.fidelity_scorecard.v1",
@@ -14461,8 +14461,8 @@
         "comfyui_h3_context/core/fidelity_scorecard.py",
         "governance/contracts/fidelity_scorecard_v1.schema.json",
         "governance/contracts/fixed_h3_generation_v1.schema.json",
-        "tests/fixtures/m14_05_fixed_h3_generation.json",
-        "tests/fixtures/m14_08_fidelity_scorecard.json",
+        "tests/fixtures/fidelity_scorecard.json",
+        "tests/fixtures/fixed_h3_generation.json",
         "tests/test_fixed_h3_generation.py"
       ],
       "contract_id": "h3.fixed_generation.terminal.v1",
@@ -14486,7 +14486,7 @@
       "compatibility": "old_readers_unaffected",
       "consumers": [
         "governance/contracts/full_reference_evaluation_v1.schema.json",
-        "tests/fixtures/m6_full_reference_evaluation_corpus.json",
+        "tests/fixtures/full_reference_evaluation_corpus.json",
         "tests/test_full_reference_evaluation.py"
       ],
       "contract_id": "h3.full_reference.evaluation.v1",
@@ -14510,7 +14510,7 @@
       "compatibility": "old_readers_unaffected",
       "consumers": [
         "governance/contracts/full_reference_timeline_v1.schema.json",
-        "tests/fixtures/m6_full_reference_timeline.json",
+        "tests/fixtures/full_reference_timeline.json",
         "tests/test_full_reference_evaluation.py",
         "tests/test_full_reference_timeline.py",
         "tests/test_resource_scheduling.py"
@@ -14536,7 +14536,7 @@
       "compatibility": "old_readers_unaffected",
       "consumers": [
         "governance/contracts/hierarchical_evidence_reduction_v1.schema.json",
-        "tests/fixtures/m13_07_hierarchical_evidence_reduction.json",
+        "tests/fixtures/hierarchical_evidence_reduction.json",
         "tests/test_hierarchical_evidence_reduction.py"
       ],
       "contract_id": "h3.hierarchical_evidence_reduction.v1",
@@ -14583,7 +14583,7 @@
       "compatibility": "old_readers_unaffected",
       "consumers": [
         "governance/contracts/human_review_v1.schema.json",
-        "tests/fixtures/m14_06_human_review.json",
+        "tests/fixtures/human_review.json",
         "tests/test_human_review.py"
       ],
       "contract_id": "h3.human_review.protocol.v1",
@@ -14607,7 +14607,7 @@
       "compatibility": "old_readers_unaffected",
       "consumers": [
         "governance/contracts/human_review_v1.schema.json",
-        "tests/fixtures/m14_06_human_review.json",
+        "tests/fixtures/human_review.json",
         "tests/test_human_review.py"
       ],
       "contract_id": "h3.human_review.rubric.v1",
@@ -14633,8 +14633,8 @@
         "comfyui_h3_context/core/fidelity_scorecard.py",
         "governance/contracts/fidelity_scorecard_v1.schema.json",
         "governance/contracts/human_review_v1.schema.json",
-        "tests/fixtures/m14_06_human_review.json",
-        "tests/fixtures/m14_08_fidelity_scorecard.json",
+        "tests/fixtures/fidelity_scorecard.json",
+        "tests/fixtures/human_review.json",
         "tests/test_human_review.py"
       ],
       "contract_id": "h3.human_review.terminal.v1",
@@ -14659,7 +14659,7 @@
       "consumers": [
         "comfyui_h3_context/core/__init__.py",
         "governance/contracts/image_observation_v1.schema.json",
-        "scripts/m10_08_runtime_fixture.py",
+        "scripts/runtime_fixture.py",
         "tests/test_base_planning.py",
         "tests/test_image_observation.py"
       ],
@@ -14710,7 +14710,7 @@
         "comfyui_h3_context/core/fidelity_scorecard.py",
         "governance/contracts/fidelity_scorecard_v1.schema.json",
         "governance/contracts/local_qualification_v1.schema.json",
-        "tests/fixtures/m14_08_fidelity_scorecard.json"
+        "tests/fixtures/fidelity_scorecard.json"
       ],
       "contract_id": "h3.local.qualification.v1",
       "dialect": "not_applicable",
@@ -14733,7 +14733,7 @@
       "compatibility": "old_readers_unaffected",
       "consumers": [
         "governance/contracts/media_admission_v1.schema.json",
-        "scripts/m10_02_media_fixture.py",
+        "scripts/media_fixture.py",
         "tests/test_media_admission.py"
       ],
       "contract_id": "h3.media.admission.v1",
@@ -14964,7 +14964,7 @@
       "compatibility": "migration_required",
       "consumers": [
         "governance/contracts/native_mode_matrix_v1.schema.json",
-        "tests/fixtures/m15_05_native_mode_matrix.json",
+        "tests/fixtures/native_mode_matrix.json",
         "tests/test_native_mode_matrix.py"
       ],
       "contract_id": "h3.native_mode_matrix.v1",
@@ -15097,7 +15097,7 @@
       "boundary": "untrusted_input",
       "compatibility": "old_readers_unaffected",
       "consumers": [
-        "scripts/m11_03_exact_ocr_fixture.py"
+        "scripts/exact_ocr_fixture.py"
       ],
       "contract_id": "h3.ocr.observation.output.v1",
       "dialect": "not_applicable",
@@ -15268,7 +15268,7 @@
         "comfyui_h3_context/core/semantic_graph_model.py",
         "comfyui_h3_context/core/semantic_graph_wire.py",
         "governance/contracts/semantic_graph_comparator_v1.schema.json",
-        "tests/test_m24_05_official_grammar.py"
+        "tests/test_official_grammar.py"
       ],
       "contract_id": "h3.prompt.semantic_graph.v1",
       "dialect": "not_applicable",
@@ -15294,8 +15294,8 @@
         "comfyui_h3_context/core/semantic_graph_model.py",
         "comfyui_h3_context/core/semantic_graph_wire.py",
         "governance/contracts/semantic_prompt_graph_v2.schema.json",
-        "tests/test_m24_05_authority_migration.py",
-        "tests/test_m24_05_official_grammar.py",
+        "tests/test_official_grammar.py",
+        "tests/test_prompt_authority_migration.py",
         "tests/test_semantic_graph_comparator.py"
       ],
       "contract_id": "h3.prompt.semantic_graph.v2",
@@ -15370,15 +15370,14 @@
         "frontend/tests/providerSettings.test.tsx",
         "governance/contracts/prompt_model_profiles_v2.json",
         "governance/contracts/prompt_model_profiles_v4.json",
-        "scripts/m22_14_remote_qualification.py",
-        "scripts/m22_15_anthropic_qualification.py",
+        "scripts/anthropic_qualification.py",
         "scripts/prompt_model_qualification.py",
+        "scripts/remote_qualification.py",
         "tests/test_assisted_authoring_closeout.py",
         "tests/test_comfyui_assisted_draft.py",
         "tests/test_instruction_refinement.py",
         "tests/test_local_prompt_model_wait.py",
-        "tests/test_m22_13_local_qualification.py",
-        "tests/test_m22_14_remote_provider_activation.py",
+        "tests/test_local_provider_qualification.py",
         "tests/test_prompt_model_dialects.py",
         "tests/test_prompt_model_provider.py",
         "tests/test_prompt_model_session.py",
@@ -15386,6 +15385,7 @@
         "tests/test_provider_readiness.py",
         "tests/test_provider_session_authority.py",
         "tests/test_provider_settings.py",
+        "tests/test_remote_provider_activation.py",
         "tests/test_think_when_declared.py"
       ],
       "contract_id": "h3.prompt_model.draft_json.v1",
@@ -15503,7 +15503,7 @@
       "compatibility": "old_readers_unaffected",
       "consumers": [
         "comfyui_h3_context/contracts/prompt_model_profiles_v5.json",
-        "tests/test_m22_15_anthropic_provider.py",
+        "tests/test_anthropic_provider.py",
         "tests/test_prompt_model_provider.py",
         "tests/test_remote_qualification_evidence.py"
       ],
@@ -15573,7 +15573,7 @@
       "compatibility": "migration_required",
       "consumers": [
         "scripts/reconstruction_baseline.py",
-        "tests/fixtures/m9_07_baseline_envelope.json",
+        "tests/fixtures/baseline_envelope.json",
         "tests/test_reconstruction_baseline.py"
       ],
       "contract_id": "h3.reconstruction.baseline.v1",
@@ -15620,7 +15620,7 @@
       "consumers": [
         "governance/contracts/reference_directives_v2.schema.json",
         "tests/test_directive_semantics.py",
-        "tests/test_m24_05_scoped_intent.py"
+        "tests/test_prompt_scoped_intent.py"
       ],
       "contract_id": "h3.reference.directives.v2",
       "dialect": "not_applicable",
@@ -15708,9 +15708,9 @@
       "boundary": "untrusted_input",
       "compatibility": "old_readers_unaffected",
       "consumers": [
-        "scripts/m22_14_remote_qualification.py",
-        "scripts/m22_15_anthropic_qualification.py",
-        "tests/test_m22_18_reachability_basis.py",
+        "scripts/anthropic_qualification.py",
+        "scripts/remote_qualification.py",
+        "tests/test_provider_reachability_basis.py",
         "tests/test_remote_qualification_evidence.py"
       ],
       "contract_id": "h3.remote.prompt_model.qualification.v1",
@@ -15733,9 +15733,9 @@
       "boundary": "untrusted_input",
       "compatibility": "old_readers_unaffected",
       "consumers": [
-        "scripts/m22_14_remote_qualification.py",
-        "scripts/m22_15_anthropic_qualification.py",
-        "tests/test_m22_18_reachability_basis.py",
+        "scripts/anthropic_qualification.py",
+        "scripts/remote_qualification.py",
+        "tests/test_provider_reachability_basis.py",
         "tests/test_remote_qualification_evidence.py"
       ],
       "contract_id": "h3.remote.prompt_model.qualification_receipt.v1",
@@ -15760,7 +15760,7 @@
       "consumers": [
         "comfyui_h3_context/core/__init__.py",
         "governance/contracts/resource_runtime_v1.schema.json",
-        "tests/fixtures/m6_resource_runtime.json",
+        "tests/fixtures/full_reference_resource_runtime.json",
         "tests/test_resource_scheduling.py"
       ],
       "contract_id": "h3.resource.runtime.v1",
@@ -15880,7 +15880,7 @@
         "comfyui_h3_context/core/semantic_graph_wire.py",
         "governance/contracts/fidelity_scorecard_v1.schema.json",
         "governance/contracts/semantic_graph_comparator_v1.schema.json",
-        "tests/fixtures/m14_08_fidelity_scorecard.json",
+        "tests/fixtures/fidelity_scorecard.json",
         "tests/test_fidelity_scorecard.py"
       ],
       "contract_id": "h3.semantic_graph_comparator.evaluation.v1",
@@ -15904,7 +15904,7 @@
       "compatibility": "migration_required",
       "consumers": [
         "governance/contracts/source_drift_checkpoint_v2.schema.json",
-        "tests/fixtures/m22_10_source_drift_checkpoint.json",
+        "tests/fixtures/provider_source_drift_checkpoint.json",
         "tests/test_source_drift_checkpoint.py"
       ],
       "contract_id": "h3.source_drift_checkpoint.v2",
@@ -15974,8 +15974,8 @@
         "comfyui_h3_context/core/fidelity_scorecard.py",
         "governance/contracts/fidelity_scorecard_v1.schema.json",
         "governance/contracts/training_authorization_v1.schema.json",
-        "tests/fixtures/m14_07_training_authorization.json",
-        "tests/fixtures/m14_08_fidelity_scorecard.json",
+        "tests/fixtures/fidelity_scorecard.json",
+        "tests/fixtures/training_authorization.json",
         "tests/test_training_authorization.py"
       ],
       "contract_id": "h3.training_authorization.terminal.v1",
@@ -16050,9 +16050,9 @@
       "consumers": [
         "comfyui_h3_context/adapters/video_decode.py",
         "governance/contracts/video_decode_v1.schema.json",
-        "scripts/m11_04_video_decode_fixture.py",
-        "tests/test_m21_02_vlm_binding_contact_sheet.py",
-        "tests/test_video_decode.py"
+        "scripts/video_decode_fixture.py",
+        "tests/test_video_decode.py",
+        "tests/test_vlm_binding_contact_sheet.py"
       ],
       "contract_id": "h3.video.decode.v1",
       "dialect": "not_applicable",
@@ -16194,7 +16194,7 @@
       "consumers": [
         "comfyui_h3_context/adapters/perception_tracking.py",
         "governance/contracts/perception_tracking_v1.schema.json",
-        "scripts/m11_05_detection_tracking_fixture.py"
+        "scripts/detection_tracking_fixture.py"
       ],
       "contract_id": "h3.visual.perception_tracking.v1",
       "dialect": "not_applicable",
@@ -16264,7 +16264,7 @@
       "consumers": [
         "comfyui_h3_context/adapters/temporal_visual_analysis.py",
         "governance/contracts/temporal_visual_analysis_v1.schema.json",
-        "scripts/m11_06_action_state_motion_fixture.py"
+        "scripts/action_state_motion_fixture.py"
       ],
       "contract_id": "h3.visual.temporal_analysis.v1",
       "dialect": "not_applicable",
@@ -16289,9 +16289,9 @@
       "compatibility": "old_readers_unaffected",
       "consumers": [
         "comfyui_h3_context/core/__init__.py",
-        "scripts/m11_02_native_vlm_fixture.py",
-        "tests/test_m21_02_vlm_binding_contact_sheet.py",
-        "tests/test_native_vlm_observation.py"
+        "scripts/native_vlm_fixture.py",
+        "tests/test_native_vlm_observation.py",
+        "tests/test_vlm_binding_contact_sheet.py"
       ],
       "contract_id": "h3.vlm.observation.output.v1",
       "dialect": "not_applicable",
@@ -16414,7 +16414,7 @@
       "consumers": [
         "comfyui_h3_context/core/public_manifest.py",
         "governance/contracts/workflow_surface_matrix_v1.json",
-        "scripts/m3_08_host_e2e.py",
+        "scripts/host_e2e.py",
         "tests/test_local_reconstruction.py",
         "tests/test_supported_host_e2e.py"
       ],
@@ -16442,7 +16442,7 @@
       "consumers": [
         "comfyui_h3_context/core/public_manifest.py",
         "governance/contracts/workflow_surface_matrix_v1.json",
-        "scripts/m3_08_host_e2e.py",
+        "scripts/host_e2e.py",
         "tests/test_perception_producer_nodes.py",
         "tests/test_supported_host_e2e.py"
       ],
@@ -16572,7 +16572,7 @@
       "consumers": [
         "comfyui_h3_context/core/public_manifest.py",
         "governance/contracts/workflow_surface_matrix_v1.json",
-        "scripts/m3_08_host_e2e.py",
+        "scripts/host_e2e.py",
         "tests/test_downstream_producer_nodes.py",
         "tests/test_supported_host_e2e.py"
       ],
@@ -16614,7 +16614,7 @@
         "frontend/tests/e2e/journeys/host/referenceFilm.spec.ts",
         "frontend/tests/e2e/journeys/host/sidebarResizeHost.spec.ts",
         "governance/contracts/workflow_surface_matrix_v1.json",
-        "scripts/m3_08_host_e2e.py",
+        "scripts/host_e2e.py",
         "scripts/release_matrix.py",
         "tests/test_native_mode_qualification.py",
         "tests/test_workflow_migration.py"
@@ -16644,11 +16644,11 @@
         "comfyui_h3_context/core/public_manifest.py",
         "frontend/tests/e2e/journeys/host/referenceExecution.spec.ts",
         "governance/contracts/workflow_surface_matrix_v1.json",
-        "scripts/m3_08_host_e2e.py",
+        "scripts/host_e2e.py",
         "scripts/release_matrix.py",
         "scripts/supplied_host_lane.py",
-        "tests/test_m25_54_supplied_host_lane.py",
         "tests/test_native_mode_qualification.py",
+        "tests/test_supplied_host_lane.py",
         "tests/test_supported_host_e2e.py",
         "tests/test_workflow_fixtures.py",
         "tests/test_workflow_migration.py"
@@ -16680,7 +16680,7 @@
         "comfyui_h3_context/core/workflow_migration_subgraph.py",
         "comfyui_h3_context/core/workflow_migration_subgraph_shape.py",
         "governance/contracts/workflow_surface_matrix_v1.json",
-        "scripts/m3_08_host_e2e.py",
+        "scripts/host_e2e.py",
         "scripts/release_matrix.py",
         "subgraphs/H3 Context Assistant - Base.json",
         "tests/test_base_assistant_subgraph.py",
@@ -16716,12 +16716,12 @@
         "comfyui_h3_context/core/workflow_migration_subgraph_shape.py",
         "frontend/tests/e2e/journeys/host/referenceExecution.spec.ts",
         "governance/contracts/workflow_surface_matrix_v1.json",
-        "scripts/m3_08_host_e2e.py",
+        "scripts/host_e2e.py",
         "scripts/release_matrix.py",
         "scripts/supplied_host_lane.py",
         "subgraphs/H3 Context Assistant - Reference.json",
-        "tests/test_m25_54_supplied_host_lane.py",
         "tests/test_reference_assistant_subgraph.py",
+        "tests/test_supplied_host_lane.py",
         "tests/test_workflow_fixtures.py",
         "tests/test_workflow_migration.py"
       ],
@@ -16750,8 +16750,8 @@
         "comfyui_h3_context/core/public_manifest.py",
         "comfyui_h3_context/core/workflow_migration_expectations.py",
         "governance/contracts/workflow_surface_matrix_v1.json",
-        "scripts/m10_08_runtime_fixture.py",
-        "scripts/m3_08_host_e2e.py",
+        "scripts/host_e2e.py",
+        "scripts/runtime_fixture.py",
         "tests/test_graph_binding.py",
         "tests/test_product_completeness.py",
         "tests/test_runtime_foundation_fixture.py",
@@ -16786,14 +16786,14 @@
         "comfyui_h3_context/core/workflow_migration_expectations.py",
         "frontend/tests/e2e/journeys/host/referenceExecution.spec.ts",
         "governance/contracts/workflow_surface_matrix_v1.json",
-        "scripts/m10_08_runtime_fixture.py",
-        "scripts/m3_08_host_e2e.py",
+        "scripts/host_e2e.py",
+        "scripts/runtime_fixture.py",
         "scripts/supplied_host_lane.py",
         "subgraphs/H3 Context Assistant - Reference.json",
         "tests/test_graph_binding.py",
-        "tests/test_m25_54_supplied_host_lane.py",
         "tests/test_reference_assistant_subgraph.py",
         "tests/test_runtime_foundation_fixture.py",
+        "tests/test_supplied_host_lane.py",
         "tests/test_supported_host_e2e.py",
         "tests/test_workflow_fixtures.py",
         "workflows/m15_03_product_shell_reference.json",
@@ -16825,13 +16825,13 @@
         "comfyui_h3_context/core/workflow_migration_expectations.py",
         "frontend/tests/e2e/journeys/host/referenceExecution.spec.ts",
         "governance/contracts/workflow_surface_matrix_v1.json",
-        "scripts/m3_08_host_e2e.py",
+        "scripts/host_e2e.py",
         "scripts/supplied_host_lane.py",
         "subgraphs/H3 Context Assistant - Reference.json",
         "tests/test_full_reference_integration.py",
         "tests/test_graph_binding.py",
-        "tests/test_m25_54_supplied_host_lane.py",
         "tests/test_reference_assistant_subgraph.py",
+        "tests/test_supplied_host_lane.py",
         "tests/test_supported_host_e2e.py",
         "tests/test_workflow_fixtures.py"
       ],
@@ -16859,7 +16859,7 @@
       "consumers": [
         "comfyui_h3_context/core/public_manifest.py",
         "governance/contracts/workflow_surface_matrix_v1.json",
-        "scripts/m3_08_host_e2e.py",
+        "scripts/host_e2e.py",
         "tests/test_audit_override.py",
         "tests/test_supported_host_e2e.py",
         "tests/test_workflow_fixtures.py"
@@ -16888,7 +16888,7 @@
       "consumers": [
         "comfyui_h3_context/core/public_manifest.py",
         "governance/contracts/workflow_surface_matrix_v1.json",
-        "scripts/m3_08_host_e2e.py",
+        "scripts/host_e2e.py",
         "tests/test_provider_transparency.py",
         "tests/test_supported_host_e2e.py",
         "tests/test_workflow_fixtures.py"
@@ -16917,7 +16917,7 @@
       "consumers": [
         "comfyui_h3_context/core/public_manifest.py",
         "governance/contracts/workflow_surface_matrix_v1.json",
-        "scripts/m3_08_host_e2e.py",
+        "scripts/host_e2e.py",
         "tests/test_supported_host_e2e.py",
         "tests/test_workflow_fixtures.py"
       ],
@@ -16936,6 +16936,6 @@
       "reachability_source": "none"
     }
   ],
-  "fingerprint": "sha256:163bd2055a41f45a206e0f10ed02385b3fc99e216f631deb54c07395a4c62557",
+  "fingerprint": "sha256:b6747b3f1b9908e5c1d71df2b6cc9f6364dd6e3fde6a808dd407de5dbf2d91ff",
   "schema": "h3-context-contract-inventory/1"
 }

@@ -1189,7 +1189,7 @@ _AGGREGATE_ENDED = frozenset(
 #: step. CRITICAL: `OUTPUT_VERIFICATION_FAILED` belongs here. It has no trigger of its own -- the
 #: run has not ended -- but omitting it from *both* places left the aggregate saying `submitted`
 #: while the coordinator said verification had failed, which made the `output_verification_failed`
-#: row of `tests/test__coordinator_projection.py::_CONSISTENT` false. Nothing caught it,
+#: row of `tests/test_coordinator_projection.py::_CONSISTENT` false. Nothing caught it,
 #: because that row was the one the projection tests never drove.
 #: The job states in which the host may still be executing the prompt, and therefore the states a
 #: cancel must answer with `unknown_ownership` rather than `cancelled`. CRITICAL: this is the only
@@ -1198,11 +1198,11 @@ _AGGREGATE_ENDED = frozenset(
 #: It is deliberately *not* claimed to be the same object as
 #: `core.managed_run.HOST_MAY_HOLD_THE_PROMPT`, and an earlier comment here said so wrongly. The two
 #: answer one question over two vocabularies related many-to-many by
-#: `tests/test__coordinator_projection.py::_CONSISTENT`, and no choice of either set makes
+#: `tests/test_coordinator_projection.py::_CONSISTENT`, and no choice of either set makes
 #: them agree row for row: job `running` also covers aggregate `artifact_recorded`, while job
 #: `output_verification_failed` covers `running` and `artifact_recorded` yet is not a state in which
 #: the host may still hold the prompt -- verification failing proves it already ran. What is true,
-#: and what `tests/test__cancel_predicate.py` pins, is the one-way implication: every
+#: and what `tests/test_managed_cancel_predicate.py` pins, is the one-way implication: every
 #: aggregate state consistent with a job state in this set is in `HOST_MAY_HOLD_THE_PROMPT`.
 HOST_MAY_HOLD_JOB_STATES = frozenset(
     {
@@ -1376,7 +1376,7 @@ class SequenceCoordinatorRegistry:
         self,
         transition: Callable[[str, float], None],
     ) -> None:
-        """Bind the one parent-first M26 expiry owner during composition."""
+        """Bind the one parent-first expiry owner during composition."""
 
         if not callable(transition):
             raise ValueError("managed sequence lease transition is invalid")
@@ -1526,7 +1526,7 @@ class SequenceCoordinatorRegistry:
                 lease_confirmed_at = managed_resource.lease_confirmed_at
                 if now > deadline and (lease_confirmed_at is None or now > lease_confirmed_at):
                     managed_resource.expiry_pending = True
-                # CRITICAL: M26 expiry is parent -> coordinator -> Production -> ManagedRun. This
+                # CRITICAL: expiry is parent -> coordinator -> Production -> ManagedRun. This
                 # row and its protected aggregate remain addressable until that owner completes;
                 # legacy TTL pruning here would delete the child before ownership is recorded.
                 continue
@@ -1573,7 +1573,7 @@ class SequenceCoordinatorRegistry:
         return rows, retained_bytes
 
     def _held_managed_run_slots(self) -> int:
-        """Count unbound M26 child slots against the coordinator's shared run bound."""
+        """Count unbound child slots against the coordinator's shared run bound."""
 
         return sum(
             1
@@ -2596,7 +2596,7 @@ class SequenceCoordinatorRegistry:
 
         CRITICAL: this is called from `_publish`, which is the coordinator's only state mutation
         point, so a new handler cannot forget to mirror. The aggregate is a second record of the
-        same run, which is only safe because `test__coordinator_projection.py` asserts the two
+        same run, which is only safe because `test_coordinator_projection.py` asserts the two
         never disagree; if that check is ever removed, this becomes exactly the divergent-authority
         defect exists to remove.
 
@@ -2844,7 +2844,7 @@ class SequenceCoordinatorRegistry:
         # the two joins it has already made are recorded with the authoritative values `_prepare`
         # holds. The context and production facts predate the run handle, so recording them later
         # would mean reconstructing them from a second source -- which is the class of defect
-        #  was.
+        # this stage was.
         self._managed.create(run_handle)
         self._managed.advance(
             run_handle, ManagedRunTrigger.STAGE_CONTEXT, context_revision=workspace.revision

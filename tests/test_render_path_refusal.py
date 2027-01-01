@@ -7,8 +7,8 @@ from pathlib import Path
 from typing import Any, cast
 
 import pytest
-from test_m25_authoring_output_service import subject as subject
-from test_m25_render_job_leases import image_bound as image_bound
+from test_authoring_output_service import subject as subject
+from test_render_job_leases import image_bound as image_bound
 from test_render_native_path_operands import root_at
 
 from comfyui_h3_context.adapters import authoring_render_service as services

@@ -45,7 +45,7 @@ function subject(disabled = false) {
   return { view, preview, commit, begin };
 }
 
-describe("M25-51 on-monitor transform overlay", () => {
+describe("on-monitor transform overlay", () => {
   it("renders one move surface, eight scale handles and one rotate handle", () => {
     const { view } = subject();
     expect(

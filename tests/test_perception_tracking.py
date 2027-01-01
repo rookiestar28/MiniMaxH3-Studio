@@ -21,7 +21,7 @@ from comfyui_h3_context.core import (
     build_tracking_abstention,
 )
 from comfyui_h3_context.core.errors import PerceptionTrackingError
-from scripts.m11_05_detection_tracking_fixture import _document, _request, run
+from scripts.detection_tracking_fixture import _document, _request, run
 
 ROOT = Path(__file__).resolve().parents[1]
 

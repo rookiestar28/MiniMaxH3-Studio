@@ -10,7 +10,7 @@ make that split worth having, and neither is self-enforcing:
 
 `scripts/governance/architecture_inventory.py` reports cycles across the whole package, which
 catches the worst case after the fact, but nothing asserted the intended direction of a particular
-cohort or the privacy of its layers. 's review found exactly this gap on the TypeScript side;
+cohort or the privacy of its layers. the review found exactly this gap on the TypeScript side;
 `tests/test_frontend_host_layering.py` is this module's counterpart there.
 
 Imports are read with `ast`, so the edges are exact rather than inferred from name occurrences.

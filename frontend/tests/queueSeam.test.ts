@@ -16,7 +16,7 @@ import {
   type QueuePromptEnvelopeFixture,
 } from "./support/queuePromptTestDouble";
 
-describe("M23-20 queue response contract", () => {
+describe("queue response contract", () => {
   it("copies one complete accepted response into a frozen redacted receipt", () => {
     const response = acceptedQueueResponse(7, {
       "private-node-id": {
@@ -199,7 +199,7 @@ describe("M23-20 queue response contract", () => {
   });
 });
 
-describe("M23-20 queue handoff and seam observation", () => {
+describe("queue handoff and seam observation", () => {
   it.each(["mutate", "clone"] as const)(
     "isolates repository state from a %s-and-forward wrapper",
     async (mode) => {

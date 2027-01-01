@@ -15,12 +15,12 @@ from comfyui_h3_context.core import native_mode_matrix as api
 
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = ROOT / "governance" / "contracts" / "native_mode_matrix_v1.schema.json"
-FIXTURE = ROOT / "tests" / "fixtures" / "m15_05_native_mode_matrix.json"
+FIXTURE = ROOT / "tests" / "fixtures" / "native_mode_matrix.json"
 
 
 def test_native_mode_matrix_contract_module_exists() -> None:
     spec = importlib.util.find_spec("comfyui_h3_context.core.native_mode_matrix")
-    assert spec is not None, "M15-05 native mode matrix contract is not implemented"
+    assert spec is not None, "native mode matrix contract is not implemented"
 
 
 def test_native_mode_matrix_api_is_explicit() -> None:

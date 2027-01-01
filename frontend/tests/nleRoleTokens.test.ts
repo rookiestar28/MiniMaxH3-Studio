@@ -147,7 +147,7 @@ const PAIRS = [
   ["--h3-nle-text-clip", "--h3-nle-track-band", 3, "text clip edge"],
 ] as const;
 
-describe("M25-61 NLE role tokens", () => {
+describe("NLE role tokens", () => {
   it("declares every role token as an alias of tokens.css, never a new literal", () => {
     const declared = [
       ...backdropBlock.matchAll(/(--h3-nle-[a-z-]+):\s*([^;]+);/g),
@@ -162,7 +162,7 @@ describe("M25-61 NLE role tokens", () => {
     }
   });
 
-  // The editor's text surfaces ( C2). The dialog's backing is `--h3-surface-1`, and its
+  // The editor's text surfaces (C2). The dialog's backing is `--h3-surface-1`, and its
   // panels are that surface at the panel alpha over it, so each pair is measured on the opaque
   // surface it lands on.
   it.each(PALETTES)(
@@ -178,7 +178,7 @@ describe("M25-61 NLE role tokens", () => {
           worstContrast(token(block, foreground), token(block, surface)),
           `${what}: ${foreground} on ${surface}`,
         ).toBeGreaterThanOrEqual(4.5);
-      // A slot card must read as a card on the panel: one fill step from it ( review F1).
+      // A slot card must read as a card on the panel: one fill step from it (review F1).
       const panel = token(block, "--h3-surface-1").rgb;
       const fill =
         /\.h3c \.h3-nle-slots li\.h3-seg-card \{\s*background: var\((--h3-[a-z0-9-]+)\);/.exec(
@@ -216,7 +216,7 @@ describe("M25-61 NLE role tokens", () => {
   );
 
   // tokens.css restates the editor's chip rules under `.h3c`, which outranks the editor sheet, so
-  // the page draws tokens.css's share. A share changed in one sheet only does nothing ( H6:
+  // the page draws tokens.css's share. A share changed in one sheet only does nothing (H6:
   // the danger chip still read 4.46:1 on the page after the editor sheet alone went to 14 %).
   it("draws every state chip at the same share in both sheets", () => {
     const share = (sheet: string, selector: string, tone: string) =>

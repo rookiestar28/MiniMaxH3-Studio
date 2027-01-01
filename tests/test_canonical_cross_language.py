@@ -34,7 +34,7 @@ FIXTURE = REPO_ROOT / "tests" / "fixtures" / "canonical_cross_language_vectors.j
 
 
 def _load_generator() -> Any:
-    name = "m18_02_cross_language_vector_generator"
+    name = "cross_language_vector_generator"
     spec = importlib.util.spec_from_file_location(
         name, REPO_ROOT / "scripts" / "canonical_cross_language_vectors.py"
     )

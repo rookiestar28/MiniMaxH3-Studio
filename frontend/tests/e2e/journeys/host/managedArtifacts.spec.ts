@@ -32,19 +32,19 @@ import { CANDIDATE_BACKEND_HOST_ROOT_ENV, CANDIDATE_BUNDLE_PATH_ENV, CANDIDATE_B
 import { diffGraphSurroundings, type SurroundingsDiffReport, } from "../../../support/surroundingsDiff";
 
 // prettier-ignore
-import { hostUrl, m23RealI2vaAuthorized, m23RealI2vaHostPython, m23RuntimeFailureAuthorized, m22ReadOnlyComposition, repositoryRoot, officialAssetManifest, candidateBackendMode, candidateBundle, candidateBackendRuntime, CANDIDATE_BUNDLE_RESOURCE_PATH, expectedCoInstallSidebarIds, repositoryUrl, candidateInjectionStates, candidateBundleResourceUrl, candidateInjectionCount, assertCandidateBundleInjection, monitorH3Network, monitorCandidateInitiatorNetwork, waitForH3Registration, beginSettledH3InteractionPhase, expectCandidateInteractionNetworkLocal, captureM17CanonicalIdentity, setSupportedH3Language, HOST_PERSISTENCE_KEY_FAMILY, HOST_PERSISTENCE_SENTINEL_VALUE, layoutMatrix, layoutStateContracts, layoutStateCriteria, layoutDiagnostic, assertLayoutMeasurement, SAMPLE_AUTHORIZED, SAMPLE_UNET, SAMPLE_CLIP, instrumentHostGraphLoads, hostGraphLoads, resetHostGraphLoads, hostWorkflowAuthorityReceipt, supportedHostQueueCounts, monitorManagedRouteResponses, appModeQueueDiagnostic, waitForAppModeQueue, privateDiagnosticLeakReceipt, waitForHostGraphSettled, openH3AppModeTab, readVisibleGraph, subgraphNodes, compiledLoaderAssets, hostAssetResolutionReceipt, expectCompleteHostAssetResolution, watchHostExecution, sampleProgress, awaitHostExecution, reportedArtifactNames, preflightRealI2vaEnvironment, inspectRealI2vaArtifactUnsafe, inspectRealI2vaArtifact, type HostOfficialAssetManifest, type CandidateInjectionState, type FrontendPerformanceReceipt, type LayoutState, type AppModePhase, type LayoutGridKind, type LayoutVariant, type LayoutPlacement, type LayoutWidthMode, type LayoutLocale, type LayoutTheme, type LayoutLifecycle, type HostPersistenceSnapshot, type LayoutCaptureEvidence, type LayoutEvidenceJoin, type LayoutEvidenceRow, type LayoutCell, type LayoutStateContract, type LayoutRect, type LayoutOwnerStyle, type LayoutControlGeometry, type LayoutNavigationTab, type LayoutHeaderGeometry, type LayoutFocusTargetKind, type LayoutMeasurement, type SerializedGraph, type ManagedRouteReceipt, type HostAssetResolutionReceipt, type SampleProgress, type RealI2vaArtifactMetadata, type RealI2vaEnvironment, } from "../../host/environment";
+import { hostUrl, realI2vaAuthorized, realI2vaHostPython, runtimeFailureAuthorized, readOnlyComposition, repositoryRoot, officialAssetManifest, candidateBackendMode, candidateBundle, candidateBackendRuntime, CANDIDATE_BUNDLE_RESOURCE_PATH, expectedCoInstallSidebarIds, repositoryUrl, candidateInjectionStates, candidateBundleResourceUrl, candidateInjectionCount, assertCandidateBundleInjection, monitorH3Network, monitorCandidateInitiatorNetwork, waitForH3Registration, beginSettledH3InteractionPhase, expectCandidateInteractionNetworkLocal, captureCanonicalIdentity, setSupportedH3Language, HOST_PERSISTENCE_KEY_FAMILY, HOST_PERSISTENCE_SENTINEL_VALUE, layoutMatrix, layoutStateContracts, layoutStateCriteria, layoutDiagnostic, assertLayoutMeasurement, SAMPLE_AUTHORIZED, SAMPLE_UNET, SAMPLE_CLIP, instrumentHostGraphLoads, hostGraphLoads, resetHostGraphLoads, hostWorkflowAuthorityReceipt, supportedHostQueueCounts, monitorManagedRouteResponses, appModeQueueDiagnostic, waitForAppModeQueue, privateDiagnosticLeakReceipt, waitForHostGraphSettled, openH3AppModeTab, readVisibleGraph, subgraphNodes, compiledLoaderAssets, hostAssetResolutionReceipt, expectCompleteHostAssetResolution, watchHostExecution, sampleProgress, awaitHostExecution, reportedArtifactNames, preflightRealI2vaEnvironment, inspectRealI2vaArtifactUnsafe, inspectRealI2vaArtifact, type HostOfficialAssetManifest, type CandidateInjectionState, type FrontendPerformanceReceipt, type LayoutState, type AppModePhase, type LayoutGridKind, type LayoutVariant, type LayoutPlacement, type LayoutWidthMode, type LayoutLocale, type LayoutTheme, type LayoutLifecycle, type HostPersistenceSnapshot, type LayoutCaptureEvidence, type LayoutEvidenceJoin, type LayoutEvidenceRow, type LayoutCell, type LayoutStateContract, type LayoutRect, type LayoutOwnerStyle, type LayoutControlGeometry, type LayoutNavigationTab, type LayoutHeaderGeometry, type LayoutFocusTargetKind, type LayoutMeasurement, type SerializedGraph, type ManagedRouteReceipt, type HostAssetResolutionReceipt, type SampleProgress, type RealI2vaArtifactMetadata, type RealI2vaEnvironment, } from "../../host/environment";
 
-test("M25-38 supplied host excludes failed Starts and commits ordinary Start plus Retry outputs once", async ({
+test("supplied host excludes failed Starts and commits ordinary Start plus Retry outputs once", async ({
   context,
   page,
 }, testInfo) => {
   test.skip(
-    !m23RealI2vaAuthorized ||
-      !m23RuntimeFailureAuthorized ||
+    !realI2vaAuthorized ||
+      !runtimeFailureAuthorized ||
       candidateBundle === null ||
       candidateBackendRuntime === null ||
       candidateBackendMode !== "exact" ||
-      m23RealI2vaHostPython.length === 0,
+      realI2vaHostPython.length === 0,
     "the failure-safe live T2VA row requires explicit success/failure authorization and an exact candidate",
   );
   test.setTimeout(30 * 60_000);
@@ -54,7 +54,7 @@ test("M25-38 supplied host excludes failed Starts and commits ordinary Start plu
     throw new Error("the explicit host root is required");
   const liveEnvironment = await preflightRealI2vaEnvironment(
     hostRoot,
-    m23RealI2vaHostPython,
+    realI2vaHostPython,
   );
   const allowedOrigin = new URL(hostUrl).origin;
   const networkAttribution = monitorH3Network(page, allowedOrigin);
@@ -189,7 +189,7 @@ test("M25-38 supplied host excludes failed Starts and commits ordinary Start plu
   const workflowAuthority = await page.evaluate(() => {
     const runtime = window as unknown as {
       comfyAPI: { app: { app: any } };
-      __h3M2319WorkflowAuthority?: object;
+      __h3WorkflowAuthority?: object;
     };
     const store = runtime.comfyAPI.app.app.extensionManager?.workflow;
     const active = store?.activeWorkflow;
@@ -204,7 +204,7 @@ test("M25-38 supplied host excludes failed Starts and commits ordinary Start plu
       open[0] !== active
     )
       return { captured: false, openCount: open?.length ?? -1 };
-    runtime.__h3M2319WorkflowAuthority = active;
+    runtime.__h3WorkflowAuthority = active;
     return { captured: true, openCount: open.length };
   });
   expect(workflowAuthority).toEqual({ captured: true, openCount: 1 });
@@ -225,7 +225,7 @@ test("M25-38 supplied host excludes failed Starts and commits ordinary Start plu
     app.graph.setDirtyCanvas?.(true, true);
   });
   await waitForHostGraphSettled(page);
-  const container = await openH3AppModeTab(page, "h3-context-m23-19-live");
+  const container = await openH3AppModeTab(page, "h3-context-live");
   for (const focusKey of ["page-context", "page-production"] as const)
     await expect(
       container.locator(`[data-h3-focus-key="${focusKey}"]`),
@@ -239,11 +239,11 @@ test("M25-38 supplied host excludes failed Starts and commits ordinary Start plu
   await page.evaluate(() => {
     const runtime = window as unknown as {
       comfyAPI: { api: { api: any } };
-      __h3M2319QueueKinds?: string[];
-      __h3M2319WorkflowAuthority?: object;
-      __h3M2538FailNext?: boolean;
+      __h3QueueKinds?: string[];
+      __h3WorkflowAuthority?: object;
+      __h3FailNext?: boolean;
     };
-    runtime.__h3M2319QueueKinds = [];
+    runtime.__h3QueueKinds = [];
     const api = runtime.comfyAPI.api.api;
     const original = api.queuePrompt.bind(api);
     api.queuePrompt = async function (...args: unknown[]) {
@@ -268,8 +268,8 @@ test("M25-38 supplied host excludes failed Starts and commits ordinary Start plu
         );
       let submitted = args;
       let kind = "native";
-      if (runtime.__h3M2538FailNext === true) {
-        runtime.__h3M2538FailNext = false;
+      if (runtime.__h3FailNext === true) {
+        runtime.__h3FailNext = false;
         const output = structuredClone(envelope?.output ?? {});
         const request = Object.entries(output).find(
           ([, node]) =>
@@ -332,7 +332,7 @@ test("M25-38 supplied host excludes failed Starts and commits ordinary Start plu
         kind = "runtime_failure";
       }
       const result = await original(...submitted);
-      runtime.__h3M2319QueueKinds?.push(kind);
+      runtime.__h3QueueKinds?.push(kind);
       return result;
     };
   });
@@ -379,16 +379,16 @@ test("M25-38 supplied host excludes failed Starts and commits ordinary Start plu
         sameWorkflow:
           (
             window as unknown as {
-              __h3M2319WorkflowAuthority?: object;
+              __h3WorkflowAuthority?: object;
             }
-          ).__h3M2319WorkflowAuthority === store?.activeWorkflow,
+          ).__h3WorkflowAuthority === store?.activeWorkflow,
       };
     });
     expect(authorityBefore.sameWorkflow).toBe(true);
     const queueKindOffset = await page.evaluate(
       () =>
-        (window as unknown as { __h3M2319QueueKinds?: string[] })
-          .__h3M2319QueueKinds?.length ?? 0,
+        (window as unknown as { __h3QueueKinds?: string[] }).__h3QueueKinds
+          ?.length ?? 0,
     );
     if (ordinal === 2 && trigger === "ordinary") {
       await container.locator('[data-h3-focus-key="page-context"]').click();
@@ -429,19 +429,19 @@ test("M25-38 supplied host excludes failed Starts and commits ordinary Start plu
       if (submitted === 1) break;
       const diagnostic = await appModeQueueDiagnostic(
         page,
-        "h3-context-m23-19-live",
-        "__h3M2319QueueKinds",
+        "h3-context-live",
+        "__h3QueueKinds",
       );
       if (diagnostic.shellStatus === "error") {
         const identity = await page.evaluate(() => {
           const runtime = window as unknown as {
             comfyAPI: { app: { app: any } };
-            __h3M2319WorkflowAuthority?: object;
+            __h3WorkflowAuthority?: object;
           };
           const store = runtime.comfyAPI.app.app.extensionManager?.workflow;
           return {
             sameWorkflow:
-              runtime.__h3M2319WorkflowAuthority === store?.activeWorkflow,
+              runtime.__h3WorkflowAuthority === store?.activeWorkflow,
             openCount: Array.isArray(store?.openWorkflows)
               ? store.openWorkflows.length
               : -1,
@@ -449,12 +449,12 @@ test("M25-38 supplied host excludes failed Starts and commits ordinary Start plu
         });
         await page.waitForTimeout(100);
         throw new Error(
-          `M23-19 live submission failed before host ownership: ${diagnostic.errorClass}/${diagnostic.shellReason}; trace=${JSON.stringify(diagnostic.managedTrace)}; identity=${JSON.stringify(identity)}; responses=${JSON.stringify(managedResponseDiagnostics)}`,
+          `live submission failed before host ownership: ${diagnostic.errorClass}/${diagnostic.shellReason}; trace=${JSON.stringify(diagnostic.managedTrace)}; identity=${JSON.stringify(identity)}; responses=${JSON.stringify(managedResponseDiagnostics)}`,
         );
       }
       if (Date.now() >= submissionDeadline)
         throw new Error(
-          `M23-19 live submission timed out: ${diagnostic.shellStatus}/${diagnostic.shellReason}; trace=${JSON.stringify(diagnostic.managedTrace)}`,
+          `live submission timed out: ${diagnostic.shellStatus}/${diagnostic.shellReason}; trace=${JSON.stringify(diagnostic.managedTrace)}`,
         );
       await page.waitForTimeout(250);
     }
@@ -482,11 +482,11 @@ test("M25-38 supplied host excludes failed Starts and commits ordinary Start plu
       await page.waitForTimeout(100);
       const diagnostic = await appModeQueueDiagnostic(
         page,
-        "h3-context-m23-19-live",
-        "__h3M2319QueueKinds",
+        "h3-context-live",
+        "__h3QueueKinds",
       );
       console.info(
-        "M25_37_ACCUMULATION_DIAGNOSTIC " +
+        "ACCUMULATION_DIAGNOSTIC " +
           JSON.stringify({
             shellStatus: diagnostic.shellStatus,
             shellReason: diagnostic.shellReason,
@@ -527,13 +527,13 @@ test("M25-38 supplied host excludes failed Starts and commits ordinary Start plu
       // must consume the bounded owned route without crossing queuePrompt.
       const queueCountBeforePreview = await page.evaluate(
         () =>
-          (window as unknown as { __h3M2319QueueKinds?: string[] })
-            .__h3M2319QueueKinds?.length ?? 0,
+          (window as unknown as { __h3QueueKinds?: string[] }).__h3QueueKinds
+            ?.length ?? 0,
       );
       const previewResponsePromise = page.waitForResponse(
         (response) =>
           response.request().method() === "POST" &&
-          // B-M1605-HARNESS-03: the host's fetchApi prefixes `/api`.
+          // the host's fetchApi prefixes `/api`.
           new URL(response.url()).pathname.endsWith(MEDIA_PREVIEW_ROUTE),
         { timeout: 60_000 },
       );
@@ -581,8 +581,8 @@ test("M25-38 supplied host excludes failed Starts and commits ordinary Start plu
       expect(
         await page.evaluate(
           () =>
-            (window as unknown as { __h3M2319QueueKinds?: string[] })
-              .__h3M2319QueueKinds?.length ?? 0,
+            (window as unknown as { __h3QueueKinds?: string[] }).__h3QueueKinds
+              ?.length ?? 0,
         ),
       ).toBe(queueCountBeforePreview);
       await container.getByRole("button", { name: "Close preview" }).click();
@@ -594,7 +594,7 @@ test("M25-38 supplied host excludes failed Starts and commits ordinary Start plu
     const workflowReceipt = await page.evaluate(() => {
       const runtime = window as unknown as {
         comfyAPI: { app: { app: any } };
-        __h3M2319WorkflowAuthority?: object;
+        __h3WorkflowAuthority?: object;
       };
       const store = runtime.comfyAPI.app.app.extensionManager?.workflow;
       const active = store?.activeWorkflow;
@@ -602,7 +602,7 @@ test("M25-38 supplied host excludes failed Starts and commits ordinary Start plu
         openCount: Array.isArray(store?.openWorkflows)
           ? store.openWorkflows.length
           : -1,
-        sameWorkflow: runtime.__h3M2319WorkflowAuthority === active,
+        sameWorkflow: runtime.__h3WorkflowAuthority === active,
       };
     });
     expect(workflowReceipt).toEqual({ openCount: 1, sameWorkflow: true });
@@ -657,8 +657,8 @@ test("M25-38 supplied host excludes failed Starts and commits ordinary Start plu
     const queueKinds = await page.evaluate(
       (offset) =>
         (
-          (window as unknown as { __h3M2319QueueKinds?: string[] })
-            .__h3M2319QueueKinds ?? []
+          (window as unknown as { __h3QueueKinds?: string[] }).__h3QueueKinds ??
+          []
         ).slice(offset),
       queueKindOffset,
     );
@@ -717,11 +717,11 @@ test("M25-38 supplied host excludes failed Starts and commits ordinary Start plu
       .fill("8");
     const queueOffset = await page.evaluate(() => {
       const runtime = window as unknown as {
-        __h3M2319QueueKinds?: string[];
-        __h3M2538FailNext?: boolean;
+        __h3QueueKinds?: string[];
+        __h3FailNext?: boolean;
       };
-      runtime.__h3M2538FailNext = true;
-      return runtime.__h3M2319QueueKinds?.length ?? 0;
+      runtime.__h3FailNext = true;
+      return runtime.__h3QueueKinds?.length ?? 0;
     });
     const fromSubmission = (await sampleProgress(page)).submitted;
     const submit = container.locator('[data-h3-focus-key="app-submit"]');
@@ -746,8 +746,8 @@ test("M25-38 supplied host excludes failed Starts and commits ordinary Start plu
       await page.evaluate(
         (offset) =>
           (
-            (window as unknown as { __h3M2319QueueKinds?: string[] })
-              .__h3M2319QueueKinds ?? []
+            (window as unknown as { __h3QueueKinds?: string[] })
+              .__h3QueueKinds ?? []
           ).slice(offset),
         queueOffset,
       ),
@@ -798,8 +798,8 @@ test("M25-38 supplied host excludes failed Starts and commits ordinary Start plu
   ) => {
     const queueBeforeImport = await page.evaluate(
       () =>
-        (window as unknown as { __h3M2319QueueKinds?: string[] })
-          .__h3M2319QueueKinds ?? [],
+        (window as unknown as { __h3QueueKinds?: string[] }).__h3QueueKinds ??
+        [],
     );
     const ensured = page.waitForResponse(
       (response) =>
@@ -899,8 +899,8 @@ test("M25-38 supplied host excludes failed Starts and commits ordinary Start plu
     expect(
       await page.evaluate(
         () =>
-          (window as unknown as { __h3M2319QueueKinds?: string[] })
-            .__h3M2319QueueKinds ?? [],
+          (window as unknown as { __h3QueueKinds?: string[] }).__h3QueueKinds ??
+          [],
       ),
     ).toEqual(queueBeforeImport);
     return {
@@ -910,7 +910,7 @@ test("M25-38 supplied host excludes failed Starts and commits ordinary Start plu
     };
   };
   const coldImport =
-    process.env.H3_CONTEXT_M25_40_NATIVE_IMPORT === "1"
+    process.env.H3_CONTEXT_MANAGED_NATIVE_IMPORT === "1"
       ? await importNativeOutput(first.previewedHandles[0]!, 201, true)
       : null;
   await failRun(1, "retry");
@@ -961,7 +961,7 @@ test("M25-38 supplied host excludes failed Starts and commits ordinary Start plu
         return { status: response.status, body: await response.json() };
       },
       encodeAuthoringAction(
-        "m25-40-read-retained-native-edit",
+        "read-retained-native-edit",
         "read_timeline_history",
         {
           workspace_handle: coldImport.editorHandle,
@@ -984,8 +984,7 @@ test("M25-38 supplied host excludes failed Starts and commits ordinary Start plu
   await expect(container.locator(".h3-semantic-review")).toHaveCount(0);
   const queueKindsBeforeNavigation = await page.evaluate(
     () =>
-      (window as unknown as { __h3M2319QueueKinds?: string[] })
-        .__h3M2319QueueKinds ?? [],
+      (window as unknown as { __h3QueueKinds?: string[] }).__h3QueueKinds ?? [],
   );
   await container.locator('[data-h3-focus-key="page-context"]').click();
   await container.locator('[data-h3-focus-key="page-production"]').click();
@@ -998,8 +997,8 @@ test("M25-38 supplied host excludes failed Starts and commits ordinary Start plu
   expect(
     await page.evaluate(
       () =>
-        (window as unknown as { __h3M2319QueueKinds?: string[] })
-          .__h3M2319QueueKinds ?? [],
+        (window as unknown as { __h3QueueKinds?: string[] }).__h3QueueKinds ??
+        [],
     ),
   ).toEqual(queueKindsBeforeNavigation);
   if (first.reportedName === second.reportedName)
@@ -1041,8 +1040,8 @@ test("M25-38 supplied host excludes failed Starts and commits ordinary Start plu
   expect(
     await page.evaluate(
       () =>
-        (window as unknown as { __h3M2319QueueKinds?: string[] })
-          .__h3M2319QueueKinds ?? [],
+        (window as unknown as { __h3QueueKinds?: string[] }).__h3QueueKinds ??
+        [],
     ),
   ).toEqual(["runtime_failure", "native", "runtime_failure", "native"]);
   const managedStages = await page.evaluate((baselineSequence) => {
@@ -1077,7 +1076,7 @@ test("M25-38 supplied host excludes failed Starts and commits ordinary Start plu
   ).toHaveLength(2);
   expect(managedStages).not.toContain("managed_bootstrap_stale");
   const d12Evidence = {
-    schema: "h3.context.m23_19_owned_identity_acceptance.v1",
+    schema: "h3.context.owned_identity_acceptance.v1",
     graphFingerprints: managedPreparations.map(
       (preparation) => preparation.graphFingerprint,
     ),
@@ -1101,11 +1100,11 @@ test("M25-38 supplied host excludes failed Starts and commits ordinary Start plu
   const serializedD12Evidence = JSON.stringify(d12Evidence);
   expect(serializedD12Evidence).not.toMatch(/[A-Za-z]:[\\/]/);
   expect(serializedD12Evidence).not.toMatch(/(?:Users|home)[\\/]/i);
-  await testInfo.attach("m23-19-owned-identity-evidence", {
+  await testInfo.attach("owned-identity-evidence", {
     body: Buffer.from(`${serializedD12Evidence}\n`, "utf8"),
     contentType: "application/json",
   });
-  console.info(`M23_19_OWNED_IDENTITY_EVIDENCE ${serializedD12Evidence}`);
+  console.info(`OWNED_IDENTITY_EVIDENCE ${serializedD12Evidence}`);
   expect(await supportedHostQueueCounts(page)).toEqual({
     running: 0,
     pending: 0,
@@ -1115,7 +1114,7 @@ test("M25-38 supplied host excludes failed Starts and commits ordinary Start plu
 });
 
 /**
- *  supported-host row.
+ * supported-host row.
  *
  * The official I2VA template is loaded as the visible canvas so the native
  * anchor, media wiring and artifact sink are graph-owned, not selected by this

@@ -49,7 +49,7 @@ _SENSITIVE_MARKERS = (
 
 
 class CapabilityMaturity(str, Enum):
-    """Closed implementation/evidence maturity values required by M10."""
+    """Closed implementation/evidence maturity values required by that stage."""
 
     DETERMINISTIC = "deterministic"
     CONCRETE_EXECUTABLE = "concrete_executable"

@@ -22,7 +22,7 @@ from comfyui_h3_context.adapters.comfyui_production_workspace import (
     ProductionWorkbenchError,
 )
 from comfyui_h3_context.core import ProductionWorkbenchProjection
-from scripts.hc_09_host_seam_test_double import host_prompt_server_module
+from scripts.host_seam_test_double import host_prompt_server_module
 
 ROOT = Path(__file__).resolve().parents[1]
 ADAPTER = ROOT / "comfyui_h3_context" / "adapters" / "comfyui_production_workspace.py"

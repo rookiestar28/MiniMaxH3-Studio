@@ -1,4 +1,4 @@
-"""M26 original-to-derived Production assembly application service."""
+"""original-to-derived Production assembly application service."""
 
 from __future__ import annotations
 
@@ -117,8 +117,8 @@ _LOGGER = logging.getLogger(__name__)
 
 def _default_low_level_executor(**kwargs: object) -> AVReconstructionReceipt:
     # CRITICAL: the legacy pipeline publishes through Production and therefore imports the
-    # workspace adapter. Resolve it only after M26 authorization; a module-level import creates a
-    # production_workspace -> M26 wrapper -> legacy pipeline cycle and breaks node registration.
+    # workspace adapter. Resolve it only after authorization; a module-level import creates a
+    # production_workspace -> wrapper -> legacy pipeline cycle and breaks node registration.
     from .av_reconstruction_pipeline import execute_av_reconstruction
 
     return execute_av_reconstruction(**kwargs)  # type: ignore[arg-type]
@@ -326,7 +326,7 @@ def execute_m26_production_assembly(
     seam_measurer: SeamMeasurer = _default_seam_measurer,
     segment_copier: SegmentCopier = stream_copy_segment,
 ) -> M26ProductionAssemblyExecution:
-    """Sole M26 wrapper from original artifacts through derived inputs to the legacy executor."""
+    """Sole wrapper from original artifacts through derived inputs to the legacy executor."""
 
     if (
         type(runtime) is not M26ProductionAssemblyRuntime
@@ -346,7 +346,7 @@ def execute_m26_production_assembly(
     plan = sequence.state.plan
     sequence_fingerprint = canonical_fingerprint(sequence.to_wire())
     now = _now_ms(clock_ms)
-    # IMPORTANT ( amendment 2): the authorization's 600 s window starts when the worker
+    # IMPORTANT (amendment 2): the authorization's 600 s window starts when the worker
     # starts this job, not at the mint. The mint at request time binds what was requested (the
     # workspace revision, plan, sequence, receipts and capability), and every identity clause is
     # still checked at each point below. One assembly worker serves every production, so measuring

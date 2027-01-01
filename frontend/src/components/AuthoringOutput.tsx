@@ -174,7 +174,7 @@ function OutputBody({
       {state.previewError && <p role="alert">{text.previewError}</p>}
       {state.url && (
         <div className="h3a-output-player">
-          {/* IMPORTANT ( B3-D1): no UA `controls` bar. It adds volume, mute, playback-rate,
+          {/* IMPORTANT (B3-D1): no UA `controls` bar. It adds volume, mute, playback-rate,
               download, picture-in-picture and remote-playback targets this extension neither owns,
               localizes nor bounds, and the accepted rule is that no media element exposes UA
               controls. The transport below is the whole owned surface. */}

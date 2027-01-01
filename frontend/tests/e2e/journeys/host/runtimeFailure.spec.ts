@@ -29,15 +29,15 @@ import { CANDIDATE_BACKEND_HOST_ROOT_ENV, CANDIDATE_BUNDLE_PATH_ENV, CANDIDATE_B
 import { diffGraphSurroundings, type SurroundingsDiffReport, } from "../../../support/surroundingsDiff";
 
 // prettier-ignore
-import { hostUrl, m23I2vaInputLocator, m23RealI2vaAuthorized, m23RealI2vaHostPython, m23RuntimeFailureAuthorized, m22ReadOnlyComposition, repositoryRoot, officialAssetManifest, candidateBackendMode, candidateBundle, candidateBackendRuntime, CANDIDATE_BUNDLE_RESOURCE_PATH, expectedCoInstallSidebarIds, repositoryUrl, candidateInjectionStates, candidateBundleResourceUrl, candidateInjectionCount, assertCandidateBundleInjection, monitorH3Network, monitorCandidateInitiatorNetwork, waitForH3Registration, beginSettledH3InteractionPhase, expectCandidateInteractionNetworkLocal, captureM17CanonicalIdentity, setSupportedH3Language, HOST_PERSISTENCE_KEY_FAMILY, HOST_PERSISTENCE_SENTINEL_VALUE, layoutMatrix, layoutStateContracts, layoutStateCriteria, layoutDiagnostic, assertLayoutMeasurement, SAMPLE_AUTHORIZED, SAMPLE_UNET, SAMPLE_CLIP, instrumentHostGraphLoads, hostGraphLoads, resetHostGraphLoads, hostWorkflowAuthorityReceipt, supportedHostQueueCounts, monitorManagedRouteResponses, appModeQueueDiagnostic, waitForAppModeQueue, privateDiagnosticLeakReceipt, waitForHostGraphSettled, openH3AppModeTab, readVisibleGraph, subgraphNodes, compiledLoaderAssets, hostAssetResolutionReceipt, expectCompleteHostAssetResolution, watchHostExecution, sampleProgress, awaitHostExecution, reportedArtifactNames, preflightRealI2vaEnvironment, inspectRealI2vaArtifactUnsafe, inspectRealI2vaArtifact, type HostOfficialAssetManifest, type CandidateInjectionState, type FrontendPerformanceReceipt, type LayoutState, type AppModePhase, type LayoutGridKind, type LayoutVariant, type LayoutPlacement, type LayoutWidthMode, type LayoutLocale, type LayoutTheme, type LayoutLifecycle, type HostPersistenceSnapshot, type LayoutCaptureEvidence, type LayoutEvidenceJoin, type LayoutEvidenceRow, type LayoutCell, type LayoutStateContract, type LayoutRect, type LayoutOwnerStyle, type LayoutControlGeometry, type LayoutNavigationTab, type LayoutHeaderGeometry, type LayoutFocusTargetKind, type LayoutMeasurement, type SerializedGraph, type ManagedRouteReceipt, type HostAssetResolutionReceipt, type SampleProgress, type RealI2vaArtifactMetadata, type RealI2vaEnvironment, } from "../../host/environment";
+import { hostUrl, i2vaInputLocator, realI2vaAuthorized, realI2vaHostPython, runtimeFailureAuthorized, readOnlyComposition, repositoryRoot, officialAssetManifest, candidateBackendMode, candidateBundle, candidateBackendRuntime, CANDIDATE_BUNDLE_RESOURCE_PATH, expectedCoInstallSidebarIds, repositoryUrl, candidateInjectionStates, candidateBundleResourceUrl, candidateInjectionCount, assertCandidateBundleInjection, monitorH3Network, monitorCandidateInitiatorNetwork, waitForH3Registration, beginSettledH3InteractionPhase, expectCandidateInteractionNetworkLocal, captureCanonicalIdentity, setSupportedH3Language, HOST_PERSISTENCE_KEY_FAMILY, HOST_PERSISTENCE_SENTINEL_VALUE, layoutMatrix, layoutStateContracts, layoutStateCriteria, layoutDiagnostic, assertLayoutMeasurement, SAMPLE_AUTHORIZED, SAMPLE_UNET, SAMPLE_CLIP, instrumentHostGraphLoads, hostGraphLoads, resetHostGraphLoads, hostWorkflowAuthorityReceipt, supportedHostQueueCounts, monitorManagedRouteResponses, appModeQueueDiagnostic, waitForAppModeQueue, privateDiagnosticLeakReceipt, waitForHostGraphSettled, openH3AppModeTab, readVisibleGraph, subgraphNodes, compiledLoaderAssets, hostAssetResolutionReceipt, expectCompleteHostAssetResolution, watchHostExecution, sampleProgress, awaitHostExecution, reportedArtifactNames, preflightRealI2vaEnvironment, inspectRealI2vaArtifactUnsafe, inspectRealI2vaArtifact, type HostOfficialAssetManifest, type CandidateInjectionState, type FrontendPerformanceReceipt, type LayoutState, type AppModePhase, type LayoutGridKind, type LayoutVariant, type LayoutPlacement, type LayoutWidthMode, type LayoutLocale, type LayoutTheme, type LayoutLifecycle, type HostPersistenceSnapshot, type LayoutCaptureEvidence, type LayoutEvidenceJoin, type LayoutEvidenceRow, type LayoutCell, type LayoutStateContract, type LayoutRect, type LayoutOwnerStyle, type LayoutControlGeometry, type LayoutNavigationTab, type LayoutHeaderGeometry, type LayoutFocusTargetKind, type LayoutMeasurement, type SerializedGraph, type ManagedRouteReceipt, type HostAssetResolutionReceipt, type SampleProgress, type RealI2vaArtifactMetadata, type RealI2vaEnvironment, } from "../../host/environment";
 
-test("M23-39 accepted managed generation reports its real host execution failure", async ({
+test("accepted managed generation reports its real host execution failure", async ({
   context,
   page,
 }) => {
   test.skip(
-    !m23RuntimeFailureAuthorized,
-    "M23-39 requires the owner-designated runtime-only arithmetic failure subject",
+    !runtimeFailureAuthorized,
+    "requires the owner-designated runtime-only arithmetic failure subject",
   );
   test.setTimeout(10 * 60_000);
   if (hostUrl === undefined) throw new Error("H3_CONTEXT_HOST_URL is required");
@@ -58,8 +58,8 @@ test("M23-39 accepted managed generation reports its real host execution failure
   const initialCanvas = await page.evaluate(() => {
     const runtime = window as unknown as {
       comfyAPI: { app: { app: any } };
-      __h3M2339InitialCanvas?: string;
-      __h3M2339InitialLoaderWidgets?: string[];
+      __h3InitialCanvas?: string;
+      __h3InitialLoaderWidgets?: string[];
     };
     const app = runtime.comfyAPI.app.app;
     const serialized = app.graph.serialize();
@@ -68,8 +68,8 @@ test("M23-39 accepted managed generation reports its real host execution failure
       "CLIPLoader",
       "LoraLoaderModelOnly",
     ]);
-    runtime.__h3M2339InitialCanvas = JSON.stringify(serialized);
-    runtime.__h3M2339InitialLoaderWidgets = (serialized?.nodes ?? [])
+    runtime.__h3InitialCanvas = JSON.stringify(serialized);
+    runtime.__h3InitialLoaderWidgets = (serialized?.nodes ?? [])
       .filter((node: { type?: unknown }) =>
         loaderTypes.has(String(node.type ?? "")),
       )
@@ -93,10 +93,7 @@ test("M23-39 accepted managed generation reports its real host execution failure
   expect(initialCanvas.nodeCount).toBeGreaterThanOrEqual(0);
   expect(initialCanvas.loaderCount).toBeGreaterThanOrEqual(0);
 
-  const container = await openH3AppModeTab(
-    page,
-    "h3-context-m23-39-runtime-failure",
-  );
+  const container = await openH3AppModeTab(page, "h3-context-runtime-failure");
   await beginSettledH3InteractionPhase(
     page,
     networkAttribution,
@@ -127,8 +124,8 @@ test("M23-39 accepted managed generation reports its real host execution failure
     };
     const runtime = window as unknown as {
       comfyAPI: { app: { app: any }; api: { api: any } };
-      __h3M2339FailureReceipt?: FailureReceipt;
-      __h3M2339LoaderInputs?: string[];
+      __h3FailureReceipt?: FailureReceipt;
+      __h3LoaderInputs?: string[];
     };
     const api = runtime.comfyAPI.api.api;
     const originalQueuePrompt = api.queuePrompt.bind(api);
@@ -144,7 +141,7 @@ test("M23-39 accepted managed generation reports its real host execution failure
           JSON.stringify([id, node.class_type, node.inputs ?? {}]),
         )
         .sort();
-    runtime.__h3M2339FailureReceipt = {
+    runtime.__h3FailureReceipt = {
       queueCalls: 0,
       fullGenerationEnvelope: false,
       productShells: 0,
@@ -161,7 +158,7 @@ test("M23-39 accepted managed generation reports its real host execution failure
       batch: unknown,
       compiled: CompiledPrompt,
     ) {
-      const receipt = runtime.__h3M2339FailureReceipt!;
+      const receipt = runtime.__h3FailureReceipt!;
       receipt.queueCalls += 1;
       const originalOutput = compiled.output ?? {};
       const originalNodes = Object.values(originalOutput);
@@ -200,7 +197,7 @@ test("M23-39 accepted managed generation reports its real host execution failure
           loaderTypes.every((type) => loaderCounts[type] === 1),
       });
       if (!receipt.fullGenerationEnvelope)
-        throw new Error("the M23-39 generation envelope is not qualified");
+        throw new Error("the generation envelope is not qualified");
 
       const output = structuredClone(originalOutput);
       const requestEntry = Object.entries(output).find(
@@ -208,7 +205,7 @@ test("M23-39 accepted managed generation reports its real host execution failure
           node.class_type === "comfyui_h3_context.H3Context.Request",
       );
       if (requestEntry === undefined)
-        throw new Error("the M23-39 Request dependency is unavailable");
+        throw new Error("the Request dependency is unavailable");
       let nextId = 1;
       while (Object.hasOwn(output, String(nextId))) nextId += 1;
       const primitiveId = String(nextId++);
@@ -230,7 +227,7 @@ test("M23-39 accepted managed generation reports its real host execution failure
 
       const beforeLoaderInputs = loaderInputs(originalOutput);
       const afterLoaderInputs = loaderInputs(output);
-      runtime.__h3M2339LoaderInputs = beforeLoaderInputs;
+      runtime.__h3LoaderInputs = beforeLoaderInputs;
       receipt.loaderInputsPreserved =
         JSON.stringify(beforeLoaderInputs) ===
         JSON.stringify(afterLoaderInputs);
@@ -239,14 +236,14 @@ test("M23-39 accepted managed generation reports its real host execution failure
         String(requestEntry[1].inputs.duration_seconds[0]) === mathId &&
         requestEntry[1].inputs.duration_seconds[1] === 0;
       if (!receipt.loaderInputsPreserved || !receipt.runtimeDependencyInjected)
-        throw new Error("the M23-39 runtime injection violated its boundary");
+        throw new Error("the runtime injection violated its boundary");
 
       const productShellEntry = Object.entries(output).find(
         ([, node]) =>
           node.class_type === "comfyui_h3_context.H3Context.ProductShell",
       );
       if (productShellEntry === undefined)
-        throw new Error("the M23-39 ProductShell closure is unavailable");
+        throw new Error("the ProductShell closure is unavailable");
       const included = new Set<string>();
       const pending = [productShellEntry[0]];
       while (pending.length > 0) {
@@ -254,7 +251,7 @@ test("M23-39 accepted managed generation reports its real host execution failure
         if (included.has(nodeId)) continue;
         const node = output[nodeId];
         if (node === undefined)
-          throw new Error("the M23-39 closure references a missing node");
+          throw new Error("the closure references a missing node");
         included.add(nodeId);
         for (const value of Object.values(node.inputs ?? {}))
           if (
@@ -297,7 +294,7 @@ test("M23-39 accepted managed generation reports its real host execution failure
           ),
         );
       if (!receipt.queuedProjectionAssetFree)
-        throw new Error("the M23-39 runtime projection is not asset-free");
+        throw new Error("the runtime projection is not asset-free");
 
       // CRITICAL: inject only after the product has compiled and admitted the
       // full generation. The fixed expression must remain a host runtime error;
@@ -321,8 +318,8 @@ test("M23-39 accepted managed generation reports its real host execution failure
     const originalCanvasPreserved = await page.evaluate(() => {
       const runtime = window as unknown as {
         comfyAPI: { app: { app: any } };
-        __h3M2339InitialCanvas?: string;
-        __h3M2339InitialLoaderWidgets?: string[];
+        __h3InitialCanvas?: string;
+        __h3InitialLoaderWidgets?: string[];
       };
       const serialized = runtime.comfyAPI.app.app.graph.serialize();
       const loaderTypes = new Set([
@@ -344,9 +341,9 @@ test("M23-39 accepted managed generation reports its real host execution failure
         )
         .sort();
       return (
-        JSON.stringify(serialized) === runtime.__h3M2339InitialCanvas &&
+        JSON.stringify(serialized) === runtime.__h3InitialCanvas &&
         JSON.stringify(loaderWidgets) ===
-          JSON.stringify(runtime.__h3M2339InitialLoaderWidgets ?? [])
+          JSON.stringify(runtime.__h3InitialLoaderWidgets ?? [])
       );
     });
     // CRITICAL: the replacement label is the consent boundary. A dirty canvas
@@ -387,10 +384,10 @@ test("M23-39 accepted managed generation reports its real host execution failure
   const receipt = await page.evaluate(async (submissionOffset) => {
     const runtime = window as unknown as {
       comfyAPI: { app: { app: any } };
-      __h3M2339FailureReceipt?: Record<string, unknown>;
-      __h3M2339LoaderInputs?: string[];
+      __h3FailureReceipt?: Record<string, unknown>;
+      __h3LoaderInputs?: string[];
       __h3Sample?: { promptIds?: string[] };
-      __h3M2339Diagnostics?: string;
+      __h3Diagnostics?: string;
     };
     const current = await runtime.comfyAPI.app.app.graphToPrompt();
     const loaderTypes = new Set([
@@ -417,10 +414,10 @@ test("M23-39 accepted managed generation reports its real host execution failure
       })
       .sort();
     return {
-      failure: runtime.__h3M2339FailureReceipt,
+      failure: runtime.__h3FailureReceipt,
       canvasLoaderInputsPreserved:
         JSON.stringify(currentLoaderInputs) ===
-        JSON.stringify(runtime.__h3M2339LoaderInputs ?? []),
+        JSON.stringify(runtime.__h3LoaderInputs ?? []),
       promptIds: (runtime.__h3Sample?.promptIds ?? []).slice(submissionOffset),
     };
   }, fromSubmission);
@@ -481,13 +478,13 @@ test("M23-39 accepted managed generation reports its real host execution failure
   ).toHaveLength(0);
 
   await page.evaluate(() => {
-    const runtime = window as unknown as { __h3M2339Diagnostics?: string };
-    runtime.__h3M2339Diagnostics = undefined;
+    const runtime = window as unknown as { __h3Diagnostics?: string };
+    runtime.__h3Diagnostics = undefined;
     Object.defineProperty(navigator, "clipboard", {
       configurable: true,
       value: {
         writeText: async (payload: string) => {
-          runtime.__h3M2339Diagnostics = payload;
+          runtime.__h3Diagnostics = payload;
         },
       },
     });
@@ -497,15 +494,13 @@ test("M23-39 accepted managed generation reports its real host execution failure
     .poll(() =>
       page.evaluate(
         () =>
-          (window as unknown as { __h3M2339Diagnostics?: string })
-            .__h3M2339Diagnostics,
+          (window as unknown as { __h3Diagnostics?: string }).__h3Diagnostics,
       ),
     )
     .not.toBeUndefined();
   const diagnostics = await page.evaluate(
     () =>
-      (window as unknown as { __h3M2339Diagnostics?: string })
-        .__h3M2339Diagnostics ?? "",
+      (window as unknown as { __h3Diagnostics?: string }).__h3Diagnostics ?? "",
   );
   expect(diagnostics).toContain(
     "error app_mode code=execution_failed category=transaction",

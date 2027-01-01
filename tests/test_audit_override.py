@@ -1,4 +1,4 @@
-"""M7-03 explicit audit preview/manual override workflow tests."""
+"""explicit audit preview/manual override workflow tests."""
 
 from __future__ import annotations
 

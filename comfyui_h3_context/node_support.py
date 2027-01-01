@@ -83,7 +83,7 @@ class ReferenceRegistryNodeError(ValueError):
 
 
 class PipelineNodeError(ValueError):
-    """Actionable typed failure shared by the M3-04 plan/compiler/validator nodes."""
+    """Actionable typed failure shared by the plan/compiler/validator nodes."""
 
     def __init__(self, diagnostics: Iterable[ValidationDiagnostic]) -> None:
         original = tuple(diagnostics)

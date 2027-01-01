@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import * as outputCodec from "../src/contracts/authoringOutputCodec";
-import backendContract from "../../tests/fixtures/m25_19_output_contract_v1.json";
+import backendContract from "../../tests/fixtures/output_contract_v1.json";
 
 const workspace = `authoring-${"a".repeat(32)}`;
 const fingerprint = `sha256:${"b".repeat(64)}`;

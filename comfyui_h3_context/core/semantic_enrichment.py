@@ -1,7 +1,7 @@
 """Constrained, provenance-aware semantic additions for accepted context plans.
 
 This module never calls a reasoning runtime itself. It validates proposals from an explicitly
-injected M5-01 local adapter, applies only additive graph-description changes, and records an
+injected local adapter, applies only additive graph-description changes, and records an
 immutable before/after audit. User intent, hard constraints, timing, asset identity, and reference
 order are snapshotted and fail closed if an enrichment attempt could change them.
 """
@@ -676,7 +676,7 @@ def execute_semantic_enrichment(
     clock: Callable[[], float] | None = None,
     memory_meter: Callable[[], int] | None = None,
 ) -> SemanticEnrichmentResult:
-    """Run one explicit local reasoner through M5-01 budgets before applying proposals."""
+    """Run one explicit local reasoner through budgets before applying proposals."""
 
     if not isinstance(adapter, SemanticEnrichmentAdapter):
         raise SemanticEnrichmentError("adapter must implement SemanticEnrichmentAdapter")

@@ -529,7 +529,7 @@ export function createSidebarHost(dependencies: {
         );
       }
       const manager = tabs.value;
-      // IMPORTANT ( named fallback): registration needs only the documented
+      // IMPORTANT (named fallback): registration needs only the documented
       // `registerSidebarTab`. `getSidebarTabs` and `unregisterSidebarTab` are
       // observed-but-undocumented; when enumeration is absent, registration
       // proceeds on the extension-owned token and duplicate detection is the

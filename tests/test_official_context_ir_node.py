@@ -1,4 +1,4 @@
-"""M4-06 mocked ComfyUI-node and sanitized recording contract tests."""
+"""mocked ComfyUI-node and sanitized recording contract tests."""
 
 from __future__ import annotations
 
@@ -31,7 +31,7 @@ from comfyui_h3_context.nodes import (
 )
 
 ROOT = Path(__file__).resolve().parents[1]
-FIXTURE = ROOT / "tests" / "fixtures" / "m4_06_official_context_ir_recording.json"
+FIXTURE = ROOT / "tests" / "fixtures" / "official_context_ir_recording.json"
 SCHEMA = ROOT / "governance" / "contracts" / "official_context_ir_recording_v1.schema.json"
 
 

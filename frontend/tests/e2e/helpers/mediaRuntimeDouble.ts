@@ -13,7 +13,7 @@ const FIXTURE = JSON.parse(
   ),
 ) as { samples: Record<string, Json> };
 const PREVIEW_MEDIA = readFileSync(
-  join(ROOT, "tests/fixtures/m25_12_runtime/cfr-primary.mp4"),
+  join(ROOT, "tests/fixtures/runtime_playback/cfr-primary.mp4"),
 );
 const STATUS_PATH = "/h3-context/v1/media-runtime";
 const SETUP_PATH = `${STATUS_PATH}/setup`;

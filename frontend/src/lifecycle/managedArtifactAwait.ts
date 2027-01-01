@@ -1,6 +1,6 @@
 // Managed output wait: the backend has recorded the exact success terminal but no SaveVideo
 // artifact has closed the run yet. This module owns that waiting state and its exit together
-//, so no path can mark a run as waiting without also scheduling the way out.
+// so no path can mark a run as waiting without also scheduling the way out.
 
 import { ComfyPromptHistoryError } from "../host/comfyPromptHistory";
 import type { SaveVideoArtifactEvent } from "../host/sidebarHost";
@@ -29,7 +29,7 @@ export function createManagedArtifactAwait(ctx: ShellRuntime) {
    * Record that the backend holds the exact success terminal without an artifact.
    *
    * CRITICAL: this is the only way to enter the wait, and it always schedules the exit. Before
-   *  `verification_pending` could only be left by a matching SaveVideo event. ComfyUI never
+   * `verification_pending` could only be left by a matching SaveVideo event. ComfyUI never
    * resends `executed`, so an undecodable or lost event left the run in `verifying_output` forever
    * with no error and no recovery. One bounded `/history` read now either recovers exactly one
    * SaveVideo artifact, which takes the ordinary verified close, or fails the run as

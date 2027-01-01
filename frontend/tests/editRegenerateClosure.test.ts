@@ -16,10 +16,10 @@ import { fixtureBackedAppModeHost } from "./support/hostSeamTestDouble";
 import { acceptedQueueResponse } from "./support/queuePromptTestDouble";
 
 /**
- *  phase 4, D7. The edit path itself is not new: an accepted Context
+ * phase 4, D7. The edit path itself is not new: an accepted Context
  * revision goes through the existing sidebar workspace transaction and then
  * Production `replace_segment_from_context`, and the backend already refuses to
- * reuse a receipt whose segment identity moved ( selective rerun). What is
+ * reuse a receipt whose segment identity moved (selective rerun). What is
  * new is what App Mode does with the second revision, and that is what these
  * rows assert: a regeneration produces a different full graph, a different
  * compiled identity and a different artifact location, so the artifact of the

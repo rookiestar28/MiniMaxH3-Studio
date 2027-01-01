@@ -1,4 +1,4 @@
-"""M9-05 offline/mocked official-oracle capture lifecycle tests."""
+"""offline/mocked official-oracle capture lifecycle tests."""
 
 from __future__ import annotations
 

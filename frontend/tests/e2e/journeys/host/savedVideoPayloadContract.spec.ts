@@ -4,7 +4,7 @@ import { decodeComfyPromptHistorySavedVideos } from "../../../../src/host/comfyP
 import { saveVideoArtifactFromExecuted } from "../../../../src/host/saveVideoArtifact";
 
 /**
- *  host payload contract.
+ * host payload contract.
  *
  * The product decodes SaveVideo's `executed` payload and its `/history` record, both emitted by
  * the host. Every earlier test fed the decoder a payload the repository wrote itself, so when
@@ -19,12 +19,12 @@ const authorized =
 const OUTPUT_SUBFOLDER = "h3-context-contract";
 const FILENAME_PREFIX = `${OUTPUT_SUBFOLDER}/saved-video-payload`;
 
-test("M23-92 the host's real SaveVideo payload decodes from executed and history", async ({
+test("the host's real SaveVideo payload decodes from executed and history", async ({
   page,
 }, testInfo) => {
   test.skip(
     !authorized,
-    "M23-92 writes one model-free SaveVideo output and needs explicit per-session authorization",
+    "writes one model-free SaveVideo output and needs explicit per-session authorization",
   );
   test.setTimeout(5 * 60_000);
   if (hostUrl === undefined) throw new Error("H3_CONTEXT_HOST_URL is required");

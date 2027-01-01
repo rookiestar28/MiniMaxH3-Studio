@@ -10,7 +10,7 @@ import {
 import { hostSeamFixture } from "./fixtures/entryHostModules";
 import { bindFrontendHostSeamFixture } from "./support/hostSeamFixture";
 
-describe("HC-09 host seam contract", () => {
+describe("host seam contract", () => {
   it("joins the closed census and content-free fixture", () => {
     expect(HOST_SEAM_CONTRACT.rows).toHaveLength(29);
     expect(HOST_SEAM_CONTRACT.rows.map((row) => row.id)).toEqual(

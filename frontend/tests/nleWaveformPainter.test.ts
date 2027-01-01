@@ -193,7 +193,7 @@ describe("NLE waveform painter", () => {
   });
 });
 
-describe("B-M2564-03 waveform output time in the source's time base", () => {
+describe("waveform output time in the source's time base", () => {
   // The reference fixture's `vid-timing`: 12 fps in a 1/12288 time base (1024 ticks a frame) on a
   // 24 fps timeline, with 5 s of embedded audio. The core places a clip's audio at the start
   // landmark's pts plus the elapsed output time (`semantic_conformance_expect._audio_windows`).

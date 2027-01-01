@@ -1,4 +1,4 @@
-"""M0-06 adversarial policy and no-side-effect security contract tests."""
+"""adversarial policy and no-side-effect security contract tests."""
 
 from __future__ import annotations
 

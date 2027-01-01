@@ -1,8 +1,8 @@
 """The one process-owned media runtime binding every media consumer shares.
 
- resolves which qualified ffmpeg/ffprobe pair this host may use and can install one.
+ resolves which qualified ffmpeg/ffprobe pair this host may use and this stage can install one.
 Neither makes a feature usable: that needs one exact adapter constructed on the admitted pair,
-published to the Authoring preview seam and handed to the stateful consumers (final output, M26
+published to the Authoring preview seam and handed to the stateful consumers (final output,
 assembly stores, derivatives). This manager owns that step, so an absent runtime becomes ready in
 the same process after an install or a local selection, without an enable switch, a composition
 reset or a host restart.
@@ -408,7 +408,7 @@ class MediaRuntimeManager:
             return built
 
     def store(self, key: str, factory: Callable[[], object]) -> object:
-        """One process object per key (an M26 store root); kept across binding changes."""
+        """One process object per key (a store root); kept across binding changes."""
 
         with self._condition:
             existing = self._stores.get(key)

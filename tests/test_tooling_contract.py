@@ -197,7 +197,7 @@ class ToolingContractTests(unittest.TestCase):
         current_backend_revision = "8cfe5e1ecb-97512dea8d-eaac15e122-8d7e6feeb1".replace("-", "")
         frontend_revision = "6d6af63c00-f132cd25dc-29307fc56b-d2c094fa22".replace("-", "")
         native_blob = "0b1840e851-c248f89e99-20159c3c82-37fa2e7186".replace("-", "")
-        # 's rollback target: the accepted checkpoint, whose tree still contains every
+        # the rollback target: the accepted checkpoint, whose tree still contains every
         # schema that item retired. A 40-character object name reads as high-entropy hex, but it is
         # the opposite of a secret -- it is a public commit in this repository's own history, and
         # the retirement record is useless without it. Written split for the same reason the three
@@ -205,34 +205,34 @@ class ToolingContractTests(unittest.TestCase):
         # CRITICAL: pin the reviewed clean recovery checkpoint independently.
         # Learning approvals from artifacts or scanner output admits unreviewed rows.
         rollback_commit = "15db3061b5-d1c386db46-551196a6d1-64f114baff".replace("-", "")
-        # 's closeout matrix names the chain's first and last accepted checkpoints as the
+        # the closeout matrix names the chain's first and last accepted checkpoints as the
         # commits its baseline and final numbers were read from. Same reasoning as the rollback
         # target above: public object names in this repository's own history, useless to redact,
         # and split here so this file still holds no bare high-entropy literal.
         chain_first = "4e37835265-6d55fd9a9b-37ae561ab7-7d5a46b0a2".replace("-", "")
         chain_last = "b7d276045f-74b0d3f4c5-23f8257d4a-e06fb12bd6".replace("-", "")
-        # 's closeout matrix reads each of its nineteen rows out of the artifact the
-        # checkpoint itself committed, so it has to name all five M19 checkpoints rather than only
+        # the closeout matrix reads each of its nineteen rows out of the artifact the
+        # checkpoint itself committed, so it has to name all five checkpoints rather than only
         # the first and last. Same reasoning as every commit id above -- public object names in this
         # repository's own history, useless to redact, and split so this file holds no bare literal.
-        m19_01 = "210da75e45-b53b1285af-7c530fde30-7b3a12dd01".replace("-", "")
-        m19_02 = "02efed8839-b2ac16d196-056d89368c-9e03fa53a3".replace("-", "")
-        m19_03 = "68f6bdfdbf-4fa818991e-e2edccabfb-2fe6f9f66c".replace("-", "")
-        m19_04 = "93a374c5ff-9cb5b79db9-393c80665b-397bd863cf".replace("-", "")
-        m19_05 = "fe0fae3718-0d14fbae8f-732ad3a155-2f6d9d18f4".replace("-", "")
-        # 's reduced live qualification evidence binds the exact pre-promotion Git commit
+        modularity_1 = "210da75e45-b53b1285af-7c530fde30-7b3a12dd01".replace("-", "")
+        modularity_2 = "02efed8839-b2ac16d196-056d89368c-9e03fa53a3".replace("-", "")
+        modularity_3 = "68f6bdfdbf-4fa818991e-e2edccabfb-2fe6f9f66c".replace("-", "")
+        modularity_4 = "93a374c5ff-9cb5b79db9-393c80665b-397bd863cf".replace("-", "")
+        modularity_5 = "fe0fae3718-0d14fbae8f-732ad3a155-2f6d9d18f4".replace("-", "")
+        # the reduced live qualification evidence binds the exact pre-promotion Git commit
         # and tree. They are public repository object names, not credentials; the JSON catalog
         # cannot carry an inline scanner allowlist, so these are its only two approved findings.
-        m22_15_commit = "bf67ff1ad1-e454452ec1-da912a3b20-026cd14c72".replace("-", "")
-        m22_15_tree = "90d9bea824-934221df1a-0ece97d2e1-5d670df56f".replace("-", "")
-        #  promoted the OpenAI row on a reachability basis, and its evidence binds the same
+        checkpoint_a_commit = "bf67ff1ad1-e454452ec1-da912a3b20-026cd14c72".replace("-", "")
+        checkpoint_a_tree = "90d9bea824-934221df1a-0ece97d2e1-5d670df56f".replace("-", "")
+        # promoted the OpenAI row on a reachability basis, and its evidence binds the same
         # two object names for its own candidate. Same reasoning, same file, one entry each.
-        m22_18_commit = "cc88820a89-68b34e074d-1b6e9f27e5-746834cc38".replace("-", "")
-        m22_18_tree = "1f938ca4d1-ecd39711af-226bede26a-6b7f1cabb9".replace("-", "")
-        #  promoted the Gemini row on a completion basis and binds its own candidate.
-        m22_21_commit = "32bfa79a77-ed43fc5bce-fa0fce664e-cc2ced2284".replace("-", "")
-        m22_21_tree = "8c2f9a9a2a-ebcdda83bc-f2a44f5336-98bb5c975c".replace("-", "")
-        # 's generated provenance record binds the public source commit and tree used for
+        checkpoint_b_commit = "cc88820a89-68b34e074d-1b6e9f27e5-746834cc38".replace("-", "")
+        checkpoint_b_tree = "1f938ca4d1-ecd39711af-226bede26a-6b7f1cabb9".replace("-", "")
+        # promoted the Gemini row on a completion basis and binds its own candidate.
+        checkpoint_c_commit = "32bfa79a77-ed43fc5bce-fa0fce664e-cc2ced2284".replace("-", "")
+        checkpoint_c_tree = "8c2f9a9a2a-ebcdda83bc-f2a44f5336-98bb5c975c".replace("-", "")
+        # the generated provenance record binds the public source commit and tree used for
         # the deterministic frontend build. The generated JSON cannot carry inline allowlisting.
         # CRITICAL: read these from the record rather than pinning the literals. Pinned literals
         # made a correct revision refresh turn this test red, so the record's base could only stay
@@ -244,8 +244,8 @@ class ToolingContractTests(unittest.TestCase):
                 encoding="utf-8"
             )
         )["external_parameters"]
-        m23_24_commit = provenance_identity["source_commit"]
-        m23_24_tree = provenance_identity["source_tree"]
+        checkpoint_d_commit = provenance_identity["source_commit"]
+        checkpoint_d_tree = provenance_identity["source_tree"]
         # Keep the fifteen audited public font object names closed and paired with the baseline;
         # accepting every high-entropy manifest value would also approve unrelated new findings.
         font_revisions = {
@@ -422,19 +422,19 @@ class ToolingContractTests(unittest.TestCase):
             "chain_first": chain_first,
             "chain_last": chain_last,
             "frontend": frontend_revision,
-            "m19_01": m19_01,
-            "m19_02": m19_02,
-            "m19_03": m19_03,
-            "m19_04": m19_04,
-            "m19_05": m19_05,
-            "m22_15_commit": m22_15_commit,
-            "m22_15_tree": m22_15_tree,
-            "m22_18_commit": m22_18_commit,
-            "m22_18_tree": m22_18_tree,
-            "m22_21_commit": m22_21_commit,
-            "m22_21_tree": m22_21_tree,
-            "m23_24_commit": m23_24_commit,
-            "m23_24_tree": m23_24_tree,
+            "modularity_1": modularity_1,
+            "modularity_2": modularity_2,
+            "modularity_3": modularity_3,
+            "modularity_4": modularity_4,
+            "modularity_5": modularity_5,
+            "checkpoint_a_commit": checkpoint_a_commit,
+            "checkpoint_a_tree": checkpoint_a_tree,
+            "checkpoint_b_commit": checkpoint_b_commit,
+            "checkpoint_b_tree": checkpoint_b_tree,
+            "checkpoint_c_commit": checkpoint_c_commit,
+            "checkpoint_c_tree": checkpoint_c_tree,
+            "checkpoint_d_commit": checkpoint_d_commit,
+            "checkpoint_d_tree": checkpoint_d_tree,
             "native_blob": native_blob,
             "rollback_commit": rollback_commit,
         }
@@ -465,7 +465,7 @@ class ToolingContractTests(unittest.TestCase):
             # baseline is a different document that nobody approved, and tried exactly that
             # and was caught here.
             #
-            #  removed seven rows across four files. `5978836` made hosts capability-admitted
+            # removed seven rows across four files. `5978836` made hosts capability-admitted
             # instead of revision-pinned, so those four stopped carrying any 40-character hex
             # literal at all and their rows could never match again. Verified by scanning each file
             # for the three approved literals rather than by trusting the scanner's own output.
@@ -474,9 +474,9 @@ class ToolingContractTests(unittest.TestCase):
                 "frontend/tests/projectionCodecs.test.ts",
                 "frontend/tests/sidebarHost.test.ts",
                 "frontend/tests/sidebarWorkspaceFixture.ts",
-                "scripts/m16_03_release_audit.py",
-                "tests/fixtures/m15_05_native_mode_matrix.json",
-                "tests/test_m16_03_release_audit.py",
+                "scripts/release_audit.py",
+                "tests/fixtures/native_mode_matrix.json",
+                "tests/test_closed_release_audit.py",
             ),
             # IMPORTANT: active host fixtures use the current public revision. Keep the
             # historical golden separate or a correct host refresh fails this closed register.
@@ -484,8 +484,8 @@ class ToolingContractTests(unittest.TestCase):
                 "governance/contracts/assisted_authoring_compatibility_v1.json",
                 "governance/contracts/assisted_authoring_compatibility_v2.json",
                 "comfyui_h3_context/contracts/host_seam_shape_fixture_v1.json",
-                "scripts/m22_16_compatibility_matrix.py",
-                "tests/test_m22_16_compatibility_closeout.py",
+                "scripts/compatibility_matrix.py",
+                "tests/test_assisted_compatibility_matrix.py",
             ),
             "frontend": (
                 "comfyui_h3_context/core/product_shell.py",
@@ -493,31 +493,31 @@ class ToolingContractTests(unittest.TestCase):
                 "frontend/tests/sidebarHost.test.ts",
                 "frontend/tests/sidebarWorkspaceFixture.ts",
             ),
-            "native_blob": ("tests/fixtures/m15_05_native_mode_matrix.json",),
+            "native_blob": ("tests/fixtures/native_mode_matrix.json",),
             # Only the generated record needs the baseline. `scripts/retirement_eligibility.py`
             # carries the same value behind an inline `pragma: allowlist secret`, the way
             # `.pre-commit-config.yaml` already does for the scanner's own pinned revision; a
             # generated JSON contract has nowhere to put a comment.
             "rollback_commit": (
                 "governance/contracts/retirement_eligibility_v1.json",
-                # 's matrix reads this checkpoint's manifest metrics.
+                # the matrix reads this checkpoint's manifest metrics.
                 "governance/contracts/closeout_matrix_v1.json",
             ),
             "chain_first": ("governance/contracts/closeout_matrix_v1.json",),
             "chain_last": ("governance/contracts/closeout_matrix_v1.json",),
-            "m19_01": ("governance/contracts/m19_closeout_v1.json",),
-            "m19_02": ("governance/contracts/m19_closeout_v1.json",),
-            "m19_03": ("governance/contracts/m19_closeout_v1.json",),
-            "m19_04": ("governance/contracts/m19_closeout_v1.json",),
-            "m19_05": ("governance/contracts/m19_closeout_v1.json",),
-            "m22_15_commit": ("comfyui_h3_context/contracts/prompt_model_profiles_v5.json",),
-            "m22_15_tree": ("comfyui_h3_context/contracts/prompt_model_profiles_v5.json",),
-            "m22_18_commit": ("comfyui_h3_context/contracts/prompt_model_profiles_v5.json",),
-            "m22_18_tree": ("comfyui_h3_context/contracts/prompt_model_profiles_v5.json",),
-            "m22_21_commit": ("comfyui_h3_context/contracts/prompt_model_profiles_v5.json",),
-            "m22_21_tree": ("comfyui_h3_context/contracts/prompt_model_profiles_v5.json",),
-            "m23_24_commit": ("comfyui_h3_context/contracts/build_provenance_v1.json",),
-            "m23_24_tree": ("comfyui_h3_context/contracts/build_provenance_v1.json",),
+            "modularity_1": ("governance/contracts/modularity_closeout_v1.json",),
+            "modularity_2": ("governance/contracts/modularity_closeout_v1.json",),
+            "modularity_3": ("governance/contracts/modularity_closeout_v1.json",),
+            "modularity_4": ("governance/contracts/modularity_closeout_v1.json",),
+            "modularity_5": ("governance/contracts/modularity_closeout_v1.json",),
+            "checkpoint_a_commit": ("comfyui_h3_context/contracts/prompt_model_profiles_v5.json",),
+            "checkpoint_a_tree": ("comfyui_h3_context/contracts/prompt_model_profiles_v5.json",),
+            "checkpoint_b_commit": ("comfyui_h3_context/contracts/prompt_model_profiles_v5.json",),
+            "checkpoint_b_tree": ("comfyui_h3_context/contracts/prompt_model_profiles_v5.json",),
+            "checkpoint_c_commit": ("comfyui_h3_context/contracts/prompt_model_profiles_v5.json",),
+            "checkpoint_c_tree": ("comfyui_h3_context/contracts/prompt_model_profiles_v5.json",),
+            "checkpoint_d_commit": ("comfyui_h3_context/contracts/build_provenance_v1.json",),
+            "checkpoint_d_tree": ("comfyui_h3_context/contracts/build_provenance_v1.json",),
             **{identity: ("scripts/registry_policy_check.py",) for identity in registry_call_pins},
             "media_archive_digest": ("frontend/tests/fixtures/media_runtime_wire_v4.json",),
         }
@@ -548,7 +548,7 @@ class ToolingContractTests(unittest.TestCase):
         self.assertEqual(sum(expected.values()), 76)
         # IMPORTANT: this one key-shaped match is encoded MP4 structure, not a credential.
         # Pin the whole normalized fixture, detector and match; never exempt its path broadly.
-        fixture_path = "scripts/fixtures/m25_48_192_frame_mp4.b64"
+        fixture_path = "scripts/fixtures/frames_192_mp4.b64"
         fixture_text = (ROOT / fixture_path).read_text(encoding="ascii")
         self.assertEqual(
             hashlib.sha256(fixture_text.encode("ascii")).hexdigest(),
@@ -558,16 +558,7 @@ class ToolingContractTests(unittest.TestCase):
         )
         fixture_match = "ad8649af30-91cf8af0f2-c679b92a47-b82287b425".replace("-", "")
         expected[(fixture_path, "AWS Access Key", fixture_match)] = 1
-        # IMPORTANT: this match is the supplied-host lane test feeding an unsupported journey
-        # value to its environment parser, which must refuse it. Not a credential; bind the exact
-        # literal, detector and path, written split so this file holds no matching literal.
-        refused_assignment = "H3_CONTEXT_" + "M25_34_" + "MEDIA_JOURNEY" + "=install"
-        refused_path = "tests/test_m25_54_supplied_host_lane.py"
-        with self.subTest(refused_assignment_path=refused_path):
-            self.assertIn(refused_assignment, (ROOT / refused_path).read_text(encoding="utf-8"))
-        refused_hash = hashlib.sha1(refused_assignment.encode(), usedforsecurity=False).hexdigest()
-        expected[(refused_path, "Base64 High Entropy String", refused_hash)] = 1
-        self.assertEqual(sum(expected.values()), 78)
+        self.assertEqual(sum(expected.values()), 77)
         # IMPORTANT: the crop test recomputes these public workflow digests from pinned templates.
         # Bind every new register row here in the same commit; never admit arbitrary file hashes.
         crop_path = "frontend/tests/referenceCropBaseline.test.ts"
@@ -661,7 +652,7 @@ class ToolingContractTests(unittest.TestCase):
                 self.assertEqual(crop_text.count(literal), 1)
             match_hash = hashlib.sha1(literal.encode(), usedforsecurity=False).hexdigest()
             expected[(crop_path, "Hex High Entropy String", match_hash)] = 1
-        self.assertEqual(sum(expected.values()), 91)
+        self.assertEqual(sum(expected.values()), 90)
         # CRITICAL: approve public hex values only inside independently pinned complete inputs.
         # Learning this census from scanner output or unpinned files would admit new credentials.
         public_hash_inputs = {
@@ -686,7 +677,7 @@ class ToolingContractTests(unittest.TestCase):
             for literal in literals:
                 match_hash = hashlib.sha1(literal, usedforsecurity=False).hexdigest()
                 expected[(path, "Hex High Entropy String", match_hash)] = 1
-        self.assertEqual(sum(expected.values()), 2015)
+        self.assertEqual(sum(expected.values()), 2014)
         # CRITICAL: approve AWS fragments only inside these sha256-pinned font payloads,
         # inlined once in the bundle; learning matches from scanner output admits real keys.
         # The denylist's second pattern requires quotes, which base64 never contains.
@@ -713,7 +704,7 @@ class ToolingContractTests(unittest.TestCase):
             for match in matches:
                 match_hash = hashlib.sha1(match, usedforsecurity=False).hexdigest()
                 expected[(bundle_path, "AWS Access Key", match_hash)] = 1
-        self.assertEqual(sum(expected.values()), 2018)
+        self.assertEqual(sum(expected.values()), 2017)
         observed: Counter[tuple[str, str, str]] = Counter()
         for path, findings in baseline.get("results", {}).items():
             normalized_path = path.replace("\\", "/")
@@ -724,7 +715,7 @@ class ToolingContractTests(unittest.TestCase):
                 observed[
                     (normalized_path, finding.get("type", ""), finding.get("hashed_secret", ""))
                 ] += 1
-        self.assertEqual(sum(observed.values()), 2018)
+        self.assertEqual(sum(observed.values()), 2017)
         self.assertEqual(observed, expected)
 
     def test_hosted_ci_uses_separate_public_lanes(self) -> None:

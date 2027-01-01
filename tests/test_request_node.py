@@ -1,4 +1,4 @@
-"""M3-02 H3 Context Request V1 node adapter tests."""
+"""H3 Context Request V1 node adapter tests."""
 
 from __future__ import annotations
 
@@ -54,7 +54,7 @@ class RequestNodeTests(unittest.TestCase):
             NodeSocketType.H3_HARD_CONSTRAINTS.value,
         )
         self.assertNotIn("default", metadata["optional"]["duration_seconds"][1])
-        #  / AC--03: duration is the only authored length. A frame
+        # / AC--03: duration is the only authored length. A frame
         # count is derived from it, never offered back as a control.
         self.assertNotIn("frame_count", metadata["optional"])
 

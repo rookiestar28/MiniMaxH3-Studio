@@ -1,7 +1,7 @@
 """Offline/mock-only official-oracle capture lifecycle.
 
 This module is a deliberately narrow research seam. It accepts an injected transport that
-declares itself offline, composes with the M9-04 execution gate, and retains only bounded hashes
+declares itself offline, composes with the execution gate, and retains only bounded hashes
 and lifecycle metadata. It never opens a socket, resolves a credential, reads media, or returns
 oracle output as evidence.
 """
@@ -475,7 +475,7 @@ def _task_body(response: OfficialContextIRTransportResponse, task_id: str) -> Ma
 
 @dataclass(frozen=True, slots=True)
 class OfficialOracleCaptureRunner:
-    """Compose the M9-04 gate with an explicitly offline injected lifecycle transport."""
+    """Compose the gate with an explicitly offline injected lifecycle transport."""
 
     gate: OfficialOracleExecutionGate
     lifecycle: OfficialContextIRLifecyclePolicy = DEFAULT_OFFICIAL_CONTEXT_IR_LIFECYCLE_POLICY

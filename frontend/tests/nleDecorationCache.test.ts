@@ -15,7 +15,7 @@ const key = (
 
 const bitmap = () => ({ close: vi.fn() });
 
-describe("M25-48 decoded decoration cache", () => {
+describe("decoded decoration cache", () => {
   it("is a 64-entry LRU and closes replaced and evicted bitmaps synchronously", () => {
     const cache = createNleDecorationCache<ReturnType<typeof bitmap>>();
     const first = bitmap();

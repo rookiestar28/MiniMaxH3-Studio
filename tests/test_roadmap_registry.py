@@ -121,7 +121,7 @@ def _release_repo(tmp_path: Path) -> tuple[Path, dict[str, object]]:
             "date": "2026-01-01T12:00:00+08:00",
             "release_id": "M90-99",
             "change": "added",
-            "item": "RM-18",
+            "item": "RM-98",
             "criterion": "owner_instruction",
             "instruction": "The fixture owner approved this dependency.",
             "note": "Synthetic initial scope.",
@@ -134,9 +134,9 @@ def _release_repo(tmp_path: Path) -> tuple[Path, dict[str, object]]:
 def test_closed_release_scope_replays_archived_and_active_members(tmp_path: Path) -> None:
     root, index = _release_repo(tmp_path)
     release = _dict_list(index["items"])[-1]
-    _string_list(release["depends_on"]).append("M16-03")
+    _string_list(release["depends_on"]).append("M16-993")
     event = deepcopy(_dict_list(index["release_scope_changes"])[0])
-    event["item"] = "M16-03"
+    event["item"] = "M16-993"
     _dict_list(index["release_scope_changes"]).append(event)
     _write_json(root / DEFAULT_INDEX_PATH, index)
 
@@ -165,7 +165,7 @@ def test_owner_scope_amendment_preserves_dependencies_and_appetite(tmp_path: Pat
 def test_scope_amendment_cannot_admit_an_absent_item(tmp_path: Path) -> None:
     root, index = _release_repo(tmp_path)
     event = deepcopy(_dict_list(index["release_scope_changes"])[0])
-    event.update(change="amended", item="M16-03", date="2026-01-01T12:00:01+08:00")
+    event.update(change="amended", item="M16-993", date="2026-01-01T12:00:01+08:00")
     _dict_list(index["release_scope_changes"]).append(event)
     _write_json(root / DEFAULT_INDEX_PATH, index)
     before = (root / DEFAULT_INDEX_PATH).read_bytes()
@@ -233,12 +233,12 @@ def test_release_scope_refuses_forged_or_incomplete_events_without_writes(
     elif mutation == "oversized_appetite":
         block["appetite"] = 257
     elif mutation == "unrecorded_dependency":
-        _string_list(release["depends_on"]).append("M16-03")
+        _string_list(release["depends_on"]).append("M16-993")
     elif mutation == "appetite_overflow":
         block["appetite"] = 1
-        _string_list(release["depends_on"]).append("M16-03")
+        _string_list(release["depends_on"]).append("M16-993")
         extra = deepcopy(event)
-        extra["item"] = "M16-03"
+        extra["item"] = "M16-993"
         ledger.append(extra)
     elif mutation == "release_unknown_member":
         block["implicit_scope"] = []
@@ -265,7 +265,7 @@ def test_release_scope_rejects_temporary_overflow_even_when_final_set_matches(
     cast(dict[str, object], release["release"])["appetite"] = 1
     ledger = _dict_list(index["release_scope_changes"])
     addition = deepcopy(ledger[0])
-    addition.update(item="M16-03", date="2026-01-01T12:00:01+08:00")
+    addition.update(item="M16-993", date="2026-01-01T12:00:01+08:00")
     removal = deepcopy(addition)
     removal.update(change="removed", date="2026-01-01T12:00:02+08:00")
     ledger.extend([addition, removal])
@@ -284,8 +284,8 @@ def test_release_waves_follow_the_declared_release_instead_of_a_legacy_id(
 
     projection = (root / "ROADMAP.md").read_text(encoding="utf-8")
     assert "M90-99" in projection
-    assert "| Wave 0 | `RM-17`" in projection
-    assert "| Wave 1 | `RM-18`" in projection
+    assert "| Wave 0 | `RM-97`" in projection
+    assert "| Wave 1 | `RM-98`" in projection
     assert "| Wave 2 | `M90-99`" in projection
 
 
@@ -470,7 +470,7 @@ def test_ledger_compares_instants_across_offsets_and_preserves_distinct_ties(
     root, index = _release_repo(tmp_path)
     ledger = _dict_list(index["release_scope_changes"])
     added = deepcopy(ledger[0])
-    added.update(item="M16-03", date="2026-01-01T04:00:01+00:00")
+    added.update(item="M16-993", date="2026-01-01T04:00:01+00:00")
     removed = deepcopy(added)
     removed.update(change="removed", date="2026-01-01T05:00:02+01:00")
     ledger.extend([added, removed])
@@ -490,7 +490,7 @@ def test_same_item_same_instant_refuses_even_when_add_remove_final_set_matches(
     root, index = _release_repo(tmp_path)
     ledger = _dict_list(index["release_scope_changes"])
     added = deepcopy(ledger[0])
-    added.update(item="M16-03", date="2026-01-01T12:00:01+08:00")
+    added.update(item="M16-993", date="2026-01-01T12:00:01+08:00")
     removed = deepcopy(added)
     removed.update(change="removed", date="2026-01-01T04:00:01+00:00")
     ledger.extend([added, removed])
@@ -612,15 +612,15 @@ def test_last_track_retirement_recovers_only_archive_proven_projection_bytes(
 ) -> None:
     root, previous = _release_repo(tmp_path)
     release = _dict_list(previous["items"])[-1]
-    release["id"] = "M26-99"
-    _dict_list(previous["release_scope_changes"])[0]["release_id"] = "M26-99"
+    release["id"] = "M26-999"
+    _dict_list(previous["release_scope_changes"])[0]["release_id"] = "M26-999"
     _write_json(root / DEFAULT_INDEX_PATH, previous)
     before = (root / DEFAULT_INDEX_PATH).read_bytes()
     render_roadmap(root, DEFAULT_INDEX_PATH, "ROADMAP.md", check=False)
     view = root / registry.VIEW_DIRECTORY / "M26.md"
     old_view = view.read_bytes()
     arguments = _retirement_arguments(root, previous)
-    arguments[arguments.index("--release") + 1] = "M26-99"
+    arguments[arguments.index("--release") + 1] = "M26-999"
     original_write = registry._atomic_write
 
     def locked_projection(root: Path, relative: Path, raw: bytes, field: str) -> None:
@@ -726,10 +726,10 @@ def _archive(root: Path) -> dict[str, object]:
             "schema": "h3-context-roadmap-registry/1",
             "items": [
                 {
-                    "id": "M16-03",
+                    "id": "M16-993",
                     "title": "Release audit",
                     "status": "DONE",
-                    "depends_on": ["M15-18"],
+                    "depends_on": ["M15-998"],
                 }
             ],
         },
@@ -744,50 +744,50 @@ def _index(root: Path) -> dict[str, object]:
         "release_scope_changes": [
             {
                 "date": "2026-01-01T12:00:00+08:00",
-                "release_id": "M16-05",
+                "release_id": "M16-995",
                 "change": "added",
-                "item": "RM-18",
+                "item": "RM-98",
                 "criterion": "owner_instruction",
                 "instruction": "The synthetic owner approved the dependency scope.",
                 "note": "Inert original release fixture scope.",
             }
         ],
         "latest_accepted": {
-            "id": "M16-03",
+            "id": "M16-993",
             "title": "Release and source audit",
             "commit": "a" * 40,
             "tree": "b" * 40,
-            "record_path": ".planning/260813-M16-03_RELEASE_AUDIT_IMPLEMENTATION_RECORD.md",
+            "record_path": ".planning/260813-M16-993_RELEASE_AUDIT_IMPLEMENTATION_RECORD.md",
         },
         "items": [
             {
-                "id": "RM-17",
+                "id": "RM-97",
                 "lane": "standard",
                 "title": "Active roadmap index simplification",
                 "status": "IN_PROGRESS",
-                "depends_on": ["M16-03"],
+                "depends_on": ["M16-993"],
                 "owner": "RM_GOVERNANCE_OPTIMIZATION",
-                "plan_path": _plan(root, "RM-17"),
+                "plan_path": _plan(root, "RM-97"),
                 "plan_state": "FINALIZED",
                 "summary": "Compact active roadmap authority",
-                "activation_condition": "active on accepted M16-03",
+                "activation_condition": "active on accepted M16-993",
                 "live_record_path": None,
             },
             {
-                "id": "RM-18",
+                "id": "RM-98",
                 "lane": "standard",
                 "title": "Test acceptance simplification",
                 "status": "PENDING",
-                "depends_on": ["RM-17"],
+                "depends_on": ["RM-97"],
                 "owner": "RM_GOVERNANCE_OPTIMIZATION",
-                "plan_path": _plan(root, "RM-18"),
+                "plan_path": _plan(root, "RM-98"),
                 "plan_state": "FINALIZED",
                 "summary": "Simplify test acceptance governance",
-                "activation_condition": "waits for RM-17",
+                "activation_condition": "waits for RM-97",
                 "live_record_path": None,
             },
             {
-                "id": "M16-05",
+                "id": "M16-995",
                 "lane": "standard",
                 "release": {
                     "appetite": 1,
@@ -796,7 +796,7 @@ def _index(root: Path) -> dict[str, object]:
                 },
                 "title": "Authorized publication",
                 "status": "PENDING",
-                "depends_on": ["RM-18"],
+                "depends_on": ["RM-98"],
                 "owner": "S10_RECONSTRUCTION_RELEASE",
                 "plan_path": None,
                 "plan_state": "DRAFT",
@@ -810,7 +810,7 @@ def _index(root: Path) -> dict[str, object]:
                 "path": DEFAULT_ARCHIVE_PATH.as_posix(),
                 "manifest_sha256": manifest["manifest_sha256"],
                 "item_count": 169,
-                "description": "full pre-RM-17 registry and generated projections",
+                "description": "full pre-RM-97 registry and generated projections",
             }
         ],
     }
@@ -913,7 +913,7 @@ def test_loader_rejects_duplicate_ids_dangling_dependencies_and_cycles(tmp_path:
     dangling = deepcopy(index)
     _dict_list(dangling["items"])[0]["depends_on"] = ["M99-99"]
     cyclic = deepcopy(index)
-    _dict_list(cyclic["items"])[0]["depends_on"] = ["RM-18"]
+    _dict_list(cyclic["items"])[0]["depends_on"] = ["RM-98"]
 
     for value, message in ((duplicate, "duplicate"), (dangling, "dangling"), (cyclic, "cycle")):
         _write_json(path, value)
@@ -1040,16 +1040,16 @@ def test_archive_binds_exact_bytes_is_idempotent_and_refuses_drift(tmp_path: Pat
 def test_history_lookup_reads_terminal_item_from_immutable_archive(tmp_path: Path) -> None:
     root, _index_value = _repo(tmp_path)
 
-    result = history_lookup(root, DEFAULT_ARCHIVE_PATH, "M16-03")
+    result = history_lookup(root, DEFAULT_ARCHIVE_PATH, "M16-993")
 
     assert result == {
         "schema": "h3-context-roadmap-history/1",
         "status": "PASS",
         "item": {
-            "id": "M16-03",
+            "id": "M16-993",
             "title": "Release audit",
             "status": "DONE",
-            "depends_on": ["M15-18"],
+            "depends_on": ["M15-998"],
         },
     }
     with pytest.raises(RoadmapIndexError, match="not found"):
@@ -1059,33 +1059,33 @@ def test_history_lookup_reads_terminal_item_from_immutable_archive(tmp_path: Pat
 def test_history_lookup_prefers_accepted_terminal_item_archive(tmp_path: Path) -> None:
     root, _index_value = _repo(tmp_path)
     source = Path(".tmp/terminal_items.json")
-    plan_name = "260813-RM-17_ACTIVE_ROADMAP_INDEX_SIMPLIFICATION_PLAN.md"
+    plan_name = "260813-RM-97_ACTIVE_ROADMAP_INDEX_SIMPLIFICATION_PLAN.md"
     _write_json(
         root / source,
         {
             "schema": "h3-context-roadmap-terminal-items/1",
             "items": [
                 {
-                    "id": "RM-17",
+                    "id": "RM-97",
                     "title": "Active roadmap index simplification",
                     "status": "DONE",
-                    "depends_on": ["M16-03"],
+                    "depends_on": ["M16-993"],
                     "owner": "RM_GOVERNANCE_OPTIMIZATION",
                     "plan_path": f".planning/{plan_name}",
                     "commit": "c" * 40,
                     "tree": "d" * 40,
-                    "record_path": ".planning/260813-RM-17_IMPLEMENTATION_RECORD.md",
+                    "record_path": ".planning/260813-RM-97_IMPLEMENTATION_RECORD.md",
                 }
             ],
         },
     )
-    archive = Path(".planning/roadmap/archive/rm17-closeout")
+    archive = Path(".planning/roadmap/archive/index-closeout")
     archive_authorities(root, [source], archive)
 
-    result = history_lookup(root, archive, "RM-17")
+    result = history_lookup(root, archive, "RM-97")
 
     assert result["status"] == "PASS"
-    assert result["item"]["id"] == "RM-17"  # type: ignore[index]
+    assert result["item"]["id"] == "RM-97"  # type: ignore[index]
     assert result["item"]["status"] == "DONE"  # type: ignore[index]
 
 
@@ -1130,13 +1130,13 @@ def test_render_partitions_each_item_into_exactly_one_chain_view(tmp_path: Path)
     root, index = _repo(tmp_path)
     _dict_list(index["items"]).append(
         {
-            "id": "M17-01",
+            "id": "M17-991",
             "lane": "standard",
-            "title": "Synthetic M17 item",
+            "title": "Synthetic item 17",
             "status": "PENDING",
-            "depends_on": ["M16-03"],
+            "depends_on": ["M16-993"],
             "owner": "S8_CONTEXT_RECONSTRUCTION",
-            "plan_path": _plan(root, "M17-01"),
+            "plan_path": _plan(root, "M17-991"),
             "plan_state": "FINALIZED",
             "summary": "Exercise deterministic chain ownership",
             "activation_condition": "eligible only; explicit activation remains required",
@@ -1148,7 +1148,7 @@ def test_render_partitions_each_item_into_exactly_one_chain_view(tmp_path: Path)
     result = render_roadmap(root, DEFAULT_INDEX_PATH, Path("ROADMAP.md"), check=False)
 
     views = list((root / ".planning/roadmap/views").glob("*.md"))
-    item_occurrences = sum(path.read_text(encoding="utf-8").count("## M17-01 —") for path in views)
+    item_occurrences = sum(path.read_text(encoding="utf-8").count("## M17-991 —") for path in views)
     assert result["projection_count"] == 4
     assert item_occurrences == 1
     assert "dependency eligibility grants no activation authority" not in (
@@ -1156,19 +1156,19 @@ def test_render_partitions_each_item_into_exactly_one_chain_view(tmp_path: Path)
     ).read_text(encoding="utf-8")
 
 
-def test_render_routes_m24_items_only_to_the_m24_chain_view(tmp_path: Path) -> None:
+def test_render_routes_items_of_one_track_only_to_its_own_chain_view(tmp_path: Path) -> None:
     root, index = _repo(tmp_path)
     _dict_list(index["items"]).append(
         {
-            "id": "M24-01",
+            "id": "M24-991",
             "lane": "standard",
-            "title": "Synthetic M24 item",
+            "title": "Synthetic item 24",
             "status": "PENDING",
-            "depends_on": ["M16-03"],
+            "depends_on": ["M16-993"],
             "owner": "S19_PRODUCTION_CLIP_PREVIEW",
-            "plan_path": _plan(root, "M24-01"),
+            "plan_path": _plan(root, "M24-991"),
             "plan_state": "DRAFT",
-            "summary": "Exercise the dedicated M24 chain projection",
+            "summary": "Exercise the dedicated chain projection",
             "activation_condition": "eligible only; explicit activation remains required",
             "live_record_path": None,
         }
@@ -1177,7 +1177,7 @@ def test_render_routes_m24_items_only_to_the_m24_chain_view(tmp_path: Path) -> N
 
     result = render_roadmap(root, DEFAULT_INDEX_PATH, Path("ROADMAP.md"), check=False)
 
-    heading = "## M24-01 — Synthetic M24 item"
+    heading = "## M24-991 — Synthetic item 24"
     views = list((root / ".planning/roadmap/views").glob("*.md"))
     assert result["projection_count"] == 4
     assert heading in (root / ".planning/roadmap/views/M24.md").read_text(encoding="utf-8")
@@ -1187,19 +1187,19 @@ def test_render_routes_m24_items_only_to_the_m24_chain_view(tmp_path: Path) -> N
     assert sum(heading in path.read_text(encoding="utf-8") for path in views) == 1
 
 
-def test_render_routes_m25_items_only_to_the_m25_chain_view(tmp_path: Path) -> None:
+def test_render_routes_items_of_the_next_track_only_to_its_own_chain_view(tmp_path: Path) -> None:
     root, index = _repo(tmp_path)
     _dict_list(index["items"]).append(
         {
-            "id": "M25-01",
+            "id": "M25-991",
             "lane": "standard",
-            "title": "Synthetic M25 item",
+            "title": "Synthetic item 25",
             "status": "PENDING",
-            "depends_on": ["M16-03"],
+            "depends_on": ["M16-993"],
             "owner": "S19_AUTHORING_PREVIEW_CONTRACT",
-            "plan_path": _plan(root, "M25-01"),
+            "plan_path": _plan(root, "M25-991"),
             "plan_state": "DRAFT",
-            "summary": "Exercise the dedicated M25 chain projection",
+            "summary": "Exercise the dedicated chain projection",
             "activation_condition": "eligible only; explicit activation remains required",
             "live_record_path": None,
         }
@@ -1208,7 +1208,7 @@ def test_render_routes_m25_items_only_to_the_m25_chain_view(tmp_path: Path) -> N
 
     render_roadmap(root, DEFAULT_INDEX_PATH, Path("ROADMAP.md"), check=False)
 
-    heading = "## M25-01 — Synthetic M25 item"
+    heading = "## M25-991 — Synthetic item 25"
     views = list((root / ".planning/roadmap/views").glob("*.md"))
     assert heading in (root / ".planning/roadmap/views/M25.md").read_text(encoding="utf-8")
     assert heading not in (root / ".planning/roadmap/views/LEGACY_RELEASE.md").read_text(
@@ -1217,19 +1217,21 @@ def test_render_routes_m25_items_only_to_the_m25_chain_view(tmp_path: Path) -> N
     assert sum(heading in path.read_text(encoding="utf-8") for path in views) == 1
 
 
-def test_m26_has_a_dedicated_projection_and_cross_chain_release_waves(tmp_path: Path) -> None:
+def test_the_last_track_has_a_dedicated_projection_and_cross_chain_release_waves(
+    tmp_path: Path,
+) -> None:
     root, index = _repo(tmp_path)
     _dict_list(index["items"]).append(
         {
-            "id": "M26-00",
+            "id": "M26-990",
             "lane": "standard",
-            "title": "Synthetic M26 item",
+            "title": "Synthetic item 26",
             "status": "PENDING",
-            "depends_on": ["M16-03"],
+            "depends_on": ["M16-993"],
             "owner": "S20_DURATION_CONTRACT",
-            "plan_path": _plan(root, "M26-00"),
+            "plan_path": _plan(root, "M26-990"),
             "plan_state": "FINALIZED",
-            "summary": "Exercise the dedicated M26 chain projection",
+            "summary": "Exercise the dedicated chain projection",
             "activation_condition": "eligible only; explicit activation remains required",
             "live_record_path": None,
         }
@@ -1238,45 +1240,45 @@ def test_m26_has_a_dedicated_projection_and_cross_chain_release_waves(tmp_path: 
 
     rendered = render_roadmap(root, DEFAULT_INDEX_PATH, Path("ROADMAP.md"), check=False)
 
-    assert _track("M26-00") == "M26"
+    assert _track("M26-990") == "M26"
     assert rendered["projection_count"] == 4
     assert (root / ".planning/roadmap/views/M26.md").is_file()
 
     items: list[dict[str, object]] = [
-        {"id": "M23-51", "status": "BLOCKED", "depends_on": []},
-        {"id": "M26-00", "status": "PENDING", "depends_on": []},
-        {"id": "M26-01", "status": "PENDING", "depends_on": ["M26-00"]},
-        {"id": "M26-02", "status": "PENDING", "depends_on": ["M26-01"]},
-        {"id": "M26-03", "status": "PENDING", "depends_on": ["M26-02"]},
+        {"id": "M23-991", "status": "BLOCKED", "depends_on": []},
+        {"id": "M26-990", "status": "PENDING", "depends_on": []},
+        {"id": "M26-991", "status": "PENDING", "depends_on": ["M26-990"]},
+        {"id": "M26-992", "status": "PENDING", "depends_on": ["M26-991"]},
+        {"id": "M26-993", "status": "PENDING", "depends_on": ["M26-992"]},
         {
-            "id": "M26-04",
+            "id": "M26-994",
             "status": "PENDING",
-            "depends_on": ["M26-03", "M23-51"],
+            "depends_on": ["M26-993", "M23-991"],
         },
-        {"id": "M26-05", "status": "PENDING", "depends_on": ["M26-03", "M26-04"]},
-        {"id": "M25-16", "status": "PENDING", "depends_on": ["M26-05"]},
-        {"id": "M16-05", "status": "BLOCKED", "depends_on": ["M25-16"]},
+        {"id": "M26-995", "status": "PENDING", "depends_on": ["M26-993", "M26-994"]},
+        {"id": "M25-996", "status": "PENDING", "depends_on": ["M26-995"]},
+        {"id": "M16-995", "status": "BLOCKED", "depends_on": ["M25-996"]},
     ]
-    assert _dependency_waves(items, target_id="M16-05") == [
-        ["M23-51", "M26-00"],
-        ["M26-01"],
-        ["M26-02"],
-        ["M26-03"],
-        ["M26-04"],
-        ["M26-05"],
-        ["M25-16"],
-        ["M16-05"],
+    assert _dependency_waves(items, target_id="M16-995") == [
+        ["M23-991", "M26-990"],
+        ["M26-991"],
+        ["M26-992"],
+        ["M26-993"],
+        ["M26-994"],
+        ["M26-995"],
+        ["M25-996"],
+        ["M16-995"],
     ]
 
 
 def test_coordination_plan_paths_are_deduplicated_and_repo_relative() -> None:
     items: list[dict[str, object]] = [
-        {"activation_condition": "Coordination: 260903-M23_M25_M26_PRE_RELEASE_PLAN.md. First."},
+        {"activation_condition": "Coordination: 260903-JOINT_PRE_RELEASE_PLAN.md. First."},
         {"activation_condition": "No separate coordination authority."},
-        {"activation_condition": "Coordination: 260903-M23_M25_M26_PRE_RELEASE_PLAN.md. Second."},
+        {"activation_condition": "Coordination: 260903-JOINT_PRE_RELEASE_PLAN.md. Second."},
     ]
 
-    assert _coordination_plan_paths(items) == [".planning/260903-M23_M25_M26_PRE_RELEASE_PLAN.md"]
+    assert _coordination_plan_paths(items) == [".planning/260903-JOINT_PRE_RELEASE_PLAN.md"]
 
 
 def test_restore_check_verifies_archive_in_owned_temp_and_cleans(tmp_path: Path) -> None:
@@ -1304,7 +1306,7 @@ def test_cli_has_only_bounded_active_commands(
             "ROADMAP.md",
             "--check",
         ],
-        ["history", "--archive", DEFAULT_ARCHIVE_PATH.as_posix(), "--item", "M16-03"],
+        ["history", "--archive", DEFAULT_ARCHIVE_PATH.as_posix(), "--item", "M16-993"],
         ["restore-check", "--archive", DEFAULT_ARCHIVE_PATH.as_posix()],
     )
     for command in commands:

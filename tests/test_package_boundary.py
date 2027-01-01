@@ -1,6 +1,6 @@
-"""M0-04 package and pure-core boundary tests.
+"""package and pure-core boundary tests.
 
-These tests deliberately use only the Python standard library. M0-05 owns the later quality
+These tests deliberately use only the Python standard library. This stage owns the later quality
 toolchain; the package boundary must be verifiable before that tooling exists.
 """
 
@@ -20,7 +20,7 @@ GOVERNANCE_MODULES = (
     "architecture_inventory",
     "closeout_matrix",
     "cross_language_surface",
-    "m19_closeout",
+    "modularity_closeout",
     "node_surface",
     "public_surface",
     "retirement_eligibility",

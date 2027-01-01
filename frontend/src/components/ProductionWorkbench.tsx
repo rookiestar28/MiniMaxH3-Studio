@@ -668,7 +668,7 @@ function proposalAvailabilityText(
   }
 }
 
-// . Presentation only: milliseconds are the wire value and seconds are what
+// Presentation only: milliseconds are the wire value and seconds are what
 // the reader is shown. Fixed to two decimals so the same length always renders the
 // same string, and so the 17-frame lattice step -- about 0.708 s -- is visible
 // rather than rounded away.
@@ -733,7 +733,7 @@ function StateChip({
 }
 
 /**
- *  AC-02. Five label rows per segment become five small toned marks in
+ * AC-02. Five label rows per segment become five small toned marks in
  * fixed order, so a collapsed row is one line instead of a card.
  *
  * The marks are decorative on their own -- colour alone carries nothing -- and
@@ -1286,7 +1286,7 @@ export function ProductionWorkbench({
     planning?.state.planning,
     projection?.workspaceFingerprint,
   );
-  //  / AC--01. The edit target of a destructive or replacing action
+  // / AC--01. The edit target of a destructive or replacing action
   // is the sole selected segment and nothing else. Taking the first member of a
   // multi-selection -- the previous behaviour -- deletes a segment the user
   // never identified, so a set of two or more yields no target and the
@@ -1485,7 +1485,7 @@ export function ProductionWorkbench({
   // mounted while the projection was absent) gets one late restore; a change between two real
   // scopes while mounted is the user-visible reset the accepted revision implies, so the old
   // draft is forgotten, never carried or rebased onto the new revision or selection.
-  // CRITICAL (B-M1605-DRAFT-01): this must stay a layout effect. `retainDraft` writes under
+  // CRITICAL: this must stay a layout effect. `retainDraft` writes under
   // `draftScopeRef`, and an input event can arrive after the commit that delivers a new scope but
   // before passive effects run; a passive effect here dropped that edit (written under the old
   // scope) and then reset the control to the seed. Layout effects finish inside the commit.
@@ -1581,7 +1581,7 @@ export function ProductionWorkbench({
           : undefined;
       return;
     }
-    // CRITICAL (B-M1605-PREVIEW-01): the reveal above usually lands on the one-line loading
+    // CRITICAL: the reveal above usually lands on the one-line loading
     // status, where the scroll position is clamped to that short content. The player that
     // arrives for the same open grows the panel below the fold, so that one ready render is
     // revealed again. It stays bound to that open and to focus still inside the panel, so later
@@ -1723,7 +1723,7 @@ export function ProductionWorkbench({
         }
       }}
     >
-      {/*  section 3.1 order 1. One status band replaces the floating
+      {/* section 3.1 order 1. One status band replaces the floating
           revision box, the run-state row, the progress row and the page
           description: four places that each said part of "where is this
           workspace" now say it once, at the top, in reading order. */}
@@ -1750,7 +1750,7 @@ export function ProductionWorkbench({
           ) : null}
         </div>
         <div className="h3p-sub">
-          {/*  (board 05): project, revision, segments and duration on one line. The
+          {/* (board 05): project, revision, segments and duration on one line. The
               destination's own count shows only while it is not the workspace shown here. */}
           <span className="h3-meta">
             {destination !== undefined ? (
@@ -2262,7 +2262,7 @@ export function ProductionWorkbench({
                       continuousJoin={continuousJoins.has(segment.segmentId)}
                     />
                   )}
-                  {/*  (board 05): play ends the row, after the state marks. */}
+                  {/* (board 05): play ends the row, after the state marks. */}
                   <button
                     className="h3p-sv"
                     type="button"
@@ -2717,7 +2717,7 @@ export function ProductionWorkbench({
               {text.generationCapacity}
             </p>
           ) : null}
-          {/*  (board 05): the jobs that can start share one row, the next one primary. */}
+          {/* (board 05): the jobs that can start share one row, the next one primary. */}
           {generationControls?.some(
             (control) => control.disposition === "available",
           ) ? (
@@ -2812,7 +2812,7 @@ export function ProductionWorkbench({
           <h3 id="h3p-outputs" className="h3ta">
             {text.outputs}
           </h3>
-          {/*  order 6: a single quiet line until an output exists. The
+          {/* order 6: a single quiet line until an output exists. The
               bordered empty box mimicked a disabled input, which is the one
               thing an empty region must not look like. */}
           {projection.outputs.length === 0 ? (
@@ -3112,7 +3112,7 @@ export function ImportToEditor({
       : null;
   const control = useRef<HTMLButtonElement | null>(null);
   const wasDisabled = useRef(importDisabled);
-  // IMPORTANT ( B3-D55): this control disables itself while its own request is in flight,
+  // IMPORTANT (B3-D55): this control disables itself while its own request is in flight,
   // and Chromium's focus fixup then moves focus to `<body>` -- outside anything the user can Tab
   // or Escape from. An accepted import steers focus deliberately (the view moves to the Clip
   // editor and the imported row is announced); a refused or uncertain one steers nothing, so the

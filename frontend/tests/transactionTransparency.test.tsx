@@ -53,7 +53,7 @@ const valid = {
   guidance: "review_before_native_queue",
 } as const;
 
-describe("M17-04 transaction transparency", () => {
+describe("transaction transparency", () => {
   it("strictly decodes one content-free closed authority", () => {
     const decoded = decodeTransactionTransparencyProjection(valid);
     expect(decoded.transaction.state).toBe("prepared");

@@ -11,8 +11,8 @@ export const NLE_REFERENCE_UI_CONTRACT_V1 = {
   defaultShares: { bin: 0.21, inspector: 0.255, top: 0.62 },
   gutterPx: 4,
   /**
-   *  control targets in CSS px: `fine` for a fine pointer, `coarse` for a coarse pointer (the
-   *  touch floor, kept for touch), and `minimum` for any control anywhere in the editor
+   * control targets in CSS px: `fine` for a fine pointer, `coarse` for a coarse pointer (the
+   * touch floor, kept for touch), and `minimum` for any control anywhere in the editor
    * (WCAG 2.2 AA 2.5.8). The stylesheet mirrors these as `--h3-nle-target`.
    */
   controlTargetPx: { fine: 30, coarse: 44, minimum: 24 },

@@ -190,7 +190,7 @@ export function createVisualCompositionSession(options: Options) {
   /**
    * The last box the view measured, which is a fact about the pane and not about the surface.
    *
-   * GUARD (B-M2545-42): this is deliberately NOT `pendingBox`. `pendingBox` is the coalescing slot
+   * GUARD: this is deliberately NOT `pendingBox`. `pendingBox` is the coalescing slot
    * for one scheduled frame and the teardown clears it, correctly -- a queued repaint outlives its
    * reason. A measurement does not: the pane is still that size after a close, a replacement or a
    * failure, so `open` adopts this on the way up and the surface never opens at the legacy floor
@@ -570,7 +570,7 @@ export function createVisualCompositionSession(options: Options) {
     if (!currentRequest(token, ownRuntime)) return false;
     if (paused.status !== "applied") throw new Error("source_unavailable");
     // IMPORTANT: frame equality is not request identity. A repeated-frame seek must fence an
-    // older completion after the newer M12 epoch has physically aborted its resolver/transport.
+    // older completion after the newer epoch has physically aborted its resolver/transport.
     if (!currentRequest(token, ownRuntime)) return false;
     paint();
     if (playing && frame === value.durationFrames - 1) {
@@ -600,7 +600,7 @@ export function createVisualCompositionSession(options: Options) {
     }
     if (!ownRuntime || closed || contextLost)
       return { token, task: Promise.resolve(false) };
-    // IMPORTANT: invoke M12 seek for every superseding intent. Caller-only promise coalescing
+    // IMPORTANT: invoke seek for every superseding intent. Caller-only promise coalescing
     // leaves the obsolete resolver and transport alive instead of aborting their runtime epoch.
     const task = seekExact(frame, token, ownRuntime, pauseBefore).catch(
       (error: unknown) => {
@@ -920,7 +920,7 @@ export function createVisualCompositionSession(options: Options) {
       // Adopt the pane's measurement before the first paint, so the first frame is presented at
       // the size the view actually has rather than at the compositor's floor. `painter.resize`
       // does nothing when the quantized size is unchanged, so this costs nothing when the box was
-      // already delivered while open (B-M2545-42).
+      // already delivered while open.
       if (measuredBox !== null) painter.resize(measuredBox);
       // GUARD: a restored binding must seek to the latest logical frame before its first paint.
       // Painting the runtime's bootstrap frame here causes a visible frame-zero commit during
@@ -1064,7 +1064,7 @@ export function createVisualCompositionSession(options: Options) {
      */
     resize(box: PreviewBox) {
       // The measurement is recorded before the liveness checks, because it is true regardless of
-      // whether this surface can act on it yet; `open` adopts it. See `measuredBox` (B-M2545-42).
+      // whether this surface can act on it yet; `open` adopts it. See `measuredBox`.
       measuredBox = box;
       if (closed || rebinding || !ownsCanvas()) return;
       pendingBox = box;
@@ -1081,7 +1081,7 @@ export function createVisualCompositionSession(options: Options) {
         )
           return;
         if (value.status !== "paused") return;
-        // GUARD (B-M2545-28): a repaint is owed by the backing, never intended by a user, so a
+        // GUARD: a repaint is owed by the backing, never intended by a user, so a
         // transport move in flight owns the next paint and this one stands down. `paint` refuses by
         // throwing -- the resolved scene still belongs to the epoch the move superseded -- and the
         // published status is still `paused` throughout a move, so without this guard the throw

@@ -1046,7 +1046,7 @@ describe("Production managed child resolver", () => {
       );
   });
 
-  // . The backend echoes the sequence's authorized generation record in every prepared
+  // The backend echoes the sequence's authorized generation record in every prepared
   // context. The decoder admits exactly the closed per-group record, with no coercion, and the
   // resolver hands the decoded value to the runner as part of the child plan.
   const group = (mode: string, steps: unknown) => ({

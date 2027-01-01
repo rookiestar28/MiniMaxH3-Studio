@@ -11,8 +11,8 @@ from types import SimpleNamespace
 from typing import Any, cast
 
 import pytest
-from test_m25_authoring_render_probe import envelopes
-from test_m25_render_job_leases import image_bound as image_bound
+from test_authoring_render_probe import envelopes
+from test_render_job_leases import image_bound as image_bound
 
 from comfyui_h3_context.adapters import authoring_render_executor as executor
 from comfyui_h3_context.adapters import authoring_render_probe as probe
@@ -149,8 +149,8 @@ def test_probe_converts_metadata_operands_without_rewriting_child_arguments(
 def test_executor_output_metadata_uses_native_spelling(
     tmp_path: Path, boundary: list[str], image_bound: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from test_m25_authoring_render_process import Control, command_pin
-    from test_m25_render_job_leases import acquire
+    from test_authoring_render_process import Control, command_pin
+    from test_render_job_leases import acquire
 
     bound = image_bound[5]
     sources = acquire(bound)

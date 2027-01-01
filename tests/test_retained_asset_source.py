@@ -12,7 +12,7 @@ from pathlib import Path
 from types import ModuleType
 
 import pytest
-from test_m25_29_production_authoring_import import (
+from test_production_authoring_import import (
     _qualified_test_adapter,
     _registries_with_ready_output,
 )

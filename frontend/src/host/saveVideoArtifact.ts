@@ -1,5 +1,5 @@
 // SaveVideo artifact decoding shared by the `executed` listener and the `/history` recovery read
-//. Pure: no host seam, no network.
+// Pure: no host seam, no network.
 
 export type SaveVideoArtifactEvent = Readonly<{
   promptId: string;

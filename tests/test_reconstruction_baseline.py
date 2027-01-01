@@ -1,4 +1,4 @@
-"""M9-07 frozen baseline and program-envelope contract tests."""
+"""frozen baseline and program-envelope contract tests."""
 
 from __future__ import annotations
 
@@ -40,7 +40,7 @@ FINGERPRINT_C = "sha256:" + "c" * 64
 def case(case_id: str = "case.1") -> ReconstructionBaselineCase:
     return ReconstructionBaselineCase(
         case_id=case_id,
-        corpus_id="m9-03-synthetic-governance",
+        corpus_id="synthetic-governance",
         partition_id="test",
         task_mode="fl2va",
         language="multilingual",
@@ -52,7 +52,7 @@ def case(case_id: str = "case.1") -> ReconstructionBaselineCase:
 
 def envelope() -> ProgramEnvelope:
     return ProgramEnvelope(
-        envelope_id="m9-07-envelope",
+        envelope_id="envelope",
         revision="envelope.rev_1",
         effective_date="2026-08-07",
         expires_at="2026-08-14",
@@ -294,7 +294,7 @@ class ReconstructionBaselineTests(unittest.TestCase):
                 sys.executable,
                 str(root / "scripts" / "reconstruction_baseline.py"),
                 "--baseline",
-                str(root / "tests" / "fixtures" / "m9_07_baseline_envelope.json"),
+                str(root / "tests" / "fixtures" / "baseline_envelope.json"),
                 "--json",
             ],
             cwd=root,

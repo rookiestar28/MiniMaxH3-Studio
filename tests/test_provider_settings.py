@@ -72,7 +72,7 @@ from comfyui_h3_context.core.provider_settings import (
     remote_families,
     view_of_profile,
 )
-from scripts.hc_09_host_seam_test_double import host_prompt_server_module
+from scripts.host_seam_test_double import host_prompt_server_module
 
 REMOTE_ID = "remote.example.gpt"
 LOCAL_ID = "ollama.local.qwen"
@@ -1127,7 +1127,7 @@ class ConsentIntentTests(unittest.TestCase):
         assert consent is not None
         self.assertEqual(consent.status, "granted")
         self.assertTrue(consent.network_permitted)
-        #  profiles are text-only. A hostile client cannot create media-upload authority
+        # profiles are text-only. A hostile client cannot create media-upload authority
         # merely by setting a hidden request flag.
         self.assertFalse(consent.media_upload_consented)
         self.assertEqual(consent.scope, CONSENT_SCOPE)

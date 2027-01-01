@@ -27,10 +27,10 @@ from types import SimpleNamespace
 from typing import Any, cast
 
 import pytest
-from test_m23_15_sequence_coordinator import _managed_start_resource_request, _observation
-from test_m26_03_planning_service import action, environment, prepared_proposal, selectors
-from test_m26_04_managed_sequence_service import _fp, _qualification
-from test_production_import import _m26_ready_sequence
+from test_managed_sequence_service import _fp, _qualification
+from test_planning_service import action, environment, prepared_proposal, selectors
+from test_production_import import _assembly_ready_sequence
+from test_sequence_coordinator import _managed_start_resource_request, _observation
 
 import comfyui_h3_context.adapters.comfyui_sequence_coordinator as coordinator_module
 from comfyui_h3_context.adapters import managed_sequence_service as service_module
@@ -479,7 +479,7 @@ def test_the_workbench_reports_the_cut_receipt_of_an_accepted_degraded_join() ->
 
 
 def _mint(authority: Any, receipts: tuple[Any, ...], joins: tuple[Any, ...]) -> Any:
-    sequence, artifacts = _m26_ready_sequence(authority)
+    sequence, artifacts = _assembly_ready_sequence(authority)
     return mint_m26_assembly_authorization(
         authorization_id="assembly.degraded.join",
         automatic_plan=authority,
@@ -646,7 +646,7 @@ def _second_slot_coordinator(
     )
     resource_request = _managed_start_resource_request(3)
     coordinator.reserve_managed_sequence_resources(resource_request)
-    _sequence, artifacts = _m26_ready_sequence(authority)
+    _sequence, artifacts = _assembly_ready_sequence(authority)
     resource = coordinator._managed_start_resources[resource_request.parent_sequence_id]
     resource.completed_children[_segment_id(authority, 1)] = SimpleNamespace(  # type: ignore[assignment]
         receipt=artifacts[0], retained_bytes=lambda: 0, degraded_join_reason=None
@@ -758,7 +758,7 @@ def test_a_continuation_successor_is_prepared_forced_dirty_whether_it_joins_or_d
     )
 
 
-# --- (i), (v) and REPLY-1517: the prepare decides the degrade itself ------------------------------
+# --- (i), (v) and: the prepare decides the degrade itself ------------------------------
 
 
 class _Clock:
@@ -973,7 +973,7 @@ def test_a_successor_whose_predecessor_tail_is_gone_prepares_as_the_derived_cut(
     assert projection.slots[0].degraded_join_reason is None
     assert walk["production"].degraded_join_record(walk["handle"], authority, second) == record
 
-    # REPLY-1517: the prepared Context runs the derived cut at the cut length, never the joined
+    # the prepared Context runs the derived cut at the cut length, never the joined
     # prompt, as a V3 cut shape that records a tail for its joined successor and consumes none.
     context = _context(walk)
     assert fingerprint_prompt_text(context.canonical_prompt) == record.cut_prompt_fingerprint

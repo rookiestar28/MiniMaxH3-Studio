@@ -21,7 +21,7 @@ from comfyui_h3_context.core import (
 
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = ROOT / "governance" / "contracts" / "source_drift_checkpoint_v2.schema.json"
-FIXTURE = ROOT / "tests" / "fixtures" / "m22_10_source_drift_checkpoint.json"
+FIXTURE = ROOT / "tests" / "fixtures" / "provider_source_drift_checkpoint.json"
 
 
 def test_supported_core_identity_equals_the_active_compatibility_reference_profile() -> None:

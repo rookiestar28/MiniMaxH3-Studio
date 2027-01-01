@@ -250,7 +250,7 @@ def detached_deadline(
     ceiling = submitted_at + MAX_DETACHED_VISIBILITY_SECONDS
     deadline = min(grace, ceiling)
     if parent_absolute_deadline is not None:
-        # CRITICAL: applied as a `min`, never as a replacement. The M26 parent lease is
+        # CRITICAL: applied as a `min`, never as a replacement. The parent lease is
         # authoritative when it is *stricter*; a parent that outlives its child must not extend the
         # child, or a stale grandchild rides an unrelated sequence past its own timeout.
         deadline = min(deadline, parent_absolute_deadline)

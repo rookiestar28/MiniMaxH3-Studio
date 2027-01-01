@@ -131,7 +131,7 @@ async function waitForH3Sidebar(page: Page): Promise<void> {
   });
 }
 
-test("M23-57 a deployment venue's own page is served by every owned admission edge", async ({
+test("a deployment venue's own page is served by every owned admission edge", async ({
   page,
 }) => {
   test.skip(venue === null, `requires ${DEPLOYMENT_URL_ENV}`);
@@ -157,7 +157,7 @@ test("M23-57 a deployment venue's own page is served by every owned admission ed
       .getSidebarTabs()
       .find((candidate: { id: string }) => candidate.id === "h3-context");
     const container = document.createElement("div");
-    container.id = "h3-context-m23-57-sidebar";
+    container.id = "h3-context-sidebar";
     container.style.cssText =
       "position:fixed;top:0;left:0;width:704px;height:100vh;overflow:auto;z-index:10";
     document.body.appendChild(container);
@@ -202,8 +202,8 @@ test("M23-57 a deployment venue's own page is served by every owned admission ed
     probes: results.map(({ edge, status }) => ({ edge, status })),
   };
   // Content-free: venue class, counts, edge names and statuses only.
-  console.log(`M23_57_DEPLOYMENT=${JSON.stringify(summary)}`);
-  await test.info().attach("m23-57-deployment", {
+  console.log(`DEPLOYMENT=${JSON.stringify(summary)}`);
+  await test.info().attach("deployment", {
     body: Buffer.from(JSON.stringify(summary), "utf8"),
     contentType: "application/json",
   });

@@ -240,7 +240,7 @@ describe("manual media tools card", () => {
   });
 });
 
-describe("M21-22 the Settings card folds manual setup only when the tools work", () => {
+describe("the Settings card folds manual setup only when the tools work", () => {
   const manual = (container: HTMLElement) =>
     container.querySelector('[data-h3-media-tools-source="manual"]');
 
@@ -280,7 +280,7 @@ describe("M21-22 the Settings card folds manual setup only when the tools work",
   });
 });
 
-describe("M21-22 focus after an action while the manual setup is folded", () => {
+describe("focus after an action while the manual setup is folded", () => {
   it("lands on the status line and leaves Advanced closed", () => {
     const b = binding();
     b.state = {

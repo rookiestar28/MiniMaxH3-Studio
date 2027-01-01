@@ -28,7 +28,7 @@ function project(letter: string, id = `workspace_${letter}`) {
   });
 }
 
-describe("M25-36 workflow-scoped Production destination", () => {
+describe("workflow-scoped Production destination", () => {
   it("previews the next default name without consuming it during render", () => {
     const store = createProductionDestinationStore();
     const workflow = {};

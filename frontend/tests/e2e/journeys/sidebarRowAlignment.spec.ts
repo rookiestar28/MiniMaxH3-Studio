@@ -1,4 +1,4 @@
-//  rule 7 (OWNER-356, which replaces the centring rule of 2026-12-08): a single button is
+// rule 7 (which replaces the centring rule of 2026-12-08): a single button is
 // right-aligned; two or more buttons share one row, at equal widths, across their container; no
 // button is centred. Measured from rendered boxes at a 704 px sidebar, on the three pages, in three
 // locales.
@@ -40,8 +40,8 @@ const EXCLUDED_ANCESTORS = [
 ].join(", ");
 
 /**
- * Mixed rows, each with the reason it keeps its place. Only two shapes may enter (planner ruling,
- * REPLY-1786): a field group (a label, its control, and at most one button acting on that control),
+ * Mixed rows, each with the reason it keeps its place. Only two shapes may enter (as decided,
+ * ): a field group (a label, its control, and at most one button acting on that control),
  * or running text with an inline action. Any other mixed shape is a finding, not an entry.
  */
 const MIXED_ROWS: readonly { container: string; reason: string }[] = [
@@ -270,7 +270,7 @@ for (const locale of LOCALES) {
     page,
   }, testInfo) => {
     // Nothing in this test may leave the loopback harness: the Settings step selects a provider
-    // profile, and the harness answers it in-page (REPLY-1787 ruling 2).
+    // profile, and the harness answers it in-page (ruling 2).
     const offHost: string[] = [];
     let seen = 0;
     const record = (url: string) => {
@@ -386,7 +386,7 @@ for (const locale of LOCALES) {
   });
 }
 
-//  S4, and S1 for the step field: the intent tab's two number fields at the 704 px floor. No
+// S4, and S1 for the step field: the intent tab's two number fields at the 704 px floor. No
 // page above draws the App Mode form, so they are measured in the connect guidance harness.
 for (const locale of LOCALES) {
   test(`the clip length and step fields neither overlap nor leave the form (${locale})`, async ({

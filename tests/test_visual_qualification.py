@@ -41,8 +41,8 @@ from comfyui_h3_context.core import (
     evaluate_visual_acceptance,
 )
 from comfyui_h3_context.core.errors import VLMObservationError
-from scripts import m11_02_native_vlm_fixture, m11_08_visual_acceptance_fixture
-from scripts.m11_02_native_vlm_fixture import _FixtureClip, _manifest, _output, _request
+from scripts import native_vlm_fixture, visual_acceptance_fixture
+from scripts.native_vlm_fixture import _FixtureClip, _manifest, _output, _request
 
 DECIDED = "2026-08-07T00:00:00Z"
 CURRENT = "2026-08-07T12:00:00Z"
@@ -130,8 +130,8 @@ class VisualQualificationTests(unittest.TestCase):
         self.addCleanup(patcher.stop)
 
     def test_default_program_exposes_one_empty_visual_runtime_surface(self) -> None:
-        native = m11_02_native_vlm_fixture.run()
-        acceptance = m11_08_visual_acceptance_fixture.run()
+        native = native_vlm_fixture.run()
+        acceptance = visual_acceptance_fixture.run()
         self.assertEqual(native["qualification"], "contract_only")
         self.assertFalse(native["executable_profile"])
         self.assertEqual(acceptance["status"], "unsupported_research")

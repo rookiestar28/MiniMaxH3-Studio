@@ -1,4 +1,4 @@
-"""M6-01 bounded video sampling and shot-analysis contracts without media runtimes."""
+"""bounded video sampling and shot-analysis contracts without media runtimes."""
 
 from __future__ import annotations
 

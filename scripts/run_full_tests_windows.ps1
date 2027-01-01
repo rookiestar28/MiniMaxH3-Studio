@@ -1,4 +1,4 @@
-# Resume is opt-in. Without -Resume this script behaves exactly as it did before M23-02: every
+# Resume is opt-in. Without -Resume this script behaves exactly as it did before every
 # stage runs and the cache is neither read nor written.
 param([switch]$Resume, [string]$InstalledRuntime, [switch]$Preflight)
 

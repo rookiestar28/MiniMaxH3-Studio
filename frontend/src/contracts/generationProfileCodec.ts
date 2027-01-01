@@ -6,7 +6,7 @@ import {
 /**
  * The capability projection App Mode gates on, decoded from the backend route.
  *
- *  D1 puts the decision in the backend on purpose: the browser cannot see
+ * D1 puts the decision in the backend on purpose: the browser cannot see
  * the host's node classes, its installed weights or the template bytes it
  * serves, so anything it concluded about generation would be a guess. What
  * arrives here is already a decision -- per materialization basis, a disposition

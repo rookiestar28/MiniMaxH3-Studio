@@ -149,7 +149,7 @@ class TemporalEventAlignmentError(ContractValidationError):
 
 
 class DirectiveAuthorityEngineError(ContractValidationError):
-    """Raised when the M13 directive authority projection is invalid or unsafe."""
+    """Raised when the directive authority projection is invalid or unsafe."""
 
 
 class TaskModeRetentionClassifierError(ContractValidationError):
@@ -322,7 +322,7 @@ class GraphBindingError(ContractValidationError):
 
 
 class ContractV2Error(ContractValidationError):
-    """Raised when a portable M10 contract-v2 value is invalid or unsafe."""
+    """Raised when a portable contract-v2 value is invalid or unsafe."""
 
 
 class MediaAdmissionError(ContractValidationError):
@@ -346,7 +346,7 @@ class ModelTransportError(ContractValidationError):
 
 
 class VisualBenchmarkError(ContractValidationError):
-    """Raised when a frozen M11 visual benchmark or adapter profile is unsafe or incomplete."""
+    """Raised when a frozen visual benchmark or adapter profile is unsafe or incomplete."""
 
 
 class VisualQualificationError(ContractValidationError):
@@ -410,4 +410,4 @@ class RegistrationConflictError(ValueError):
 
 
 class RegistrationProbeError(RuntimeError):
-    """Raised when the M0-07 registration-only placeholder is executed before M3."""
+    """Raised when the registration-only placeholder is executed before that stage."""

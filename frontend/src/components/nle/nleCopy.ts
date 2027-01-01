@@ -1,4 +1,4 @@
-//  expanded workspace copy. Every user-facing string of the launcher, overlay, workspace
+// expanded workspace copy. Every user-facing string of the launcher, overlay, workspace
 // panes, inspector, sequence panel and import action lives here in the three shipped locales.
 // The strings the item plan freezes are reproduced exactly.
 
@@ -42,7 +42,7 @@ export const copy = {
         "Composition monitor unavailable; the preview shows the selected clip's source only.",
       monitorUnavailable: "Composition monitor unavailable.",
     },
-    //  (R9): the top bar's save indicator. Short labels only; the full sentence is the
+    // (R9): the top bar's save indicator. Short labels only; the full sentence is the
     // timeline status, and the revision number is never shown.
     save: {
       region: "Save status",
@@ -210,7 +210,7 @@ export const copy = {
       overlayAudioWarning:
         "Overlay video insertion excludes its embedded soundtrack.",
     },
-    //  (row #28): the inspector's Project settings, read from the accepted output profile.
+    // (row #28): the inspector's Project settings, read from the accepted output profile.
     project: {
       title: "Project",
       resolution: "Resolution",
@@ -228,7 +228,7 @@ export const copy = {
     },
     monitor: {
       title: "Monitor",
-      //  (rows #26 and #27): the monitor's header and its two picture overlays.
+      // (rows #26 and #27): the monitor's header and its two picture overlays.
       header: "Preview",
       emptyTitle: "Nothing on the timeline yet",
       unavailableTitle: "Preview unavailable",
@@ -292,7 +292,7 @@ export const copy = {
         invalid_contract: "unsupported composition",
         resource_limit: "resource limit exceeded",
       },
-      //  (A64-6): the unavailable overlay's reason, a plain sentence under its title. The
+      // (A64-6): the unavailable overlay's reason, a plain sentence under its title. The
       // status sentence above stays the diagnostics text.
       unavailableReason: {
         source_unavailable: "A clip's source could not be read.",
@@ -459,7 +459,7 @@ export const copy = {
       moveAccepted: "Move accepted.",
       moveRejected: "Move not applied; the accepted timeline is shown.",
       moveReconciling: "Move response lost; reconciling the accepted timeline.",
-      // B-M2562-06: a refusal names its cause in words; the reason code stays in `data-code`.
+      // a refusal names its cause in words; the reason code stays in `data-code`.
       moveRefused: "Can't move. {reason}",
       moveRefusals: {
         group_limit: "Move 32 clips or fewer at a time.",
@@ -549,7 +549,7 @@ export const copy = {
       cropTop: "Crop top",
       cropRight: "Crop right",
       cropBottom: "Crop bottom",
-      //  (R10): a unit field's accessible name; the visible label carries no unit token.
+      // (R10): a unit field's accessible name; the visible label carries no unit token.
       unitName: "{label} ({unit})",
       seconds: "{seconds} s",
       textContent: "Text",

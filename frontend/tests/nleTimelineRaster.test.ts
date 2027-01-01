@@ -122,7 +122,7 @@ describe("timeline decoration raster", () => {
     expect(context.strokeStyle).toBe("#4ade80");
   });
 
-  it("M25-62: strokes the waveform band in the scene's resolved role colour", () => {
+  it("strokes the waveform band in the scene's resolved role colour", () => {
     const styles: string[] = [];
     let strokeStyle = "";
     const context = {
@@ -186,7 +186,7 @@ describe("timeline decoration raster", () => {
     expect(styles).toEqual(["#3ecf8e"]);
   });
 
-  it("M25-61: paints no periodic full-height line; only the snap guide spans the surface", () => {
+  it("paints no periodic full-height line; only the snap guide spans the surface", () => {
     // RED for the 2026-09-26 report: a vertical line every ruler mark was painted through
     // every track and clip. Ticks belong to the ruler only; a scene that still carries a legacy
     // `ticks` list must not reach the canvas.

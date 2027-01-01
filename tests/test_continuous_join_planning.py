@@ -18,8 +18,9 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from test_m26_03_planning_service import action, environment, selectors
-from test_m26_07_storyboard_source_bridge import (
+from test_planning_service import action, environment, selectors
+from test_production_storyboard import _admit_rows, _context, _rows
+from test_storyboard_source_bridge import (
     SINGLE,
     _reference_report,
     admit,
@@ -27,7 +28,6 @@ from test_m26_07_storyboard_source_bridge import (
     planning_context,
     rows_at,
 )
-from test_production_storyboard import _admit_rows, _context, _rows
 
 import comfyui_h3_context.core.production_storyboard as storyboard_module
 import comfyui_h3_context.core.sequence_continuation as continuation_module
@@ -133,7 +133,7 @@ def _blockers(proposal: SegmentationProposalV2) -> list[str]:
     return [code.value for code in proposal.blocker_codes]
 
 
-# --- Durations: the cap binds per boundary (F8, the planner's ruling on the 13 s cap) -----------
+# --- Durations: the cap binds per boundary (F8 on the 13 s cap) -----------
 
 
 @pytest.mark.parametrize("target", [30, 45, 60])

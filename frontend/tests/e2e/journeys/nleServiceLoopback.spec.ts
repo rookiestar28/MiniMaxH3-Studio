@@ -2,10 +2,10 @@ import { test, expect, type Page } from "@playwright/test";
 
 import type {} from "../../../e2e/nleService";
 
-//  Section 9 evidence layer 2: a causal browser-to-real-application-service path for the
-// M26 planning integration. Every mutation below leaves this page as a real `fetch`, is proxied by
+// Section 9 evidence layer 2: a causal browser-to-real-application-service path for the
+// planning integration. Every mutation below leaves this page as a real `fetch`, is proxied by
 // frontend/e2e/serviceLoopback.ts to the real running application service
-// (scripts/_service_loopback.py), and is answered by the accepted
+// (scripts/service_loopback.py), and is answered by the accepted
 // `ProductionPlanningService` / `ManagedModeQualificationRegistry` code -- nothing here is an
 // injected fixture. `/prompt` stays refused throughout (see the loopback script), so this journey
 // never queues, and never reaches a provider or a model.
@@ -98,7 +98,7 @@ function planningSelectors(projection: Record<string, unknown>) {
   };
 }
 
-test("M25-16 causal browser-to-real-application-service planning journey", async ({
+test("causal browser-to-real-application-service planning journey", async ({
   page,
   request,
 }, testInfo) => {
@@ -588,7 +588,7 @@ test("M25-16 causal browser-to-real-application-service planning journey", async
     evidence.prompt_refusal_status = promptAttempt;
   });
 
-  await testInfo.attach("m25-16-service-loopback-evidence", {
+  await testInfo.attach("service-loopback-evidence", {
     body: JSON.stringify(evidence, null, 2),
     contentType: "application/json",
   });

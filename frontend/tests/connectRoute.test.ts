@@ -40,7 +40,7 @@ import {
 } from "./support/queuePromptTestDouble";
 
 /**
- *  phase 5, D13 tiers A/B/C.
+ * phase 5, D13 tiers A/B/C.
  *
  * The connect route joins a Context to a graph this repository did not build.
  * That makes the ownership boundary the whole subject: the repository owns the
@@ -1143,7 +1143,7 @@ describe("App Mode's connect route", () => {
         loadProfile,
       }).start(inputs, { connectExisting: {} }),
     ).rejects.toMatchObject({ code: "compile_failed" });
-    // B-M1605-EXIST-01: a host-serialized canvas carries its root graph id, so
+    // a host-serialized canvas carries its root graph id, so
     // the candidate is written before its root compile and the refusal restores
     // the captured workflow rather than staying zero-write.
     expect(host.app.loadGraphData).toHaveBeenCalledTimes(2);

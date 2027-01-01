@@ -1,4 +1,4 @@
-//  F1 corrective, browser half: the 151 `render_and_browser` corpus rows
+// F1 corrective, browser half: the 151 `render_and_browser` corpus rows
 // (`comfyui_h3_context/core/semantic_conformance_cases.py`'s `build_recipes()`). Each row's exact
 // composition wire is produced by `scripts/nle_semantic_browser_wires.py` -- a read-only caller of
 // `semantic_conformance_drive.initial_state`/`resolve_payload`/`transact`, the SAME primitives
@@ -29,7 +29,7 @@
 // `semantic_conformance_expect.BROWSER_OBSERVES_ONLY_AN_UNSCALED_PREVIEW`.
 //
 // Not part of `test:e2e:ci`: presenting all 151 compositions takes several minutes, and
-// `tests/TEST_SOP.md` section 3.6 places the semantic-conformance qualification run's per-row
+// the test procedure places the semantic-conformance qualification run's per-row
 // evidence collection outside the ordinary Full Gate for exactly that resource reason. Run it
 // directly (`playwright test journeys/nleSemanticRenderAndBrowser.spec.ts`) or through
 // `nleSemanticBrowserStageGatherer.mjs`, which includes it.
@@ -157,7 +157,7 @@ const BUDGET_BASE_PIXELS = 320 * 180;
 /**
  * How long a row may take to deliver its *first* paint after its composition is selected.
  *
- * GUARD (B-M2545-28): this is not a per-frame budget and must not be folded into one. The first
+ * GUARD: this is not a per-frame budget and must not be folded into one. The first
  * paint is the only one that pays for the whole composition's sources coming up -- every clip's
  * lease, decode and first exact seek -- while every later frame of the same row reuses those same
  * warm sources and keeps the (much smaller) per-frame budget above.
@@ -165,7 +165,7 @@ const BUDGET_BASE_PIXELS = 320 * 180;
  * The figure is measured, not guessed, and it is not a workaround for anything. It was raised to
  * 120,000 ms once, for exactly as long as it took to establish whether the two failing
  * `high_resolution.layer.*` rows were slow or stopped -- a bound that fires first cannot tell those
- * apart. They were stopped: B-M2545-28, a resize repaint refused mid-move and published as a source
+ * apart. They were stopped:, a resize repaint refused mid-move and published as a source
  * failure, which latched the session `blocked` so that nothing presented and nothing retried. That
  * defect is repaired in the product, and the bound is restored here rather than left wide: a bound
  * kept generous to accommodate a known defect is that defect's hiding place.
@@ -182,7 +182,7 @@ const ACTION_BOUND_MS = 15_000;
 /**
  * How much of a row's per-frame budget one action may take.
  *
- * GUARD (B-M2545-15): the mean is not the bound. A 1280 x 720 row measured 1,117 s for 48 frames,
+ * GUARD: the mean is not the bound. A 1280 x 720 row measured 1,117 s for 48 frames,
  * about twenty-three seconds a frame, and still had a single seek that had not become actionable
  * after thirty-two -- the distribution has a tail, and a bound set at the mean fails a healthy row
  * on it. Two frames' budget is the allowance; the row's own `withTimeout` is what actually bounds
@@ -223,14 +223,14 @@ function sweepBudgetMs(rows: readonly WireRow[]): number {
 const OVERLAY = '[data-h3-nle-surface="overlay_v1"]';
 const LAUNCHER = '[data-h3-nle-entry="open"]';
 const SUMMARY = { name: "Clip editor project", exact: true } as const;
-// IMPORTANT (B-M2557-06): the NLE dialog also contains asset-bin thumbnail canvases. Semantic
+// IMPORTANT: the NLE dialog also contains asset-bin thumbnail canvases. Semantic
 // pixels must come from the compositor canvas inside the monitor's measured picture area.
 const MONITOR_CANVAS =
   '[data-h3-nle-surface="overlay_v1"] .h3-nle-monitor .h3-nle-picture canvas[data-h3-nle-canvas="composition"]';
 const CLOSE = '[data-h3-nle-action="close"]';
 const NAVIGATION = { name: "H3 Context pages" } as const;
 const ROOT = fileURLToPath(new URL("../../../../", import.meta.url));
-const MEDIA_DIR = join(ROOT, "frontend/tests/fixtures/m25_20_semantic_media");
+const MEDIA_DIR = join(ROOT, "frontend/tests/fixtures/semantic_media");
 
 type ReadyRow = Readonly<{
   case_id: string;
@@ -507,9 +507,9 @@ async function captureImage(page: Page): Promise<{
  * Waits until the transport has no request of its own outstanding, before a row's frame walk
  * starts.
  *
- * GUARD (B-M2545-30): a row's first delivered paint is not the moment its measurement may begin.
+ * GUARD: a row's first delivered paint is not the moment its measurement may begin.
  * Every row after the first enters a monitor that restores the retained playhead of the row before
- * it (: a remount comes back paused at the user's position), and that restore seek is issued
+ * it (a remount comes back paused at the user's position), and that restore seek is issued
  * by the product and settles asynchronously. So the sequence at row entry is: `open` paints frame
  * 0, the identity readiness above is satisfied by that paint, and the restore seek to the previous
  * row's last frame is still in flight. A frame walk begun there has its first seek superseded by
@@ -521,7 +521,7 @@ async function captureImage(page: Page): Promise<{
  *
  * The condition is the product's own projection rather than a quiet period: `NleMonitor`
  * deliberately shows `requestedFrame` on the seek control while a seek settles and the presented
- * frame once it has ( B3-D10), so "requested equals presented" is exactly "nothing is in
+ * frame once it has (B3-D10), so "requested equals presented" is exactly "nothing is in
  * flight". Do not replace this with "no new paint for N ms" -- the gap between `open`'s paint and
  * the restore's paint is a source acquisition wide, so any N small enough to be affordable is also
  * small enough to fall inside it, and the check would pass while the restore was still coming.
@@ -749,7 +749,7 @@ test("presents every render_and_browser composition and records its observation"
               `${row.case_id}: injected fault, the page's controls are shielded`,
             );
           }
-          // B-M2545-28: the media owners as they stand *before* this row's composition is
+          // the media owners as they stand *before* this row's composition is
           // selected. A single reading taken at a stall cannot say whether the incoming
           // composition acquired anything at all -- the counts are cumulative for the page, so
           // "acquired 2" is equally "the previous row acquired twice" and "each row acquired
@@ -811,7 +811,7 @@ test("presents every render_and_browser composition and records its observation"
           // previous row and a legitimately uniform row all satisfy equally well -- it never bound
           // the completed presentation to the composition just selected.
           //
-          // GUARD (B-M2545-28): report what the shell was actually holding, never a bare
+          // GUARD: report what the shell was actually holding, never a bare
           // fingerprint mismatch. `lastPresentation` is deliberately not cleared between rows, so
           // "the expected identity never arrived" and "a previous row's identity is still the
           // newest paint" are the same two strings to a plain `expect.poll`, and the first
@@ -824,7 +824,7 @@ test("presents every render_and_browser composition and records its observation"
             budgetMs: READINESS_BUDGET_MS,
           });
           if (!ready.matched) {
-            // B-M2545-28: the media owners the harness itself minted, read at the moment of the
+            // the media owners the harness itself minted, read at the moment of the
             // refusal. `live` and `videoElements` are the only available answer to "is the
             // *outgoing* composition still holding its sources while this one tries to acquire
             // its own", which the monitor's copy cannot say: `source_unavailable` is the
@@ -847,7 +847,7 @@ test("presents every render_and_browser composition and records its observation"
               .innerText({ timeout: 5_000 })
               .then((value) => value.replace(/\s+/g, " ").trim())
               .catch(() => "unreadable");
-            // B-M2545-28: the leased `<video>` elements' own state, through the existing
+            // the leased `<video>` elements' own state, through the existing
             // `__nleMediaDebug` registry the source-identity reads already use. The session
             // collapses every downstream failure to `source_unavailable`, and these fields
             // separate the candidates it covers: a zero/most-unexpected `videoWidth` is the
@@ -884,7 +884,7 @@ test("presents every render_and_browser composition and records its observation"
             );
           }
 
-          // B-M2545-30: the product's own restore seek must land before this row's walk starts.
+          // the product's own restore seek must land before this row's walk starts.
           const quiescent = await waitForQuiescentTransport(
             page,
             expectedFingerprint,
@@ -1124,7 +1124,7 @@ test("presents every render_and_browser composition and records its observation"
               ),
               framesPrescribed: prescription.frames.length,
               framesSampled: prescription.frames.length - unsettled.length,
-              // B-M2545-28: what the *first* paint after this row's composition was selected
+              // what the *first* paint after this row's composition was selected
               // actually cost, so `READINESS_BUDGET_MS` is set from measurement rather than
               // guessed. It is not part of the cost split below: every other frame of the row
               // reuses the sources this one paid to bring up.

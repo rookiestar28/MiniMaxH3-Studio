@@ -608,7 +608,7 @@ def same_window(history: Any, asset_id: str, output: object | None) -> tuple[Any
     wire["tracks"] = [
         dict(track_id="primary", kind="primary_video", order=0, enabled=True, locked=False)
     ]
-    fixture = Path(__file__).parent / "fixtures/m25_10_composition_contract_v1.json"
+    fixture = Path(__file__).parent / "fixtures/composition_contract_v1.json"
     clip = json.loads(fixture.read_text(encoding="utf-8"))["snapshot"]["clips"][0]
     clip.update(
         clip_id="relink-window",
@@ -627,8 +627,8 @@ def same_window(history: Any, asset_id: str, output: object | None) -> tuple[Any
 def rendered_pictures(bound: Any, root: Path, ffmpeg: Path, ffprobe: Path) -> bytes:
     """Render with the pinned pair and give back every decoded picture, not the file's bytes."""
 
-    from test_m25_authoring_audio_rate_compatibility import _ffmpeg
-    from test_m25_authoring_render_process import process_session
+    from test_authoring_audio_rate_compatibility import _ffmpeg
+    from test_authoring_render_process import process_session
 
     from comfyui_h3_context.adapters.authoring_render_executor import (
         prepare_render_assets,
@@ -684,14 +684,14 @@ def rendered_pictures(bound: Any, root: Path, ffmpeg: Path, ffprobe: Path) -> by
 def test_a_relinked_clip_renders_the_pictures_it_rendered_before_the_restart(
     tmp_path: Path,
 ) -> None:
-    from test_m25_29_production_authoring_import import (
+    from test_authoring_audio_rate_compatibility import _ffmpeg, _qualified_tools
+    from test_authoring_render_process import expected_limits_verified
+    from test_production_authoring_import import (
         _authoring_action,
         _import_request,
         _place_imported_asset_for_render,
         _registries_with_ready_output,
     )
-    from test_m25_authoring_audio_rate_compatibility import _ffmpeg, _qualified_tools
-    from test_m25_authoring_render_process import expected_limits_verified
     from test_retained_asset_source import OWNER
 
     from comfyui_h3_context.adapters.retained_asset_source import stage_retention_source

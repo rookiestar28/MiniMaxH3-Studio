@@ -254,7 +254,7 @@ function promptHistoryRow(
 }
 
 /**
- * Decode the SaveVideo artifacts one completed prompt recorded ( recovery read).
+ * Decode the SaveVideo artifacts one completed prompt recorded (recovery read).
  *
  * The outputs pass the same bounds as the history observation; each node output is decoded by
  * the shared SaveVideo decoder, so LoadVideo's `input` preview and temporary previews never count.

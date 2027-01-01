@@ -1,5 +1,5 @@
 {
-  "fingerprint": "sha256:5589a3bdcef51567dd8aa7d3d95953aac7f1c072b9d1ef420b9a2ed2448b8f2f",
+  "fingerprint": "sha256:caebf2f7363af3289c6597ef75fc7c4add99ec740b4c27ac2a30bd01055a4d1c",
   "metrics": [
     {
       "baseline": 13,
@@ -14,7 +14,7 @@
     {
       "baseline": 282,
       "baseline_commit": "4e378352656d55fd9a9b37ae561ab77d5a46b0a2",
-      "evidence": "M18-02 assigned a domain to every identity it later records",
+      "evidence": "assigned a domain to every identity it later records",
       "final": 0,
       "final_commit": "b7d276045f74b0d3f4c523f8257d4ae06fb12bd6",
       "metric_id": "identities_without_a_declared_domain",
@@ -44,7 +44,7 @@
     {
       "baseline": 4,
       "baseline_commit": "b7d276045f74b0d3f4c523f8257d4ae06fb12bd6",
-      "evidence": "M18-05's own retirement record, which carries both ends of this number",
+      "evidence": "own retirement record, which carries both ends of this number",
       "final": 0,
       "final_commit": "b7d276045f74b0d3f4c523f8257d4ae06fb12bd6",
       "metric_id": "schemas_restating_a_wire_with_no_reader",

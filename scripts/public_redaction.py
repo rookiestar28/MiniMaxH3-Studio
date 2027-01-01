@@ -47,36 +47,215 @@ TOOLCHAIN_INPUTS = (
 )
 FRONTEND_SUFFIXES = frozenset({".ts", ".tsx", ".js", ".mjs"})
 SOURCE_SUFFIXES = FRONTEND_SUFFIXES | {".py", ".css"}
-CODE = r"(?<![A-Za-z0-9])(?:M\d{2}[-_]\d{2,3}|RM[-_]\d+|HC[-_]\d+)(?![A-Za-z0-9])"
-DOCUMENT = r"(?:[\w./-]*\d{6}[-_][\w.-]*(?:PLAN|RECORD)|[\w.-]+_(?:PLAN|RECORD))\.md"
+# CRITICAL: the rules the certified files were issued with. Widening these two changes their
+# public bytes and voids every renderer profile; new forms go into `CODE` and `DOCUMENT`.
+CERTIFIED_CODE = r"(?<![A-Za-z0-9])(?:M\d{2}[-_]\d{2,3}|RM[-_]\d+|HC[-_]\d+)(?![A-Za-z0-9])"
+CERTIFIED_DOCUMENT = r"(?:[\w./-]*\d{6}[-_][\w.-]*(?:PLAN|RECORD)|[\w.-]+_(?:PLAN|RECORD))\.md"
+# The shipped example workflows keep their names, so a comment that cites one stays whole.
+CODE = (
+    r"(?<![A-Za-z0-9])(?!m\d{1,2}_\d{2}_[a-z0-9_]+\.json)"
+    r"(?:M\d{1,2}[-_]\d{2,3}|RM[-_]\d+|HC[-_]\d+)(?![A-Za-z0-9])"
+)
+DOCUMENT = (
+    r"(?:[\w./-]*\d{6}[-_][\w.-]*(?:PLAN|RECORD|RESEARCH|REPORT|REVIEW)"
+    r"|[\w.-]+_(?:PLAN|RECORD|RESEARCH))\.md"
+)
+# A chain named without an item. Only a comment is rewritten, and upper case only.
+MILESTONE = r"(?-i:(?<!mutation )(?<![A-Za-z0-9_.`-])`?M\d{1,2}`?(?![A-Za-z0-9_`-])(?:/(?=[a-z]))?)"
+# Maintainer documents that are not public, with the section they are cited by.
+_SECTION = r"(?:(?:'s)?\s+(?:section\s+)?\d+(?:\.\d+)*(?!\d))?"
+PROCEDURE = (
+    r"(?-i:`?(?:tests/)?(?:TEST_SOP|E2E_TESTING_SOP|E2E_TESTING_NOTICE|RELEASE_SOP)(?:\.md)?`?"
+    + _SECTION
+    + ")"
+)
+POLICY = r"(?-i:`?(?:AGENTS|CLAUDE)\.md`?" + _SECTION + ")"
+PRIVATE_FILE = r"\.planning/[\w./-]*\d{6}-[\w./-]+"
+ROLE = (
+    r"\((?:owner approval|planner(?:'s)? ruling)\b|\bplanner(?:'s)? ruling\b|\bthe owner approved\b"
+)
 OWNER = r"owner decision|\(owner,\s*\d{4}-[^)]*\)|the owner's\s+"
-REFERENCE = re.compile(f"(?:{CODE})|(?:{DOCUMENT})|(?:{OWNER})", re.IGNORECASE)
+# Numbered internal records and blocker ids. Upper case only: "review-2" is an ordinary word.
+RECORD = (
+    r"(?-i:(?<![A-Za-z0-9])(?:"
+    r"(?:OWNER|REPLY|REPORT|ASSIGN|QUESTION|ACCEPT|REVIEW|READY)-[A-Z]?\d{1,5}"
+    r"|B-M\d{4}(?:-[A-Z0-9]+)*-\d+"
+    r")(?![A-Za-z0-9]))"
+)
+RECORD_FORM = re.compile(RECORD)
+# IMPORTANT: the packaged public renderer subjects are hashes of the redacted bytes of these files.
+# They keep the rules those hashes were issued with; new rules here would void all four profiles.
+# The next certification deletes this list. Never edit their comments to get around it.
+# The certification covers more files than these: a wider rule that changes another one belongs here
+# too, and `tests/test_renderer_qualification_subjects.py` is what tells. Without it the public
+# package refuses every final render.
+CERTIFIED_RULE_PATHS = frozenset(
+    {
+        "comfyui_h3_context/adapters/authoring_render_process.py",
+        "comfyui_h3_context/adapters/authoring_render_store.py",
+        "comfyui_h3_context/adapters/av_reconstruction_media.py",
+        "comfyui_h3_context/core/render_planner.py",
+        "comfyui_h3_context/core/safe_paths.py",
+        "comfyui_h3_context/core/timeline_authoring.py",
+    }
+)
+CERTIFIED_REFERENCE = re.compile(
+    f"(?:{CERTIFIED_CODE})|(?:{CERTIFIED_DOCUMENT})|(?:{OWNER})", re.IGNORECASE
+)
+REFERENCE = re.compile(
+    "|".join(
+        f"(?:{form})"
+        for form in (
+            RECORD,
+            CODE,
+            DOCUMENT,
+            OWNER,
+            PRIVATE_FILE,
+            PROCEDURE,
+            POLICY,
+            ROLE,
+            MILESTONE,
+        )
+    ),
+    re.IGNORECASE,
+)
 NEWLINE = re.compile(r"\r\n|\r|\n|\u2028|\u2029")
 CSS_URL = re.compile(r"url\s*\(\s*", re.IGNORECASE)
+
+
+def _line_rules(
+    code: str, parenthesis: str, document: str, several: str = "", mark: str = "#+"
+) -> tuple[tuple[str, str, str], ...]:
+    return (
+        (
+            "R3",
+            rf"(?P<mark>GUARD|IMPORTANT|CRITICAL|WARNING|NOTE)\s*\(\s*(?:{code})\s*\)\s*:",
+            r"\g<mark>:",
+        ),
+        ("R1", parenthesis, ""),
+        ("R2", rf"^(\s*(?:{mark}|//+|/\*+|\*)?\s*)(?:{code}){several}\s*[:—–-]\s*", r"\1"),
+        (
+            "R4",
+            rf"\b(?:see|per|owned by|from)\s+[`'\"]?(?:{document}|{code})"
+            r"(?:'s\s+row)?[`'\"]?[;:]?\s*",
+            "",
+        ),
+        ("R5", r"\b(the) owner's\s+", r"\1 "),
+        ("R5", r"\(owner,\s*\d{4}-[^)]*\)", ""),
+        ("R5", r"\bowner decision\s*:?\s*", ""),
+        ("R6", f"(?:{code})|(?:{document})", ""),
+    )
+
+
+CERTIFIED_LINE_RULES = _line_rules(
+    CERTIFIED_CODE, rf"\s*\((?:{CERTIFIED_CODE}|[\s,;§\d.])+\)", CERTIFIED_DOCUMENT
+)
+_ANY = f"{CODE}|{RECORD}"
+# A record leaves with the words that only introduce it, so that no torn sentence stays.
+_VERB = (
+    r"(?:is|was|has|had|owns?|owned|holds?|admits?|normalizes?|records?|qualifies|qualified|"
+    r"measures?|supplies|says|did|does|must|may|can|cannot|left|put|made|adds?|added|opened|landed|builds?|built)"
+)
 LINE_RULES = (
+    # A sentence keeps its subject or object: these become a neutral noun, never a gap.
+    ("R10", PRIVATE_FILE, "<file>"),
+    ("R10", PROCEDURE, "the test procedure"),
+    ("R10", POLICY, "the project policy"),
+    ("R11", rf"\s*\(research\s+`?(?:{DOCUMENT})`?[^()]*\)", ""),
+    ("R11", r"\s*\((?:the\s+)?(?:owner approval|planner(?:'s)? ruling)[^()]*\)", ""),
+    # The reference stands on the next line, so the bracket stays open on this one.
+    ("R11", r"\(planner(?:'s)? ruling(?=,?\s*$)", "(as decided"),
+    ("R11", r"[;,]\s*planner(?:'s)? ruling(?:\s+on)?(?=[^()]*\))", "; decided"),
+    ("R11", r"\((?:owner approval of the boards|planner(?:'s)? ruling)\b[;,]?\s*", "("),
+    ("R11", r",\s*(?:by\s+)?the planner's ruling\b", ""),
+    ("R11", r"\b(?:the\s+)?planner(?:'s)? ruling\b", "the decision"),
+    ("R11", r"\bthe owner approved\s+(.+?)\s+on\s+\d{4}-\d\d-\d\d", r"This follows \1"),
+    ("R12", r"(?-i:\bpre-M\d{1,2}(?:-\d{2,3})?\b)", "earlier"),
+    ("R12", rf"\blegacy\s+{MILESTONE}(?=\s+{_VERB}\b)", "the legacy path"),
+    ("R12", rf"\ban\s+{MILESTONE}\s+(?=[b-df-hj-np-tv-z])", "a "),
+    ("R12", rf"\ban\s+{MILESTONE}\s*$", "a"),
+    ("R12", rf"(?:\bthe\s+)?{MILESTONE}'s(?=\s|$)", "the"),
+    ("R12", rf"(?:\bitem\s+)?(?:{MILESTONE}|(?:{CODE}))(?=\s+{_VERB}\b)", "this stage"),
+    ("R12", rf"\s+for\s+(?:{MILESTONE}|(?:{CODE}))(?=\s*[.;)])", ""),
     (
-        "R3",
-        rf"(?P<mark>GUARD|IMPORTANT|CRITICAL|WARNING|NOTE)\s*\(\s*(?:{CODE})\s*\)\s*:",
-        r"\g<mark>:",
+        "R12",
+        rf"(?<!owned )\b(by|to|before|after|through|until|with)\s+(?:{MILESTONE}|(?:{CODE}))"
+        r"(?=\s*[.;:)]|\s+(?:and|or)\b)",
+        r"\1 that stage",
     ),
-    ("R1", rf"\s*\((?:{CODE}|[\s,;§\d.])+\)", ""),
-    ("R2", rf"^(\s*(?:#+|//+|/\*+|\*)?\s*)(?:{CODE})\s*[:—–-]\s*", r"\1"),
+    ("R12", rf"{MILESTONE}\s+(?=[\w/`])", ""),
+    ("R12", rf"\s*{MILESTONE}\s*$", ""),
+    ("R12", MILESTONE, "that stage"),
+    ("R13", r"(?-i:(?<=\. )this stage\b|(?<=\.  )this stage\b)", "This stage"),
     (
-        "R4",
-        rf"\b(?:see|per|owned by|from)\s+[`'\"]?(?:{DOCUMENT}|{CODE})(?:'s\s+row)?[`'\"]?[;:]?\s*",
+        "R13",
+        r"(?-i:(?<=\. )the test procedure\b|(?<=\.  )the test procedure\b)",
+        "The test procedure",
+    ),
+    (
+        "R13",
+        r"(?-i:(?<=\. )the project policy\b|(?<=\.  )the project policy\b)",
+        "The project policy",
+    ),
+    (
+        "R9",
+        rf"\s*\((?:planner(?:'s)?\s+)?ruling\s+(?:on\s+)?{RECORD}(?:,\s*\d{{4}}-\d\d-\d\d)?\)",
         "",
     ),
-    ("R5", r"\b(the) owner's\s+", r"\1 "),
-    ("R5", r"\(owner,\s*\d{4}-[^)]*\)", ""),
-    ("R5", r"\bowner decision\s*:?\s*", ""),
-    ("R6", f"(?:{CODE})|(?:{DOCUMENT})", ""),
+    ("R9", rf"\b(?:on|under|after|to|by|of)\s+{RECORD}", ""),
+    # A list number such as "(16)" is not a reference, so one must be inside.
+    *_line_rules(
+        _ANY,
+        rf"\s*\((?=[^()]*(?:{_ANY}))(?:{_ANY}|[\s,;§\d.])+\)",
+        DOCUMENT,
+        rf"(?:(?:\s+|,\s*|\s+and\s+)(?:{_ANY}))*",
+        "#+:?",
+    )[:-1],
+    ("R9", rf"(?:\bthe\s+)?(?:{_ANY})'s(?=\s|$)", "the"),
+    _line_rules(_ANY, "", DOCUMENT)[-1],
+)
+# What a removal leaves at an edge: "(; the bar" and "(the bar, )".
+TORN_EDGES = (
+    (r"\(\s*(?:[,;:]\s*)+", "("),
+    (r"\(\s+", "("),
+    (r"\s*(?:[,;:]\s*)+\)", ")"),
+    (r"[,;]\s*,", ","),
+    (r",\s*;", ";"),
+    (r"\s+([:;])(?=\s)", r"\1"),
+)
+# A neutral noun is longer than the code it stands for. Where it would push a Python row over the
+# lint limit, the shorter words below take its place, one after the other until the row fits.
+ROW_LIMIT = 100
+SHORTER_NOUNS = (
+    ("this stage", "this"),
+    ("This stage", "This"),
+    ("that stage", "that"),
+    ("the legacy path", "legacy code"),
+    ("the test procedure", "the procedure"),
+    ("The test procedure", "The procedure"),
+    ("the project policy", "the policy"),
+    ("The project policy", "The policy"),
+    ("the policy", "policy"),
 )
 RULE_TABLE = {
-    "version": 1,
+    "version": 4,
+    "row_limit": ROW_LIMIT,
+    "shorter_nouns": SHORTER_NOUNS,
     "codes": CODE,
     "documents": DOCUMENT,
     "owner": OWNER,
+    "records": RECORD,
+    "milestones": MILESTONE,
+    "procedures": PROCEDURE,
+    "policies": POLICY,
+    "private_files": PRIVATE_FILE,
+    "roles": ROLE,
+    "certified_codes": CERTIFIED_CODE,
+    "certified_documents": CERTIFIED_DOCUMENT,
     "line_rules": LINE_RULES,
+    "torn_edges": TORN_EDGES,
+    "certified_rule_paths": sorted(CERTIFIED_RULE_PATHS),
+    "certified_line_rules": CERTIFIED_LINE_RULES,
     "empty_docstring": "Internal implementation detail.",
     "opening_reference_separator": {
         "rule": "R6",
@@ -93,6 +272,11 @@ RULE_TABLE = {
         "remaining references and punctuation cleanup",
         "retain empty comment delimiter",
         "retain empty docstring",
+        "record with its introducing words",
+        "neutral noun for a maintainer document",
+        "neutral wording for a role",
+        "chain named without an item",
+        "capital after a full stop",
     ],
 }
 
@@ -478,9 +662,14 @@ def _pragma_spans(line: str) -> list[tuple[int, int]]:
     return spans
 
 
-def _line_transform(text: str) -> tuple[str, set[str]]:
-    if not REFERENCE.search(text):
+def _reference(path: str) -> re.Pattern[str]:
+    return CERTIFIED_REFERENCE if path in CERTIFIED_RULE_PATHS else REFERENCE
+
+
+def _line_transform(path: str, text: str) -> tuple[str, set[str]]:
+    if not _reference(path).search(text):
         return text, set()
+    certified = path in CERTIFIED_RULE_PATHS
     rules: set[str] = set()
 
     def replace(rule: str, pattern: str, replacement: str, value: str) -> str:
@@ -489,11 +678,24 @@ def _line_transform(text: str) -> tuple[str, set[str]]:
             rules.add(rule)
         return updated
 
-    for rule, pattern, replacement in LINE_RULES:
+    margin = re.match(r"\s*(?:#+:?|//+|/\*+|\*(?!/))[ \t]*", text)
+    # Only an edge this removal tears is repaired; one the author wrote stays.
+    torn = [] if certified else [edge for edge in TORN_EDGES if not re.search(edge[0], text)]
+    for rule, pattern, replacement in CERTIFIED_LINE_RULES if certified else LINE_RULES:
         text = replace(rule, pattern, replacement, text)
     prefix = re.match(r"\s*(?:(?:#+|//+|/\*+|\*)\s*)?", text)
     boundary = prefix.end() if prefix else 0
     leading, body = text[:boundary], text[boundary:]
+    if not certified and margin and leading.startswith(margin.group()):
+        # A label that opened the line took one space with it, and the one behind it stayed.
+        # CRITICAL: only behind a mark the line opened with. Without one, `leading` can hold the
+        # star of a closing `*/` that follows a pragma, and cutting it back breaks the comment.
+        leading = margin.group()
+    for pattern, replacement in torn:
+        body = re.sub(pattern, replacement, body)
+    if not certified and leading.strip():
+        # The reference closed the sentence of the line before: "# (REF). Keep it" starts at "Keep".
+        body = re.sub(r"^\s*[.,;](\s+)", "" if leading[-1:].isspace() else r"\1", body)
     body = re.sub(r"[ \t]{2,}", " ", body)
     body = re.sub(r"[ \t]+([,.)])", r"\1", body)
     body = re.sub(r"\(\s*\)", "", body)
@@ -505,10 +707,31 @@ def _line_transform(text: str) -> tuple[str, set[str]]:
     return text, rules
 
 
+def _fit_row(path: str, line: int, source: str, public: str, used: int) -> str:
+    """Keep a row that met the lint limit within it; ``used`` is what code and quotes take."""
+    if Path(path).suffix != ".py" or len(source) + used > ROW_LIMIT:
+        return public
+    for noun, shorter in SHORTER_NOUNS:
+        if len(public) + used <= ROW_LIMIT:
+            break
+        if noun not in source:
+            public = public.replace(noun, shorter)
+    # CRITICAL: refuse here. The linter reads the public tree first on the hosted run, after the
+    # push, and one long comment row turns its quality job red.
+    if len(public) + used > ROW_LIMIT:
+        raise RedactionRefusal(path, line, "P10_ROW_TOO_LONG")
+    return public
+
+
 def _fragment(
-    path: str, span: Span, raw: str, exceptions: Mapping[tuple[str, int], str]
+    path: str,
+    span: Span,
+    raw: str,
+    exceptions: Mapping[tuple[str, int], str],
+    before: int = 0,
+    after: int = 0,
 ) -> tuple[str, Counter[str]]:
-    if not REFERENCE.search(raw):
+    if not _reference(path).search(raw):
         return raw, Counter()
     counts: Counter[str] = Counter()
     parts = NEWLINE.split(raw)
@@ -523,14 +746,17 @@ def _fragment(
             cursor = 0
             active: set[str] = set()
             for start, end in protected:
-                free, rules = _line_transform(line[cursor:start])
+                free, rules = _line_transform(path, line[cursor:start])
                 active.update(rules)
                 updated_parts.extend((free, line[start:end]))
                 cursor = end
-            free, rules = _line_transform(line[cursor:])
+            free, rules = _line_transform(path, line[cursor:])
             active.update(rules)
             updated_parts.append(free)
             updated = "".join(updated_parts)
+            if updated != line:
+                used = (before if offset == 0 else 0) + (after if offset == len(breaks) else 0)
+                updated = _fit_row(path, span.line + offset, line, updated, used)
             counts.update(active)
         result.append(updated)
         if offset < len(breaks):
@@ -550,27 +776,30 @@ def _transform(
     cursor = 0
     for span in spans:
         raw = text[span.start : span.end]
+        column = span.start - max(text.rfind(mark, 0, span.start) for mark in "\r\n") - 1
         if span.kind == "docstring":
             delimiter = re.match(r"(?i)([ru]*)(\"\"\"|'''|\"|')", raw)
             if delimiter is None:
                 raise RedactionRefusal(path, span.line, "DOCSTRING_LITERAL_REFUSED")
             quote = delimiter.group(2)
             body = raw[delimiter.end() : -len(quote)]
-            updated, tally = _fragment(path, span, body, exceptions)
+            updated, tally = _fragment(
+                path, span, body, exceptions, column + delimiter.end(), len(quote)
+            )
             # CRITICAL: a removed opening label owns its separator. Idempotence alone
             # accepts the leftover space, but the configured formatter then changes it.
             if (
                 updated != body
                 and (path, span.line) not in exceptions
-                and re.match(rf"^(?:{CODE})[ \t]+", body, re.IGNORECASE)
+                and re.match(rf"^(?:{CODE}|{RECORD})[ \t]+", body, re.IGNORECASE)
             ):
                 updated = updated.lstrip(" \t")
-            if REFERENCE.search(body) and not updated.strip(" \t\r\n.,;:()'-—"):
+            if _reference(path).search(body) and not updated.strip(" \t\r\n.,;:()'-—"):
                 updated = "Internal implementation detail." + "".join(NEWLINE.findall(body))
                 tally["R8"] += 1
             replacement = raw[: delimiter.end()] + updated + quote
         else:
-            replacement, tally = _fragment(path, span, raw, exceptions)
+            replacement, tally = _fragment(path, span, raw, exceptions, column)
         parts.extend((text[cursor : span.start], replacement))
         counts.update(tally)
         cursor = span.end
@@ -864,10 +1093,15 @@ def _residue(path: str, data: bytes, root: Path) -> list[ProofFailure]:
     for span in _spans(path, text, data, root):
         raw = text[span.start : span.end]
         for offset, line in enumerate(NEWLINE.split(raw)):
-            if REFERENCE.search(line) and (path, span.line + offset) not in exceptions:
+            if _reference(path).search(line) and (path, span.line + offset) not in exceptions:
                 failures.append(
                     ProofFailure("P7", path, span.line + offset, "CLASS_A_REFERENCE_REMAINS")
                 )
+    # A test title or another literal reaches the public tree too, and no rule may rewrite code.
+    if path not in CERTIFIED_RULE_PATHS and not failures:
+        for number, line in enumerate(NEWLINE.split(text), 1):
+            if RECORD_FORM.search(line) and (path, number) not in exceptions:
+                failures.append(ProofFailure("P7", path, number, "RECORD_FORM_IN_CODE"))
     return failures
 
 

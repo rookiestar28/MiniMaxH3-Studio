@@ -1,7 +1,7 @@
 // Plain, localized wording for the machine codes the whole-video sequence, the clip editor and
 // the Production import report. Codes stay on data attributes for diagnostics and tests.
 //
-// IMPORTANT (B-M1605-COPY-01): never interpolate a machine code, state token or internal
+// IMPORTANT: never interpolate a machine code, state token or internal
 // identifier into visible copy. A code the tables below do not name falls back to its table's
 // plain sentence rather than to the code: most of these fields are open-ended (HTTP statuses,
 // contract rejection prefixes, client error codes), so a raw fallback would put engineering

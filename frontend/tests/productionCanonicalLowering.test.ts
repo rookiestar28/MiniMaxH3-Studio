@@ -126,7 +126,7 @@ function environment(
   };
 }
 
-describe("M26-03 Production canonical graph lowering", () => {
+describe("Production canonical graph lowering", () => {
   it.each(["i2va", "l2va", "fl2va"] as const)(
     "admits the closed V2 %s canonical recipe",
     (task_mode) => {
@@ -165,7 +165,7 @@ describe("M26-03 Production canonical graph lowering", () => {
       ).toThrow();
     },
   );
-  describe("M26-15 visual Ref2VA recipe", () => {
+  describe("visual Ref2VA recipe", () => {
     const refInputs = { ...inputs, task_mode: "ref2va" } as AppModeInputs;
     const recipe = (
       kinds: readonly ("image" | "video")[],

@@ -1,4 +1,4 @@
-"""Portable, provider-free M10 contract-v2 semantic values.
+"""Portable, provider-free contract-v2 semantic values.
 
 The v2 layer closes the semantic relationships between source-owned observations, entities,
 tracks, events, timelines, and reports without importing ComfyUI, media runtimes, SDKs, or model

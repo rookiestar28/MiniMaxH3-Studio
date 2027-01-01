@@ -60,7 +60,7 @@ ARTIFACT_SCHEMA = REPO_ROOT / "governance" / "contracts" / "retirement_eligibili
 def _load_generator() -> Any:
     """Import the generator by path; `scripts/` is a directory, not an importable package."""
 
-    name = "m18_05_retirement_eligibility_generator"
+    name = "retirement_eligibility_generator"
     spec = importlib.util.spec_from_file_location(
         name, REPO_ROOT / "scripts" / "retirement_eligibility.py"
     )
@@ -255,7 +255,7 @@ def _claim(**overrides: object) -> RetirementClaim:
         "schema_path": "comfyui_h3_context/contracts/example_v1.schema.json",
         "rollback_commit": "0" * 40,
         "surviving_authority": "comfyui_h3_context/core/example.py",
-        "item": "M18-05",
+        "item": "contract-identity",
     }
     base.update(overrides)
     return RetirementClaim(**base)  # type: ignore[arg-type]
@@ -488,7 +488,7 @@ class RetirementTests(unittest.TestCase):
             with self.subTest(contract=item["contract_id"]):
                 self.assertFalse((REPO_ROOT / item["schema_path"]).exists())
                 self.assertTrue((REPO_ROOT / item["surviving_authority"]).is_file())
-                self.assertEqual(item["item"], "M18-05")
+                self.assertEqual(item["item"], "contract-identity")
                 self.assertTrue(item["described_wires"])
                 self.assertEqual(item["wire_boundaries"], ["process_local"])
                 self.assertEqual(item["wire_persistence"], ["transient"])

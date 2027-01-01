@@ -1,6 +1,6 @@
-//  gates S2 and S4, measured from rendered boxes: the editor's text-style switches are drawn
+// gates S2 and S4, measured from rendered boxes: the editor's text-style switches are drawn
 // as switches (34 x 18), not left as 200 x 30 inputs, and (S2a) each one's wrapping label, which is
-// its touch target, is at least 44 px high. The static pin of `m21_03VisualSystem.test.ts`
+// its touch target, is at least 44 px high. The static pin of `sidebarVisualSystem.test.ts`
 // reads the stylesheet text; this journey reads what the browser draws, which is the only place the
 // cascade against the editor's own input rule shows. The sidebar's switches sit behind host state and
 // are covered by their component tests.

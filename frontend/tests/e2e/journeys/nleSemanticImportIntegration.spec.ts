@@ -1,4 +1,4 @@
-//  F1 corrective, browser half: the two `import_integration` corpus rows
+// F1 corrective, browser half: the two `import_integration` corpus rows
 // (`generated_source.explicit_import_then_insert.pointer` / `.keyboard`,
 // `comfyui_h3_context/core/semantic_conformance_cases.py`'s `IMPORT_INTEGRATION_CASE`). Each row
 // performs a real explicit import through the product's own affordance (the Production stage's
@@ -7,12 +7,12 @@
 // total -- exactly the AC10 shape the post-closeout review found only enumerated, never executed.
 //
 // This reuses the accepted / import journey infrastructure
-// (`frontend/e2e/nleShell.tsx`'s `import=1` mode, `scripts/_import_fixture.py` via
+// (`frontend/e2e/nleShell.tsx`'s `import=1` mode, `scripts/import_fixture.py` via
 // `startImportFixture`) that `nleProductionImport.spec.ts` already exercises for AC11; this file
 // adds the two named, per-case-id observations that corpus admission needs, it does not replace
 // that journey's own broader coverage.
 //
-//  B-65: the fixture runs with `importMedia=corpus`, so the ready output the shell imports
+// B-65: the fixture runs with `importMedia=corpus`, so the ready output the shell imports
 // is the real encoded imported source the render stage also imports, probed by the real adapter;
 // after the insertion the journey undoes it across the pre-import history and redoes it, through
 // the shell's own history controls by the same gesture, and records the chain's invariant
@@ -201,7 +201,7 @@ async function runImportThenInsert(
       await page.keyboard.press("Enter");
     }
     await expectImportSucceeded(page);
-    // IMPORTANT (B-M2563-01): the import settles as `succeeded` first and the editor then re-reads
+    // IMPORTANT: the import settles as `succeeded` first and the editor then re-reads
     // canonical history (nleWorkspaceImport.ts), so the workspace revision advances one read later.
     // Wait for that read; a refresh that never lands still fails here.
     await expect
@@ -336,7 +336,7 @@ async function runImportThenInsert(
       const rejectedCommands = Array.isArray(rejectedTransaction?.commands)
         ? rejectedTransaction.commands
         : [];
-      await testInfo.attach(`m25-57-${gesture}-undo-after`, {
+      await testInfo.attach(`${gesture}-undo-after`, {
         body: Buffer.from(
           JSON.stringify(
             {

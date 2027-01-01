@@ -1,4 +1,4 @@
-"""M4-03 official MiniMax H3-Context-IR adapter contract tests."""
+"""official MiniMax H3-Context-IR adapter contract tests."""
 
 from __future__ import annotations
 

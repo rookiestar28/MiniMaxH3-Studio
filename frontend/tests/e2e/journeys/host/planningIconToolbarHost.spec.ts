@@ -6,10 +6,10 @@ import {
   encodeProductionAction,
 } from "../../../../src/contracts/productionWorkbenchCodec";
 import {
-  ensureM2508CapturedWorkflowAuthority,
-  materializeM2508VisiblePromptInCapturedWorkflow,
-} from "../../host/m25_08Bootstrap";
-import { normalizeM2508HostApiPath } from "../../host/m25_08RequestClassification";
+  ensureCapturedWorkflowAuthority,
+  materializeVisiblePromptInCapturedWorkflow,
+} from "../../host/hostBootstrap";
+import { normalizeHostApiPath } from "../../host/requestClassification";
 import { ownedPath, post } from "../../host/productionRuntimeRow";
 import { expect, test } from "../../host/fixture";
 import {
@@ -26,13 +26,13 @@ import {
 } from "../../host/environment";
 
 /**
- *  supplied-host observation: the sidebar Production tab's whole-video sequence actions are
- * icon tiles at the 704 px panel floor (: equal tiles on a shared grid), their descriptions appear on hover and keyboard
+ * supplied-host observation: the sidebar Production tab's whole-video sequence actions are
+ * icon tiles at the 704 px panel floor (equal tiles on a shared grid), their descriptions appear on hover and keyboard
  * focus inside the panel, and a real planning action still dispatches. The only execution is the
  * model-free Context bootstrap; no generation is queued.
  */
 
-const CONTAINER_ID = "h3-context-m25-41-toolbar";
+const CONTAINER_ID = "h3-context-toolbar";
 const PRODUCTION_ROUTE = "/h3-context/v1/production/action";
 const CONTEXT_ONLY = new Set(
   [
@@ -46,12 +46,12 @@ const CONTEXT_ONLY = new Set(
   ].map((name) => `comfyui_h3_context.H3Context.${name}`),
 );
 
-test("M25-41 planning icon toolbar on the supplied host at the 704 px floor", async ({
+test("planning icon toolbar on the supplied host at the 704 px floor", async ({
   page,
   context,
 }) => {
   test.skip(
-    process.env.H3_CONTEXT_M25_41_HOST !== "1",
+    process.env.H3_CONTEXT_TOOLBAR_HOST !== "1",
     "explicit supplied-host toolbar observation required",
   );
   test.setTimeout(10 * 60_000);
@@ -59,7 +59,7 @@ test("M25-41 planning icon toolbar on the supplied host at the 704 px floor", as
     throw new Error(
       "an exact installed candidate and supplied host are required",
     );
-  const evidenceValue = process.env.H3_CONTEXT_M25_41_EVIDENCE;
+  const evidenceValue = process.env.H3_CONTEXT_TOOLBAR_EVIDENCE;
   if (!evidenceValue)
     throw new Error("an owned evidence directory is required");
   const evidence = ownedPath(evidenceValue);
@@ -79,7 +79,7 @@ test("M25-41 planning icon toolbar on the supplied host at the 704 px floor", as
     // The sidebar reaches owned routes through the host's `/api` prefix; an exact pathname compare
     // never sees its create response, so cleanup would not learn the workspace it must release.
     if (
-      normalizeM2508HostApiPath(new URL(response.url()).pathname) !==
+      normalizeHostApiPath(new URL(response.url()).pathname) !==
       PRODUCTION_ROUTE
     )
       return;
@@ -111,7 +111,7 @@ test("M25-41 planning icon toolbar on the supplied host at the 704 px floor", as
   delete bootstrap["7"];
   bootstrap["1"].inputs.duration_seconds = 15;
   bootstrap["1"].inputs.user_intent =
-    `Synthetic moving color landmarks. M25-41 ${Date.now()}.`;
+    `Synthetic moving color landmarks. ${Date.now()}.`;
   if (
     !Object.values(bootstrap).every((node: any) =>
       CONTEXT_ONLY.has(node.class_type),
@@ -122,14 +122,14 @@ test("M25-41 planning icon toolbar on the supplied host at the 704 px floor", as
     );
 
   const observation: Record<string, unknown> = {
-    schema: "M2541HostToolbarObservationV1",
+    schema: "HostToolbarObservationV1",
   };
   try {
-    await page.evaluate(materializeM2508VisiblePromptInCapturedWorkflow, {
+    await page.evaluate(materializeVisiblePromptInCapturedWorkflow, {
       ...bootstrap,
       "7": sourceFixture.prompt["7"],
     });
-    await page.evaluate(ensureM2508CapturedWorkflowAuthority);
+    await page.evaluate(ensureCapturedWorkflowAuthority);
     await waitForHostGraphSettled(page);
     const promptId = await page.evaluate(async (prompt) => {
       const runtime = window as unknown as {
@@ -328,7 +328,7 @@ test("M25-41 planning icon toolbar on the supplied host at the 704 px floor", as
       const read = await post(
         page,
         PRODUCTION_ROUTE,
-        encodeProductionAction("m25_41.cleanup.read", "read_projection", {
+        encodeProductionAction("cleanup.read", "read_projection", {
           workspaceHandle: productionHandle,
         }),
       );
@@ -337,13 +337,9 @@ test("M25-41 planning icon toolbar on the supplied host at the 704 px floor", as
           ? await post(
               page,
               PRODUCTION_ROUTE,
-              encodeProductionAction(
-                "m25_41.cleanup.release",
-                "release_workspace",
-                {
-                  projection: decodeProductionWorkbenchProjection(read.body),
-                },
-              ),
+              encodeProductionAction("cleanup.release", "release_workspace", {
+                projection: decodeProductionWorkbenchProjection(read.body),
+              }),
             )
           : read;
       observation.cleanup = { read: read.status, release: released.status };

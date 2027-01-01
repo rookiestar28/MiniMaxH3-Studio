@@ -17,7 +17,7 @@ def receipt(path: Path, defect: str = "") -> None:
         "tests.test_registry_publish_guard.RegistryPublishGuardTests",
         *(
             f"tests.{module}.{name}"
-            for module in ("test_m19_closeout", "test_closeout_matrix")
+            for module in ("test_modularity_closeout", "test_closeout_matrix")
             for name in ("GeneratedMatrixTests", "SyntheticHistoryTests")
         ),
     ]
@@ -30,7 +30,7 @@ def receipt(path: Path, defect: str = "") -> None:
     historical = ET.SubElement(
         suite,
         "testcase",
-        classname="tests.test_m19_closeout.HistoricalReplayTests",
+        classname="tests.test_modularity_closeout.HistoricalReplayTests",
         name="test_replay",
     )
     ET.SubElement(historical, "skipped")

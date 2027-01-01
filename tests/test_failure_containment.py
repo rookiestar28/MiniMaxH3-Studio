@@ -1,4 +1,4 @@
-"""M5-05 prompt-injection quarantine and failure-containment tests."""
+"""prompt-injection quarantine and failure-containment tests."""
 
 from __future__ import annotations
 

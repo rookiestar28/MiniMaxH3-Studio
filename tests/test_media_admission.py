@@ -471,7 +471,7 @@ class MediaSubprocessTests(unittest.TestCase):
             self.assertFalse(lease.path.exists())
 
     def test_offline_fixture_cli_is_deterministic_and_network_free(self) -> None:
-        command = [sys.executable, str(ROOT / "scripts" / "m10_02_media_fixture.py"), "--json"]
+        command = [sys.executable, str(ROOT / "scripts" / "media_fixture.py"), "--json"]
         first = subprocess.run(
             command, cwd=ROOT, capture_output=True, text=True, check=False, timeout=10
         )

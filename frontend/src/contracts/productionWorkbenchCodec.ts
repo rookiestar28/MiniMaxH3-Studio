@@ -343,7 +343,7 @@ function exactInteger(value: unknown, min: number, max: number, name: string) {
   return value as number;
 }
 
-// . The frontend validates structure and internal consistency, never the
+// The frontend validates structure and internal consistency, never the
 // duration's lattice: its accepted range and its 17k+5 alignment live in
 // `core.length` alone, and restating either here would recreate the second
 // authority this item removed. (The one lattice value this codec checks is a

@@ -12,10 +12,10 @@ from typing import cast
 
 import pytest
 from test_production_import import (
-    _m26_assemble_action,
-    _m26_cancel_or_retry_action,
-    _m26_read,
-    _m26_store_backed_publication,
+    _assemble_action,
+    _assembly_cancel_or_retry_action,
+    _assembly_read,
+    _assembly_store_backed_publication,
 )
 
 from comfyui_h3_context.adapters import comfyui_production_workspace as subject
@@ -62,33 +62,37 @@ def test_default_scheduler_is_lazy_single_worker_and_submits_outside_business_lo
             callbacks.append(callback)
 
     monkeypatch.setattr(subject, "ThreadPoolExecutor", Executor)
-    registry, ready, _injected, _receipts = _m26_store_backed_publication(tmp_path, monkeypatch)
+    registry, ready, _injected, _receipts = _assembly_store_backed_publication(
+        tmp_path, monkeypatch
+    )
     registry._lock = lock  # type: ignore[assignment]
     registry._assembly_submitter = None
     assert allocations == []
-    action = _m26_assemble_action(ready, "request.lifecycle.default")
+    action = _assemble_action(ready, "request.lifecycle.default")
     planned = registry.dispatch(action).projection
     assert isinstance(planned, ProductionWorkbenchProjection)
     registry.dispatch(action)
     assert len(callbacks) == 1
     assert allocations == [{"max_workers": 1, "thread_name_prefix": "h3-m26-assembly"}]
     registry.dispatch(
-        _m26_cancel_or_retry_action(planned, "request.lifecycle.cancel", "cancel_assembly")
+        _assembly_cancel_or_retry_action(planned, "request.lifecycle.cancel", "cancel_assembly")
     )
     callbacks.pop()()
-    failed = _m26_read(registry, ready)
+    failed = _assembly_read(registry, ready)
     registry.dispatch(
-        _m26_cancel_or_retry_action(failed, "request.lifecycle.retry", "retry_assembly")
+        _assembly_cancel_or_retry_action(failed, "request.lifecycle.retry", "retry_assembly")
     )
     assert len(callbacks) == 1 and len(allocations) == 1
     callbacks.pop()()
-    assert _m26_read(registry, ready).assembly.state == "succeeded"
+    assert _assembly_read(registry, ready).assembly.state == "succeeded"
 
 
 def test_injected_callback_retains_original_component_after_reset_and_replacement(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    registry, ready, callbacks, _receipts = _m26_store_backed_publication(tmp_path, monkeypatch)
+    registry, ready, callbacks, _receipts = _assembly_store_backed_publication(
+        tmp_path, monkeypatch
+    )
     lock = _ObservedLock()
     registry._lock = lock  # type: ignore[assignment]
 
@@ -103,7 +107,7 @@ def test_injected_callback_retains_original_component_after_reset_and_replacemen
     monkeypatch.setattr(subject, "ThreadPoolExecutor", forbidden)
     replacement = object()
     with composition_root.substituted(composition_root.PRODUCTION_WORKSPACE, registry):
-        action = _m26_assemble_action(ready, "request.lifecycle.retained")
+        action = _assemble_action(ready, "request.lifecycle.retained")
         registry.dispatch(action)
         registry.dispatch(action)
         assert len(callbacks) == 1
@@ -111,7 +115,7 @@ def test_injected_callback_retains_original_component_after_reset_and_replacemen
         composition_root.install(composition_root.PRODUCTION_WORKSPACE, replacement)
         callbacks.pop()()
         assert composition_root.get(composition_root.PRODUCTION_WORKSPACE) is replacement
-        assert _m26_read(registry, ready).assembly.state == "succeeded"
+        assert _assembly_read(registry, ready).assembly.state == "succeeded"
 
 
 @pytest.mark.parametrize(
@@ -120,7 +124,9 @@ def test_injected_callback_retains_original_component_after_reset_and_replacemen
 def test_entered_operation_lease_closes_once_on_each_worker_outcome(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, outcome: str
 ) -> None:
-    registry, ready, callbacks, _receipts = _m26_store_backed_publication(tmp_path, monkeypatch)
+    registry, ready, callbacks, _receipts = _assembly_store_backed_publication(
+        tmp_path, monkeypatch
+    )
     entry = registry._entries[ready.workspace_handle]
     old_authorities, old_previews = entry.accepted_authorities, entry.preview_sources
     lock = _ObservedLock()
@@ -138,11 +144,11 @@ def test_entered_operation_lease_closes_once_on_each_worker_outcome(
             events.append("exit")
 
     registry._media_lease = lease
-    planned = registry.dispatch(_m26_assemble_action(ready, "request.lifecycle.lease")).projection
+    planned = registry.dispatch(_assemble_action(ready, "request.lifecycle.lease")).projection
     assert isinstance(planned, ProductionWorkbenchProjection)
     if outcome == "cancel":
         registry.dispatch(
-            _m26_cancel_or_retry_action(planned, "request.lifecycle.cancel", "cancel_assembly")
+            _assembly_cancel_or_retry_action(planned, "request.lifecycle.cancel", "cancel_assembly")
         )
     elif outcome == "stale":
         entry.assembly_job = None
@@ -163,16 +169,18 @@ def test_entered_operation_lease_closes_once_on_each_worker_outcome(
     if outcome != "success":
         assert entry.accepted_authorities is old_authorities
         assert entry.preview_sources is old_previews
-        assert _m26_read(registry, ready).outputs == ready.outputs
+        assert _assembly_read(registry, ready).outputs == ready.outputs
     else:
-        assert _m26_read(registry, ready).assembly.state == "succeeded"
+        assert _assembly_read(registry, ready).assembly.state == "succeeded"
 
 
 @pytest.mark.parametrize("error", ["busy", "other"])
 def test_failed_lease_acquisition_preserves_narrow_error_boundary(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, error: str
 ) -> None:
-    registry, ready, callbacks, _receipts = _m26_store_backed_publication(tmp_path, monkeypatch)
+    registry, ready, callbacks, _receipts = _assembly_store_backed_publication(
+        tmp_path, monkeypatch
+    )
     events: list[str] = []
 
     @contextmanager
@@ -184,25 +192,29 @@ def test_failed_lease_acquisition_preserves_narrow_error_boundary(
         yield  # pragma: no cover
 
     registry._media_lease = lease
-    registry.dispatch(_m26_assemble_action(ready, "request.lifecycle.acquire"))
+    registry.dispatch(_assemble_action(ready, "request.lifecycle.acquire"))
     callback = callbacks.pop()
     if error == "busy":
         callback()
-        assert _m26_read(registry, ready).assembly.failure_code == "assembly_worker_unavailable"
+        assert (
+            _assembly_read(registry, ready).assembly.failure_code == "assembly_worker_unavailable"
+        )
     else:
         with pytest.raises(ValueError, match="controlled acquisition failure"):
             callback()
-        assert _m26_read(registry, ready).assembly.state == "planned"
+        assert _assembly_read(registry, ready).assembly.state == "planned"
     assert events == ["attempt"]
 
 
 def test_retirement_snapshot_and_issued_execution_objects_keep_causal_order(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    registry, ready, callbacks, _receipts = _m26_store_backed_publication(tmp_path, monkeypatch)
+    registry, ready, callbacks, _receipts = _assembly_store_backed_publication(
+        tmp_path, monkeypatch
+    )
     lock = _ObservedLock()
     registry._lock = lock  # type: ignore[assignment]
-    registry.dispatch(_m26_assemble_action(ready, "request.lifecycle.identity"))
+    registry.dispatch(_assemble_action(ready, "request.lifecycle.identity"))
     job = registry._entries[ready.workspace_handle].assembly_job
     assert job is not None
     events: list[str] = []
@@ -255,15 +267,17 @@ def test_retirement_snapshot_and_issued_execution_objects_keep_causal_order(
         {"m26tx_" + job.job_id.removeprefix("m26job_")}
     )
     assert isinstance(snapshot["completed_before_ms"], int)
-    assert _m26_read(registry, ready).assembly.state == "succeeded"
+    assert _assembly_read(registry, ready).assembly.state == "succeeded"
 
 
 @pytest.mark.parametrize("typed", [True, False])
 def test_retirement_catches_only_the_existing_typed_store_refusal(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, typed: bool
 ) -> None:
-    registry, ready, callbacks, _receipts = _m26_store_backed_publication(tmp_path, monkeypatch)
-    registry.dispatch(_m26_assemble_action(ready, "request.lifecycle.retirement"))
+    registry, ready, callbacks, _receipts = _assembly_store_backed_publication(
+        tmp_path, monkeypatch
+    )
+    registry.dispatch(_assemble_action(ready, "request.lifecycle.retirement"))
     job = registry._entries[ready.workspace_handle].assembly_job
     assert job is not None
 
@@ -276,11 +290,11 @@ def test_retirement_catches_only_the_existing_typed_store_refusal(
     callback = callbacks.pop()
     if typed:
         callback()
-        assert _m26_read(registry, ready).assembly.state == "succeeded"
+        assert _assembly_read(registry, ready).assembly.state == "succeeded"
     else:
         with pytest.raises(ValueError, match="controlled retirement failure"):
             callback()
-        current = _m26_read(registry, ready)
+        current = _assembly_read(registry, ready)
         assert current.assembly.state == "running"
         assert current.assembly.failure_code is None
         assert current.outputs == ready.outputs
@@ -289,7 +303,9 @@ def test_retirement_catches_only_the_existing_typed_store_refusal(
 def test_operation_busy_is_not_reclassified_as_lease_acquisition_failure(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    registry, ready, callbacks, _receipts = _m26_store_backed_publication(tmp_path, monkeypatch)
+    registry, ready, callbacks, _receipts = _assembly_store_backed_publication(
+        tmp_path, monkeypatch
+    )
     events: list[str] = []
 
     @contextmanager
@@ -305,17 +321,19 @@ def test_operation_busy_is_not_reclassified_as_lease_acquisition_failure(
 
     registry._media_lease = lease
     monkeypatch.setattr(registry, "_run_leased_assembly_job", operation)
-    registry.dispatch(_m26_assemble_action(ready, "request.lifecycle.operation"))
+    registry.dispatch(_assemble_action(ready, "request.lifecycle.operation"))
     with pytest.raises(MediaRuntimeBusy):
         callbacks.pop()()
     assert events == ["enter", "exit"]
-    assert _m26_read(registry, ready).assembly.state == "planned"
+    assert _assembly_read(registry, ready).assembly.state == "planned"
 
 
 def test_publication_captures_authority_and_preview_identity_after_execution(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    registry, ready, callbacks, _receipts = _m26_store_backed_publication(tmp_path, monkeypatch)
+    registry, ready, callbacks, _receipts = _assembly_store_backed_publication(
+        tmp_path, monkeypatch
+    )
     entry = registry._entries[ready.workspace_handle]
     original_execute = cast(
         Callable[..., M26ProductionAssemblyExecution],
@@ -347,21 +365,23 @@ def test_publication_captures_authority_and_preview_identity_after_execution(
 
     monkeypatch.setattr(subject, "execute_m26_production_assembly", execute)
     monkeypatch.setattr(subject, "build_media_preview_source_authority", prepare)
-    registry.dispatch(_m26_assemble_action(ready, "request.lifecycle.snapshot"))
+    registry.dispatch(_assemble_action(ready, "request.lifecycle.snapshot"))
     callbacks.pop()()
     assert observed == ["execute", "preview"]
-    assert _m26_read(registry, ready).assembly.state == "succeeded"
+    assert _assembly_read(registry, ready).assembly.state == "succeeded"
 
 
 @pytest.mark.parametrize("failure", ["capacity", "busy", "stale_preview"])
 def test_registry_refuses_publication_without_replacing_usable_outputs(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: str
 ) -> None:
-    registry, ready, callbacks, _receipts = _m26_store_backed_publication(tmp_path, monkeypatch)
+    registry, ready, callbacks, _receipts = _assembly_store_backed_publication(
+        tmp_path, monkeypatch
+    )
     entry = registry._entries[ready.workspace_handle]
     original_authorities = entry.accepted_authorities
     original_previews = entry.preview_sources
-    registry.dispatch(_m26_assemble_action(ready, "request.lifecycle.refusal"))
+    registry.dispatch(_assemble_action(ready, "request.lifecycle.refusal"))
     if failure == "capacity":
         monkeypatch.setattr(
             subject,
@@ -387,7 +407,7 @@ def test_registry_refuses_publication_without_replacing_usable_outputs(
     finally:
         if failure == "busy":
             entry.mutation_claim.release()
-    current = _m26_read(registry, ready)
+    current = _assembly_read(registry, ready)
     assert current.assembly.state == "failed"
     assert (
         current.assembly.failure_code
@@ -411,8 +431,10 @@ def test_a_job_queued_past_the_authorization_lifetime_still_assembles(
 ) -> None:
     # One assembly worker serves every production. A request queued behind another production's
     # assembly reaches the worker after its mint by the whole wait; the 600 s window starts then.
-    registry, ready, callbacks, _receipts = _m26_store_backed_publication(tmp_path, monkeypatch)
-    registry.dispatch(_m26_assemble_action(ready, "request.lifecycle.queued"))
+    registry, ready, callbacks, _receipts = _assembly_store_backed_publication(
+        tmp_path, monkeypatch
+    )
+    registry.dispatch(_assemble_action(ready, "request.lifecycle.queued"))
     job = registry._entries[ready.workspace_handle].assembly_job
     assert job is not None
     from test_production_import import _SlowDerivedLease
@@ -435,7 +457,7 @@ def test_a_job_queued_past_the_authorization_lifetime_still_assembles(
     # Here it begins relative to now; the budget horizon belongs to the real-pipeline tests.
     import test_production_import as fixtures
 
-    original_executor = fixtures._m26_store_backed_low_level_executor
+    original_executor = fixtures._assembly_store_backed_low_level_executor
 
     def executor(**kwargs: object) -> object:
         store = kwargs["store"]
@@ -452,16 +474,18 @@ def test_a_job_queued_past_the_authorization_lifetime_still_assembles(
         finally:
             monkeypatch.setattr(store, "begin", original_begin)
 
-    monkeypatch.setattr(fixtures, "_m26_store_backed_low_level_executor", executor)
+    monkeypatch.setattr(fixtures, "_assembly_store_backed_low_level_executor", executor)
     clock.value = job.authorization.expires_at_ms + 1  # type: ignore[attr-defined]
     callbacks.pop()()
-    assert _m26_read(registry, ready).assembly.state == "succeeded"
+    assert _assembly_read(registry, ready).assembly.state == "succeeded"
 
 
 def test_publication_offers_the_aggregate_preview_with_its_own_bounds(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    registry, ready, callbacks, _receipts = _m26_store_backed_publication(tmp_path, monkeypatch)
+    registry, ready, callbacks, _receipts = _assembly_store_backed_publication(
+        tmp_path, monkeypatch
+    )
     observed: dict[str, object] = {}
     original = cast(Callable[..., object], vars(subject)["prepare_assembly_previews"])
 
@@ -470,8 +494,8 @@ def test_publication_offers_the_aggregate_preview_with_its_own_bounds(
         return original(**kwargs)
 
     monkeypatch.setattr(subject, "prepare_assembly_previews", prepare)
-    registry.dispatch(_m26_assemble_action(ready, "request.lifecycle.preview-bounds"))
+    registry.dispatch(_assemble_action(ready, "request.lifecycle.preview-bounds"))
     callbacks.pop()()
     assert observed["max_source_bytes"] == 128 * 1024 * 1024
     assert observed["max_duration_ms"] == 60_000
-    assert _m26_read(registry, ready).assembly.state == "succeeded"
+    assert _assembly_read(registry, ready).assembly.state == "succeeded"

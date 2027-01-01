@@ -131,7 +131,7 @@ def test_first_use_activates_once_and_facades_share_the_adapter(
     assert resolver.calls == 1
 
 
-def test_m26_runtime_without_a_binding_asks_for_activation_and_builds_no_store(
+def test_assembly_runtime_without_a_binding_asks_for_activation_and_builds_no_store(
     tmp_path: Path, installed: Callable[[MediaRuntimeManager], None]
 ) -> None:
     started: list[object] = []
@@ -145,7 +145,7 @@ def test_m26_runtime_without_a_binding_asks_for_activation_and_builds_no_store(
     assert not (tmp_path / "scratch" / "m26-production-reconstruction").exists()
 
 
-def test_m26_runtime_reuses_one_single_writer_store_from_the_binding(
+def test_assembly_runtime_reuses_one_single_writer_store_from_the_binding(
     tmp_path: Path, installed: Callable[[MediaRuntimeManager], None]
 ) -> None:
     manager = manager_for(Resolver(located(tmp_path)), [], [])

@@ -1,4 +1,4 @@
-//  monitor: the binding derivation degrades by the accepted runtime disposition, the
+// monitor: the binding derivation degrades by the accepted runtime disposition, the
 // composition monitor delegates every transport control to the owned session (no UA media
 // control), the embedded-audio state is read-only, the labeled selected-source fallback shows
 // no compositor, and unmount disposes the monitor exactly once.
@@ -168,7 +168,7 @@ afterEach(() => {
   harness.create = null;
 });
 
-describe("M25-16 monitor binding derivation", () => {
+describe("monitor binding derivation", () => {
   it("keeps the monitor mounted on the accepted receipt while history refresh is pending", () => {
     const ctx = monitorHarness();
     const snapshot = snapshotFixture(SMOKE_SHAPE);
@@ -279,7 +279,7 @@ describe("M25-16 monitor binding derivation", () => {
   });
 });
 
-describe("M25-16 composition monitor", () => {
+describe("composition monitor", () => {
   const snapshot = snapshotFixture(SMOKE_SHAPE);
 
   it("owns one canvas, opens once and delegates every transport control to the session", async () => {
@@ -533,7 +533,7 @@ describe("M25-16 composition monitor", () => {
   });
 
   it("queues play behind a seek the user has already asked for", async () => {
-    //  B3-D29: the session judges the terminal endpoint by the frame actually presented,
+    // B3-D29: the session judges the terminal endpoint by the frame actually presented,
     // so a Play issued while a seek away from the last frame is still in flight is refused as
     // "already at the end" and silently republishes `paused` -- the button does nothing until it
     // is pressed again. "Home, then Play" at the end of a composition is exactly that sequence,
@@ -584,7 +584,7 @@ describe("M25-16 composition monitor", () => {
   });
 
   it("steps the frame buttons from a seek the user has already asked for", async () => {
-    //  B-M2544-05: the session's step pauses first, and a pause while a move is in flight
+    // the session's step pauses first, and a pause while a move is in flight
     // supersedes it with a seek back to the last presented frame. "Home, then Next frame" before
     // the Home was presented cancelled the Home and stepped from the old position (58 -> 59). The
     // buttons follow the slider's rule (B3-D10): while a seek is requested, step from it.
@@ -747,7 +747,7 @@ describe("M25-16 composition monitor", () => {
   it.each([
     // A trim pause takes the transport: the requested frame is cleared at once.
     ["trim pause", "00:00:02:00"],
-    // B-M2561-04: a replacement is the rebind to an accepted revision. The runtime holds the seek
+    // a replacement is the rebind to an accepted revision. The runtime holds the seek
     // for the new owner, so the requested frame stands until that seek settles; it used to be
     // cleared, and the ruler dropped the press.
     ["replacement", "00:00:01:00"],
@@ -949,7 +949,7 @@ describe("M25-16 composition monitor", () => {
     expect(monitor.created).toHaveLength(1);
   });
 
-  //  B3-D56: the session owner that adopts an accepted revision starts the replacement in
+  // B3-D56: the session owner that adopts an accepted revision starts the replacement in
   // the same task, so the adoption and the monitor's `opening` state are published in one React
   // commit. The binding effect must then NOT replace again for the binding the trigger already
   // started, or every accepted edit pays two native replacements.
@@ -1026,7 +1026,7 @@ describe("M25-16 composition monitor", () => {
     expect(
       view.container.querySelectorAll('[data-h3-nle-status="monitor"]'),
     ).toHaveLength(1);
-    //  (row #27, R5): the fallback states itself in the picture overlay; the selected
+    // (row #27, R5): the fallback states itself in the picture overlay; the selected
     // clip's raw asset id is no longer printed.
     expect(region.textContent).toContain(
       "Composition monitor unavailable; the preview shows the selected clip's source only.",
@@ -1246,9 +1246,9 @@ describe("M25-16 composition monitor", () => {
   });
 });
 
-//  (rows #26 and #27, A64-1): the monitor's header states the accepted output's facts, and
+// (rows #26 and #27, A64-1): the monitor's header states the accepted output's facts, and
 // the picture area says why it has no picture in one centred overlay with at most one action.
-describe("M25-64 monitor header and overlays", () => {
+describe("monitor header and overlays", () => {
   const snapshot = snapshotFixture(SMOKE_SHAPE);
   const facts = `${snapshot.output.width as number} × ${snapshot.output.height as number} · 24 fps`;
 
@@ -1378,7 +1378,7 @@ describe("M25-64 monitor header and overlays", () => {
     expect(card.querySelector("[data-h3-nle-overlay-title]")!.textContent).toBe(
       "Preview unavailable",
     );
-    //  (A64-6): a plain sentence under the title, not the status sentence that repeated
+    // (A64-6): a plain sentence under the title, not the status sentence that repeated
     // "unavailable"; the status sentence stays the diagnostics text.
     expect(
       card.querySelector("[data-h3-nle-overlay-detail]")!.textContent,
@@ -1395,7 +1395,7 @@ describe("M25-64 monitor header and overlays", () => {
     expect(view.container.querySelector(".h3-nle-picture-note")).toBeNull();
   });
 
-  it("M25-64 (A64-6): gives every blocker a plain overlay reason in three locales, the status unchanged", () => {
+  it("gives every blocker a plain overlay reason in three locales, the status unchanged", () => {
     const blockers = [
       ["source_unavailable", "A clip's source could not be read."],
       ["canvas_unavailable", "The browser could not draw the picture."],
@@ -1466,10 +1466,10 @@ describe("M25-64 monitor header and overlays", () => {
   });
 });
 
-// B-M2564-12: during a rebind the transport keeps its frame (B-M2561-04) while the new owner shows
+// during a rebind the transport keeps its frame while the new owner shows
 // frame 0 first. The canvas names the frame it shows, which the host journeys wait on before they
 // read its pixels; the transport's kept frame is the ruler's.
-describe("M25-64 B-M2564-12 monitor picture", () => {
+describe("monitor picture", () => {
   it("names the frame on the canvas, not the transport's kept frame", () => {
     const monitor = monitorHarness();
     const binding = deriveNleMonitorBinding(

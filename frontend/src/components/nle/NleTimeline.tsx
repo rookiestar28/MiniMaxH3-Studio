@@ -15,7 +15,7 @@ import { useNleTimelineCapture } from "./useNleTimelineCapture";
 import { useNleTimelineTrim } from "./useNleTimelineTrim";
 import { useNleTimelineTransport } from "./useNleTimelineTransport";
 import { useNleTimelineDecorations } from "./useNleTimelineDecorations";
-//  virtualized multi-track timeline with `NLE-EDGE-TRIM-V1` edge handles.
+// virtualized multi-track timeline with `NLE-EDGE-TRIM-V1` edge handles.
 //
 // Rows and clips are windowed: only tracks inside the scroll viewport (plus one on each side)
 // and clips intersecting the visible frame window mount, bounded to 8 rows and 96 clip nodes.
@@ -360,7 +360,7 @@ export function NleTimeline({
       runTool(action);
     },
   });
-  //  (R5): display names replace raw ids in every visible text, name and tooltip.
+  // (R5): display names replace raw ids in every visible text, name and tooltip.
   const trackNames = useMemo(
     () => trackDisplayNames(snapshot.tracks, text.timeline.trackNames),
     [snapshot.tracks, text],

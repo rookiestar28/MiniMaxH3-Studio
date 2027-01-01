@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import compositionFixture from "../../tests/fixtures/m25_10_composition_contract_v1.json";
+import compositionFixture from "../../tests/fixtures/composition_contract_v1.json";
 
 import { publicCompositionFingerprint } from "../src/contracts/compositionCodec";
 import {
@@ -244,7 +244,7 @@ describe("authoring action client", () => {
   });
 
   it("wraps a rejected fetch as transport_failure so a lost reply is never read as a rejection", async () => {
-    //  corrective F1: a network drop or abort leaves the outcome unknown. The session
+    // corrective F1: a network drop or abort leaves the outcome unknown. The session
     // must be able to tell it from every decoded status, which all keep their own codes.
     for (const failure of [
       new TypeError("Failed to fetch"),
@@ -516,7 +516,7 @@ describe("authoring action client", () => {
   });
 });
 
-describe("M25-16 corrective 02 R2-F1: outcome evidence after the response headers", () => {
+describe("corrective 02 R2-F1: outcome evidence after the response headers", () => {
   function headersThenBody(status: number, failure: Error) {
     return vi.fn(async (_path: string, _init: RequestInit) => ({
       ok: status >= 200 && status < 300,

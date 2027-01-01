@@ -1,4 +1,4 @@
-//  overlay lifecycle: the session state machine (open, mounted, close reasons, mount
+// overlay lifecycle: the session state machine (open, mounted, close reasons, mount
 // failure, capability refusal, view destroy, resize clamp) and the `overlay_v1` root (heading
 // focus, Escape edge-first, close button, Tab trap, resize handle, focus return, mount failure).
 
@@ -329,7 +329,7 @@ describe("M25-16 NLE workspace session lifecycle", () => {
     );
   });
 
-  it("M25-44 keeps splitter layout as validated session memory across close and reopen", () => {
+  it("keeps splitter layout as validated session memory across close and reopen", () => {
     const { nle, session } = subject();
     nle.nleOpenOverlay();
     expect(session.nleWorkspace.surface.layout).toEqual(DEFAULT_NLE_LAYOUT);
@@ -496,7 +496,7 @@ function launcher(): HTMLButtonElement {
 
 const SURFACE = '[data-h3-nle-surface="overlay_v1"]';
 
-describe("M25-16 overlay_v1 root", () => {
+describe("overlay_v1 root", () => {
   it("keeps the focused owned root attached when shell action wrappers change", () => {
     const binding = overlayBinding("expanded");
     const view = render(<NleOverlay binding={binding} />);
@@ -638,7 +638,7 @@ describe("M25-16 overlay_v1 root", () => {
   });
 
   it("puts the owned root in the top layer when the engine has popovers, and leaves the z-index stacking otherwise", () => {
-    // B-M2544-09: a foreign z-index may exceed the backdrop's, so the root enters the top layer.
+    // a foreign z-index may exceed the backdrop's, so the root enters the top layer.
     const prototype = HTMLElement.prototype as HTMLElement & {
       showPopover?: () => void;
       hidePopover?: () => void;
@@ -742,7 +742,7 @@ describe("M25-16 overlay_v1 root", () => {
   });
 });
 
-//  `SidebarEditorUiInvariantV1.overlay_close_return_focus`: one case per non-destroy close
+// `SidebarEditorUiInvariantV1.overlay_close_return_focus`: one case per non-destroy close
 // reason with its exact destination, plus the ordered fallback the policy falls back through.
 //
 // The pre-existing coverage proved the launcher case and asserted only that a function switch does
@@ -797,11 +797,11 @@ describe("M25-20 overlay close return-focus destinations", () => {
   });
 });
 
-//  `overlay_close_return_focus.capability_or_mount_failure` through the real launcher: the
+// `overlay_close_return_focus.capability_or_mount_failure` through the real launcher: the
 // pure policy above resolved to the launcher, but the launcher itself unmounted on the refusal
 // that answered its own click and nothing ran the policy for the synchronous capability
 // refusal, so the browser row observed focus dropped on `document.body` (B-63).
-describe("M25-20 the launcher survives the refusal that answers its own gesture", () => {
+describe("the launcher survives the refusal that answers its own gesture", () => {
   function launcher(
     surface: typeof initialNleSurfaceState,
     supported: boolean,
@@ -905,7 +905,7 @@ describe("M25-20 the launcher survives the refusal that answers its own gesture"
     expect(
       view.container.querySelector('[data-h3-focus-key="nle-open-overlay"]'),
     ).toBeNull();
-    //  (one NLE): the region carries the surface status alone; no compact editor remains.
+    // (one NLE): the region carries the surface status alone; no compact editor remains.
     const region = view.container.querySelector(
       '[data-h3-nle-unavailable="overlay_v1"]',
     );

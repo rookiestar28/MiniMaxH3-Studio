@@ -39,7 +39,7 @@ PATHS = (
     "comfyui_h3_context/__init__.py",
     "comfyui_h3_context/core/installation_profiles.py",
     "comfyui_h3_context/contracts/installation_profiles_v1.json",
-    "tests/fixtures/m8_04_release_matrix.json",
+    "tests/fixtures/release_matrix.json",
 )
 
 
@@ -514,3 +514,46 @@ def test_mutable_checkout_does_not_replace_version_blob_authority(remote: Any) -
     proof, calls = invoke(remote, "candidate")
     assert len(calls) == 1 and proof["version"] == VERSION
     assert git(bare, "rev-parse", f"refs/heads/release-candidate/{VERSION}") == candidate
+
+
+@pytest.fixture
+def maintained(remote: Any) -> Any:
+    """Public main holds the published version; the candidate corrects one file of it."""
+    repo, bare, _parent, published = remote
+    git(repo, "tag", "-a", f"v{VERSION}", published, "-m", f"Release {VERSION}")
+    git(repo, "push", "origin", f"{published}:refs/heads/main", f"refs/tags/v{VERSION}")
+    (repo / "README.md").write_text("Corrected text\n")
+    git(repo, "commit", "--quiet", "-am", "docs: correct the public text")
+    return repo, bare, published, git(repo, "rev-parse", "HEAD")
+
+
+def test_maintenance_moves_main_only_and_leaves_the_tag(maintained: Any) -> None:
+    repo, bare, _published, candidate = maintained
+    tag = git(bare, "rev-parse", f"refs/tags/v{VERSION}")
+    invoke(maintained, "candidate")
+    proof, calls = invoke(maintained, "maintenance")
+    assert calls == [["git", "push", "--porcelain", "origin", f"{candidate}:refs/heads/main"]]
+    assert proof["status"] == "PUSHED" and proof["tag_object"] is None
+    assert git(bare, "rev-parse", "refs/heads/main") == candidate
+    assert git(bare, "rev-parse", f"refs/tags/v{VERSION}") == tag
+
+
+@pytest.mark.parametrize("defect", ["retry", "empty", "no_candidate_branch", "metadata", "no_tag"])
+def test_maintenance_refuses_without_a_push(maintained: Any, defect: str) -> None:
+    repo, bare, published, candidate = maintained
+    if defect == "metadata":
+        with (repo / "pyproject.toml").open("a", encoding="utf-8") as stream:
+            stream.write("\n# moved\n")
+        git(repo, "commit", "--quiet", "--amend", "-am", "docs: correct the public text")
+        candidate = git(repo, "rev-parse", "HEAD")
+    if defect == "no_tag":
+        git(repo, "push", "origin", f":refs/tags/v{VERSION}")
+    subject = (repo, bare, published, candidate)
+    if defect != "no_candidate_branch":
+        git(repo, "push", "origin", f"{candidate}:refs/heads/release-candidate/{VERSION}")
+    reason = {
+        "metadata": "MAINTENANCE_CHANGES_PROJECT_METADATA",
+        "no_tag": "PUBLISHED_VERSION_TAG_REQUIRED",
+        "no_candidate_branch": "LIVE_RC_IDENTITY_CHANGED",
+    }.get(defect)
+    refuse(subject, operation="maintenance", api=reader(candidate, defect=defect), reason=reason)

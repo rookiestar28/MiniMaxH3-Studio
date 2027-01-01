@@ -20,7 +20,7 @@ from comfyui_h3_context.core import (
 )
 from comfyui_h3_context.core.errors import TemporalVisualAnalysisError
 from comfyui_h3_context.core.video_decode import SourcePTS
-from scripts.m11_06_action_state_motion_fixture import _document, _request, run
+from scripts.action_state_motion_fixture import _document, _request, run
 
 ROOT = Path(__file__).resolve().parents[1]
 

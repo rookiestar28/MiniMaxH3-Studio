@@ -25,9 +25,11 @@ VERSION_PATHS = (
     "comfyui_h3_context/__init__.py",
     "comfyui_h3_context/core/installation_profiles.py",
     "comfyui_h3_context/contracts/installation_profiles_v1.json",
-    "tests/fixtures/m8_04_release_matrix.json",
+    "tests/fixtures/release_matrix.json",
 )
 FULL_OID = re.compile(r"[0-9a-f]{40}")
+#: ``maintenance`` corrects public main inside a published version: no tag, no package, no version.
+OPERATIONS = ("candidate", "promotion", "maintenance")
 ORIGINS = frozenset(
     {
         f"https://github.com/{ci.REPOSITORY}",
@@ -247,6 +249,8 @@ def build_push_arguments(
             "origin",
             f"{candidate}:refs/heads/release-candidate/{version}",
         ]
+    if operation == "maintenance":
+        return ["git", "push", "--porcelain", "origin", f"{candidate}:refs/heads/main"]
     return [
         "git",
         "push",
@@ -271,6 +275,8 @@ def validate_push_arguments(
             "origin",
             f"{candidate}:refs/heads/release-candidate/{version}",
         ]
+    elif operation == "maintenance" and tag is None:
+        expected = ["git", "push", "--porcelain", "origin", f"{candidate}:refs/heads/main"]
     elif operation == "promotion" and tag is not None:
         expected = [
             "git",
@@ -327,13 +333,13 @@ def push_release(
     proof: dict[str, Any] = {
         "schema": "h3-context-guarded-release-push/1",
         "started": datetime.now(timezone.utc).isoformat(),
-        "operation": operation if operation in {"candidate", "promotion"} else None,
+        "operation": operation if operation in OPERATIONS else None,
         "status": "REFUSED",
         "native_push_exit": None,
     }
     try:
         _oid(candidate)
-        if operation not in {"candidate", "promotion"}:
+        if operation not in OPERATIONS:
             raise ReleasePushError("PUSH_OPERATION_INVALID")
         origins = ORIGINS if expected_origin is None else frozenset({expected_origin})
         for args in (
@@ -369,6 +375,7 @@ def push_release(
         rc = f"refs/heads/release-candidate/{version}"
         tag_ref = f"refs/tags/v{version}"
         tag: str | None = None
+        published: str | None = None
         run: dict[str, Any] | None = None
         read = ci.github_json if reader is None else reader
         if operation == "candidate":
@@ -378,6 +385,26 @@ def push_release(
                 read(f"actions/workflows/ci.yml/runs?head_sha={candidate}&per_page=100"), candidate
             ):
                 raise ReleasePushError("CANDIDATE_SHA_ALREADY_RAN")
+        elif operation == "maintenance":
+            if _remote(root, runner, rc) != candidate:
+                raise ReleasePushError("LIVE_RC_IDENTITY_CHANGED")
+            # CRITICAL: a changed pyproject.toml on main starts the Registry publication. A
+            # correction belongs to the published version and may never publish by itself.
+            published = _remote(root, runner, tag_ref + "^{}")
+            if published is None:
+                raise ReleasePushError("PUBLISHED_VERSION_TAG_REQUIRED")
+            _git(root, runner, "merge-base", "--is-ancestor", published, parent)
+            if _git(root, runner, "ls-tree", parent, "--", "pyproject.toml") != _git(
+                root, runner, "ls-tree", candidate, "--", "pyproject.toml"
+            ):
+                raise ReleasePushError("MAINTENANCE_CHANGES_PROJECT_METADATA")
+            run, advisory = ci.read_ci_proof(candidate, f"release-candidate/{version}", reader=read)
+            proof.update(
+                run_id=run["id"],
+                run_attempt=1,
+                run_conclusion=run["conclusion"],
+                windows_browser_conclusion=advisory,
+            )
         else:
             if _remote(root, runner, rc) != candidate:
                 raise ReleasePushError("LIVE_RC_IDENTITY_CHANGED")
@@ -435,6 +462,11 @@ def push_release(
         proof["status"] = "PUSHED_READBACK_FAILED"
         if _remote(root, runner, rc) != candidate:
             raise ReleasePushError("CANDIDATE_PUSH_READBACK_FAILED")
+        if operation == "maintenance" and (
+            _remote(root, runner, "refs/heads/main") != candidate
+            or _remote(root, runner, tag_ref + "^{}") != published
+        ):
+            raise ReleasePushError("MAINTENANCE_READBACK_FAILED")
         if operation == "promotion":
             if (
                 _remote(root, runner, "refs/heads/main") != candidate
@@ -466,7 +498,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--root", type=Path, default=ROOT)
     parser.add_argument("--candidate", required=True)
     parser.add_argument("--expected-version", required=True)
-    parser.add_argument("--operation", choices=("candidate", "promotion"), required=True)
+    parser.add_argument("--operation", choices=OPERATIONS, required=True)
     parser.add_argument("--receipt", type=Path, required=True)
     args = parser.parse_args(argv)
     try:

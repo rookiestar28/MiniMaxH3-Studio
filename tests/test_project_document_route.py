@@ -11,14 +11,14 @@ from types import ModuleType, SimpleNamespace
 from typing import Any
 from unittest.mock import Mock, patch
 
-from test_m23_47_route_seam import _Headers, _ReadableContent, _Routes, _UnreadableContent, _web
+from test_owned_route_edge import _Headers, _ReadableContent, _Routes, _UnreadableContent, _web
 from test_project_document import document_wire
 
 from comfyui_h3_context.adapters import composition_root
 from comfyui_h3_context.adapters.comfyui_authoring_workspace import AuthoringWorkspaceRegistry
 from comfyui_h3_context.adapters.comfyui_production_workspace import ProductionWorkspaceRegistry
 from comfyui_h3_context.adapters.project_document_service import ProjectDocumentService
-from scripts.hc_09_host_seam_test_double import host_prompt_server_module
+from scripts.host_seam_test_double import host_prompt_server_module
 
 
 class ProjectDocumentRouteTests(unittest.IsolatedAsyncioTestCase):

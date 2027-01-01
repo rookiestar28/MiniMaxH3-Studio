@@ -204,7 +204,7 @@ const productionProjection = decodeProductionWorkbenchProjection({
   limits: { max_segments: 64, max_outputs: 65 },
 }) as never;
 
-//  closed the last `` coverage gap. The review needs a handle and a
+// closed the last `` coverage gap. The review needs a handle and a
 // projection, which is the reason it was pending; both are built here from the
 // same decoders the product uses, so the surface is swept as it really renders.
 const proposalHandle = decodeSemanticProposalReviewHandle({
@@ -409,7 +409,7 @@ function identicalAcrossLocales(surface: Surface): readonly string[] {
   return [...shared].sort();
 }
 
-describe("M17-26 rendered-output locale sweep", () => {
+describe("rendered-output locale sweep", () => {
   it("renders at least one string in every registered surface", () => {
     // A surface that renders nothing would pass the sweep vacuously.
     for (const surface of SURFACES) {
@@ -454,7 +454,7 @@ describe("M17-26 rendered-output locale sweep", () => {
   });
 });
 
-describe("M17-26 ratchet", () => {
+describe("ratchet", () => {
   it("never admits a new untranslated string", () => {
     expect(
       TEMPORARY_VIOLATIONS.length,
@@ -508,7 +508,7 @@ describe("M17-26 ratchet", () => {
       "h3.context.segment_artifact_receipt.v1",
       "Ref2VA",
       "v0.1.0",
-      // The title bar shows the bare version number (, REPLY-2175 F9).
+      // The title bar shows the bare version number (F9).
       "0.1.0",
       "—",
       "124",

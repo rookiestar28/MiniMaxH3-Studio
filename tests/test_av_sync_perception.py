@@ -28,7 +28,7 @@ from comfyui_h3_context.core import (
     build_default_av_sync_benchmark_plan,
     execute_av_sync,
 )
-from scripts.m12_05_av_sync_fixture import _document, _request, run
+from scripts.av_sync_fixture import _document, _request, run
 
 ROOT = Path(__file__).resolve().parents[1]
 

@@ -1,4 +1,4 @@
-"""M6-07 Full-Reference timeline hand-off and native composition tests."""
+"""Full-Reference timeline hand-off and native composition tests."""
 
 from __future__ import annotations
 

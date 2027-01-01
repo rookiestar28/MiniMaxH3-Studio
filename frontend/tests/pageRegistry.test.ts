@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { createPageRegistry } from "../src/navigation/pageRegistry";
 
-describe("M17-12 top-level page registry", () => {
+describe("top-level page registry", () => {
   it("owns Context, Production, and Settings in exact order", () => {
     const registry = createPageRegistry();
     expect(registry.getSnapshot()).toEqual({

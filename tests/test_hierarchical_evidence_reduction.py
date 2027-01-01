@@ -290,7 +290,7 @@ def test_schema_fixture_and_wire_bound_are_frozen() -> None:
         "comfyui-h3-context://contracts/hierarchical_evidence_reduction_v1.schema.json"
     )
     fixture = json.loads(
-        (ROOT / "tests" / "fixtures" / "m13_07_hierarchical_evidence_reduction.json").read_text(
+        (ROOT / "tests" / "fixtures" / "hierarchical_evidence_reduction.json").read_text(
             encoding="utf-8"
         )
     )

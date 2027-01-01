@@ -1,4 +1,4 @@
-"""M9-02 source ledger contract, drift, and safety tests."""
+"""source ledger contract, drift, and safety tests."""
 
 from __future__ import annotations
 
@@ -59,7 +59,7 @@ def _record(
         "evidence_class": "official" if kind == "claim" else "experimental",
         "confidence": "high" if kind == "claim" else "unknown",
         "source_ids": source_ids or ["SRC-1"],
-        "owning_tests": ["M9-02-P0-001"],
+        "owning_tests": ["P0-001"],
         "drift_policy": "fail_on_change" if kind == "claim" else "report_only",
         "affected_profiles": ["h3-base-v1"],
     }
@@ -115,7 +115,7 @@ class SourceLedgerTests(unittest.TestCase):
         ledger = validate_ledger(_document())
         self.assertEqual(ledger.ledger_id, "h3-context-evidence")
         self.assertEqual(ledger.sources[0].source_id, "SRC-1")
-        self.assertEqual(ledger.records[0].owning_tests, ("M9-02-P0-001",))
+        self.assertEqual(ledger.records[0].owning_tests, ("P0-001",))
         self.assertEqual(inspect_ledger(Path("does-not-exist.json")).status, "INVALID")
 
     def test_canary_match_is_pass_and_report_is_deterministic(self) -> None:

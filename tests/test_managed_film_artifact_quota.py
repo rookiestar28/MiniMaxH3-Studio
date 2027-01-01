@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from test_m23_15_sequence_coordinator import (
+from test_sequence_coordinator import (
     _coordinator,
     _managed_start_resource_request,
     _production_context,

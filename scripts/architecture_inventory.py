@@ -571,9 +571,9 @@ def build_surfaces(scan: Scan) -> tuple[PublicSurface, ...]:
 
 #: Which successor owns re-recording a criterion, decided by where the criterion lives.
 CRITERION_OWNER = {
-    "frontend/tests/": "M19-04",
-    "tests/test_frontend_build_report.py": "M19-04",
-    "tests/test_generation_sequence.py": "M19-02",
+    "frontend/tests/": "modularity-4",
+    "tests/test_frontend_build_report.py": "modularity-4",
+    "tests/test_generation_sequence.py": "modularity-2",
     "tests/test_acceptance_baseline.py": "unowned",
 }
 
@@ -595,7 +595,7 @@ def build_bindings() -> tuple[AcceptanceBinding, ...]:
                 binding_id=str(row["export"]),
                 kind="public_python_abi",
                 path="comfyui_h3_context/core/__init__.py",
-                owner="M19-02",
+                owner="modularity-2",
             )
         )
     for row in _baseline_rows("criteria"):
@@ -616,7 +616,7 @@ def build_bindings() -> tuple[AcceptanceBinding, ...]:
 COHORTS: tuple[tuple[str, str, tuple[str, ...], str], ...] = (
     (
         "frontend_contract_owners",
-        "M19-04",
+        "modularity-4",
         ("core.product_shell", "core.production_workbench", "core.ui_projection"),
         (
             "the decomposition itself is TypeScript and outside this Python inventory; these are "

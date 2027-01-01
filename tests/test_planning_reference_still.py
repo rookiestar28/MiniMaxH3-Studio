@@ -12,8 +12,8 @@ from typing import Any
 
 import pytest
 from test_continuous_join_planning import _admitted, _propose
-from test_m26_03_planning_service import action, environment, selectors
 from test_planning_reference_route import TEXT_ONLY, _authorize, _imported, _one_shot
+from test_planning_service import action, environment, selectors
 from test_reference_still_adoption import _approved, _receipt_for, _recipe_for, _waiting_for
 from test_reference_still_store import _png
 

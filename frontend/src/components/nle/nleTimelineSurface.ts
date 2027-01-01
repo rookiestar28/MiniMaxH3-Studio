@@ -48,7 +48,7 @@ export function trackDisplayNames(
 
 /**
  * R5: each media asset's bin card name ("Clip 01"), numbered over the non-font assets in snapshot
- * order. : the timeline and the inspector's clip header both name a clip from this one map,
+ * order.: the timeline and the inspector's clip header both name a clip from this one map,
  * so the two never disagree.
  */
 export function assetDisplayNames(
@@ -84,7 +84,7 @@ export const FINE_GRIPS_MIN_CLIP_PX = 24;
 /** R7 and R2: the touch-safe rule a coarse pointer keeps (44 px grips). */
 export const COARSE_GRIPS_MIN_CLIP_PX = 144;
 /**
- * B-M2562-03: the 24 px menu trigger sits 10 px from the end edge, so its left edge is w - 34.
+ * the 24 px menu trigger sits 10 px from the end edge, so its left edge is w - 34.
  * It shows only where that edge stays at least 12 px right of the body centre (w / 2 + 12 <=
  * w - 34, so w >= 92), rounded to the duration threshold. A drag that starts at a clip's centre
  * must never land on the trigger; at 48 px it did, and a group drag never began.
@@ -220,7 +220,7 @@ export type MoveRefusalCopy = Readonly<Record<string, string>> &
   Readonly<{ other: string }>;
 
 /**
- * B-M2562-06: the words for a move refusal. The code (`group_limit`, `locked_track`, ...) stays in
+ * the words for a move refusal. The code (`group_limit`, `locked_track`,...) stays in
  * `data-code` for tests and diagnostics and never reaches visible or announced text; an unknown
  * code reads as the general sentence rather than as itself.
  */

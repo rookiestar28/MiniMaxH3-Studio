@@ -9,7 +9,7 @@ import { MAX_MEDIA_PREVIEW_BYTES, MEDIA_PREVIEW_REQUEST_SCHEMA, MEDIA_PREVIEW_RO
 import { appModeQueueDiagnostic, assertCandidateBundleInjection, beginSettledH3InteractionPhase, candidateInjectionCount, expectCandidateInteractionNetworkLocal, hostUrl, instrumentHostGraphLoads, monitorCandidateInitiatorNetwork, monitorH3Network, openH3AppModeTab, reportedArtifactNames, sampleProgress, SAMPLE_AUTHORIZED, setSupportedH3Language, supportedHostQueueCounts, waitForH3Registration, waitForHostGraphSettled, watchHostExecution, } from "../../host/environment";
 
 /**
- *  / existing route and preview discoverability on the supplied host.
+ * / existing route and preview discoverability on the supplied host.
  *
  * The own expanded I2VA workflow (already carrying the H3 Context nodes) is loaded onto the
  * canvas, the Sidebar authors intent and duration, and the graph is queued exactly once through the
@@ -20,7 +20,7 @@ import { appModeQueueDiagnostic, assertCandidateBundleInjection, beginSettledH3I
  * at a time. The workflow path is private input: nothing from it is logged or retained.
  */
 
-const WORKFLOW_PATH = process.env.H3_CONTEXT_M24_EXISTING_WORKFLOW_PATH ?? "";
+const WORKFLOW_PATH = process.env.H3_CONTEXT_EXISTING_WORKFLOW_PATH ?? "";
 const PRODUCTION_ACTION_ROUTE = "/h3-context/v1/production/action";
 const INTENT = "A calm, steady shot that holds on the subject in soft light.";
 const PLACEHOLDER_INTENT = "Placeholder intent before Sidebar authoring.";
@@ -39,7 +39,7 @@ type PromptNode = { class_type?: unknown; inputs?: Record<string, unknown> };
  *
  * IMPORTANT: a widget the owner converted to a linked input executes the linked value, and its
  * serialized widget value is stale. Comparing that value with the executed link reports an owner
- * setting as changed, so linked inputs are left out (B-M1605-HARNESS-02).
+ * setting as changed, so linked inputs are left out.
  */
 function ownerSettings(
   workflow: Workflow,
@@ -77,7 +77,7 @@ async function workflowReceipt(page: Page) {
   return await page.evaluate(() => {
     const runtime = window as unknown as {
       comfyAPI: { app: { app: any } };
-      __h3M24WorkflowAuthority?: object;
+      __h3PreviewWorkflowAuthority?: object;
     };
     const store = runtime.comfyAPI.app.app.extensionManager?.workflow;
     return {
@@ -85,8 +85,8 @@ async function workflowReceipt(page: Page) {
         ? store.openWorkflows.length
         : -1,
       sameWorkflow:
-        runtime.__h3M24WorkflowAuthority !== undefined &&
-        runtime.__h3M24WorkflowAuthority === store?.activeWorkflow,
+        runtime.__h3PreviewWorkflowAuthority !== undefined &&
+        runtime.__h3PreviewWorkflowAuthority === store?.activeWorkflow,
     };
   });
 }
@@ -94,12 +94,12 @@ async function workflowReceipt(page: Page) {
 async function queueCalls(page: Page): Promise<number> {
   return await page.evaluate(
     () =>
-      (window as unknown as { __h3M24QueueCalls?: number }).__h3M24QueueCalls ??
-      0,
+      (window as unknown as { __h3PreviewQueueCalls?: number })
+        .__h3PreviewQueueCalls ?? 0,
   );
 }
 
-test("M24-07/M24-08 existing expanded graph queues once and M24-09 openers preview without actions", async ({
+test("existing expanded graph queues once and openers preview without actions", async ({
   context,
   page,
 }) => {
@@ -143,7 +143,7 @@ test("M24-07/M24-08 existing expanded graph queues once and M24-09 openers previ
       promptPosts.push(Date.now());
     if (pathname.endsWith(PRODUCTION_ACTION_ROUTE))
       productionActions.push(Date.now());
-    // IMPORTANT (B-M1605-HARNESS-03): the host's fetchApi prefixes `/api`, so owned routes are
+    // IMPORTANT: the host's fetchApi prefixes `/api`, so owned routes are
     // matched by suffix; an exact pathname never sees a request.
     if (pathname.endsWith(MEDIA_PREVIEW_ROUTE)) {
       let handle = "";
@@ -162,8 +162,8 @@ test("M24-07/M24-08 existing expanded graph queues once and M24-09 openers previ
   await page.addInitScript(() => {
     const messages: string[] = [];
     (
-      window as unknown as { __h3M24ErrorMessages?: string[] }
-    ).__h3M24ErrorMessages = messages;
+      window as unknown as { __h3PreviewErrorMessages?: string[] }
+    ).__h3PreviewErrorMessages = messages;
     // Code-authored sentences (`code: the ...`, which may name Production) and bare client error
     // codes such as `invalid_response`.
     const safe =
@@ -201,18 +201,18 @@ test("M24-07/M24-08 existing expanded graph queues once and M24-09 openers previ
   const captured = await page.evaluate(() => {
     const runtime = window as unknown as {
       comfyAPI: { app: { app: any }; api: { api: any } };
-      __h3M24WorkflowAuthority?: object;
-      __h3M24QueueCalls?: number;
+      __h3PreviewWorkflowAuthority?: object;
+      __h3PreviewQueueCalls?: number;
     };
     const store = runtime.comfyAPI.app.app.extensionManager?.workflow;
     const active = store?.activeWorkflow;
     if (active === null || typeof active !== "object") return -1;
-    runtime.__h3M24WorkflowAuthority = active;
-    runtime.__h3M24QueueCalls = 0;
+    runtime.__h3PreviewWorkflowAuthority = active;
+    runtime.__h3PreviewQueueCalls = 0;
     const api = runtime.comfyAPI.api.api;
     const original = api.queuePrompt.bind(api);
     api.queuePrompt = async function (...args: unknown[]) {
-      runtime.__h3M24QueueCalls = (runtime.__h3M24QueueCalls ?? 0) + 1;
+      runtime.__h3PreviewQueueCalls = (runtime.__h3PreviewQueueCalls ?? 0) + 1;
       return await original(...args);
     };
     return Array.isArray(store?.openWorkflows)
@@ -222,7 +222,7 @@ test("M24-07/M24-08 existing expanded graph queues once and M24-09 openers previ
   expect(captured).toBeGreaterThan(0);
   const openCountBefore = captured;
 
-  const container = await openH3AppModeTab(page, "h3-context-m24-existing");
+  const container = await openH3AppModeTab(page, "h3-context-existing");
   await beginSettledH3InteractionPhase(
     page,
     networkAttribution,
@@ -253,7 +253,7 @@ test("M24-07/M24-08 existing expanded graph queues once and M24-09 openers previ
     if ((await sampleProgress(page)).submitted - fromSubmission >= 1) break;
     const diagnostic = await appModeQueueDiagnostic(
       page,
-      "h3-context-m24-existing",
+      "h3-context-existing",
       "__h3QueueCount",
     );
     if (diagnostic.shellStatus === "error" || Date.now() >= submissionDeadline)
@@ -299,8 +299,8 @@ test("M24-07/M24-08 existing expanded graph queues once and M24-09 openers previ
           ),
           errorMessages: await page.evaluate(
             () =>
-              (window as unknown as { __h3M24ErrorMessages?: string[] })
-                .__h3M24ErrorMessages ?? [],
+              (window as unknown as { __h3PreviewErrorMessages?: string[] })
+                .__h3PreviewErrorMessages ?? [],
           ),
           promptPosts: promptPosts.length - promptPostsBefore,
         })}`,
@@ -330,7 +330,7 @@ test("M24-07/M24-08 existing expanded graph queues once and M24-09 openers previ
       break;
     const diagnostic = await appModeQueueDiagnostic(
       page,
-      "h3-context-m24-existing",
+      "h3-context-existing",
       "__h3QueueCount",
     );
     if (diagnostic.shellStatus === "error" || Date.now() >= projectionDeadline)
@@ -340,8 +340,8 @@ test("M24-07/M24-08 existing expanded graph queues once and M24-09 openers previ
           queueCalls: await queueCalls(page),
           errorMessages: await page.evaluate(
             () =>
-              (window as unknown as { __h3M24ErrorMessages?: string[] })
-                .__h3M24ErrorMessages ?? [],
+              (window as unknown as { __h3PreviewErrorMessages?: string[] })
+                .__h3PreviewErrorMessages ?? [],
           ),
           promptPosts: promptPosts.length - promptPostsBefore,
         })}`,
@@ -413,7 +413,7 @@ test("M24-07/M24-08 existing expanded graph queues once and M24-09 openers previ
   );
   expect(changedSettings).toEqual([]);
 
-  //  / : Production previews the result without a second queue or a Production action.
+  // /: Production previews the result without a second queue or a Production action.
   await container.locator('[data-h3-focus-key="page-production"]').click();
   await expect(
     container.getByText("1 of 1 segments", { exact: true }),
@@ -468,19 +468,18 @@ test("M24-07/M24-08 existing expanded graph queues once and M24-09 openers previ
         once: true,
       });
       (
-        window as unknown as { __h3M24Activation?: typeof facts }
-      ).__h3M24Activation = facts;
+        window as unknown as { __h3PreviewActivation?: typeof facts }
+      ).__h3PreviewActivation = facts;
       return { disabled: facts.disabled, focused: facts.focused };
     }, key);
     await page.keyboard.press(key);
     const previewResponse = await response.catch(async (error: unknown) => {
       const after = await page.evaluate(() => ({
-        ...(window as unknown as { __h3M24Activation?: object })
-          .__h3M24Activation,
+        ...(window as unknown as { __h3PreviewActivation?: object })
+          .__h3PreviewActivation,
         panel: document.getElementById("h3p-preview-panel") !== null,
-        alerts: document.querySelectorAll(
-          '#h3-context-m24-existing [role="alert"]',
-        ).length,
+        alerts: document.querySelectorAll('#h3-context-existing [role="alert"]')
+          .length,
       }));
       throw new Error(
         `opener ${playerLabel} (${key}) produced no preview response: ${JSON.stringify(
@@ -517,7 +516,7 @@ test("M24-07/M24-08 existing expanded graph queues once and M24-09 openers previ
     const player = container.getByLabel(playerLabel);
     await expect(player).toBeVisible({ timeout: 60_000 });
     await expect(container.locator("#h3p-preview-panel")).toBeFocused();
-    //  (as its hermetic journey measures it): the player lies wholly inside the scrollport
+    // (as its hermetic journey measures it): the player lies wholly inside the scrollport
     // that owns it, which is the nearest scrolling ancestor, and inside the window. Only rounded
     // rectangle numbers and the class token are reported.
     const geometry = await player.evaluate((node) => {

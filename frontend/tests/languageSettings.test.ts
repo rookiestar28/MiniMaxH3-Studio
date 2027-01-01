@@ -6,7 +6,7 @@ import {
   createLocaleStore,
 } from "../src/i18n/localeStore";
 
-describe("M17-12 sole visible language settings adapter", () => {
+describe("sole visible language settings adapter", () => {
   it("retains a valid pre-existing value without initialization write", () => {
     const write = vi.fn();
     const store = createLocaleStore();

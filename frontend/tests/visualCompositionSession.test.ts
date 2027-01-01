@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { act, render, waitFor } from "@testing-library/react";
 import { createElement, StrictMode } from "react";
 import { CompositionPreview } from "../src/components/CompositionPreview";
-import fixture from "../../tests/fixtures/m25_10_composition_contract_v1.json";
+import fixture from "../../tests/fixtures/composition_contract_v1.json";
 import {
   decodePublicCompositionSnapshot,
   publicCompositionFingerprint,
@@ -46,7 +46,7 @@ vi.mock("../src/runtime/visualCompositor", () => ({
     );
     // The backing the stub reports is stateful, exactly as the real compositor's is: `resize`
     // adopts a new one and every later receipt reports it. A stub with a constant size cannot
-    // express a repaint that is owed because the backing changed ( B-M2545-28).
+    // express a repaint that is owed because the backing changed.
     let previewWidth = 320;
     let previewHeight = 180;
     const receipt = (frame: number | null, generation: number) =>
@@ -515,7 +515,7 @@ describe("pause and intent fencing during a playback advance", () => {
   });
 });
 
-describe("M25-55 restore-before-first-paint", () => {
+describe("restore-before-first-paint", () => {
   it("opens directly at the restore target without committing bootstrap frame zero", async () => {
     const canvas = document.createElement("canvas");
     const { session, runtime } = setup(canvas);
@@ -2230,7 +2230,7 @@ describe("visual composition transport control", () => {
     await session.close();
   });
   it("opens at a box measured before it was open, not at the compositor's floor", async () => {
-    // B-M2545-42. The view measures its pane and calls `resize` while the session is still closed
+    // The view measures its pane and calls `resize` while the session is still closed
     // -- which is the ordinary order on a supplied host, where the monitor is created before the
     // surface opens. That measurement used to be dropped at `resize`'s liveness check and nothing
     // re-applied it, so the surface opened at 320 x 180 behind a 724 x 407 picture and only a

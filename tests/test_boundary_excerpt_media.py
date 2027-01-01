@@ -1,4 +1,4 @@
-"""The boundary excerpt reader ( D7): 39 pictures and their sound at either edge.
+"""The boundary excerpt reader (D7): 39 pictures and their sound at either edge.
 
 The real-binary rows encode their own sources with the qualified pair. Every picture carries its
 own number as eight black or white columns, and the sound is a chirp, so a window that starts one

@@ -12,7 +12,7 @@ import {
   validateCatalog,
 } from "../src/i18n/catalog";
 
-describe("M17-00 typed locale catalog", () => {
+describe("typed locale catalog", () => {
   it("keeps one closed complete catalog for en, zh-TW, and zh-CN", () => {
     expect(SUPPORTED_LOCALES).toEqual(["en", "zh-TW", "zh-CN"]);
     expect(new Set(CATALOG_KEYS).size).toBe(CATALOG_KEYS.length);

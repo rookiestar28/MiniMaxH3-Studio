@@ -18,7 +18,7 @@ from comfyui_h3_context.core import (
     build_default_audio_benchmark_plan,
     evaluate_audio_acceptance,
 )
-from scripts.m12_07_audio_acceptance_fixture import run
+from scripts.audio_acceptance_fixture import run
 
 ROOT = Path(__file__).resolve().parents[1]
 

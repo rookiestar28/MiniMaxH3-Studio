@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "comfyui-h3-context://contracts/temporal_profile_v1.schema.json",
   "title": "ComfyUI H3 temporal capability profile",
-  "description": "Content-free projection of the H3 temporal capability profile. Every member declares exactly one provenance class: an adapter fact is bound to a pinned official source and is ungated, while a model capability claim is instantiated only by an accepted M19-07 row with status supported. A claim that is not qualified is still present and reports its status, because absent and unqualified are different answers.",
+  "description": "Content-free projection of the H3 temporal capability profile. Every member declares exactly one provenance class: an adapter fact is bound to a pinned official source and is ungated, while a model capability claim is instantiated only by an accepted row with status supported. A claim that is not qualified is still present and reports its status, because absent and unqualified are different answers.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -78,7 +78,7 @@
     "digest": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
     "reason_code": { "type": "string", "minLength": 1, "maxLength": 120 },
     "status": {
-      "description": "The M19-07 row vocabulary, preserved exactly.",
+      "description": "The row vocabulary, preserved exactly.",
       "enum": ["supported", "unsupported", "unqualified", "retired"]
     },
     "evidence_level": {

@@ -197,7 +197,7 @@ class ProfileIdentity:
 
 @dataclass(frozen=True, slots=True)
 class AssetDescriptor:
-    """Minimal typed asset identity; numbering and backend labels belong to M1-04."""
+    """Minimal typed asset identity; numbering and backend labels belong to that stage."""
 
     asset_id: str
     kind: MediaKind

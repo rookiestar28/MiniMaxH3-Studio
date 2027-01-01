@@ -1,4 +1,4 @@
-"""M9-06 controlled differential experiment contract tests."""
+"""controlled differential experiment contract tests."""
 
 from __future__ import annotations
 

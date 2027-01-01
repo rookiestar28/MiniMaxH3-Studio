@@ -47,13 +47,13 @@ from comfyui_h3_context.core.generation_profile import (
     TemplateCapability,
     qualify_generation_profile,
 )
-from scripts.hc_09_host_seam_test_double import (
+from scripts.host_seam_test_double import (
     InstalledHostModules as _HostModules,
 )
-from scripts.hc_09_host_seam_test_double import (
+from scripts.host_seam_test_double import (
     host_folder_paths_module,
 )
-from scripts.hc_09_host_seam_test_double import (
+from scripts.host_seam_test_double import (
     host_nodes_module as node_module,
 )
 

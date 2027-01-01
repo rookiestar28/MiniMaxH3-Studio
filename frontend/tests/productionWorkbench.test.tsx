@@ -178,7 +178,7 @@ const proposalReview = decodeSemanticProposalReviewProjection({
 
 afterEach(cleanup);
 
-describe("M17-18 Production entry rows", () => {
+describe("Production entry rows", () => {
   const contextWorkspaceHandle = `ws_${"b".repeat(43)}`;
   const localeCases = [
     {
@@ -314,7 +314,7 @@ describe("M17-18 Production entry rows", () => {
   });
 });
 
-describe("M17-12 Production workbench UI", () => {
+describe("Production workbench UI", () => {
   it("edits the shared project target without queueing or importing", () => {
     const onIntent = vi.fn();
     const setTargetSeconds = vi.fn();
@@ -459,7 +459,7 @@ describe("M17-12 Production workbench UI", () => {
       action: "set_selection",
       segmentIds: ["segment_2"],
     });
-    //  AC-02: exactly one row is expanded at a time, and the reorder
+    // AC-02: exactly one row is expanded at a time, and the reorder
     // controls belong to it. Selecting is what expands a row, so the projection
     // is re-rendered with the single selection the click above asked for rather
     // than reaching for a control on a collapsed row.
@@ -619,7 +619,7 @@ describe("M17-12 Production workbench UI", () => {
     ).toBeNull();
   });
 
-  it("exposes only the exact joined M17-08 command as a direct intent", async () => {
+  it("exposes only the exact joined command as a direct intent", async () => {
     const wire = generationSequenceWire();
     Object.assign(wire, {
       sequence_id: "sequence.1",
@@ -1551,7 +1551,7 @@ describe("M17-12 Production workbench UI", () => {
     }
   });
 
-  it("B-M1605-PREVIEW-01 reveals the ready player again after the loading reveal of the same open", async () => {
+  it("reveals the ready player again after the loading reveal of the same open", async () => {
     vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(
       () => undefined,
     );
@@ -1901,8 +1901,8 @@ describe("M17-12 Production workbench UI", () => {
   });
 });
 
-describe("M17-21 labelled Production presentation", () => {
-  //  moved run state and progress into the status band, where they are
+describe("labelled Production presentation", () => {
+  // moved run state and progress into the status band, where they are
   // stated once instead of twice. What stays under Run is the state that is
   // about the run rather than about the workspace.
   const runKeys = {
@@ -2063,7 +2063,7 @@ describe("M17-21 labelled Production presentation", () => {
         onIntent={vi.fn()}
       />,
     );
-    //  order 6: one quiet line that recedes, not a bordered box that
+    // order 6: one quiet line that recedes, not a bordered box that
     // reads as a disabled input. It is still designed copy -- the row's point --
     // and it still says what has to happen for an output to appear.
     const empty = container.querySelector('[data-known="false"]');
@@ -2072,7 +2072,7 @@ describe("M17-21 labelled Production presentation", () => {
   });
 });
 
-describe("M17-23 single-target selection contract", () => {
+describe("single-target selection contract", () => {
   const multiSelected = {
     ...projection,
     selectedSegmentIds: ["segment_1", "segment_2"],

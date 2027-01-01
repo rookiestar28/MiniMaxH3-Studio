@@ -1,4 +1,4 @@
-//  hardening of the non-command action inventory on the REAL integrated shell: the local
+// hardening of the non-command action inventory on the REAL integrated shell: the local
 // transport, the read-only embedded-audio follower and the deferred audio negative, the
 // output actions and the explicit Production import. The coverage manifest names these titles.
 import { resolve } from "node:path";
@@ -220,7 +220,7 @@ test("hardening a11y transport.seek steps one frame and pages one output second"
   await checks.step(
     "a_foreign_document_hotkey_cannot_swallow_frame_keys",
     async () => {
-      // Observed on the supplied host ( runtime-18): ComfyUI-Easy-Use binds the arrows
+      // Observed on the supplied host (runtime-18): ComfyUI-Easy-Use binds the arrows
       // through hotkeys-js on `document`, which does not exempt range inputs, and cancels their
       // default. The owned ruler must consume each step before the document sees it.
       await page.evaluate(() => {
@@ -413,7 +413,7 @@ test("hardening a11y transport controls are named 44px targets reachable by keyb
   await scrollChecks.step(
     "a_foreign_document_hotkey_cannot_swallow_view_start_keys",
     async () => {
-      // B-M2605-SEEK-02: the scroll range was left to its native step, which a page-wide arrow
+      // the scroll range was left to its native step, which a page-wide arrow
       // hotkey cancels on a supplied host carrying ComfyUI-Easy-Use.
       const step = Number(await scroll.getAttribute("step"));
       const last =
@@ -908,7 +908,7 @@ test("hardening recovery audio follower suspends on hide and follows the accepte
   await evidence.row("action.audio.deferred", "recovery", deferred, facts);
 });
 
-test("M25-58 true editor emits continuous bounded AudioContext output while native video stays muted", async ({
+test("true editor emits continuous bounded AudioContext output while native video stays muted", async ({
   context,
   page,
 }, testInfo) => {
@@ -936,14 +936,14 @@ test("M25-58 true editor emits continuous bounded AudioContext output while nati
       __nleMediaDebug?: {
         videoElementsByAsset: Map<string, HTMLVideoElement>;
       };
-      __m25_58Frames?: Array<{ mediaTime: number; time: number }>;
+      __frames?: Array<{ mediaTime: number; time: number }>;
     };
     const video = [
       ...(scope.__nleMediaDebug?.videoElementsByAsset.values() ?? []),
     ][0];
     if (!video) throw new Error("primary native video unavailable");
     const rows: Array<{ mediaTime: number; time: number }> = [];
-    scope.__m25_58Frames = rows;
+    scope.__frames = rows;
     const sample = (_now: number, metadata: VideoFrameCallbackMetadata) => {
       if (rows.length < 256)
         rows.push({
@@ -982,9 +982,9 @@ test("M25-58 true editor emits continuous bounded AudioContext output while nati
       () =>
         (
           window as unknown as {
-            __m25_58Frames?: Array<{ mediaTime: number; time: number }>;
+            __frames?: Array<{ mediaTime: number; time: number }>;
           }
-        ).__m25_58Frames ?? [],
+        ).__frames ?? [],
     );
     const toneWindows = capture.metrics.envelopes.filter(
       (row) =>
@@ -1010,7 +1010,7 @@ test("M25-58 true editor emits continuous bounded AudioContext output while nati
           ]
         : [];
     });
-    await testInfo.attach("m25-58-actual-output-metrics", {
+    await testInfo.attach("actual-output-metrics", {
       contentType: "application/json",
       body: Buffer.from(
         JSON.stringify({
@@ -1085,11 +1085,11 @@ test("M25-58 true editor emits continuous bounded AudioContext output while nati
         frames: frames.slice(0, 16),
       }),
     ).toBeLessThanOrEqual(2_000);
-    await testInfo.attach("m25-58-actual-output", {
+    await testInfo.attach("actual-output", {
       contentType: "application/json",
       body: Buffer.from(
         JSON.stringify({
-          schema: "h3.context.m25_58.actual_output.v1",
+          schema: "h3.context.actual_output.v1",
           selector: capture.selector,
           browserExecutableSha256: capture.browserExecutableSha256,
           toneWindows: toneWindows.length,
@@ -1294,7 +1294,7 @@ test("hardening a11y output actions are named 44px targets with keyboard paths a
   await previewChecks.step(
     "a_foreign_document_hotkey_cannot_swallow_preview_seek_keys",
     async () => {
-      // B-M2605-SEEK-02: the preview seek was left to its native step, which a page-wide arrow
+      // the preview seek was left to its native step, which a page-wide arrow
       // hotkey cancels on a supplied host carrying ComfyUI-Easy-Use.
       const reached = await underForeignArrowHotkey(page, async () => {
         await seek.focus();
@@ -1486,7 +1486,7 @@ async function assertReachable(
 }
 
 /**
- *  issues the Production import from the editor's Media home; the Production page holds
+ * issues the Production import from the editor's Media home; the Production page holds
  * no import control. The stage is therefore the Clip editor function with the full editor open
  * on its Media pane. An open editor is a modal dialog whose backdrop covers the page navigation,
  * so with one open nothing behind it is clicked: the Media pane is selected in place.
@@ -1632,7 +1632,7 @@ test("hardening a11y import is reachable by pointer, keyboard and touch and focu
       );
       await expect(row).toBeVisible();
       // The row is a list item: what a reader receives is its text, and the highlight is a
-      // visible badge on its card rather than a colour alone ( asset-scoped bin).
+      // visible badge on its card rather than a colour alone (asset-scoped bin).
       await expect(row).toContainText(/\S/);
       await expect(
         row.locator('[data-h3-nle-media-badge="added"]'),
@@ -1675,7 +1675,7 @@ test("hardening a11y import is reachable by pointer, keyboard and touch and focu
     // Fail closed: a refusal nobody is told about is the defect this row exists to catch.
     expect(announced.length).toBeGreaterThan(0);
     for (const line of announced) expect(line).toMatch(/^status\|polite\|.+/);
-    // B-M1605-COPY-01: the refusal is announced in plain words; its code stays on the status.
+    // the refusal is announced in plain words; its code stays on the status.
     expect(announced.at(-1)).toContain(
       "The editor or Production changed since you selected. Import again after the refresh.",
     );

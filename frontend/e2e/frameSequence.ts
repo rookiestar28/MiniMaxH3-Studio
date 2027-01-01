@@ -48,7 +48,7 @@ if (selected !== "i2va" && selected !== "l2va" && selected !== "fl2va")
   throw new Error("explicit frame mode required");
 const mode = selected;
 const cropped = search.get("crop") === "true";
-//  (gates A4 and A6). `fast=lightning&steps=N` authorizes the sequence as lightning at N steps
+// (gates A4 and A6). `fast=lightning&steps=N` authorizes the sequence as lightning at N steps
 // and gives each child's template the Lightning structure and a direct turbo loader, so the real route
 // can honour it; `template=plain` leaves the structure out and `template=no_turbo` leaves the LoRA out
 // of the host's inventory, so the same authorization cannot be honoured and the child is refused.

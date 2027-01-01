@@ -22,7 +22,7 @@ from comfyui_h3_context.core import (
     VLMObservationKind,
     VLMObservationStatus,
 )
-from scripts.m11_02_native_vlm_fixture import (
+from scripts.native_vlm_fixture import (
     _FixtureClip,
     _manifest,
     _output,

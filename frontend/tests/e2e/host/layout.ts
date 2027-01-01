@@ -461,12 +461,12 @@ export const layoutStateContracts: Readonly<
 };
 
 export const layoutStateCriteria: Readonly<Record<LayoutState, string>> = {
-  interactive: "AC-M15-19-01..09",
-  working: "AC-M15-19-01..09",
-  cancelled: "AC-M15-19-01..09",
-  "dirty-decision": "AC-M15-19-01..09",
-  projected: "AC-M15-19-01..09",
-  "real-error": "AC-M15-19-01..09",
+  interactive: "AC-01..09",
+  working: "AC-01..09",
+  cancelled: "AC-01..09",
+  "dirty-decision": "AC-01..09",
+  projected: "AC-01..09",
+  "real-error": "AC-01..09",
 };
 
 export function layoutDiagnostic(
@@ -491,7 +491,7 @@ export function assertLayoutMeasurement(
   }
   if (contract.focusTargetRequired)
     expect(measurement.focusContainedInPanel, diagnostic).toBe(true);
-  // IMPORTANT ( B3-D62): require the populated metadata state before measuring it. The
+  // IMPORTANT (B3-D62): require the populated metadata state before measuring it. The
   // `sources …` and `bundle …` spans exist only when the production `buildProvenanceClient`
   // accepted the shipped bundle/record pair; a stale pair makes it throw, and the block collapses
   // to version + link, which fits at every width. Without this the containment assertions below
@@ -505,7 +505,7 @@ export function assertLayoutMeasurement(
   else expect(measurement.metadataOffscreenDueScroll, diagnostic).toBe(true);
   expect(measurement.panelWithinViewport, diagnostic).toBe(true);
   if (contract.gridKind === "app-mode" && !measurement.forcedColors) {
-    // Changed assertion (planner ruling REPLY-2197): the lifted cards and the raised controls are
+    // Changed assertion: the lifted cards and the raised controls are
     // pinned sets whose edge is recorded, not gated; those controls are held to their text, mark
     // and focus ring instead, and every other drawn border keeps 3:1.
     expect(measurement.boundaries.failures, diagnostic).toEqual([]);
@@ -568,15 +568,15 @@ export function assertLayoutMeasurement(
   const header = measurement.headerGeometry;
   expect(header.display, diagnostic).toBe("flex");
   expect(header.alignItems, diagnostic).toBe("center");
-  // Changed assertions ( header, board 01; planner ruling on READY-I1008, 2026-12-14):
+  // Changed assertions (header, board 01; decided, 2026-12-14):
   // one row from the left with a 10 px gap; the page switch takes the free space.
   expect(header.justifyContent, diagnostic).toBe("flex-start");
   expect(header.gap, diagnostic).toBe("0px 10px");
-  //  (plan 8.2): the glass capsule, 8 px in from the root's edges; : one row.
+  // (plan 8.2): the glass capsule, 8 px in from the root's edges;: one row.
   expect(header.padding, diagnostic).toBe("0px 8px 0px 14px");
-  //  (changed assertion C11): no divider line. The edge is the glass edge and shadow,
+  // (changed assertion C11): no divider line. The edge is the glass edge and shadow,
   // compared with a probe that declares them inside the header, as the background is.
-  // Changed assertions (planner ruling REPLY-2201): under forced colours the system draws the
+  // Changed assertions: under forced colours the system draws the
   // borders of frames, so there the edge must be drawn, in a system colour.
   if (cell.accessibilityVariant) {
     expect(header.borderBottomStyle, diagnostic).toBe("solid");
@@ -608,19 +608,19 @@ export function assertLayoutMeasurement(
   expect(header.titleText, diagnostic).toBe("MiniMax H3 Studio");
   expect(header.titleFontFamily, diagnostic).toContain("system-ui");
   expect(header.titleFontSize, diagnostic).toBe("14px");
-  // Changed assertion (OWNER-537): Chinese section titles are 700; Latin stays at 600.
+  // Changed assertion: Chinese section titles are 700; Latin stays at 600.
   expect(header.titleFontWeight, diagnostic).toBe(
     cell.locale === "en" ? "600" : "700",
   );
-  // Changed assertion (REPLY-2175 F9; planner ruling on READY-I1008, 2026-12-14): the
+  // Changed assertion (F9; decided, 2026-12-14): the
   // version renders without a `v`; anchored at both ends.
   expect(header.versionText, diagnostic).toMatch(/^\d+\.\d+\.\d+$/);
-  // Changed assertion (cells render their own language, REPLY-2201): the Han type variant raises
+  // Changed assertion (cells render their own language): the Han type variant raises
   // supporting text to 12 px (`.h3c:lang(zh)` in tokens.css); Latin stays at 11 px.
   expect(header.versionFontSize, diagnostic).toBe(
     cell.locale === "en" ? "11px" : "12px",
   );
-  // Changed assertion (REPLY-2201: cells now render their own language); pinned per language.
+  // Changed assertion (cells now render their own language); pinned per language.
   expect(header.githubText, diagnostic).toBe(
     {
       en: "View on GitHub",
@@ -641,7 +641,7 @@ export function assertLayoutMeasurement(
   expect(header.dot.right, diagnostic).toBeLessThanOrEqual(
     header.title.left + 1,
   );
-  // IMPORTANT ( B3-D70): the header and its metadata block wrap by design
+  // IMPORTANT (B3-D70): the header and its metadata block wrap by design
   // (B3-D61), so at a constrained width the version and GitHub link move onto a
   // following line. Reading order is therefore "later on the same line OR wholly
   // below", never plain `right <= next.left`, which a correctly wrapped header
@@ -654,7 +654,7 @@ export function assertLayoutMeasurement(
   expect(followsInReadingOrder(header.title, header.version), diagnostic).toBe(
     true,
   );
-  //  (board 03; OWNER-356 replaces 's two lines): one bar in one row: name,
+  // (board 03; replaces the two lines): one bar in one row: name,
   // version, page switch, GitHub link. The switch is inside it, three equal keys of at least
   // 72 by 44 px. At the supported floor and above the row is 48 px tall, with or without build
   // provenance; below it the switch and the link may take a second line, so only reading order
@@ -725,9 +725,9 @@ export function assertLayoutMeasurement(
     expect(measurement.navigationTabs, diagnostic).toHaveLength(5);
     expect(measurement.navigationOneRow, diagnostic).toBe(true);
     expect(measurement.navigationNonOverlapping, diagnostic).toBe(true);
-    //  C8 (D4): every key in a strip shares one height, and a stage
+    // C8 (D4): every key in a strip shares one height, and a stage
     // name may break only at its slash; the App Mode tabs stay on one line.
-    // Changed assertion (planner ruling REPLY-2197): `zh-TW` keeps one line, as board 03 draws
+    // Changed assertion: `zh-TW` keeps one line, as board 03 draws
     // it; the English names do not fit and may break at their slash, into two lines at most,
     // which is what `navigationLabelsUnbroken` requires of every strip.
     expect(measurement.navigationEqualHeights, diagnostic).toBe(true);
@@ -755,7 +755,7 @@ export function assertLayoutMeasurement(
     expect(measurement.forcedColors, diagnostic).toBe(true);
   }
 }
-//  registration phase Three.
+// registration phase Three.
 // prettier-ignore
 import type { HostOfficialAssetManifest, CandidateInjectionState, SerializedGraph, ManagedRouteReceipt, HostAssetResolutionReceipt, SampleProgress, RealI2vaArtifactMetadata, RealI2vaEnvironment, FrontendPerformanceReceipt } from "./environment";
 // prettier-ignore
@@ -764,7 +764,7 @@ export async function runRegistrationPhaseThree(
   state: Awaited<ReturnType<typeof runRegistrationPhaseTwo>>,
 ) {
   // prettier-ignore
-  const { hostUrl, m23I2vaInputLocator, m23RealI2vaAuthorized, m23RealI2vaHostPython, m23RuntimeFailureAuthorized, m22ReadOnlyComposition, repositoryRoot, officialAssetManifest, candidateBackendMode, candidateBundle, candidateBackendRuntime, CANDIDATE_BUNDLE_RESOURCE_PATH, expectedCoInstallSidebarIds, repositoryUrl, candidateInjectionStates, candidateBundleResourceUrl, candidateInjectionCount, assertCandidateBundleInjection, setSupportedH3Language, HOST_PERSISTENCE_KEY_FAMILY, HOST_PERSISTENCE_SENTINEL_VALUE, layoutMatrix, layoutStateContracts, layoutStateCriteria, layoutDiagnostic, assertLayoutMeasurement, SAMPLE_AUTHORIZED, SAMPLE_UNET, SAMPLE_CLIP, instrumentHostGraphLoads, hostGraphLoads, resetHostGraphLoads, hostWorkflowAuthorityReceipt, supportedHostQueueCounts, monitorManagedRouteResponses, appModeQueueDiagnostic, waitForAppModeQueue, privateDiagnosticLeakReceipt, waitForHostGraphSettled, openH3AppModeTab, readVisibleGraph, subgraphNodes, compiledLoaderAssets, hostAssetResolutionReceipt, expectCompleteHostAssetResolution, watchHostExecution, sampleProgress, awaitHostExecution, reportedArtifactNames, preflightRealI2vaEnvironment, inspectRealI2vaArtifactUnsafe, inspectRealI2vaArtifact, monitorH3Network, monitorCandidateInitiatorNetwork, waitForH3Registration, beginSettledH3InteractionPhase, expectCandidateInteractionNetworkLocal, captureM17CanonicalIdentity } = state.shared;
+  const { hostUrl, i2vaInputLocator, realI2vaAuthorized, realI2vaHostPython, runtimeFailureAuthorized, readOnlyComposition, repositoryRoot, officialAssetManifest, candidateBackendMode, candidateBundle, candidateBackendRuntime, CANDIDATE_BUNDLE_RESOURCE_PATH, expectedCoInstallSidebarIds, repositoryUrl, candidateInjectionStates, candidateBundleResourceUrl, candidateInjectionCount, assertCandidateBundleInjection, setSupportedH3Language, HOST_PERSISTENCE_KEY_FAMILY, HOST_PERSISTENCE_SENTINEL_VALUE, layoutMatrix, layoutStateContracts, layoutStateCriteria, layoutDiagnostic, assertLayoutMeasurement, SAMPLE_AUTHORIZED, SAMPLE_UNET, SAMPLE_CLIP, instrumentHostGraphLoads, hostGraphLoads, resetHostGraphLoads, hostWorkflowAuthorityReceipt, supportedHostQueueCounts, monitorManagedRouteResponses, appModeQueueDiagnostic, waitForAppModeQueue, privateDiagnosticLeakReceipt, waitForHostGraphSettled, openH3AppModeTab, readVisibleGraph, subgraphNodes, compiledLoaderAssets, hostAssetResolutionReceipt, expectCompleteHostAssetResolution, watchHostExecution, sampleProgress, awaitHostExecution, reportedArtifactNames, preflightRealI2vaEnvironment, inspectRealI2vaArtifactUnsafe, inspectRealI2vaArtifact, monitorH3Network, monitorCandidateInitiatorNetwork, waitForH3Registration, beginSettledH3InteractionPhase, expectCandidateInteractionNetworkLocal, captureCanonicalIdentity } = state.shared;
   // prettier-ignore
   const { context, page, testInfo, allowedOrigin, networkAttribution, candidateNetworkAttribution, captureInteractionNetworkPhase, interactionErrors, initialInjectionCount, initialStorageKeys, registryEvidence, coInstallDefinitions, workflowTemplateDialog, appModeContainer, shellStatus, awaitAppModePhase, visualDirectory, snapshotHostStorage, snapshotHostPersistence, seedHostPersistenceSentinel, originalHostPersistence, initialHostStorage, hostPersistenceBefore, storageSentinelDigest, hostPersistenceBeforeDigest, snapshotHostOwner, layoutEvidence, captureManifest, visualPhase, candidateIdentity, hostReportPath, captureSettledScreenshot, applyLayoutCell, captureLayoutMatrix } = state;
   const projectedWorkspace = { id: undefined as string | undefined };
@@ -833,7 +833,7 @@ export async function runRegistrationPhaseThree(
     }
 
     if (target === "presentation-only") {
-      // Reconciled by : ambiguity now means multiple native H3 anchors
+      // Reconciled by that stage: ambiguity now means multiple native H3 anchors
       // awaiting the user's designation (the row's subject). Two owned
       // shells with no native anchor are simply a canvas that holds nodes, so
       // the decision this matrix captures presents as dirty_graph.
@@ -859,7 +859,7 @@ export async function runRegistrationPhaseThree(
 
       const actionOwner = appModeContainer.locator(".h3-app-mode-actions");
       await expect(actionOwner).toHaveCount(1);
-      // IMPORTANT: assert owned action identities, not a closed button total; adds
+      // IMPORTANT: assert owned action identities, not a closed button total; this stage adds
       // New project independently, and a total count would reject a valid host projection.
       for (const actionName of [
         "New project",

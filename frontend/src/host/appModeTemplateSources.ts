@@ -1,5 +1,5 @@
 // App Mode template and media sources: the pinned template loader and the resolution of
-// visible loader outputs and duration sources for a splice ( split).
+// visible loader outputs and duration sources for a splice (split).
 
 import type { LoaderSource, SpliceMedia } from "./templateMaterialization";
 import {

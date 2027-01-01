@@ -1,8 +1,8 @@
-"""Provider-free compatibility and co-installation contracts for M7-06.
+"""Provider-free compatibility and co-installation contracts.
 
 The pure-core side only compares bounded, caller-supplied facts. It never imports ComfyUI, Torch,
 media libraries, HTTP clients, or model runtimes and never attempts to repair an incompatible host.
-Host discovery belongs to the read-only M7-06 script and the existing supported-host driver.
+Host discovery belongs to the read-only script and the existing supported-host driver.
 """
 
 from __future__ import annotations

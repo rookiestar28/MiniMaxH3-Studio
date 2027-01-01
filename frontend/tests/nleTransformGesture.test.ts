@@ -29,7 +29,7 @@ const start: TransformGestureStart = Object.freeze({
   pointer: Object.freeze({ x: 490, y: 290 }),
 });
 
-describe("M25-51 transform gesture math", () => {
+describe("transform gesture math", () => {
   it("maps move deltas to one-basis-point picture units and clamps position", () => {
     expect(gestureTransform(start, "move", { x: 586, y: 344 })).toMatchObject({
       position_x_bp: 1000,
@@ -108,11 +108,11 @@ describe("M25-51 transform gesture math", () => {
   });
 });
 
-// B-M2564-02: the side splitters overlap the monitor by 20 px, so a handle centred on a layer edge
+// the side splitters overlap the monitor by 20 px, so a handle centred on a layer edge
 // that meets the picture area's side is partly under a separator and half clipped. Such a handle is
 // drawn a half-handle inward, and the scale gesture keeps the offset at which it was grabbed, so a
 // press anywhere on a handle moves the edge by the pointer's travel and never jumps it.
-describe("B-M2564-02 handles beside the picture's sides", () => {
+describe("handles beside the picture's sides", () => {
   it("keeps the grab offset: a press 10 px inside the east edge scales like one on the edge", () => {
     const onEdge = gestureTransform(
       { ...start, pointer: { x: 730, y: 290 } },
@@ -192,7 +192,7 @@ describe("B-M2564-02 handles beside the picture's sides", () => {
     expect(handleInsets(start.layer, start.picture).size).toBe(0);
     // Height-limited: the canvas is 100 px in from each side of its area.
     expect(handleInsets(full, { ...area, left: 100 }).size).toBe(0);
-    // Narrower than three handles (132 area px): the move body keeps priority ( D-3).
+    // Narrower than three handles (132 area px): the move body keeps priority (D-3).
     const small = { ...full, centerX: 1920 - 120, width: 240 };
     expect(overlayGeometry(small, area).width).toBe(120);
     expect(handleInsets(small, area).size).toBe(0);

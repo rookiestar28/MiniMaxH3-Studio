@@ -11,7 +11,7 @@ const authority = {
   durationFrames: 48,
 } as const;
 
-describe("M25-48 bin insert pointer ownership", () => {
+describe("bin insert pointer ownership", () => {
   it("requires a receiver before granting synchronous admission", () => {
     const channel = createNleBinInsertChannel();
     expect(channel.begin(1, 10, 20, authority)).toBe(false);

@@ -1,4 +1,4 @@
-//  NLE workspace import slice: the explicit Production-output to Authoring import
+// NLE workspace import slice: the explicit Production-output to Authoring import
 // as issued from the workspace. Split from `nleWorkspaceSession.ts` to keep every
 // lifecycle module within the line budget; it owns nothing beyond the in-flight import
 // transport and reads shared session state only through the core it is given.

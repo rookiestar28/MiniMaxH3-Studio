@@ -12,7 +12,7 @@ from dataclasses import replace
 from typing import Any, cast
 
 import pytest
-from test_m26_04_managed_sequence_service import _authorize_request, _fp
+from test_managed_sequence_service import _authorize_request, _fp
 from test_visual_reference_child_binding import prepared_visual
 from test_visual_reference_start import visual_start_fixture
 

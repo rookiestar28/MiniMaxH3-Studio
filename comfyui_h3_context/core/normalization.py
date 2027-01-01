@@ -325,7 +325,7 @@ def _normalize_duration(
         return None
 
     # Compared against the request, not against the intermediate estimate. The
-    # pre- warning compared aligned against raw, so a 4.46 s request -- raw
+    # earlier warning compared aligned against raw, so a 4.46 s request -- raw
     # and aligned both 107 frames, delivered 4.458 s -- moved silently.
     if resolved.snapped:
         diagnostics.append(

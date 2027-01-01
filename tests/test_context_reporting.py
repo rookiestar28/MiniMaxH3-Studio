@@ -1,4 +1,4 @@
-"""M1-07 plan, prompt document, and context report contract tests."""
+"""plan, prompt document, and context report contract tests."""
 
 from __future__ import annotations
 

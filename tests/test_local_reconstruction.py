@@ -558,7 +558,7 @@ def test_nodes_and_public_workflow_are_composable_and_model_free() -> None:
     assert fixture["expected"]["model_loads"] == 0
 
 
-def test_public_workflow_exposes_the_required_m13_06_07_08_chain() -> None:
+def test_public_workflow_exposes_the_required_planning_chain() -> None:
     required = {
         "comfyui_h3_context.H3Context.FeasibleAVTimeline",
         "comfyui_h3_context.H3Context.HierarchicalEvidenceReduction",

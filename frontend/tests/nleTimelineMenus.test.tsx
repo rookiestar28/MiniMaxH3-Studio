@@ -31,7 +31,7 @@ function firstCommand(onIntent: ReturnType<typeof vi.fn>) {
   ).commands[0]!;
 }
 
-describe("M25-50 timeline context menus", () => {
+describe("timeline context menus", () => {
   it("exposes track add/reorder/remove as one keyboard-roving menu and restores focus", async () => {
     const trigger = document.createElement("button");
     document.body.append(trigger);
@@ -207,7 +207,7 @@ describe("M25-50 timeline context menus", () => {
   });
 });
 
-describe("M25-79 timeline menus close on an outside press or focus leaving", () => {
+describe("timeline menus close on an outside press or focus leaving", () => {
   const added: HTMLElement[] = [];
   afterEach(() => added.splice(0).forEach((element) => element.remove()));
 

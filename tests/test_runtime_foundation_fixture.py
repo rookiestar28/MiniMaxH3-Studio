@@ -6,13 +6,13 @@ import json
 import unittest
 from typing import cast
 
-from scripts.m10_08_runtime_fixture import run
+from scripts.runtime_fixture import run
 
 
 class RuntimeFoundationFixtureTests(unittest.TestCase):
     def test_model_free_and_native_lanes_close_the_full_redacted_path(self) -> None:
         summary = run()
-        self.assertEqual(summary["schema"], "h3.m10_08.runtime.fixture.v1")
+        self.assertEqual(summary["schema"], "h3.runtime.fixture.v1")
 
         media = cast(dict[str, object], summary["media_admission"])
         self.assertEqual(media["statuses"], ["admitted", "admitted"])
@@ -59,7 +59,7 @@ class RuntimeFoundationFixtureTests(unittest.TestCase):
         self.assertTrue(privacy["no_live_host_or_network"])
 
         wire = json.dumps(summary, ensure_ascii=False, sort_keys=True)
-        self.assertNotIn("h3-m10-08-", wire)
+        self.assertNotIn("h3-", wire)
         self.assertNotIn("frame_0.png", wire)
         self.assertNotIn("blue_door", wire)
         self.assertNotIn("A blue door is visible", wire)

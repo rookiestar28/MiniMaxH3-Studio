@@ -19,7 +19,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path.cwd() / 'tests'))
 import pytest
 from test_retained_asset_source import ready_claim
-from test_m25_29_production_authoring_import import _qualified_test_adapter
+from test_production_authoring_import import _qualified_test_adapter
 import comfyui_h3_context.adapters.retained_asset_store as storage
 import comfyui_h3_context.adapters.retained_asset_source as admission
 root, owner, cut = Path(sys.argv[1]), sys.argv[2], sys.argv[3]

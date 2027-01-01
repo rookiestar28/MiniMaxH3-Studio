@@ -32,8 +32,8 @@ REPORT_SCHEMA: Final = "h3.context.semantic_parity_report.v1"
 MAX_CORPUS_BYTES: Final = 1_000_000
 MAX_CASES: Final = 128
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_SOURCE = ROOT / "tests" / "fixtures" / "m25_10_composition_contract_v1.json"
-DEFAULT_CORPUS = ROOT / "tests" / "fixtures" / "m23_46_semantic_parity_v1.json"
+DEFAULT_SOURCE = ROOT / "tests" / "fixtures" / "composition_contract_v1.json"
+DEFAULT_CORPUS = ROOT / "tests" / "fixtures" / "semantic_parity_v1.json"
 
 
 class SemanticParityError(ValueError):
@@ -678,11 +678,11 @@ def compare_reports(
 def run_typescript_report(root: Path, corpus: Path) -> dict[str, object]:
     temp_root = root / ".tmp"
     temp_root.mkdir(exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="m23-46-", dir=temp_root) as directory:
+    with tempfile.TemporaryDirectory(prefix="", dir=temp_root) as directory:
         report_path = Path(directory) / "typescript-report.json"
         environment = dict(os.environ)
-        environment["M23_46_CORPUS_PATH"] = str(corpus.resolve())
-        environment["M23_46_REPORT_PATH"] = str(report_path.resolve())
+        environment["CORPUS_PATH"] = str(corpus.resolve())
+        environment["REPORT_PATH"] = str(report_path.resolve())
         command = [
             "pnpm.cmd" if os.name == "nt" else "pnpm",
             "--dir",

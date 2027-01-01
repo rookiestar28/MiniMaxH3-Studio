@@ -1,20 +1,20 @@
 import rawTransition from "../../../governance/contracts/host_seam_census_transition_v1.json" with { type: "json" };
-import rawM23_18Transition from "../../../governance/contracts/host_seam_census_transition_m23_18_v1.json" with { type: "json" };
-import rawM23_19Transition from "../../../governance/contracts/host_seam_census_transition_m23_19_v1.json" with { type: "json" };
-import rawM23_25Transition from "../../../governance/contracts/host_seam_census_transition_m23_25_v1.json" with { type: "json" };
-import rawM25_02Transition from "../../../governance/contracts/host_seam_census_transition_m25_02_v1.json" with { type: "json" };
-import rawM23_24Transition from "../../../governance/contracts/host_seam_census_transition_m23_24_v1.json" with { type: "json" };
-import rawM23_47Transition from "../../../governance/contracts/host_seam_census_transition_m23_47_v1.json" with { type: "json" };
-import rawM23_28Transition from "../../../governance/contracts/host_seam_census_transition_m23_28_v1.json" with { type: "json" };
-import rawM26_04Transition from "../../../governance/contracts/host_seam_census_transition_m26_04_v1.json" with { type: "json" };
-import rawM26_03Transition from "../../../governance/contracts/host_seam_census_transition_m26_03_v1.json" with { type: "json" };
-import rawM25_13Transition from "../../../governance/contracts/host_seam_census_transition_m25_13_v1.json" with { type: "json" };
+import rawT02Transition from "../../../governance/contracts/host_seam_census_transition_t02_v1.json" with { type: "json" };
+import rawT03Transition from "../../../governance/contracts/host_seam_census_transition_t03_v1.json" with { type: "json" };
+import rawT04Transition from "../../../governance/contracts/host_seam_census_transition_t04_v1.json" with { type: "json" };
+import rawT05Transition from "../../../governance/contracts/host_seam_census_transition_t05_v1.json" with { type: "json" };
+import rawT06Transition from "../../../governance/contracts/host_seam_census_transition_t06_v1.json" with { type: "json" };
+import rawT07Transition from "../../../governance/contracts/host_seam_census_transition_t07_v1.json" with { type: "json" };
+import rawT08Transition from "../../../governance/contracts/host_seam_census_transition_t08_v1.json" with { type: "json" };
+import rawT09Transition from "../../../governance/contracts/host_seam_census_transition_t09_v1.json" with { type: "json" };
+import rawT10Transition from "../../../governance/contracts/host_seam_census_transition_t10_v1.json" with { type: "json" };
+import rawT11Transition from "../../../governance/contracts/host_seam_census_transition_t11_v1.json" with { type: "json" };
 import rawManagedQualificationTransition from "../../../governance/contracts/host_seam_census_transition_managed_qualification_v1.json" with { type: "json" };
-import rawM25_16Transition from "../../../governance/contracts/host_seam_census_transition_m25_16_v1.json" with { type: "json" };
-import rawM16_05Transition from "../../../governance/contracts/host_seam_census_transition_m16_05_v1.json" with { type: "json" };
-import rawM25_33Transition from "../../../governance/contracts/host_seam_census_transition_m25_33_v1.json" with { type: "json" };
-import rawM16_05ReleaseTransition from "../../../governance/contracts/host_seam_census_transition_m16_05_release_v1.json" with { type: "json" };
-import rawM25_38Transition from "../../../governance/contracts/host_seam_census_transition_m25_38_v1.json" with { type: "json" };
+import rawT13Transition from "../../../governance/contracts/host_seam_census_transition_t13_v1.json" with { type: "json" };
+import rawT14Transition from "../../../governance/contracts/host_seam_census_transition_t14_v1.json" with { type: "json" };
+import rawT15Transition from "../../../governance/contracts/host_seam_census_transition_t15_v1.json" with { type: "json" };
+import rawT14ReleaseTransition from "../../../governance/contracts/host_seam_census_transition_t14_release_v1.json" with { type: "json" };
+import rawT17Transition from "../../../governance/contracts/host_seam_census_transition_t17_v1.json" with { type: "json" };
 import rawModalKeyboardTransition from "../../../governance/contracts/host_seam_census_transition_modal_keyboard_v1.json" with { type: "json" };
 import rawWorkspaceStateTransition from "../../../governance/contracts/host_seam_census_transition_workspace_state_v1.json" with { type: "json" };
 import rawRetainedMediaTransition from "../../../governance/contracts/host_seam_census_transition_retained_media_v1.json" with { type: "json" };
@@ -32,22 +32,22 @@ import { verifyHostSeamBaseline } from "./hostSeamDrift";
 // A duplicated browser list previously omitted an accepted transition and refused valid census bytes.
 export const currentHostSeamTransitions = [
   rawTransition,
-  rawM23_18Transition,
-  rawM23_19Transition,
-  rawM23_25Transition,
-  rawM25_02Transition,
-  rawM23_24Transition,
-  rawM23_47Transition,
-  rawM23_28Transition,
-  rawM26_04Transition,
-  rawM26_03Transition,
-  rawM25_13Transition,
+  rawT02Transition,
+  rawT03Transition,
+  rawT04Transition,
+  rawT05Transition,
+  rawT06Transition,
+  rawT07Transition,
+  rawT08Transition,
+  rawT09Transition,
+  rawT10Transition,
+  rawT11Transition,
   rawManagedQualificationTransition,
-  rawM25_16Transition,
-  rawM16_05Transition,
-  rawM25_33Transition,
-  rawM16_05ReleaseTransition,
-  rawM25_38Transition,
+  rawT13Transition,
+  rawT14Transition,
+  rawT15Transition,
+  rawT14ReleaseTransition,
+  rawT17Transition,
   rawModalKeyboardTransition,
   rawWorkspaceStateTransition,
   rawRetainedMediaTransition,

@@ -1,4 +1,4 @@
-//  executable command matrix: every one of the 34 canonical commands is driven
+// executable command matrix: every one of the 34 canonical commands is driven
 // through its real overlay control against the real Python core (canonical harness), once by
 // keyboard activation and once into a stale-revision refusal. Recovery follows the accepted
 // contract: property edits rebase through the explicit rebase control; selection, geometry, track,

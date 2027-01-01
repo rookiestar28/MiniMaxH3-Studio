@@ -6,7 +6,7 @@ import {
 import type { ManagedSerialSequenceStartIntent } from "../../../src/host/managedSequenceRunnerContract";
 import type { OwnedGraphReference } from "../../../src/host/ownedGraphIdentity";
 import { decodeSequenceCoordinatorResult } from "../../../src/host/sequenceCoordinator";
-import { normalizeM2508HostApiPath } from "./m25_08RequestClassification";
+import { normalizeHostApiPath } from "./requestClassification";
 
 type Compiled = {
   output: Record<
@@ -291,7 +291,7 @@ export async function installProductionRuntimeProducer(
   let observationFailure: unknown;
   const observeResponse = (response: Response): void => {
     if (
-      normalizeM2508HostApiPath(new URL(response.url()).pathname) !==
+      normalizeHostApiPath(new URL(response.url()).pathname) !==
         "/h3-context/v1/generation/coordinator" ||
       response.request().method() !== "POST"
     )

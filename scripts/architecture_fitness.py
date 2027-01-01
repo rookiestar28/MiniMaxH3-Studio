@@ -96,7 +96,7 @@ class OwnershipRule(NamedTuple):
     checks: tuple[str, ...]
 
 
-#  retired the last known-debt row: the host queue callable is read only by
+# retired the last known-debt row: the host queue callable is read only by
 # `frontend/src/host/queueSeam.ts`. An empty tuple is the steady state; a new row needs an
 # owner item and a reason, and `enforce_findings` refuses an unowned or duplicate row.
 KNOWN_VIOLATIONS: tuple[KnownViolation, ...] = ()
@@ -187,7 +187,10 @@ EVIDENCE_ROOTS = ("tests", "frontend/tests", "frontend/e2e")
 # that no finalized plan needs the module any more, which is a claim to check against that plan,
 # never an inference from a low import count.
 PLANNED_CONSUMERS: dict[str, tuple[str, ...]] = {
-    "comfyui_h3_context/core/composition_contract.py": ("M25-11", "M25-12"),
+    "comfyui_h3_context/core/composition_contract.py": (
+        "composition-schema",
+        "composition-runtime",
+    ),
 }
 MAX_REACHABILITY_OWNERS = 8
 PACKAGE_HUB = "comfyui_h3_context/core/__init__.py"

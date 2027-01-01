@@ -5,7 +5,7 @@ import {
   onHostedRunner,
 } from "../helpers/hostedTimingBudget";
 
-//  part C: the Hosted Windows run failed `nleShellBudget` on one millisecond threshold
+// part C: the Hosted Windows run failed `nleShellBudget` on one millisecond threshold
 // (190.2 ms against 150 ms) and nothing else. These cases pin the rule the helper applies, with
 // the measured value of that run, so a change that makes a slow Hosted runner fail again, or one
 // that silences a budget on a local gate, is caught without the five-minute playback.

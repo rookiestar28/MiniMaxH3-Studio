@@ -32,7 +32,7 @@ describe("generation sequence projection codec", () => {
   });
 });
 
-describe("M17-20 D6 fingerprint domain", () => {
+describe("D6 fingerprint domain", () => {
   it("refuses a command whose graph identity declares no domain", () => {
     // The domain is what tells the shell which graph the two fingerprints were
     // taken over. A command without one is a planner this build does not

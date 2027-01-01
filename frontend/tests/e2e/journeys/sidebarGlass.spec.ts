@@ -1,4 +1,4 @@
-//  (plan 8.5, A2 to A5): the floating glass title bar, measured from rendered boxes and
+// (plan 8.5, A2 to A5): the floating glass title bar, measured from rendered boxes and
 // computed styles in a bounded scroller that mirrors the host's panel. A CSS-string assertion
 // cannot show that the bar sticks, that content passes under it, or that focus clears it.
 //

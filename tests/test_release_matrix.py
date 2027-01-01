@@ -1,4 +1,4 @@
-"""M8-04 release artifact, clean-install, and matrix manifest contracts."""
+"""release artifact, clean-install, and matrix manifest contracts."""
 
 from __future__ import annotations
 
@@ -38,7 +38,7 @@ class ReleaseMatrixTests(unittest.TestCase):
         (ROOT / ".tmp").mkdir(exist_ok=True)
 
     def _temporary_directory(self) -> tempfile.TemporaryDirectory[str]:
-        return tempfile.TemporaryDirectory(prefix="h3-m15-07-test-", dir=ROOT / ".tmp")
+        return tempfile.TemporaryDirectory(prefix="h3-test-", dir=ROOT / ".tmp")
 
     @staticmethod
     def _make_directory_link(link: Path, target: Path) -> None:
@@ -135,7 +135,7 @@ class ReleaseMatrixTests(unittest.TestCase):
             self._write_valid_pair(target)
             manifest_path = target / "manifest.json"
             manifest_path.write_bytes(
-                (ROOT / "tests" / "fixtures" / "m8_04_release_matrix.json").read_bytes()
+                (ROOT / "tests" / "fixtures" / "release_matrix.json").read_bytes()
             )
             link = base / "link"
             self._make_directory_link(link, target)
@@ -323,7 +323,7 @@ class ReleaseMatrixTests(unittest.TestCase):
 
     def test_manifest_validation_rejects_network_or_host_downgrade(self) -> None:
         source = json.loads(
-            (ROOT / "tests" / "fixtures" / "m8_04_release_matrix.json").read_text(encoding="utf-8")
+            (ROOT / "tests" / "fixtures" / "release_matrix.json").read_text(encoding="utf-8")
         )
         source["offline"]["pip_flags"] = ["--index-url", "https://example.invalid/simple"]
         with self._temporary_directory() as temporary:
@@ -341,7 +341,7 @@ class ReleaseMatrixTests(unittest.TestCase):
                 load_manifest(path)
 
     def test_manifest_decoder_rejects_duplicate_nonfinite_unknown_and_resources(self) -> None:
-        valid = (ROOT / "tests" / "fixtures" / "m8_04_release_matrix.json").read_bytes()
+        valid = (ROOT / "tests" / "fixtures" / "release_matrix.json").read_bytes()
         text = valid.decode("utf-8")
         hostile = (
             text.replace(

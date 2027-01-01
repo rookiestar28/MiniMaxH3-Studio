@@ -1,9 +1,9 @@
 // pure geometry for the extension-owned `overlay_v1` surface.
 //
 // The margins and minimums are frozen plan inputs (Section 6 "Bounds and responsive behavior").
-//  (reference shell, master plan section 2.1): the workspace opens at the visual viewport
+// (reference shell, master plan section 2.1): the workspace opens at the visual viewport
 // minus the margin, and the four regions exist at every width, so there is no default size ceiling
-// and no pane breakpoint. Geometry is bounded session memory ( retention, re-clamped on every
+// and no pane breakpoint. Geometry is bounded session memory (retention, re-clamped on every
 // explicit open); it never enters storage, URLs, the backend projection or host settings.
 
 import type { NleBinTab } from "../contracts/nleReferenceUiContract";

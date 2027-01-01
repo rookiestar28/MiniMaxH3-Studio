@@ -14,12 +14,16 @@ from history_fixture import commit, git_history, write_json
 
 ROOT = Path(__file__).resolve().parents[1]
 SPEC = importlib.util.spec_from_file_location(
-    "hc16_tooling_retirement", ROOT / "scripts" / "tooling_retirement.py"
+    "retirement_inventory", ROOT / "scripts" / "tooling_retirement.py"
 )
 if SPEC is None or SPEC.loader is None:  # pragma: no cover - import machinery invariant
     raise RuntimeError("cannot load tooling-retirement policy")
 TOOL = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(TOOL)
+
+
+# The name is joined, or the live census would count this file as a reader of the retired tool.
+RETIRED_EXAMPLE = "scripts/retired_" + "example_fixture.py"
 
 
 class ToolingRetirementPolicyTests(unittest.TestCase):
@@ -29,6 +33,20 @@ class ToolingRetirementPolicyTests(unittest.TestCase):
     def setUpClass(cls) -> None:
         resources = ExitStack()
         cls.addClassCleanup(resources.close)
+        # The live list may be empty, so the policy is proven on one synthetic retired tool.
+        resources.enter_context(patch.object(TOOL, "RETIRED_PATHS", (RETIRED_EXAMPLE,)))
+        resources.enter_context(
+            patch.object(
+                TOOL,
+                "RETIRED_DISPOSITIONS",
+                {
+                    RETIRED_EXAMPLE: (
+                        "synthetic superseded command with no tracked reader left",
+                        "synthetic output stays and its recovery commit is exact",
+                    )
+                },
+            )
+        )
         cls.history_root = resources.enter_context(git_history())
         for path in TOOL.RETIRED_PATHS:
             write_json(cls.history_root, path, "synthetic retired tool")
@@ -66,8 +84,8 @@ class ToolingRetirementPolicyTests(unittest.TestCase):
                 self.assertLessEqual(len(row.rationale), TOOL.MAX_RATIONALE)
 
     def test_a_nested_entry_point_is_censused_and_its_library_siblings_are_not(self) -> None:
-        #  register row 8. `scripts/governance/relocate_packaged_artifacts.py` shipped in
-        #  outside a census that reports itself complete, because the path rule admitted only
+        # register row 8. `scripts/governance/relocate_packaged_artifacts.py` shipped in
+        # outside a census that reports itself complete, because the path rule admitted only
         # `scripts/<name>.py`. The fix must admit the tool without admitting the eighteen library
         # modules beside it, or the unreferenced population stops meaning anything.
         censused = {row.path for row in TOOL.build_census(ROOT).tools}
@@ -76,7 +94,7 @@ class ToolingRetirementPolicyTests(unittest.TestCase):
             "scripts/governance/__init__.py",
             "scripts/governance/architecture_inventory.py",
             "scripts/governance/public_surface.py",
-            "scripts/m19_07/host.py",
+            "scripts/temporal_harness/host.py",
         ):
             with self.subTest(path=module):
                 self.assertNotIn(module, censused)
@@ -95,7 +113,9 @@ class ToolingRetirementPolicyTests(unittest.TestCase):
         self.assertFalse(TOOL.is_nested_tool_path("scripts/tooling_retirement.py", ROOT))
         # Non-tool suffixes stay out even inside a package.
         self.assertFalse(
-            TOOL.is_nested_tool_path("scripts/m19_07/qualification_evidence_v1.schema.json", ROOT)
+            TOOL.is_nested_tool_path(
+                "scripts/temporal_harness/qualification_evidence_v1.schema.json", ROOT
+            )
         )
 
     def test_the_nested_rule_fails_closed_rather_than_answering_no(self) -> None:
@@ -127,7 +147,7 @@ class ToolingRetirementPolicyTests(unittest.TestCase):
             TOOL._safe_file(ROOT, "../outside.py")
 
     def test_remote_qualification_capability_is_required_and_retained(self) -> None:
-        path = "scripts/m22_14_remote_qualification.py"
+        path = "scripts/remote_qualification.py"
         census = TOOL.build_census(ROOT)
         row = {item.path: item for item in census.tools}[path]
         self.assertTrue((ROOT / path).is_file())
@@ -136,7 +156,7 @@ class ToolingRetirementPolicyTests(unittest.TestCase):
 
     def test_retired_paths_are_absent_and_synthetic_recovery_reads_real_git_history(self) -> None:
         census = TOOL.build_census(ROOT)
-        self.assertEqual(len(census.retired_paths), 9)
+        self.assertEqual(census.retired_paths, TOOL.RETIRED_PATHS)
         for record in census.retired_tools:
             with self.subTest(path=record.path):
                 self.assertFalse((ROOT / record.path).exists())
@@ -159,7 +179,7 @@ class ToolingRetirementPolicyTests(unittest.TestCase):
     def test_a_generated_record_that_names_tools_is_not_counted_as_their_reader(self) -> None:
         # The exclusion is load-bearing, not decorative. A generated record that *describes* which
         # tool consumes what would otherwise keep alive the very tools the census is judging.
-        #  added `source_reachability.owners` to the fitness artifact and it credited two
+        # this stage added `source_reachability.owners` to the fitness artifact and it credited two
         # fixture generators with a "consumer" whose only statement about them is that nothing else
         # uses them; the review then found the same defect already live in the retirement
         # artifact, where an `internal_consumers` field was one tool's ONLY tracked mention. Both
@@ -327,25 +347,6 @@ class RecoveryHistoryTests(unittest.TestCase):
             with patch.object(TOOL, "_run_git", side_effect=substituted_log):
                 with self.assertRaises(TOOL.ToolingRetirementError):
                     TOOL._recovery_commit(root, "scripts/never_added.py")
-
-    def test_actual_retired_tools_are_recoverable_when_the_exact_history_is_present(self) -> None:
-        # This is the sole actual-history replay; synthetic recovery above makes no claim
-        # about maintainer objects that were never part of a public source snapshot.
-        missing = [
-            path
-            for path in TOOL.RETIRED_PATHS
-            if not subprocess.run(
-                ["git", "log", "--diff-filter=A", "-1", "--format=%H", "--", path],
-                cwd=ROOT,
-                capture_output=True,
-                check=True,
-            ).stdout.strip()
-        ]
-        if missing:
-            self.skipTest("NOT_RUN: exact retired-tool history unavailable: " + ", ".join(missing))
-        for path in TOOL.RETIRED_PATHS:
-            revision = TOOL._recovery_commit(ROOT, path)
-            self.assertRegex(revision, r"\A[0-9a-f]{40}\Z")
 
 
 if __name__ == "__main__":

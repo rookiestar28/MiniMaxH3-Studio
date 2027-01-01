@@ -106,7 +106,7 @@ export type LoaderSource = {
 /**
  * Whether a reference video's own soundtrack is part of the request.
  *
- * . `excluded` and `unavailable` produce the same graph on purpose and are
+ * `excluded` and `unavailable` produce the same graph on purpose and are
  * kept apart everywhere else: "the user did not want it" and "the host cannot
  * supply it" are different facts, and collapsing them would let an unavailable
  * soundtrack be reported as a declined one.
@@ -203,7 +203,7 @@ export function subgraphDefinitions(workflow: Json): Json[] {
 /**
  * One native H3 conditioning node a prompt could be spliced into.
  *
- *  D13 tier B. The census is anchored on the official node classes rather
+ * D13 tier B. The census is anchored on the official node classes rather
  * than on anything this repository owns, because in an arbitrary community graph
  * that is the only thing whose meaning is fixed: every prompt-consuming native
  * H3 node has exactly one `prompt` String input, and nothing else about the

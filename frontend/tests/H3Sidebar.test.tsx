@@ -1332,7 +1332,7 @@ describe("H3Sidebar", () => {
         ?.querySelector(".h3-context-state-dot")
         ?.getAttribute("aria-label"),
     ).toMatch(/interactive/i);
-    //  (boards 01-07, REPLY-2175 F9): the title bar shows the bare version number.
+    // (boards 01-07, F9): the title bar shows the bare version number.
     expect(header?.querySelector(".h3-context-version")?.textContent).toMatch(
       /^\d+\.\d+\.\d+$/,
     );
@@ -1406,7 +1406,7 @@ describe("H3Sidebar", () => {
   });
 
   it.each([
-    // B-M1605-EXIST-03: dropped I2VA source-identity observation on the existing route, so
+    // dropped I2VA source-identity observation on the existing route, so
     // an unselected first frame no longer gates it and nothing is sent in its place.
     {
       taskMode: "i2va" as const,
@@ -1593,8 +1593,8 @@ describe("H3Sidebar", () => {
   });
 });
 
-describe("M17-20 generation admission surface", () => {
-  //  D2. The sidebar states which model *role* is unsatisfied and never a
+describe("generation admission surface", () => {
+  // D2. The sidebar states which model *role* is unsatisfied and never a
   // filename. keeps Start available as an off-canvas retry, but a refusal
   // leaves the current canvas unchanged. The backend still owns the decision.
   const refused = (
@@ -1772,7 +1772,7 @@ describe("M17-20 generation admission surface", () => {
   });
 
   it("tells a relocated weight apart from a missing one, in the notice itself", () => {
-    // . The two refusals share a remediation and both name roles, so the
+    // The two refusals share a remediation and both name roles, so the
     // only thing that distinguishes them for the user is the sentence. A render
     // that fell through to the missing-asset copy would tell someone with a
     // fully provisioned host that their weights are absent, which is the defect
@@ -1861,7 +1861,7 @@ describe("M17-20 generation admission surface", () => {
   });
 });
 
-describe("M17-20 D13 connect-to-canvas surface", () => {
+describe("D13 connect-to-canvas surface", () => {
   // The route is offered exactly where replace and keep are offered: a canvas
   // the adapter refused, which is where a user-loaded template or a community
   // workflow lands. Tier C offers nothing, which is the fail-closed answer.
@@ -2002,7 +2002,7 @@ describe("M17-20 D13 connect-to-canvas surface", () => {
   });
 
   it("does not surface a materialize notice as an ambient existing-canvas error", () => {
-    // . Asset/default admission describes a graph this repository would
+    // Asset/default admission describes a graph this repository would
     // create. An existing canvas awaiting its explicit route decision is not
     // that graph, so entering App Mode must not render this as its verdict.
     render(
@@ -2285,7 +2285,7 @@ describe("M17-20 D13 connect-to-canvas surface", () => {
   );
 });
 
-describe("H3Sidebar fast-generation status line (M26-23)", () => {
+describe("H3Sidebar fast-generation status line", () => {
   /** A snake_case machine token such as `fast_generation_lora_missing`. */
   const MACHINE_TOKEN = /\b[a-z][a-z0-9]*_[a-z0-9_]+\b/u;
 

@@ -11,7 +11,7 @@ import {
   fixtureBackedAppModeHost,
 } from "./support/hostSeamTestDouble";
 
-describe("M23-26 host behaviour catalogue", () => {
+describe("host behaviour catalogue", () => {
   it("names every hermetic host-noise seam and its observed frontend", () => {
     expect(() =>
       assertHostBehaviourCatalogue(HOST_BEHAVIOUR_CATALOGUE),
@@ -143,7 +143,7 @@ describe("M23-26 host behaviour catalogue", () => {
     async (variant, activeDisposition, openCount) => {
       const behaviour = createHostWorkflowBehaviourFixture(variant);
       const created = behaviour.workflowStore.createNewTemporary(
-        "m25-08-authorized-video-acceptance.json",
+        "authorized-video-acceptance.json",
         { nodes: [], links: [] },
       );
 

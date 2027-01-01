@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import fixture from "../../tests/fixtures/m25_10_composition_contract_v1.json";
-import admission from "../../tests/fixtures/m25_77_clip_audio_admission_rows_v1.json";
-import table from "../../tests/fixtures/m25_77_clip_audio_wire_rows_v1.json";
+import fixture from "../../tests/fixtures/composition_contract_v1.json";
+import admission from "../../tests/fixtures/clip_audio_admission_rows_v1.json";
+import table from "../../tests/fixtures/clip_audio_wire_rows_v1.json";
 import { encodeTimelineTransaction } from "../src/contracts/authoringWorkbenchCodec";
 import {
   CompositionContractError,
@@ -17,7 +17,7 @@ import {
 } from "../src/contracts/generatedSurface";
 
 // The clip wire's audio member. The rows are the backend's own table
-// (`tests/test__clip_audio_contract.py` reads the same file), so the two decoders answer
+// (`tests/test_clip_audio_contract.py` reads the same file), so the two decoders answer
 // one list of cases rather than two lists that agree by intention.
 
 type Row = Readonly<{

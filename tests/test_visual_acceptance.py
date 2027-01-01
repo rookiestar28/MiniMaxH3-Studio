@@ -18,7 +18,7 @@ from comfyui_h3_context.core import (
     build_default_visual_benchmark_plan,
     evaluate_visual_acceptance,
 )
-from scripts.m11_08_visual_acceptance_fixture import run
+from scripts.visual_acceptance_fixture import run
 
 ROOT = Path(__file__).resolve().parents[1]
 

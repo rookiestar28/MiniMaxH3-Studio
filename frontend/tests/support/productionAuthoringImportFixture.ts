@@ -1,6 +1,6 @@
 // Shared import request/response builders (codec, client and NLE workspace tests).
 import { projectionWire, sourceWire } from "./authoringFixture";
-import compositionFixture from "../../../tests/fixtures/m25_10_composition_contract_v1.json";
+import compositionFixture from "../../../tests/fixtures/composition_contract_v1.json";
 import { compositionContractFingerprint } from "../../src/contracts/compositionCodec";
 
 export const importFingerprint = `sha256:${"a".repeat(64)}`;

@@ -1,4 +1,4 @@
-"""M4-01 provider protocol and capability contract tests."""
+"""provider protocol and capability contract tests."""
 
 from __future__ import annotations
 

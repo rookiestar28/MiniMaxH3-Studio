@@ -41,7 +41,7 @@ from comfyui_h3_context.core.product_shell import (
     validate_product_shell_wire,
 )
 from comfyui_h3_context.core.sidebar_workspace import build_sidebar_workspace_projection
-from scripts.hc_09_host_seam_test_double import host_nodes_module
+from scripts.host_seam_test_double import host_nodes_module
 
 
 def qualify_native_composition(

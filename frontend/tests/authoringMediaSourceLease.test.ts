@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import fixture from "../../tests/fixtures/m25_10_composition_contract_v1.json";
+import fixture from "../../tests/fixtures/composition_contract_v1.json";
 
 import {
   AUTHORING_MEDIA_LEASE_CAPABILITY_HEADER,
@@ -176,7 +176,7 @@ function success(operation: "create" | "renew" | "transfer") {
   };
 }
 
-describe("M25-57 V2 authoring asset lease", () => {
+describe("V2 authoring asset lease", () => {
   it("sends a closed create request bound to the current authoring manifest", async () => {
     const manifest = buildNleAuthoringAssetManifest(authoringState);
     const asset = manifest.assets[0]!;
@@ -256,7 +256,7 @@ describe("M25-57 V2 authoring asset lease", () => {
   });
 });
 
-describe("M25-13 browser media source lease", () => {
+describe("browser media source lease", () => {
   it.each([
     null,
     {
@@ -1902,7 +1902,7 @@ describe("M25-13 browser media source lease", () => {
   });
 });
 
-describe("M25-52 audio peaks decoration lease", () => {
+describe("audio peaks decoration lease", () => {
   it("decodes bound peaks without ImageBitmap and synchronously clears discard", async () => {
     const snapshot = denseFilmstripSnapshot();
     const manifest = buildPublicAssetManifest(snapshot);

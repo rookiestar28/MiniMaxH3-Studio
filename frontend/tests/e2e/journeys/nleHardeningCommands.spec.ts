@@ -1,4 +1,4 @@
-//  per-command hardening on the REAL integrated shell (`frontend/e2e/nleShell.tsx`): the
+// per-command hardening on the REAL integrated shell (`frontend/e2e/nleShell.tsx`): the
 // same real session, binding and overlay a user drives, answered by the real canonical core.
 // Every one of the 34 canonical commands gets its own accessibility case and its own recovery
 // case; the coverage manifest (`governance/contracts/nle_hardening_coverage_manifest_v1.json`,
@@ -60,7 +60,7 @@ const MANIFEST = JSON.parse(
 
 const { recipes, select, settled } = commandRecipes(shellSnapshot);
 const PENDING_COPY = "Applying command…";
-// B-M1605-COPY-01: a refused edit says it was not applied; a failed request says it did not complete.
+// a refused edit says it was not applied; a failed request says it did not complete.
 const REJECTED_COPY = ["not applied", "did not complete"] as const;
 
 /** HH:MM:SS:FF at the composition's fixed 24 fps, computed here rather than by the product. */
@@ -305,7 +305,7 @@ for (const recipe of recipes) {
       const status = page.locator(TIMELINE_STATUS);
       await expect(status).toHaveAttribute("role", "status");
       await expect(status).toHaveAttribute("aria-live", "polite");
-      //  (R9): the revision is an attribute, never text; the live region says "Saved.".
+      // (R9): the revision is an attribute, never text; the live region says "Saved.".
       await expect(status).toHaveAttribute(
         "data-h3-nle-timeline-revision",
         String(revision),
@@ -715,7 +715,7 @@ test("hardening a11y clip.trim edge grips are separate 44px touch targets with k
         "data-h3-nle-trim-phase",
         "keyboard_draft",
       );
-      //  (R7): the grip is an icon; the rail label carries the live edge as a timecode.
+      // (R7): the grip is an icon; the rail label carries the live edge as a timecode.
       await expect(
         page.locator(`${shellSurface} .h3-nle-rail-label`),
       ).toContainText(timecode24(before.start + before.frames - 1));

@@ -346,7 +346,7 @@ async function addForeignFloat(page: Page, id: string) {
   }, id);
 }
 
-// B-M2544-09: on the supplied host an installed pack's floating toolbar (absolute, top right,
+// on the supplied host an installed pack's floating toolbar (absolute, top right,
 // z-index 9999999999, which the browser clamps to 2147483647) sat over the chrome bar's Export and
 // Close once the dialog opened at the viewport's edges. The dialog must stay above any foreign
 // z-index, whether the foreign element was attached before or after it opened, without touching
@@ -455,7 +455,7 @@ test("clip editor tab has one editing surface and close returns focus to the lau
 });
 
 /**
- *  (A63-1): the top bar's DOM inventory. Visible: the title, the save indicator, Export and
+ * (A63-1): the top bar's DOM inventory. Visible: the title, the save indicator, Export and
  * Close, in that order, in one row of `topBarHeightPx` under a fine pointer. Kept but not shown:
  * the surface status (still announced) and the monitor and audio diagnostics with their attributes
  * (neither shown nor announced).
@@ -675,7 +675,7 @@ test("the narrow tier at 720 x 480 keeps every region at its minimum with 44 px 
     await page.keyboard.press("Enter");
   }
 
-  // Every visible control keeps the editor's floor for this pointer ( contract).
+  // Every visible control keeps the editor's floor for this pointer (contract).
   const floor = await nleTargetFloor(page);
   const grip = await nleFineGripException(page);
   const small = await page.locator(OVERLAY).evaluate(
@@ -688,7 +688,7 @@ test("the narrow tier at 720 x 480 keeps every region at its minimum with 44 px 
         .filter((element) => element.getClientRects().length > 0)
         .map((element) => {
           const rect = element.getBoundingClientRect();
-          //  (B-M2562-05): only the pinned 8 px fine grip is excused its width.
+          // only the pinned 8 px fine grip is excused its width.
           const excused =
             grip !== null &&
             element.matches(grip.selector) &&

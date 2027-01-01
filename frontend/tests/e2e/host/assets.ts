@@ -314,7 +314,7 @@ export function expectCompleteHostAssetResolution(
  * and the queue seam is wrapped to learn which prompt ids are this run's. What
  * the assertions read is the intersection.
  */
-//  registration phase Five.
+// registration phase Five.
 // prettier-ignore
 import type { HostOfficialAssetManifest, CandidateInjectionState, LayoutState, AppModePhase, LayoutGridKind, LayoutVariant, LayoutPlacement, LayoutWidthMode, LayoutLocale, LayoutTheme, LayoutLifecycle, HostPersistenceSnapshot, LayoutCaptureEvidence, LayoutEvidenceJoin, LayoutEvidenceRow, LayoutCell, LayoutStateContract, LayoutRect, LayoutOwnerStyle, LayoutControlGeometry, LayoutNavigationTab, LayoutHeaderGeometry, LayoutFocusTargetKind, LayoutMeasurement, ManagedRouteReceipt, SampleProgress, RealI2vaArtifactMetadata, RealI2vaEnvironment, FrontendPerformanceReceipt } from "./environment";
 // prettier-ignore
@@ -323,7 +323,7 @@ export async function runRegistrationPhaseFive(
   state: Awaited<ReturnType<typeof runRegistrationPhaseFour>>,
 ) {
   // prettier-ignore
-  const { hostUrl, m23I2vaInputLocator, m23RealI2vaAuthorized, m23RealI2vaHostPython, m23RuntimeFailureAuthorized, m22ReadOnlyComposition, repositoryRoot, officialAssetManifest, candidateBackendMode, candidateBundle, candidateBackendRuntime, CANDIDATE_BUNDLE_RESOURCE_PATH, expectedCoInstallSidebarIds, repositoryUrl, candidateInjectionStates, candidateBundleResourceUrl, candidateInjectionCount, assertCandidateBundleInjection, setSupportedH3Language, HOST_PERSISTENCE_KEY_FAMILY, HOST_PERSISTENCE_SENTINEL_VALUE, layoutMatrix, layoutStateContracts, layoutStateCriteria, layoutDiagnostic, assertLayoutMeasurement, SAMPLE_AUTHORIZED, SAMPLE_UNET, SAMPLE_CLIP, instrumentHostGraphLoads, hostGraphLoads, resetHostGraphLoads, hostWorkflowAuthorityReceipt, supportedHostQueueCounts, monitorManagedRouteResponses, appModeQueueDiagnostic, waitForAppModeQueue, privateDiagnosticLeakReceipt, waitForHostGraphSettled, openH3AppModeTab, readVisibleGraph, subgraphNodes, compiledLoaderAssets, hostAssetResolutionReceipt, expectCompleteHostAssetResolution, watchHostExecution, sampleProgress, awaitHostExecution, reportedArtifactNames, preflightRealI2vaEnvironment, inspectRealI2vaArtifactUnsafe, inspectRealI2vaArtifact, monitorH3Network, monitorCandidateInitiatorNetwork, waitForH3Registration, beginSettledH3InteractionPhase, expectCandidateInteractionNetworkLocal, captureM17CanonicalIdentity } = state.shared;
+  const { hostUrl, i2vaInputLocator, realI2vaAuthorized, realI2vaHostPython, runtimeFailureAuthorized, readOnlyComposition, repositoryRoot, officialAssetManifest, candidateBackendMode, candidateBundle, candidateBackendRuntime, CANDIDATE_BUNDLE_RESOURCE_PATH, expectedCoInstallSidebarIds, repositoryUrl, candidateInjectionStates, candidateBundleResourceUrl, candidateInjectionCount, assertCandidateBundleInjection, setSupportedH3Language, HOST_PERSISTENCE_KEY_FAMILY, HOST_PERSISTENCE_SENTINEL_VALUE, layoutMatrix, layoutStateContracts, layoutStateCriteria, layoutDiagnostic, assertLayoutMeasurement, SAMPLE_AUTHORIZED, SAMPLE_UNET, SAMPLE_CLIP, instrumentHostGraphLoads, hostGraphLoads, resetHostGraphLoads, hostWorkflowAuthorityReceipt, supportedHostQueueCounts, monitorManagedRouteResponses, appModeQueueDiagnostic, waitForAppModeQueue, privateDiagnosticLeakReceipt, waitForHostGraphSettled, openH3AppModeTab, readVisibleGraph, subgraphNodes, compiledLoaderAssets, hostAssetResolutionReceipt, expectCompleteHostAssetResolution, watchHostExecution, sampleProgress, awaitHostExecution, reportedArtifactNames, preflightRealI2vaEnvironment, inspectRealI2vaArtifactUnsafe, inspectRealI2vaArtifact, monitorH3Network, monitorCandidateInitiatorNetwork, waitForH3Registration, beginSettledH3InteractionPhase, expectCandidateInteractionNetworkLocal, captureCanonicalIdentity } = state.shared;
   // prettier-ignore
   const { context, page, testInfo, allowedOrigin, networkAttribution, candidateNetworkAttribution, captureInteractionNetworkPhase, interactionErrors, initialInjectionCount, initialStorageKeys, registryEvidence, coInstallDefinitions, workflowTemplateDialog, appModeContainer, shellStatus, awaitAppModePhase, visualDirectory, snapshotHostStorage, snapshotHostPersistence, seedHostPersistenceSentinel, originalHostPersistence, initialHostStorage, hostPersistenceBefore, storageSentinelDigest, hostPersistenceBeforeDigest, snapshotHostOwner, layoutEvidence, captureManifest, visualPhase, candidateIdentity, hostReportPath, captureSettledScreenshot, applyLayoutCell, captureLayoutMatrix, projectedWorkspace, resetLayoutMatrixPresentation, networkAfterLayoutFixturePrep, cancelAction, preCancellationGraph, cancellationReason, cancellationReceipt } = state;
   await page.evaluate(() => {
@@ -690,7 +690,7 @@ export async function runRegistrationPhaseFive(
   const appModePromptTypes = Object.values(
     (appModeNetworkShapes[0]?.prompt_types ?? {}) as Record<string, unknown>,
   );
-  //  (reconciled by): the one managed submission carries the
+  // (reconciled by that stage): the one managed submission carries the
   // whole model prompt — generation chain and terminal outputs included —
   // and the ProductShell bootstrap executes inside it.
   expect(appModePromptTypes).toContain("SaveVideo");
@@ -716,7 +716,7 @@ export async function runRegistrationPhaseFive(
   await expect(metadata).toBeVisible();
   // IMPORTANT: read the version from the repository, never a literal: a literal here went
   // stale at the next version bump and only a supplied-host run could show it (planner
-  // ruling on READY-I1008, 2026-12-14).
+  // ruling, 2026-12-14).
   const packageVersion = /^version = "(\d+\.\d+\.\d+)"$/mu.exec(
     await readFile(resolve(repositoryRoot, "pyproject.toml"), "utf8"),
   )?.[1];
@@ -725,7 +725,7 @@ export async function runRegistrationPhaseFive(
   await expect(metadata.locator(".h3-context-version")).toHaveText(
     packageVersion,
   );
-  //  (board 03): the link ends the title bar's row, outside the metadata block.
+  // (board 03): the link ends the title bar's row, outside the metadata block.
   const githubLink = page
     .locator("#h3-context-e2e-container .h3-context-header")
     .getByRole("link", { name: "View on GitHub" });
@@ -749,7 +749,7 @@ export async function runRegistrationPhaseFive(
       idleBackground: linkStyle.backgroundColor,
     };
   });
-  //  (board 03): the version block sets its text with `--h3-t-meta` (11 px in
+  // (board 03): the version block sets its text with `--h3-t-meta` (11 px in
   // Latin); the link is a 32 px raised control.
   expect(metadataStyles.fontFamily.toLowerCase()).toContain("system-ui");
   expect(metadataStyles.fontSize).toBe("11px");

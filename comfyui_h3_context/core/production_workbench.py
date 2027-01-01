@@ -480,7 +480,7 @@ class ProductionAssemblySeamLine:
 
 @dataclass(frozen=True, slots=True)
 class ProductionAssemblyProjection:
-    """Content-free M26 assembly capability and asynchronous lifecycle."""
+    """Content-free assembly capability and asynchronous lifecycle."""
 
     state: str = "unavailable"
     completed: int = 0
@@ -816,7 +816,7 @@ class ProductionWorkbenchProjection:
         ):
             raise ProductionWorkbenchProjectionError("invalid_preview_capability")
         # IMPORTANT: automatic assembly retains original segment authority. Permit its original
-        # rows only with a succeeded M26 identity; a legacy aggregate never grants import access.
+        # rows only with a succeeded identity; a legacy aggregate never grants import access.
         if "import_production_outputs_to_authoring" in self.allowed_actions and (
             not (
                 self.reconstruction_state == "unavailable"

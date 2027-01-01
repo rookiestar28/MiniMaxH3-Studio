@@ -23,9 +23,9 @@ from types import SimpleNamespace
 from typing import Any, cast
 
 import pytest
-from test_m25_authoring_render_jobs import long_plan
-from test_m25_authoring_render_process import process_session
-from test_m25_render_planner import _currentness, _enabled_source_fact
+from test_authoring_render_jobs import long_plan
+from test_authoring_render_process import process_session
+from test_render_planner import _currentness, _enabled_source_fact
 
 from comfyui_h3_context.adapters import authoring_render_executor as executor
 from comfyui_h3_context.adapters import av_reconstruction_media as media_module
@@ -309,7 +309,7 @@ def _film(
     seconds = (last.pts + last.duration_ticks - facts.landmarks[0].pts) * base
     frames = int(seconds * 24)
 
-    fixture = _ROOT / "tests" / "fixtures" / "m25_10_composition_contract_v1.json"
+    fixture = _ROOT / "tests" / "fixtures" / "composition_contract_v1.json"
     wire = json.loads(fixture.read_text("utf-8"))["snapshot"]
     template = wire["clips"][0]
     wire["output"].update(width=640, height=360, duration_frames=frames)
@@ -371,7 +371,7 @@ def _film(
         manifest,
         manifest_fingerprint=render_planner.private_source_manifest_fingerprint(manifest),
     )
-    from test_m25_render_planner import (
+    from test_render_planner import (
         FONT_LICENSE_FINGERPRINT,
         FONT_MANIFEST_FINGERPRINT,
         FONT_PACKAGE_FINGERPRINT,

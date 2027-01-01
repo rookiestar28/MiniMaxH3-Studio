@@ -1,4 +1,4 @@
-"""Pure bounded parent authority for M26 managed serial generation."""
+"""Pure bounded parent authority for managed serial generation."""
 
 from __future__ import annotations
 
@@ -2103,7 +2103,7 @@ def record_managed_sequence_canvas_write(
         or canvas.owned_projection_fingerprint != previous
     ):
         raise ManagedSequenceError("canvas_drift")
-    # IMPORTANT (B-M2522-WRITE-01): do not refuse `written == previous`. Adjacent segments inside
+    # IMPORTANT: do not refuse `written == previous`. Adjacent segments inside
     # one long shot render the same local prompt and allocation, so a real dirty child writes the
     # owned content its predecessor left; refusing it stranded a submitted child with no recorded
     # write. The fingerprints are content, not write events: one write per slot is enforced below,

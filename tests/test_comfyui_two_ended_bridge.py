@@ -49,13 +49,13 @@ _PROFILE = build_temporal_profile(
                 row="joint_av_latent_descriptor",
                 status=CapabilityStatus.SUPPORTED,
                 reason_code="descriptor_measured_live",
-                consumer="M20-04",
+                consumer="joint-av-latent",
             ),
             QualifiedRow(
                 row="two_ended_av_bridge",
                 status=CapabilityStatus.SUPPORTED,
                 reason_code="pixel_domain_two_ended_composition_executes",
-                consumer="M20-07",
+                consumer="av-bridge",
             ),
         ),
     )

@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 from test_continuous_join_planning import _admitted, _propose
-from test_m26_03_planning_service import action, environment
+from test_planning_service import action, environment
 
 from comfyui_h3_context.adapters import production_planning_service as planning_service
 from comfyui_h3_context.adapters.comfyui_input_geometry import InputVideoIdentityReceipt

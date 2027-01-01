@@ -33,7 +33,7 @@ from comfyui_h3_context.core import authoring_reference_conversion_protocol as p
 from comfyui_h3_context.core.authoring_reference_conversion_protocol import (
     ConversionProtocolError,
 )
-from scripts.hc_09_host_seam_test_double import host_prompt_server_module
+from scripts.host_seam_test_double import host_prompt_server_module
 
 WORKSPACE = "authoring-" + "a" * 32
 OTHER = "authoring-" + "b" * 32

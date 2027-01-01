@@ -1,4 +1,4 @@
-"""Run the offline M8-04 clean-artifact release matrix.
+"""Run the offline clean-artifact release matrix.
 
 This harness is intentionally provider-free and network-free. It installs one wheel and one source
 distribution into separate temporary targets with the active interpreter, blocks optional imports,
@@ -43,7 +43,7 @@ from comfyui_h3_context.core.workflow_migration import (  # noqa: E402
     decode_workflow_json,
 )
 
-MANIFEST_PATH = ROOT / "tests" / "fixtures" / "m8_04_release_matrix.json"
+MANIFEST_PATH = ROOT / "tests" / "fixtures" / "release_matrix.json"
 TIMEOUT_SECONDS = 120
 MAX_ARTIFACT_BYTES = 64 * 1024 * 1024
 MAX_ARCHIVE_MEMBERS = 4_096
@@ -283,7 +283,7 @@ def load_manifest(path: Path = MANIFEST_PATH) -> JsonObject:
     if set(host) != {"required", "version", "revision_parts", "fixture_ids"}:
         raise ReleaseMatrixError("release matrix host section contains undeclared members")
     if host.get("required") is not True:
-        raise ReleaseMatrixError("M8-04 host lane must remain required")
+        raise ReleaseMatrixError("host lane must remain required")
     if _string(host.get("version"), "manifest.host.version") != "0.32.0":
         raise ReleaseMatrixError("host version is not pinned")
     revision = "".join(_string_list(host.get("revision_parts"), "manifest.host.revision_parts"))
@@ -960,7 +960,7 @@ def run_matrix(artifact_dir: Path, *, python: Path = Path(sys.executable)) -> Js
     temp_root = ROOT / ".tmp"
     temp_root.mkdir(parents=True, exist_ok=True)
     lanes: list[JsonObject] = []
-    with tempfile.TemporaryDirectory(prefix="m8-04-release-", dir=temp_root) as temporary:
+    with tempfile.TemporaryDirectory(prefix="release-", dir=temp_root) as temporary:
         root = Path(temporary)
         for kind, artifact in (("wheel", wheel), ("sdist", sdist)):
             lane_root = root / f"lane-{kind}"

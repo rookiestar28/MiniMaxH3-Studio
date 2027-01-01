@@ -4,7 +4,7 @@ import type { browserNleRuntime } from "../../../e2e/browserNleRuntime";
 const vfrTiming = JSON.parse(
   readFileSync(
     new URL(
-      "../../../../tests/fixtures/m25_12_runtime/timing.json",
+      "../../../../tests/fixtures/runtime_playback/timing.json",
       import.meta.url,
     ),
     "utf8",
@@ -51,7 +51,7 @@ test.beforeEach(async ({ page, context }) => {
     if (!member) return route.abort();
     const bytes = readFileSync(
       new URL(
-        `../../../../tests/fixtures/m25_12_runtime/${member}`,
+        `../../../../tests/fixtures/runtime_playback/${member}`,
         import.meta.url,
       ),
     );
@@ -276,7 +276,7 @@ test("actual VFR source uses probed presentation timestamps across a nonuniform 
     const probed = vfrTiming.frames.find((row) => row.frame_index === frame)!;
     expect(source.sourceFrame).toBe(frame);
     expect(source.sourcePts).toBe(probed.pts);
-    //  qualifies VFR presentation within a source interval, not exact frame seeking.
+    // this stage qualifies VFR presentation within a source interval, not exact frame seeking.
     // Keep the measured PTS visible; do not round it to the requested anchor.
     expect(
       vfrTiming.frames.some((row) => row.pts === source.observedSourcePts),

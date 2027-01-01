@@ -339,7 +339,7 @@ def _inspect_text(payload: bytes, relative: str) -> None:
         ".comfyignore",
         ".pre-commit-config.yaml",
         "frontend/.prettierignore",
-        "tests/fixtures/m8_04_release_matrix.json",
+        "tests/fixtures/release_matrix.json",
     }
     # CRITICAL: negative fixtures and deny-list code name forbidden paths as literals.
     # Keep the exception source/type-specific; prose/private records must still fail.

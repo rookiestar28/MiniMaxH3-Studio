@@ -22,20 +22,20 @@ from typing import Any
 
 import pytest
 from test_degraded_continuation_join import _degrade, _execution, _plan, _segment_id
-from test_m23_15_sequence_coordinator import (
-    _action,
-    _managed_start_resource_request,
-    _observation,
-    _required_response,
-)
-from test_m26_04_managed_sequence_service import _fp
+from test_managed_sequence_service import _fp
 from test_production_import import (
+    _assembly_ready_sequence,
     _authorities,
-    _m26_ready_sequence,
     _Materializer,
     _production,
     _report,
     _request,
+)
+from test_sequence_coordinator import (
+    _action,
+    _managed_start_resource_request,
+    _observation,
+    _required_response,
 )
 
 from comfyui_h3_context.adapters.comfyui_production_workspace import (
@@ -108,7 +108,7 @@ def _publish(
 
     _first, second, third = _ids(authority)
     joined = tuple(item for item in (second, third) if item != degraded)
-    sequence, receipts = _m26_ready_sequence(
+    sequence, receipts = _assembly_ready_sequence(
         authority,
         delivered_frames=(
             {item: JOINED_FRAMES for item in joined} if delivered is None else delivered
@@ -404,7 +404,7 @@ def test_the_registry_refuses_a_trim_it_cannot_confirm_and_publishes_nothing(
         assert production._entries[handle].accepted_authorities is before
 
     # A trim needs the automatic plan that cross-checks it.
-    sequence, receipts = _m26_ready_sequence(authority, delivered_frames=joined)
+    sequence, receipts = _assembly_ready_sequence(authority, delivered_frames=joined)
     with pytest.raises(ProductionWorkbenchError, match="continuation_trim_mismatch"):
         production.replace_generation_authority(
             handle,

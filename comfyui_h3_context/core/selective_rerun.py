@@ -722,7 +722,7 @@ def build_approved_generation_sequence_plan(
     artifact_evidence: tuple[SelectiveArtifactEvidence, ...] = (),
     approval_inspected_at_ms: int | None = None,
 ) -> GenerationSequencePlan:
-    """Bind approval and fresh store evidence, then delegate lifecycle to.
+    """Bind approval and fresh store evidence, then delegate lifecycle to that stage.
 
     Reused receipts must be re-inspected at the approval boundary. The initial planning
     inspection is bound into the plan, while this fresh evidence prevents an expired,

@@ -16,7 +16,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { release, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-// GUARD ( B-69): the declared dependency, never the transitive `playwright-core`.
+// GUARD (B-69): the declared dependency, never the transitive `playwright-core`.
 import { chromium } from "@playwright/test";
 
 const SCHEMA = "h3.context.nle_hardening_observations.v1";
@@ -68,7 +68,7 @@ const PASSING_STATUSES = new Set(["passed", "skipped", "expected"]);
 /**
  * Whether this gather succeeded, given Playwright's exit status and the tests it reported.
  *
- * GUARD (B-M2545-45): a parseable JSON report is NOT a lane that passed, and the two must never
+ * GUARD: a parseable JSON report is NOT a lane that passed, and the two must never
  * share an exit code. This wrapper used to print `playwright exit ${run.status}` into its summary
  * line and then return successfully regardless, so `g10-hardening-acceptance` ended
  * `statuses {"passed":100,"failed":1}; playwright exit 1` on one line and `EXIT=0` on the next.
@@ -106,7 +106,7 @@ export function collect(reportDoc) {
         status: last?.status ?? "not_run",
         duration_ms: last?.duration ?? 0,
       });
-      // GUARD (B-M2545-45): retain the failing test's own words. Without this the only account of
+      // GUARD: retain the failing test's own words. Without this the only account of
       // a failure is an `error-context.md` in a temp output directory nothing preserves on
       // purpose, so a diagnosis starts from a number with no message attached -- which is how the
       // 2.48 GiB ceiling breach in `g10` became un-attributable. Bounded and path-redacted,

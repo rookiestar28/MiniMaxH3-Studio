@@ -44,7 +44,7 @@ export function selectMediaBinProjection(
 }
 
 /**
- * A source the editor lists under "cannot be used" (, D17a). It carries the closed reason
+ * A source the editor lists under "cannot be used" (D17a). It carries the closed reason
  * code and the kind and position that name it, never a label, file name, path or hash: the wire
  * has none for a source that is not admitted, and the bin names cards by ordinal.
  */

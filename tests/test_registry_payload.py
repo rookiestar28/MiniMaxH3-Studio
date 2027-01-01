@@ -128,7 +128,7 @@ class RegistryPayloadTests(unittest.TestCase):
             root = Path(temporary)
             payloads = self._baseline(root)
             relative = "comfyui_h3_context/fixture.py"
-            raw = b"# M25-88: stable guard\nvalue = 1\n"
+            raw = b"# M99-88: stable guard\nvalue = 1\n"
             public = redact_blob(relative, raw)
             assert raw != public
             self._write_source(root, relative, public)

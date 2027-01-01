@@ -2,7 +2,7 @@
 //
 // The collector runs inside the page during the conformance journey, where nothing can assert
 // against it. These tests are where its rules are actually pinned, and they are deliberately the
-// mirror image of the Python extractor's tests in `tests/test_m25_render_conformance.py`: same tile
+// mirror image of the Python extractor's tests in `tests/test_render_conformance.py`: same tile
 // bit order, same patch geometry, same edge-distance accounting. If one side is changed alone, one
 // of the two suites goes red.
 

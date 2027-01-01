@@ -303,7 +303,7 @@ IMPORT_INTEGRATION_CASE: Final = "generated_source.explicit_import_then_insert"
 #:
 #: The `underflow`/`overflow` rows of `transform`, `effect` and the two text metrics are
 #: deliberately absent: they are *defined* as the first values outside a declared
-#: `NumericDomain`, and `tests/test_m25_render_conformance.py` proves that definition against
+#: `NumericDomain`, and `tests/test_render_conformance.py` proves that definition against
 #: the real decoder for every domain. The two `opacity_blend.opacity` boundaries are listed here
 #: instead, because that subfamily spells its field literally rather than taking it from
 #: `OPACITY_DOMAIN.field`.
@@ -461,7 +461,7 @@ class NumericDomain:
 # CRITICAL: these restate the bounds enforced inside `composition_contract._transform`, `_crop`,
 # `_text`, `_clip` and `_output`. They are restated rather than imported because those decoders keep
 # their bounds as literals inside validation calls, and a corpus that guessed would drift silently.
-# `tests/test_m25_render_conformance.py` drives the real decoders at each bound and one step past
+# `tests/test_render_conformance.py` drives the real decoders at each bound and one step past
 # it, so moving a product bound without moving the domain here turns that test red. Never "fix" a
 # failure there by editing this table to match observed behaviour -- that is the exact inversion the
 # conformance corpus exists to prevent.
@@ -528,7 +528,7 @@ EFFECT_DOMAINS: Final = (
     NumericDomain("saturation_permille", 0, 2_000, 1_000, 600),
 )
 
-#: : a clip's audio member (`composition_contract._clip_audio`). The gain is in millibels; a
+#: a clip's audio member (`composition_contract._clip_audio`). The gain is in millibels; a
 #: fade is in output frames, and its `lower` bound is its identity, so it expands without one.
 CLIP_AUDIO_DOMAINS: Final = (
     NumericDomain("gain_mb", -6_000, 1_200, 0, -600),
@@ -673,11 +673,11 @@ class ToleranceProfile:
     codec_boundary_exclusion_samples: int
     #: Rational conversion may round by at most one sample, and the conversion must be disclosed.
     duration_max_abs_samples: int
-    #: : a window's measured level against the level a clip's audio adjustments define there,
+    #: a window's measured level against the level a clip's audio adjustments define there,
     #: both in millionths of the source tone's own level. A window passes when its error is within
     #: this many millionths of the defined level, or within the floor below where the defined
     #: level is so small that a relative bound would be smaller than what an encode can hold. Both
-    #: are set from the calibration on the pinned pair (TEST_SOP 3.27) and frozen before any
+    #: are set from the calibration on the pinned pair (the test procedure) and frozen before any
     #: acceptance run.
     #:
     #: Calibrated: every rendering row of the family through the product program on the pinned

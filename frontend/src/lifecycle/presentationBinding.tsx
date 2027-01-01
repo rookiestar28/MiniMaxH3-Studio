@@ -1,5 +1,5 @@
 // Presentation binding: the EntrySidebar element, view-focus claims, page selection,
-// diagnostics recording and the single render binding ( split of entry.tsx).
+// diagnostics recording and the single render binding (split of entry.tsx).
 
 import { H3_CONTEXT_VERSION } from "../buildMetadata";
 import { H3Sidebar, type SidebarNleBinding } from "../components/H3Sidebar";
@@ -708,7 +708,7 @@ export function createPresentationBinding(ctx: ShellRuntime) {
               binding={nleWorkspaceBinding(locale)}
             />
           ) : (
-            //  performance-harness hook only: wrapping only happens when a harness
+            // performance-harness hook only: wrapping only happens when a harness
             // supplies the observer, so production's tree shape is unchanged (see ShellDeps).
             <Profiler
               id="nle-overlay"
@@ -760,7 +760,7 @@ export function createPresentationBinding(ctx: ShellRuntime) {
       });
   }
 
-  //  B3-D56: the monitor's replacement trigger, registered by `NleMonitor` while it is
+  // B3-D56: the monitor's replacement trigger, registered by `NleMonitor` while it is
   // mounted. `deriveNleMonitorBinding` builds a public asset manifest, so it is memoized on the
   // snapshot reference exactly as `NleWorkspace` memoizes it; `renderCurrent` runs on every shell
   // update and must not rebuild a 128-clip manifest each time.
@@ -779,7 +779,7 @@ export function createPresentationBinding(ctx: ShellRuntime) {
    * Start the monitor's replacement for the current accepted composition, before the shell
    * re-renders.
    *
-   * IMPORTANT ( B3-D56): reacting to the binding prop inside `NleMonitor` can only start the
+   * IMPORTANT (B3-D56): reacting to the binding prop inside `NleMonitor` can only start the
    * replacement *after* the commit that adopted the accepted revision, which makes the monitor's
    * `opening` state a second React commit for every accepted edit. Both states are truthful and
    * both are kept; publishing them together is what removes the surplus commit. The replacement
@@ -789,7 +789,7 @@ export function createPresentationBinding(ctx: ShellRuntime) {
   function beginMonitorReplacement(): void {
     if (monitorReplace === null) return;
     const authoring = session.authoringState;
-    // IMPORTANT ( B3-D56): only an *adopted* state may start the replacement. Measured:
+    // IMPORTANT (B3-D56): only an *adopted* state may start the replacement. Measured:
     // starting it from every shell render also started it on the `pending` render that carries the
     // fresh receipt, while the surface still had no selection -- the monitor tore down mid-edit
     // (selected clip emptied, composition `no_primary`, audio `silent`) and the following commits

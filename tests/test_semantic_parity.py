@@ -35,8 +35,8 @@ from scripts.semantic_parity import (
 )
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "tests" / "fixtures" / "m25_10_composition_contract_v1.json"
-CORPUS = ROOT / "tests" / "fixtures" / "m23_46_semantic_parity_v1.json"
+SOURCE = ROOT / "tests" / "fixtures" / "composition_contract_v1.json"
+CORPUS = ROOT / "tests" / "fixtures" / "semantic_parity_v1.json"
 
 
 def rows_of(report: dict[str, object]) -> list[dict[str, Any]]:

@@ -519,17 +519,6 @@
     },
     {
       "authority_paths": [
-        "governance/contracts/m19_closeout_v1.schema.json"
-      ],
-      "consumer_id": "comfyui-h3-context://contracts/m19_closeout_v1.schema.json",
-      "domain": "wire_contract",
-      "domain_version": 1,
-      "evidence": "a JSON Schema is the structural shape of a contract, not an instance of it",
-      "kind": "contract",
-      "rule": "json_schema_is_wire_contract"
-    },
-    {
-      "authority_paths": [
         "governance/contracts/managed_run_stategraph_v1.schema.json"
       ],
       "consumer_id": "comfyui-h3-context://contracts/managed_run_stategraph_v1.schema.json",
@@ -566,6 +555,17 @@
         "governance/contracts/model_manifest_v1.schema.json"
       ],
       "consumer_id": "comfyui-h3-context://contracts/model_manifest_v1.schema.json",
+      "domain": "wire_contract",
+      "domain_version": 1,
+      "evidence": "a JSON Schema is the structural shape of a contract, not an instance of it",
+      "kind": "contract",
+      "rule": "json_schema_is_wire_contract"
+    },
+    {
+      "authority_paths": [
+        "governance/contracts/modularity_closeout_v1.schema.json"
+      ],
+      "consumer_id": "comfyui-h3-context://contracts/modularity_closeout_v1.schema.json",
       "domain": "wire_contract",
       "domain_version": 1,
       "evidence": "a JSON Schema is the structural shape of a contract, not an instance of it",
@@ -1610,9 +1610,9 @@
     },
     {
       "authority_paths": [
-        "governance/contracts/m19_closeout_v1.json"
+        "governance/contracts/modularity_closeout_v1.json"
       ],
-      "consumer_id": "h3-context-m19-closeout/1",
+      "consumer_id": "h3-context-modularity-closeout/1",
       "domain": "semantic",
       "domain_version": 1,
       "evidence": "a typed runtime wire carries the instance values that decide execution, cache reuse or a receipt",
@@ -2949,171 +2949,6 @@
     },
     {
       "authority_paths": [
-        "governance/contracts/host_seam_census_transition_m16_05_v1.json"
-      ],
-      "consumer_id": "h3.context.host_seam_census_transition_m16_05.v1",
-      "domain": "semantic",
-      "domain_version": 1,
-      "evidence": "a typed runtime wire carries the instance values that decide execution, cache reuse or a receipt",
-      "kind": "contract",
-      "rule": "typed_runtime_wire_is_semantic"
-    },
-    {
-      "authority_paths": [
-        "governance/contracts/host_seam_census_transition_m16_05_release_v1.json"
-      ],
-      "consumer_id": "h3.context.host_seam_census_transition_m16_05_release.v1",
-      "domain": "semantic",
-      "domain_version": 1,
-      "evidence": "a typed runtime wire carries the instance values that decide execution, cache reuse or a receipt",
-      "kind": "contract",
-      "rule": "typed_runtime_wire_is_semantic"
-    },
-    {
-      "authority_paths": [
-        "governance/contracts/host_seam_census_transition_m23_18_v1.json"
-      ],
-      "consumer_id": "h3.context.host_seam_census_transition_m23_18.v1",
-      "domain": "semantic",
-      "domain_version": 1,
-      "evidence": "a typed runtime wire carries the instance values that decide execution, cache reuse or a receipt",
-      "kind": "contract",
-      "rule": "typed_runtime_wire_is_semantic"
-    },
-    {
-      "authority_paths": [
-        "governance/contracts/host_seam_census_transition_m23_19_v1.json"
-      ],
-      "consumer_id": "h3.context.host_seam_census_transition_m23_19.v1",
-      "domain": "semantic",
-      "domain_version": 1,
-      "evidence": "a typed runtime wire carries the instance values that decide execution, cache reuse or a receipt",
-      "kind": "contract",
-      "rule": "typed_runtime_wire_is_semantic"
-    },
-    {
-      "authority_paths": [
-        "governance/contracts/host_seam_census_transition_m23_24_v1.json"
-      ],
-      "consumer_id": "h3.context.host_seam_census_transition_m23_24.v1",
-      "domain": "semantic",
-      "domain_version": 1,
-      "evidence": "a typed runtime wire carries the instance values that decide execution, cache reuse or a receipt",
-      "kind": "contract",
-      "rule": "typed_runtime_wire_is_semantic"
-    },
-    {
-      "authority_paths": [
-        "governance/contracts/host_seam_census_transition_m23_25_v1.json"
-      ],
-      "consumer_id": "h3.context.host_seam_census_transition_m23_25.v1",
-      "domain": "semantic",
-      "domain_version": 1,
-      "evidence": "a typed runtime wire carries the instance values that decide execution, cache reuse or a receipt",
-      "kind": "contract",
-      "rule": "typed_runtime_wire_is_semantic"
-    },
-    {
-      "authority_paths": [
-        "governance/contracts/host_seam_census_transition_m23_28_v1.json"
-      ],
-      "consumer_id": "h3.context.host_seam_census_transition_m23_28.v1",
-      "domain": "semantic",
-      "domain_version": 1,
-      "evidence": "a typed runtime wire carries the instance values that decide execution, cache reuse or a receipt",
-      "kind": "contract",
-      "rule": "typed_runtime_wire_is_semantic"
-    },
-    {
-      "authority_paths": [
-        "governance/contracts/host_seam_census_transition_m23_47_v1.json"
-      ],
-      "consumer_id": "h3.context.host_seam_census_transition_m23_47.v1",
-      "domain": "semantic",
-      "domain_version": 1,
-      "evidence": "a typed runtime wire carries the instance values that decide execution, cache reuse or a receipt",
-      "kind": "contract",
-      "rule": "typed_runtime_wire_is_semantic"
-    },
-    {
-      "authority_paths": [
-        "governance/contracts/host_seam_census_transition_m25_02_v1.json"
-      ],
-      "consumer_id": "h3.context.host_seam_census_transition_m25_02.v1",
-      "domain": "semantic",
-      "domain_version": 1,
-      "evidence": "a typed runtime wire carries the instance values that decide execution, cache reuse or a receipt",
-      "kind": "contract",
-      "rule": "typed_runtime_wire_is_semantic"
-    },
-    {
-      "authority_paths": [
-        "governance/contracts/host_seam_census_transition_m25_13_v1.json"
-      ],
-      "consumer_id": "h3.context.host_seam_census_transition_m25_13.v1",
-      "domain": "semantic",
-      "domain_version": 1,
-      "evidence": "a typed runtime wire carries the instance values that decide execution, cache reuse or a receipt",
-      "kind": "contract",
-      "rule": "typed_runtime_wire_is_semantic"
-    },
-    {
-      "authority_paths": [
-        "governance/contracts/host_seam_census_transition_m25_16_v1.json"
-      ],
-      "consumer_id": "h3.context.host_seam_census_transition_m25_16.v1",
-      "domain": "semantic",
-      "domain_version": 1,
-      "evidence": "a typed runtime wire carries the instance values that decide execution, cache reuse or a receipt",
-      "kind": "contract",
-      "rule": "typed_runtime_wire_is_semantic"
-    },
-    {
-      "authority_paths": [
-        "governance/contracts/host_seam_census_transition_m25_33_v1.json"
-      ],
-      "consumer_id": "h3.context.host_seam_census_transition_m25_33.v1",
-      "domain": "semantic",
-      "domain_version": 1,
-      "evidence": "a typed runtime wire carries the instance values that decide execution, cache reuse or a receipt",
-      "kind": "contract",
-      "rule": "typed_runtime_wire_is_semantic"
-    },
-    {
-      "authority_paths": [
-        "governance/contracts/host_seam_census_transition_m25_38_v1.json"
-      ],
-      "consumer_id": "h3.context.host_seam_census_transition_m25_38.v1",
-      "domain": "semantic",
-      "domain_version": 1,
-      "evidence": "a typed runtime wire carries the instance values that decide execution, cache reuse or a receipt",
-      "kind": "contract",
-      "rule": "typed_runtime_wire_is_semantic"
-    },
-    {
-      "authority_paths": [
-        "governance/contracts/host_seam_census_transition_m26_03_v1.json"
-      ],
-      "consumer_id": "h3.context.host_seam_census_transition_m26_03.v1",
-      "domain": "semantic",
-      "domain_version": 1,
-      "evidence": "a typed runtime wire carries the instance values that decide execution, cache reuse or a receipt",
-      "kind": "contract",
-      "rule": "typed_runtime_wire_is_semantic"
-    },
-    {
-      "authority_paths": [
-        "governance/contracts/host_seam_census_transition_m26_04_v1.json"
-      ],
-      "consumer_id": "h3.context.host_seam_census_transition_m26_04.v1",
-      "domain": "semantic",
-      "domain_version": 1,
-      "evidence": "a typed runtime wire carries the instance values that decide execution, cache reuse or a receipt",
-      "kind": "contract",
-      "rule": "typed_runtime_wire_is_semantic"
-    },
-    {
-      "authority_paths": [
         "governance/contracts/host_seam_census_transition_managed_qualification_v1.json"
       ],
       "consumer_id": "h3.context.host_seam_census_transition_managed_qualification.v1",
@@ -3172,6 +3007,171 @@
         "governance/contracts/host_seam_census_transition_retained_media_v1.json"
       ],
       "consumer_id": "h3.context.host_seam_census_transition_retained_media.v1",
+      "domain": "semantic",
+      "domain_version": 1,
+      "evidence": "a typed runtime wire carries the instance values that decide execution, cache reuse or a receipt",
+      "kind": "contract",
+      "rule": "typed_runtime_wire_is_semantic"
+    },
+    {
+      "authority_paths": [
+        "governance/contracts/host_seam_census_transition_t02_v1.json"
+      ],
+      "consumer_id": "h3.context.host_seam_census_transition_t02.v1",
+      "domain": "semantic",
+      "domain_version": 1,
+      "evidence": "a typed runtime wire carries the instance values that decide execution, cache reuse or a receipt",
+      "kind": "contract",
+      "rule": "typed_runtime_wire_is_semantic"
+    },
+    {
+      "authority_paths": [
+        "governance/contracts/host_seam_census_transition_t03_v1.json"
+      ],
+      "consumer_id": "h3.context.host_seam_census_transition_t03.v1",
+      "domain": "semantic",
+      "domain_version": 1,
+      "evidence": "a typed runtime wire carries the instance values that decide execution, cache reuse or a receipt",
+      "kind": "contract",
+      "rule": "typed_runtime_wire_is_semantic"
+    },
+    {
+      "authority_paths": [
+        "governance/contracts/host_seam_census_transition_t04_v1.json"
+      ],
+      "consumer_id": "h3.context.host_seam_census_transition_t04.v1",
+      "domain": "semantic",
+      "domain_version": 1,
+      "evidence": "a typed runtime wire carries the instance values that decide execution, cache reuse or a receipt",
+      "kind": "contract",
+      "rule": "typed_runtime_wire_is_semantic"
+    },
+    {
+      "authority_paths": [
+        "governance/contracts/host_seam_census_transition_t05_v1.json"
+      ],
+      "consumer_id": "h3.context.host_seam_census_transition_t05.v1",
+      "domain": "semantic",
+      "domain_version": 1,
+      "evidence": "a typed runtime wire carries the instance values that decide execution, cache reuse or a receipt",
+      "kind": "contract",
+      "rule": "typed_runtime_wire_is_semantic"
+    },
+    {
+      "authority_paths": [
+        "governance/contracts/host_seam_census_transition_t06_v1.json"
+      ],
+      "consumer_id": "h3.context.host_seam_census_transition_t06.v1",
+      "domain": "semantic",
+      "domain_version": 1,
+      "evidence": "a typed runtime wire carries the instance values that decide execution, cache reuse or a receipt",
+      "kind": "contract",
+      "rule": "typed_runtime_wire_is_semantic"
+    },
+    {
+      "authority_paths": [
+        "governance/contracts/host_seam_census_transition_t07_v1.json"
+      ],
+      "consumer_id": "h3.context.host_seam_census_transition_t07.v1",
+      "domain": "semantic",
+      "domain_version": 1,
+      "evidence": "a typed runtime wire carries the instance values that decide execution, cache reuse or a receipt",
+      "kind": "contract",
+      "rule": "typed_runtime_wire_is_semantic"
+    },
+    {
+      "authority_paths": [
+        "governance/contracts/host_seam_census_transition_t08_v1.json"
+      ],
+      "consumer_id": "h3.context.host_seam_census_transition_t08.v1",
+      "domain": "semantic",
+      "domain_version": 1,
+      "evidence": "a typed runtime wire carries the instance values that decide execution, cache reuse or a receipt",
+      "kind": "contract",
+      "rule": "typed_runtime_wire_is_semantic"
+    },
+    {
+      "authority_paths": [
+        "governance/contracts/host_seam_census_transition_t09_v1.json"
+      ],
+      "consumer_id": "h3.context.host_seam_census_transition_t09.v1",
+      "domain": "semantic",
+      "domain_version": 1,
+      "evidence": "a typed runtime wire carries the instance values that decide execution, cache reuse or a receipt",
+      "kind": "contract",
+      "rule": "typed_runtime_wire_is_semantic"
+    },
+    {
+      "authority_paths": [
+        "governance/contracts/host_seam_census_transition_t10_v1.json"
+      ],
+      "consumer_id": "h3.context.host_seam_census_transition_t10.v1",
+      "domain": "semantic",
+      "domain_version": 1,
+      "evidence": "a typed runtime wire carries the instance values that decide execution, cache reuse or a receipt",
+      "kind": "contract",
+      "rule": "typed_runtime_wire_is_semantic"
+    },
+    {
+      "authority_paths": [
+        "governance/contracts/host_seam_census_transition_t11_v1.json"
+      ],
+      "consumer_id": "h3.context.host_seam_census_transition_t11.v1",
+      "domain": "semantic",
+      "domain_version": 1,
+      "evidence": "a typed runtime wire carries the instance values that decide execution, cache reuse or a receipt",
+      "kind": "contract",
+      "rule": "typed_runtime_wire_is_semantic"
+    },
+    {
+      "authority_paths": [
+        "governance/contracts/host_seam_census_transition_t13_v1.json"
+      ],
+      "consumer_id": "h3.context.host_seam_census_transition_t13.v1",
+      "domain": "semantic",
+      "domain_version": 1,
+      "evidence": "a typed runtime wire carries the instance values that decide execution, cache reuse or a receipt",
+      "kind": "contract",
+      "rule": "typed_runtime_wire_is_semantic"
+    },
+    {
+      "authority_paths": [
+        "governance/contracts/host_seam_census_transition_t14_v1.json"
+      ],
+      "consumer_id": "h3.context.host_seam_census_transition_t14.v1",
+      "domain": "semantic",
+      "domain_version": 1,
+      "evidence": "a typed runtime wire carries the instance values that decide execution, cache reuse or a receipt",
+      "kind": "contract",
+      "rule": "typed_runtime_wire_is_semantic"
+    },
+    {
+      "authority_paths": [
+        "governance/contracts/host_seam_census_transition_t14_release_v1.json"
+      ],
+      "consumer_id": "h3.context.host_seam_census_transition_t14_release.v1",
+      "domain": "semantic",
+      "domain_version": 1,
+      "evidence": "a typed runtime wire carries the instance values that decide execution, cache reuse or a receipt",
+      "kind": "contract",
+      "rule": "typed_runtime_wire_is_semantic"
+    },
+    {
+      "authority_paths": [
+        "governance/contracts/host_seam_census_transition_t15_v1.json"
+      ],
+      "consumer_id": "h3.context.host_seam_census_transition_t15.v1",
+      "domain": "semantic",
+      "domain_version": 1,
+      "evidence": "a typed runtime wire carries the instance values that decide execution, cache reuse or a receipt",
+      "kind": "contract",
+      "rule": "typed_runtime_wire_is_semantic"
+    },
+    {
+      "authority_paths": [
+        "governance/contracts/host_seam_census_transition_t17_v1.json"
+      ],
+      "consumer_id": "h3.context.host_seam_census_transition_t17.v1",
       "domain": "semantic",
       "domain_version": 1,
       "evidence": "a typed runtime wire carries the instance values that decide execution, cache reuse or a receipt",
@@ -6671,6 +6671,6 @@
       "rule": "declared_identity_site"
     }
   ],
-  "fingerprint": "sha256:370c322e38223dff487f1680cf7d1f52f5ecc67e023423c4fb5d9069fa9172a1",
+  "fingerprint": "sha256:eb55beaccabd4bc519e592dd94f7f5e795dcef2ec58e22d531d661bc0497ad8a",
   "schema": "h3-context-fingerprint-domain-assignment/1"
 }

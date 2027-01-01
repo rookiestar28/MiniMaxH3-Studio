@@ -1,4 +1,4 @@
-//  monitor geometry: the picture rectangle inside the measured picture area.
+// monitor geometry: the picture rectangle inside the measured picture area.
 //
 // It is separate from the compositor's backing-store rule on purpose. This decides how much of
 // the pane the picture occupies in CSS pixels; `computePreviewSize` decides how many device

@@ -17,7 +17,7 @@ SCHEMA = REPO_ROOT / "governance/contracts/architecture_fitness_v1.schema.json"
 
 def _load_generator() -> Any:
     path = REPO_ROOT / "scripts/architecture_fitness.py"
-    spec = importlib.util.spec_from_file_location("_m23_45_architecture_fitness", path)
+    spec = importlib.util.spec_from_file_location("_architecture_fitness", path)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -113,42 +113,42 @@ def test_inventory_covers_both_stacks_and_the_shipped_entrypoint() -> None:
     # adapter plus the two seam instruments; inactive product routes do not remove their modules.
     # The shared native audio capacity adds one dependency-free policy owner.
     # Validation and assisted proposals share one pure literal-content predicate owner.
-    #  (2026-11-19) adds the reference baseline, reference structure and container owners.
+    # (2026-11-19) adds the reference baseline, reference structure and container owners.
     # Linux descriptor pins, job containment and the isolated supervisor add three owners.
-    #  (2026-11-24) adds the second production lineage's data tables as one pure data owner.
+    # (2026-11-24) adds the second production lineage's data tables as one pure data owner.
     # Linux private storage adds three owners: the filesystem policy, the descriptor-pinned storage
     # operations and the filesystem qualifier.
-    #  (2026-12-04) adds the continuation vocabulary core, the in-process tail store, the
+    # (2026-12-04) adds the continuation vocabulary core, the in-process tail store, the
     # handle registry, the semantic host probe and the two public continuation nodes (five owners).
-    #  adds the assembly failure classifier, one adapter owner for the closed inner code.
-    #  adds the Ollama residency owner: the one place that loads and unloads a local model.
-    #  adds the draft structure check: the one place that asks whether a draft keeps its
+    # this stage adds the assembly failure classifier, one adapter owner for the closed inner code.
+    # this adds the Ollama residency owner: the one place that loads and unloads a local model.
+    # this stage adds the draft structure check: the one place that asks whether a draft keeps its
     # headings.
-    #  adds the film download's two owners: its authority (film_download_authority) and its
+    # this adds the film download's two owners: its authority (film_download_authority) and its
     # route adapter (comfyui_film_download).
-    #  adds six Python owners for the text-only long film on the reference route: the pure
+    # this stage adds six Python owners for the text-only long film on the reference route: the pure
     # still card, the route readiness reasons, the per-segment reference execution plan, the
     # sequence execution descriptor, and the still operation and still store adapters.
-    #  adds the process-owned media scratch session module (one adapter owner).
-    #  adds core/canvas_model_patches.py: the closed allowlist, the record and its wire rules.
-    #  adds the media host classifier and the pinned media tool table, two pure core owners.
-    #  adds the reference-video conversion job's three Python owners: its pure protocol, its
+    # this stage adds the process-owned media scratch session module (one adapter owner).
+    # this adds core/canvas_model_patches.py: the closed allowlist, the record and its wire rules.
+    # this adds the media host classifier and the pinned media tool table, two pure core owners.
+    # this adds the reference-video conversion job's three Python owners: its pure protocol, its
     # job registry and its route adapter; and the closed reference-input allowlist (stage D).
-    #  adds the film packet join and the boundary excerpt reader and the opening
+    # this stage adds the film packet join and the boundary excerpt reader and the opening
     # video's runtime (three adapter owners).
-    #  adds the Linux render job: one adapter owner. The Linux work also adds the machine
+    # this stage adds the Linux render job: one adapter owner. The Linux work also adds the machine
     # architecture reader (adapter) and the POSIX path shapes (core).
-    #  adds the clip transition: two pure core owners (its arithmetic and its wire) and
+    # this stage adds the clip transition: two pure core owners (its arithmetic and its wire) and
     # seven adapter owners (authority, claim, frames, host, output, service, sources).
-    #  adds the stream copy of a refused segment: one adapter owner.
+    # this stage adds the stream copy of a refused segment: one adapter owner.
     assert len([row for row in document["modules"] if row["language"] == "python"]) == 405
-    # /48 add the toolbar/decisions and Media/Text; adds filmstrip ownership;
-    #  replaces one legacy Inspector module with separate tabs and timeline-menu owners;
-    #  adds the monitor transform overlay and its pure gesture mapper; adds the
+    # /48 add the toolbar/decisions and Media/Text; this stage adds filmstrip ownership;
+    # replaces one legacy Inspector module with separate tabs and timeline-menu owners;
+    # this stage adds the monitor transform overlay and its pure gesture mapper; this stage adds the
     # waveform demand, codec/cache and painter modules plus the bounded backend envelope module.
-    #  adds the track header component and the timeline surface rules module.
-    #  adds the bin's menus and the top bar's save-indicator model.
-    #  adds the inspector's display-unit adapter and the Project settings reader; the
+    # this stage adds the track header component and the timeline surface rules module.
+    # this stage adds the bin's menus and the top bar's save-indicator model.
+    # this stage adds the inspector's display-unit adapter and the Project settings reader; the
     # authoring V2 candidate adds the asset-bin component and asset-manifest runtime; the decoration
     # lease request builder keeps the host-effect owner within its enforced module budget; the
     # media-lease transport split keeps the source-lease owner below that same budget.
@@ -180,70 +180,70 @@ def test_inventory_covers_both_stacks_and_the_shipped_entrypoint() -> None:
     # The closing-guide namespace allocator is one pure host owner.
     # The sequence-template canvas selector is one pure host owner.
     # Compiled prompt proxy isolation adds one pure data-copy owner.
-    #  (2026-11-19) adds the visual recipe and the visual source capture host owners.
-    #  (2026-11-19) adds six frontend owners: the fast generation settings, the template
+    # (2026-11-19) adds the visual recipe and the visual source capture host owners.
+    # (2026-11-19) adds six frontend owners: the fast generation settings, the template
     # acceleration locator, the per-family fast generation question, the canvas source listing, the
     # App Mode admission reader and the managed Start's fast generation decision.
-    #  (2026-11-26) adds the named widget value writer, one pure host owner.
-    #  (2026-11-26) adds the host splitter rebase, one host owner.
-    #  (2026-12-04) moves the managed prepared-context schemas and types into one contract
+    # (2026-11-26) adds the named widget value writer, one pure host owner.
+    # (2026-11-26) adds the host splitter rebase, one host owner.
+    # (2026-12-04) moves the managed prepared-context schemas and types into one contract
     # module, which keeps the child resolver within its enforced module budget.
-    #  (2026-12-05) adds two pure host owners for a continuous join: the private-graph splice
+    # (2026-12-05) adds two pure host owners for a continuous join: the private-graph splice
     # and the compiled-prompt admission with the queue-envelope handle write.
-    #  (2026-12-05), section 3.5, adds the continuation lattice: one pure contract owner that
+    # (2026-12-05), section 3.5, adds the continuation lattice: one pure contract owner that
     # the workbench codec and the managed child resolver both read, so the two ends cannot drift.
-    #  (2026-12-10) adds seven frontend owners: the model file settings, the chosen-file
+    # (2026-12-10) adds seven frontend owners: the model file settings, the chosen-file
     # resolution and its readiness, the controller's and the shell's views of them, the Models
     # settings section, and the editor's owner-renewal wiring, moved out so the workspace session
     # is back within its enforced module budget.
-    #  (2026-12-11) adds two display owners for the proposed plan list: the split of a
+    # (2026-12-11) adds two display owners for the proposed plan list: the split of a
     # rendered prompt into its fields, and the labelled blocks that show them.
-    #  adds nine frontend owners: the route decision, the App Mode facts of the route, the
+    # this stage adds nine frontend owners: the route decision, the App Mode facts of the route, the
     # route reason catalogue, the still graph, ports, runner and asset readers, the card binding,
     # and the reader of a sequence child's closing guide.
-    #  (2026-12-12) adds one display owner: the text-surface pieces the sidebar and the clip
+    # (2026-12-12) adds one display owner: the text-surface pieces the sidebar and the clip
     # editor share.
-    #  A1 adds one: the derivation and writer of a long film's per-segment seed.
-    #  adds host/productionFilmDownload.ts, the browser edge of the film download.
-    #  adds host/generationSteps.ts, the reader and writer of the step counts.
-    #  (2026-12-16) adds two frontend owners: the leave-prompt guard and the one
+    # A1 adds one: the derivation and writer of a long film's per-segment seed.
+    # this stage adds host/productionFilmDownload.ts, the browser edge of the film download.
+    # this stage adds host/generationSteps.ts, the reader and writer of the step counts.
+    # (2026-12-16) adds two frontend owners: the leave-prompt guard and the one
     # definition of typed draft content it shares with recovery.
-    #  adds host/secureRandomId.ts, the one maker of random UUIDs on any page origin.
-    #  adds host/managedSequenceSuccessorGate.ts, what holds or revokes a successor launch.
+    # this stage adds host/secureRandomId.ts, the one maker of random UUIDs on any page origin.
+    # this adds host/managedSequenceSuccessorGate.ts, what holds or revokes a successor launch.
     # 1.4.9 integration (2026-12-16): the merged tree's total.
     # 1.4.9 integration (2026-12-17): the merged tree's total.
-    #  adds the question before a longer video replaces the tab: its flow owner, its dialog
+    # this adds the question before a longer video replaces the tab: its flow owner, its dialog
     # and the dialog's test.
-    #  adds lifecycle/managedSerialWithheldSuccess.ts, the one owner that ends a withheld
+    # this stage adds lifecycle/managedSerialWithheldSuccess.ts, the one owner that ends a withheld
     # success under another workflow, which keeps the App Mode correlation owner within its budget.
-    #  adds lifecycle/nleSequenceFinalRows.ts: the one read of the rows a finished run
+    # this stage adds lifecycle/nleSequenceFinalRows.ts: the one read of the rows a finished run
     # ended with.
     # 1.4.9 integration (2026-12-17): the merged tree's total.
-    #  adds lifecycle/nleAssemblyFollow.ts: the scheduler that reads Production again while
+    # this adds lifecycle/nleAssemblyFollow.ts: the scheduler that reads Production again while
     # the server runs an assembly, so the sequence panel follows it to its end.
-    #  adds lifecycle/managedReconnectFollow.ts, the bounded history follow after a host
+    # this stage adds lifecycle/managedReconnectFollow.ts, the bounded history follow after a host
     # reconnect, and the one dispatcher of a host terminal.
     # A refused editor request tells the user why: components/refusalReasonGroups.ts holds the
     # copy groups, the one place a code of the refusal vocabulary gets its sentence.
-    #  adds host/canvasClosure.ts, host/canvasModelPatches.ts, host/canvasModelPatchesWire.ts
+    # this adds host/canvasClosure.ts, host/canvasModelPatches.ts, host/canvasModelPatchesWire.ts
     # and host/templateModelPatches.ts: the canvas closure walk, the patch record and its wire, and
     # the template writer.
-    #  adds three: the conversion job's wire codec, its polling session
+    # this stage adds three: the conversion job's wire codec, its polling session
     # (lifecycle/referenceConversionJob.ts) and the preparing view.
-    #  adds host/openingVideoSource.ts, which finds the video a longer video continues, and
+    # this adds host/openingVideoSource.ts, which finds the video a longer video continues, and
     # lifecycle/nleStartMedia.ts, what a Start captures from the canvas, moved out of the
     # workspace session to keep it within its module budget.
-    #  adds twelve for the clip transition: the panel and its copy, the codec and the text
+    # this stage adds twelve for the clip transition: the panel and its copy, the codec and the text
     # rules, the host's assets, client, graph, ports and runner, the prompt queue, the lifecycle
     # and the state. One more, contracts/posixPathPattern.ts, is the POSIX path shape of the Linux
     # work, which no count had taken in.
-    # 's second Start adds host/userCanvas.ts, which opens the user's own canvas, and
+    # the second Start adds host/userCanvas.ts, which opens the user's own canvas, and
     # lifecycle/nleUserCanvas.ts, what a Start takes from it.
-    # 's second Start also adds state/contextOrigin.ts, which names the Context a segment
+    # the second Start also adds state/contextOrigin.ts, which names the Context a segment
     # left.
-    #  adds lifecycle/tabKeptEdit.ts: the Context view with an edit not yet applied, which
+    # this stage adds lifecycle/tabKeptEdit.ts: the Context view with an edit not yet applied, which
     # a tab keeps while another is shown.
-    # 's renewal repair adds lifecycle/nleLeftTabRenewal.ts, which keeps the project and
+    # the renewal repair adds lifecycle/nleLeftTabRenewal.ts, which keeps the project and
     # the editor of a tab left alive on the server.
     assert len([row for row in document["modules"] if row["language"] == "typescript"]) == 400
     assert document["entrypoints"] == [
@@ -300,19 +300,19 @@ def test_every_registered_http_route_has_mechanical_responsibility_ownership() -
             "responsibilities": ["application", "decode", "domain", "store"],
         },
     ]
-    #  made declared policy authoritative for route discovery. adds the managed
-    # sequence action and current-projection routes; adds one manual import route;
-    # adds the bodiless GET output-capability route; adds the media runtime status, setup and
+    # this stage made declared policy authoritative for route discovery. This stage adds the managed
+    # sequence action and current-projection routes; this stage adds one manual import route;
+    # adds the bodiless GET output-capability route; this adds the media runtime status, setup and
     # setup routes; manual setup removes the job route. Keep the exact total pinned so another route
     # cannot enter without an explicit responsibility review.
     # Recovery metadata adds one bounded POST, not a filesystem or execution route.
     # Retained media adds separate finite-command and explicit-preview POST edges.
     # Editable draft recovery adds one finite, owner-qualified POST edge.
     # Operator perception exposes one finite GET readiness projection, without configuration writes.
-    #  adds the film download's check (POST) and send (GET) routes.
-    #  adds the reference-video conversion job's create (POST), status (GET) and cancel
+    # this stage adds the film download's check (POST) and send (GET) routes.
+    # this stage adds the reference-video conversion job's create (POST), status (GET) and cancel
     # (POST).
-    #  adds the clip transition's one POST (check, begin, cancel and complete).
+    # this stage adds the clip transition's one POST (check, begin, cancel and complete).
     assert len(routes) == 39
     assert [row for row in routes if row["module"].endswith("/comfyui_perception_status.py")] == [
         {
@@ -371,7 +371,7 @@ def test_every_registered_http_route_has_mechanical_responsibility_ownership() -
 
 def test_current_known_debt_is_exact_owned_and_cannot_be_unowned() -> None:
     document = FITNESS.build_inventory(REPO_ROOT)
-    #  retired the last known-debt row; the inventory carries none.
+    # retired the last known-debt row; the inventory carries none.
     assert document["known_violations"] == []
 
 
@@ -479,7 +479,7 @@ def test_exact_owned_graph_write_owners_remain_allowed(tmp_path: Path) -> None:
 
 
 def test_owned_graph_writers_outside_the_owned_write_seam_are_findings(tmp_path: Path) -> None:
-    #  moved the owned write out of appMode.ts; the same two functions there are debt.
+    # moved the owned write out of appMode.ts; the same two functions there are debt.
     _write(tmp_path / "frontend/src/host/appMode.ts", _OWNED_GRAPH_WRITERS)
     assert [
         row
@@ -799,7 +799,7 @@ def test_every_shipped_row_carries_one_class_with_its_evidence_and_reason() -> N
 
 
 def test_composition_contract_is_reachable_from_the_shipped_product() -> None:
-    #  promotes this contract from a planned seam into the shipped authoring command path.
+    # promotes this contract from a planned seam into the shipped authoring command path.
     # Keep the product classification pinned so it cannot silently regress to plan-only evidence.
     document = json.loads(ARTIFACT.read_text(encoding="utf-8"))
     row = next(

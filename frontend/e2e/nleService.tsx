@@ -19,7 +19,7 @@ import {
   createManagedSequenceReattachStore,
 } from "../src/host/managedSequenceClient";
 
-//  evidence layer 2: this harness mounts the REAL shell session and the REAL
+// evidence layer 2: this harness mounts the REAL shell session and the REAL
 // NleSequencePanel, but every backend client is built over `fetch` against same-origin paths --
 // there is no injected fake response anywhere in this file. Planning, readiness and Production
 // calls issued from the mounted panel leave the page and reach the loopback application service
@@ -214,7 +214,7 @@ window.nleServiceHarness = {
   /**
    * Real bootstrap: reads the loopback's seeded content-free context identity (the one boundary
    * that cannot be reached by a real /prompt-free browser -- see
-   * scripts/_service_loopback.py's `_seed_sidebar_context`), then creates the Production
+   * scripts/service_loopback.py's `_seed_sidebar_context`), then creates the Production
    * workspace through the real `/h3-context/v1/production/action` route.
    */
   async bootstrap(seedName: "default" | "multi_shot" = "default") {

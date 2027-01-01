@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "../fixtures/h3Page";
 
-//  gate A6, single clip, in the browser. The page is the real Sidebar over the real controller;
+// gate A6, single clip, in the browser. The page is the real Sidebar over the real controller;
 // only the host's profile and queue are synthetic. Each journey reads what the Sidebar shows before the
 // click and after it, and that Execute stayed enabled throughout, so a line that only looked right, or
 // a notice that turned into a refusal, fails.

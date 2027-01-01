@@ -26,7 +26,7 @@ const identity: NleGestureIdentity = Object.freeze({
   clipIds: ["clip-a"],
 });
 
-describe("M25-48 bin insertion admission", () => {
+describe("bin insertion admission", () => {
   const tracks: readonly CompositionTrack[] = [
     {
       trackId: "locked-primary",
@@ -411,7 +411,7 @@ describe("NLE timeline gesture reducer", () => {
     ).toBeNull();
   });
 
-  it("B-M2561-08: a click-only draft keeps its owner when its first origin is virtualized", () => {
+  it("a click-only draft keeps its owner when its first origin is virtualized", () => {
     // The 33-member refusal was cancelled as `owner_removed` whenever the selection walk had
     // scrolled the first origin out of the mounted window. The move panel owns a click draft.
     const origins = Array.from({ length: 33 }, (_, index) => ({

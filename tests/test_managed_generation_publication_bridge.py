@@ -7,16 +7,16 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from test_m23_15_sequence_coordinator import (
+from test_managed_sequence_service import _qualification
+from test_production_context_materializer import _proposal, _source
+from test_production_import import _authorities, _Materializer, _production, _request
+from test_sequence_coordinator import (
     _action,
     _fp,
     _managed_start_resource_request,
     _observation,
     _required_response,
 )
-from test_m26_03_context_materializer import _proposal, _source
-from test_m26_04_managed_sequence_service import _qualification
-from test_production_import import _authorities, _Materializer, _production, _request
 
 from comfyui_h3_context.adapters.comfyui_production_workspace import ProductionWorkspaceRegistry
 from comfyui_h3_context.adapters.comfyui_sequence_coordinator import (

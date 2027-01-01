@@ -227,7 +227,7 @@ def test_requested_metadata_is_required_and_a_valid_marked_item_survives_empty_d
     from test_roadmap_registry import _dict_list, _release_repo, _write_json
 
     root, base = _git_repo(tmp_path)
-    absent = _cli(root, "--base", base, "--item", "RM-17")
+    absent = _cli(root, "--base", base, "--item", "RM-97")
     assert absent.returncode != 0
     fixture, index = _release_repo(tmp_path / "metadata")
     row = _dict_list(index["items"])[0]
@@ -240,7 +240,7 @@ def test_requested_metadata_is_required_and_a_valid_marked_item_survives_empty_d
         "--base",
         base,
         "--item",
-        "RM-17",
+        "RM-97",
         "--index",
         str(fixture / ".planning/roadmap/roadmap.json"),
     )
@@ -253,7 +253,7 @@ def test_requested_metadata_is_required_and_a_valid_marked_item_survives_empty_d
     shutil.copytree(fixture / ".planning", root / ".planning")
     with (root / ".git/info/exclude").open("a", encoding="utf-8") as stream:
         stream.write(".planning/\n")
-    completed = _cli(root, "--base", base, "--item", "RM-17")
+    completed = _cli(root, "--base", base, "--item", "RM-97")
     assert completed.returncode == 0, completed.stderr
     result = json.loads(completed.stdout)
     assert result["status"] == "NO_CHANGE"
@@ -267,6 +267,6 @@ def test_requested_metadata_is_required_and_a_valid_marked_item_survives_empty_d
         "\n## Acceptance criteria\n\n- Preserve the invariant.\n",
         encoding="utf-8",
     )
-    completed = _cli(root, "--base", base, "--item", "RM-17")
+    completed = _cli(root, "--base", base, "--item", "RM-97")
     assert completed.returncode == 0, completed.stderr
     assert json.loads(completed.stdout)["lane"] == "heavy"

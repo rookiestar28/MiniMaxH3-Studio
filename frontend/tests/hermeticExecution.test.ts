@@ -21,7 +21,7 @@ import { loadSyntheticTemplate } from "./support/templateFixture";
 import { fixtureBackedAppModeHost } from "./support/hostSeamTestDouble";
 
 /**
- *  phase 5b, plan section 5 lane 3.
+ * phase 5b, plan section 5 lane 3.
  *
  * Every other lane in this item stops at the queue seam, because that is where
  * App Mode's authority stops. These rows carry on past it with a model-free

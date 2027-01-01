@@ -1,4 +1,4 @@
-// B-M1605-COPY-01: the whole-video sequence pane, the NLE inspector and the plain-reason tables
+// the whole-video sequence pane, the NLE inspector and the plain-reason tables
 // state what happened in the reader's language. Machine codes, state tokens, internal
 // identifiers and qualification or receipt vocabulary stay out of visible text; the codes stay
 // on data attributes for diagnostics.
@@ -67,7 +67,7 @@ function exposed(root: HTMLElement): string {
   ].join("\n");
 }
 
-describe("B-M1605-COPY-01 plain reason tables", () => {
+describe("plain reason tables", () => {
   it("names the same codes in every locale with plain sentences", () => {
     const en = PLAIN_REASON_TABLES.en;
     for (const locale of LOCALES) {
@@ -176,7 +176,7 @@ describe("B-M1605-COPY-01 plain reason tables", () => {
   });
 });
 
-describe("B-M1605-COPY-01 sequence pane", () => {
+describe("sequence pane", () => {
   function pane(locale: Locale, blocker = "hard_content_crosses_boundary") {
     const failedProjection = {
       parentSequenceId: "parent.1",
@@ -356,7 +356,7 @@ describe("B-M1605-COPY-01 sequence pane", () => {
   );
 
   it.each(LOCALES)(
-    "M25-63: the editor's Sequence tab says where planning lives and stays plain in %s",
+    "the editor's Sequence tab says where planning lives and stays plain in %s",
     (locale) => {
       const view = pane(locale);
       const tab = view.container.querySelector<HTMLElement>(
@@ -381,7 +381,7 @@ describe("B-M1605-COPY-01 sequence pane", () => {
   );
 });
 
-describe("M25-63 top bar and bin copy", () => {
+describe("top bar and bin copy", () => {
   function overlay(locale: Locale) {
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
     const state = expandedState();
@@ -465,7 +465,7 @@ describe("M25-63 top bar and bin copy", () => {
   );
 
   it.each(LOCALES)(
-    "B-M2563-11: the empty monitor points at the card's visible controls in %s",
+    "the empty monitor points at the card's visible controls in %s",
     (locale) => {
       const copy = nleCopy(locale);
       // Both bins add from the thumbnail card; the authoring bin has no "+" control.
@@ -482,7 +482,7 @@ describe("M25-63 top bar and bin copy", () => {
   );
 });
 
-describe("B-M1605-COPY-01 inspector options", () => {
+describe("inspector options", () => {
   it.each(LOCALES)(
     "labels blend, transition, effect and weight options in %s",
     (locale) => {
@@ -527,10 +527,10 @@ describe("B-M1605-COPY-01 inspector options", () => {
   );
 });
 
-//  (R5, rows #26-#31): the monitor header and overlays, Project settings, the clip header and
+// (R5, rows #26-#31): the monitor header and overlays, Project settings, the clip header and
 // every property tab name things plainly. The fixture's own ids, revision numbers, internal unit
 // tokens and interval notation never reach a reader, and a user's text keeps its brackets.
-describe("M25-64 monitor and inspector copy", () => {
+describe("monitor and inspector copy", () => {
   const base = snapshotFixture(SMOKE_SHAPE, 11);
   const userText = "Intro [v2] (final)";
   const snapshot = {
@@ -681,10 +681,10 @@ describe("M25-64 monitor and inspector copy", () => {
   );
 });
 
-//  (R5): the redesigned timeline surface -- track headers, clips, grips, the rail and the
+// (R5): the redesigned timeline surface -- track headers, clips, grips, the rail and the
 // empty lane -- names things by display name and timecode. The fixture's ids stay on data
 // attributes only; interval notation and internal unit tokens never reach a reader.
-describe("M25-62 timeline surface copy", () => {
+describe("timeline surface copy", () => {
   function timeline(locale: Locale, empty = false) {
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
     const authoring = authoringReady(SMOKE_SHAPE, { selection: ["clip-0"] });

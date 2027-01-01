@@ -1,4 +1,4 @@
-// Contrast judgement of the supplied-host layout matrix (planner ruling REPLY-2197). The page reports
+// Contrast judgement of the supplied-host layout matrix. The page reports
 // computed style strings; everything that decides runs here, so an offline test can prove it fails.
 
 /** Controls drawn by a raised face and a shadow ring: their transparent border is not their edge. */
@@ -14,7 +14,7 @@ export const DRAWN_FACE_SELECTORS = [
   ".h3c .h3-nle-open > .h3-nle-launcher > button::before",
 ] as const;
 
-/** Cards lifted off the base plate by one theme shadow instead of a border (, boards 02 to 04). */
+/** Cards lifted off the base plate by one theme shadow instead of a border (boards 02 to 04). */
 export const LIFTED_CARD_SELECTORS = [
   ".h3c .h3-status-card",
   ".h3c .h3sp, .h3c .h3-context-actions",

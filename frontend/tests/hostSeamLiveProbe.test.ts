@@ -10,7 +10,7 @@ import {
   requireHostHttpAvailability,
 } from "./support/hostSeamLiveProbe";
 
-describe("shared HC-09/HC-10 live seam observation authority", () => {
+describe("shared live seam observation authority", () => {
   it("builds the six backend witnesses in canonical seam order", () => {
     const observations = buildBackendHostSeamObservations({
       objectInfo: {
@@ -63,8 +63,8 @@ describe("shared HC-09/HC-10 live seam observation authority", () => {
     const source = observeFrontendHostSeamsInPage.toString();
     expect(source).toContain("frontend.api.fetch_api");
     expect(source).toContain("frontend.litegraph.registered_node_types");
-    expect(source).not.toContain("HC-09");
-    expect(source).not.toContain("HC-10");
+    expect(source).not.toContain("host-seam-census");
+    expect(source).not.toContain("host-seam-drift");
   });
 
   it("requires the full bounded stability window before frontend observation", () => {

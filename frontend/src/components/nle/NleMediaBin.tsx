@@ -56,7 +56,7 @@ import {
 import type { TimelineMenuTarget } from "./NleTimelineMenus";
 import { useNleBinCardDrag } from "./useNleBinCardDrag";
 
-//  (R7): a card pitch of 148 px (a 140 px card plus the 8 px gap), so
+// (R7): a card pitch of 148 px (a 140 px card plus the 8 px gap), so
 // `columns = max(1, floor((inner + 8) / 148))`: two columns at the default share of a 1600 px
 // overlay, one at the 160 px bin minimum. Each virtual row is 128 px: an 84 px thumbnail box, the
 // name and the thumbnail status line, and the space before the next row. The grid's CSS
@@ -244,7 +244,7 @@ function BitmapCanvas({ bitmap }: { bitmap: ImageBitmap | undefined }) {
     canvas.height = bitmap.height;
     canvas.getContext("2d")?.drawImage(bitmap, 0, 0);
   }, [bitmap]);
-  // B-M2563-08: the canvas carries the NLE canvas-kind marker, so the hardening census counts
+  // the canvas carries the NLE canvas-kind marker, so the hardening census counts
   // thumbnails with the composition and decoration canvases (a leak of one is a violation).
   return (
     <canvas

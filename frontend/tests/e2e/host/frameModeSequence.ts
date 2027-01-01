@@ -12,10 +12,10 @@ import {
   waitForHostGraphSettled,
 } from "./environment";
 import {
-  ensureM2508CapturedWorkflowAuthority,
-  materializeM2508VisiblePromptInCapturedWorkflow,
-  type M2508Prompt,
-} from "./m25_08Bootstrap";
+  ensureCapturedWorkflowAuthority,
+  materializeVisiblePromptInCapturedWorkflow,
+  type Prompt,
+} from "./hostBootstrap";
 
 export const frameSequenceRows = [
   {
@@ -489,11 +489,11 @@ export async function bootstrapFrameContext(page: Page, row: FrameSequenceRow) {
       throw new Error(
         "model-free Context bootstrap contains an execution node",
       );
-  await page.evaluate(materializeM2508VisiblePromptInCapturedWorkflow, {
+  await page.evaluate(materializeVisiblePromptInCapturedWorkflow, {
     ...prompt,
     "7": fixture.prompt["7"],
-  } satisfies M2508Prompt);
-  await page.evaluate(ensureM2508CapturedWorkflowAuthority);
+  } satisfies Prompt);
+  await page.evaluate(ensureCapturedWorkflowAuthority);
   await waitForHostGraphSettled(page);
   const promptId = await page.evaluate(async (prompt) => {
     const runtime = window as unknown as {
@@ -595,7 +595,7 @@ export async function planFrameSequence(page: Page, row: FrameSequenceRow) {
   ).toHaveCount(0);
   const holds = section.locator('[data-h3-nle-status="proposal-holds"]');
   await expect(holds).toHaveCount(1);
-  // IMPORTANT (B-M2522-START-01): exact-plan qualification resolves only this hold at Start.
+  // IMPORTANT: exact-plan qualification resolves only this hold at Start.
   await expect(holds).toHaveAttribute(
     "data-codes",
     "managed_execution_qualification_pending",

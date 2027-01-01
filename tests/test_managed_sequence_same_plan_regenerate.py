@@ -28,10 +28,10 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from test_m23_15_sequence_coordinator import _action, _fp, _observation, _required_response
-from test_m26_04_managed_sequence_service import _qualification
 from test_managed_generation_publication_bridge import _PublicationBridge
+from test_managed_sequence_service import _qualification
 from test_production_import import _request
+from test_sequence_coordinator import _action, _fp, _observation, _required_response
 
 from comfyui_h3_context.adapters.managed_sequence_service import (
     AuthorizeManagedSequenceRequestV1,

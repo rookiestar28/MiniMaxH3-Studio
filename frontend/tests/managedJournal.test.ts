@@ -20,7 +20,7 @@ function memoryStorage(): ManagedJournalStorage & {
   };
 }
 
-describe("M23-21 managed-run journal", () => {
+describe("managed-run journal", () => {
   it("round-trips only closed statechart transition and effect names", () => {
     const storage = memoryStorage();
     const journal = createManagedJournal({ now: () => 5 });

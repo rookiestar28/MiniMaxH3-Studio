@@ -139,7 +139,7 @@ def windows_open_read_pin(path: Path) -> int:
     # INTEGRITY: keep write/delete sharing denied through spawn/use; allowing either permits
     # concurrent replacement after hashing. Read/execute sharing remains allowed, not exclusive.
     # CRITICAL: this pin opens staged media at the store's depth as well as executables;
-    # CreateFileW refuses a plain 260-character path when long paths are off (REPLY-1757's
+    # CreateFileW refuses a plain 260-character path when long paths are off (the
     # failure family). Hand it the syscall operand; the caller keeps the ordinary spelling.
     handle = create_file(
         str(_native_io_path(path)),

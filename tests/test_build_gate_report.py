@@ -25,7 +25,7 @@ GOVERNANCE_RUNTIME_PATHS = {
         "architecture_inventory",
         "closeout_matrix",
         "cross_language_surface",
-        "m19_closeout",
+        "modularity_closeout",
         "node_surface",
         "public_surface",
         "retirement_eligibility",
@@ -124,9 +124,7 @@ class BuildGateReportTests(unittest.TestCase):
 
     def test_real_build_emits_stage_artifact_and_wheel_comparison_evidence(self) -> None:
         (ROOT / ".tmp").mkdir(exist_ok=True)
-        with tempfile.TemporaryDirectory(
-            prefix="hc04-build-report-", dir=ROOT / ".tmp"
-        ) as temporary:
+        with tempfile.TemporaryDirectory(prefix="build-report-", dir=ROOT / ".tmp") as temporary:
             root = Path(temporary)
             report_path = root / "report.json"
             report = run_build_gate(root / "artifacts", report_path=report_path)

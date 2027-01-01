@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import fixture from "../../tests/fixtures/m25_10_composition_contract_v1.json";
+import fixture from "../../tests/fixtures/composition_contract_v1.json";
 import {
   decodePublicCompositionSnapshot,
   publicCompositionFingerprint,
@@ -23,7 +23,7 @@ import {
 } from "../src/runtime/editorRuntime";
 import { runtimeContractAdmission } from "./fixtures/browserNleRuntimeFixture";
 
-describe("M25-13 leased editor runtime", () => {
+describe("leased editor runtime", () => {
   it("pins the snapshot manifest and maps a video owner to a full-source lease", async () => {
     const snapshot = decodePublicCompositionSnapshot(
       structuredClone(fixture.snapshot),

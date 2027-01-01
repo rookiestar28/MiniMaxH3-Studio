@@ -25,7 +25,7 @@ import {
 } from "../../host/audioObserver";
 import {
   beginSettledH3InteractionPhase,
-  captureM17CanonicalIdentity,
+  captureCanonicalIdentity,
   expectCandidateInteractionNetworkLocal,
   monitorCandidateInitiatorNetwork,
   monitorH3Network,
@@ -170,7 +170,7 @@ test("embedded VIDEO follower preserves supplied-host workflow identity and clos
   await waitForH3Registration(page);
   await assertCandidateBundleInjection(page, context, injectionBefore);
   await beginSettledH3InteractionPhase(page, network, candidateNetwork);
-  const before = await captureM17CanonicalIdentity(page);
+  const before = await captureCanonicalIdentity(page);
   const pageCount = context.pages().length;
   const queueBefore = await supportedHostQueueCounts(page);
   await page.evaluate(
@@ -485,7 +485,7 @@ test("embedded VIDEO follower preserves supplied-host workflow identity and clos
           runtime.__embeddedAudioHostProbe.openWorkflowCount,
       };
     });
-    const after = await captureM17CanonicalIdentity(page);
+    const after = await captureCanonicalIdentity(page);
     const surroundings = diffGraphSurroundings({
       beforeValue: JSON.parse(before.graph),
       afterValue: JSON.parse(after.graph),

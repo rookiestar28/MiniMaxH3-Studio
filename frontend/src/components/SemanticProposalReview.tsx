@@ -16,7 +16,7 @@ export type SemanticProposalReviewRequest = {
 /**
  * Whether the clarification form still has something unanswered, and therefore may not be submitted.
  *
- * GUARD (B-M2545-08): the clarifications are the authority, never the `resolutions` array on its
+ * GUARD: the clarifications are the authority, never the `resolutions` array on its
  * own. `resolutions.some((value) => value.length === 0)` is vacuously false for an empty array, so
  * a form with nothing filled in offered an enabled Submit -- which is what an uninitialized form
  * looked like for the one commit it was interactive. The component no longer produces a short
@@ -63,7 +63,7 @@ export function SemanticProposalReview({
   /**
    * What the user has typed, and which clarification set they typed it for.
    *
-   * GUARD (B-M2545-08): the form's initial value is DERIVED here, in render, and never written by
+   * GUARD: the form's initial value is DERIVED here, in render, and never written by
    * an effect. It used to be `useState<string[]>([])` plus a passive `useEffect` that filled one
    * empty string per clarification, and that arrangement lost the user's first input twice over.
    * A passive effect runs after the commit, so the form was interactive for one commit while the

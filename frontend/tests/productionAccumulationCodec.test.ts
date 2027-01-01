@@ -35,7 +35,7 @@ function accumulatedWire(overrides: Record<string, unknown> = {}) {
   };
 }
 
-describe("M25-38 accumulated Production project codec", () => {
+describe("accumulated Production project codec", () => {
   it("decodes strict empty and nonempty envelopes with verified project CAS", () => {
     const nonempty = decodeProductionAccumulatedProject(accumulatedWire());
     expect(nonempty.workspace?.segments).toHaveLength(1);

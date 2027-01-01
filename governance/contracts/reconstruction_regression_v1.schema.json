@@ -22,7 +22,7 @@
   ],
   "properties": {
     "schema": {"const": "h3-context-reconstruction-regression/1"},
-    "item": {"const": "M16-02"},
+    "item": {"const": "reconstruction-regression"},
     "version": {"const": "1.0.0"},
     "updated_at": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"},
     "qualification_status": {"const": "MANUAL_ONLY_SCOPED"},

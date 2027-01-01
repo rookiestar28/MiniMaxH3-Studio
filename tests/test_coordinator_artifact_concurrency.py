@@ -5,7 +5,7 @@ from pathlib import Path
 from threading import Event, Thread
 
 import pytest
-import test_m23_15_sequence_coordinator as fixture
+import test_sequence_coordinator as fixture
 from test_managed_generation_publication_bridge import _PublicationBridge
 
 from comfyui_h3_context.adapters.comfyui_production_workspace import PRODUCTION_ACTION_SCHEMA

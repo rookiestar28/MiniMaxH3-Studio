@@ -16,12 +16,12 @@ from typing import Any
 
 import pytest
 from test_degraded_continuation_join import _segment_id
-from test_m26_03_planning_service import action, environment, selectors
-from test_m26_04_managed_sequence_service import _fp
+from test_managed_sequence_service import _fp
+from test_planning_service import action, environment, selectors
 from test_production_import import (
-    _m26_assemble_action,
-    _m26_store_backed_low_level_executor,
-    _M26OriginalSource,
+    _assemble_action,
+    _assembly_store_backed_low_level_executor,
+    _AssemblyOriginalSource,
 )
 from test_selection_during_managed_sequence import _ManagedRun
 
@@ -110,13 +110,13 @@ def _end_the_first_assembly(
             raise M26ProductionAssemblyError("synthetic_execution_failure")
         return execute_m26_production_assembly(
             **kwargs,
-            low_level_executor=_m26_store_backed_low_level_executor,
-            source_factory=_M26OriginalSource,
+            low_level_executor=_assembly_store_backed_low_level_executor,
+            source_factory=_AssemblyOriginalSource,
         )
 
     monkeypatch.setattr(production_workspace_module, "execute_m26_production_assembly", execute)
     monkeypatch.setattr(_PREVIEW_ROUTE, lambda: True)
-    run.production.dispatch(_m26_assemble_action(run.read(), "second.first.assemble"))
+    run.production.dispatch(_assemble_action(run.read(), "second.first.assemble"))
     callbacks.pop()()
 
 

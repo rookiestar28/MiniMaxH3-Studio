@@ -12,7 +12,7 @@ from test_full_reference_frame_ownership import (
     _proposal,
     _service_import,
 )
-from test_m26_08_reference_bearing_planning import MULTI, SINGLE, materialized, rows_at, source
+from test_reference_bearing_planning import MULTI, SINGLE, materialized, rows_at, source
 
 from comfyui_h3_context.core.contracts import TaskMode
 from comfyui_h3_context.core.production_duration import SegmentationPolicyV1

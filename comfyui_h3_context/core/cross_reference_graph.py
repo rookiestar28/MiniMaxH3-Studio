@@ -843,7 +843,7 @@ def execute_cross_reference_graph(
     clock: Callable[[], float] | None = None,
     memory_meter: Callable[[], int] | None = None,
 ) -> CrossReferenceGraph:
-    """Run one explicitly selected cross-reference adapter through M5-01 guards."""
+    """Run one explicitly selected cross-reference adapter through guards."""
 
     if not isinstance(adapter, CrossReferenceAdapter):
         raise CrossReferenceError("adapter must implement CrossReferenceAdapter")

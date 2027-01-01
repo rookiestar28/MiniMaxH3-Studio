@@ -489,9 +489,9 @@ describe("NLE monitor replacement publication", () => {
   });
 });
 
-// B-M2561-04: an accepted edit, a selection included, rebinds the monitor to the new revision.
+// an accepted edit, a selection included, rebinds the monitor to the new revision.
 // The transport keeps its position and its controls; what they send is held for the new owner.
-describe("NLE monitor rebind keeps the transport (B-M2561-04)", () => {
+describe("NLE monitor rebind keeps the transport", () => {
   function moved(durationFrames: number) {
     return {
       snapshot: { output: { durationFrames } },
@@ -545,7 +545,7 @@ describe("NLE monitor rebind keeps the transport (B-M2561-04)", () => {
     expect(ctx.session.seek).not.toHaveBeenCalled();
   });
 
-  it("B-M2564-04: publishes a seek held by a rebind that began before any frame was presented", async () => {
+  it("publishes a seek held by a rebind that began before any frame was presented", async () => {
     // A selection accepted while the first owner is still opening starts a rebind with no kept
     // position. A ruler press then is held for the new owner; the transport must report it at
     // once, or the monitor settles the press while its frame is still unknown and the timeline
@@ -609,7 +609,7 @@ describe("NLE monitor rebind keeps the transport (B-M2561-04)", () => {
     expect(ctx.session.play).toHaveBeenCalledOnce();
   });
 
-  it("B-M2564-09: makes a frame step during the rebind a held seek from the kept frame", async () => {
+  it("makes a frame step during the rebind a held seek from the kept frame", async () => {
     // The session's step pauses first. Pausing the owner a rebind is still opening is refused,
     // and the session latched source_unavailable: a `.` straight after a selection broke the
     // monitor. A step is a position change like a ruler press, so it is held the same way.
@@ -631,7 +631,7 @@ describe("NLE monitor rebind keeps the transport (B-M2561-04)", () => {
     expect(ctx.monitor.status().frame).toBe(9);
   });
 
-  it("B-M2564-09: keeps a step during the rebind inside the new duration", async () => {
+  it("keeps a step during the rebind inside the new duration", async () => {
     const ctx = subject();
     ctx.publish(undefined, 20);
     const replacement = ctx.monitor.replace(moved(6));
@@ -646,7 +646,7 @@ describe("NLE monitor rebind keeps the transport (B-M2561-04)", () => {
     expect(ctx.session.seek).not.toHaveBeenCalled();
   });
 
-  it("B-M2564-09: ignores a step during the first opening and passes one on once ready", async () => {
+  it("ignores a step during the first opening and passes one on once ready", async () => {
     // During the first opening the transport is unavailable and there is no position to step
     // from, as for Play; stepping the opening owner would latch source_unavailable.
     const ctx = subject();
@@ -674,7 +674,7 @@ describe("NLE monitor rebind keeps the transport (B-M2561-04)", () => {
 
 // the kept frame is both the logical position and the new owner's first presentation.
 // A bootstrap frame-zero publication would make the canvas contradict the cursor during rebind.
-describe("NLE monitor rebind publishes what the new owner presents (B-M2564-12)", () => {
+describe("NLE monitor rebind publishes what the new owner presents", () => {
   it("notifies when the kept frame is presented and reports each presented frame", async () => {
     const ctx = subject();
     ctx.publish(undefined, 10);

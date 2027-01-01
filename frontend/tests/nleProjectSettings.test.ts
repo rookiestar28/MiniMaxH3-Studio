@@ -1,4 +1,4 @@
-//  (rows #26 and #28): the monitor header and the inspector's Project settings read the
+// (rows #26 and #28): the monitor header and the inspector's Project settings read the
 // accepted output profile through one reader. Every fact comes from the output; an absent or
 // malformed one is omitted, never defaulted, and no codec token reaches a reader.
 
@@ -16,7 +16,7 @@ import { SMOKE_SHAPE, snapshotFixture } from "./support/nleWorkspaceFixture";
 const LOCALES: readonly Locale[] = ["en", "zh-TW", "zh-CN"];
 const MACHINE_TOKEN = /\b[a-z][a-z0-9]*_[a-z0-9_]+\b/u;
 
-describe("M25-64 output facts", () => {
+describe("output facts", () => {
   const output = snapshotFixture(SMOKE_SHAPE).output;
 
   it("reads the decoded output profile for the header and every setting", () => {

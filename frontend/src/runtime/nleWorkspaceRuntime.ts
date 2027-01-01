@@ -1,4 +1,4 @@
-//  monitor runtime adapter.
+// monitor runtime adapter.
 //
 // The expanded workspace owns one composition monitor. It is assembled here from the accepted
 // runtime pieces only: the leased runtime and its capability disposition, the
@@ -84,15 +84,15 @@ function boundSceneResolver(
 export type NleMonitorStatus = Readonly<{
   composition: VisualCompositionStatus;
   audio: EmbeddedAudioFollowerStatus | null;
-  /** The transport's position: during a rebind, the kept frame (B-M2561-04). */
+  /** The transport's position: during a rebind, the kept frame. */
   frame: number | null;
   /**
-   * B-M2564-12: the frame the canvas shows, or `null` while it shows none. It differs from
+   * the frame the canvas shows, or `null` while it shows none. It differs from
    * `frame` while a rebind's new owner shows frame 0 before it is sought back to the kept frame.
    */
   presentedFrame: number | null;
   /**
-   * B-M2561-04: the monitor is moving to an accepted revision's binding. The transport stays
+   * the monitor is moving to an accepted revision's binding. The transport stays
    * usable: seeks and Play are held for the new owner, and `frame` is the kept position.
    */
   rebinding?: boolean;
@@ -167,7 +167,7 @@ export function createNleMonitor(
       ? {}
       : { onPresentationMeasurement: hooks.onPresentationMeasurement }),
   });
-  // IMPORTANT (B-M2561-04): the position the transport keeps across a rebind, until the new
+  // IMPORTANT: the position the transport keeps across a rebind, until the new
   // owner has been sought there (or the user moves it). A rebind opens the new owner at frame 0;
   // publishing that presentation sent the playhead back to 0 on every accepted edit.
   let restoring: number | null = null;
@@ -198,14 +198,14 @@ export function createNleMonitor(
   // A Play pressed while a rebind is in flight, applied once the new owner is ready.
   let pendingPlay = false;
   let transportIntent = 0;
-  // IMPORTANT (B-M2522-SEEK-01): a seek can be acquiring native media (a video proxy lease
+  // IMPORTANT: a seek can be acquiring native media (a video proxy lease
   // create/open) when the next intent arrives. Superseding it aborts that browser request, but
   // the lease route keeps its no-queue claim until the abandoned native work has stopped, so the
   // newer acquisition is refused `busy` (429) and the monitor latches "source unavailable". Keep
   // one seek in flight, as for opening: later seeks retain only the newest frame, and pause and
   // replacement wait until it settles. A seek retained behind that seek settles only when its
   // frame has been sought or dropped: the slider steps from the requested frame until the seek
-  // call settles ( B3-D10), so settling early loses every quick key press after the first.
+  // call settles (B3-D10), so settling early loses every quick key press after the first.
   let seekWaiters: Array<() => void> = [];
   const releaseSeekWaiters = (waiters = seekWaiters) => {
     if (waiters === seekWaiters) seekWaiters = [];
@@ -302,7 +302,7 @@ export function createNleMonitor(
     const next = compute();
     // A single transition reaches all three subscriptions. Preserve snapshot identity
     // when their projections agree or React commits the same monitor state repeatedly.
-    // IMPORTANT (B-M2564-12): the presented frame is compared apart from `frame`. When a rebind's
+    // IMPORTANT: the presented frame is compared apart from `frame`. When a rebind's
     // new owner is sought back to the kept frame, that presentation changes nothing else here,
     // and it is what tells the monitor its picture -- and the layer geometry the transform
     // overlay reads when it renders -- is the kept frame's. Comparing `frame` alone published
@@ -327,10 +327,10 @@ export function createNleMonitor(
     // the latest frame until the newest binding settles, as with deferred Pause.
     if (replacing || opening !== null) {
       pendingSeek = frame;
-      // B-M2561-04: during a rebind the held seek is the position the transport keeps. The
+      // during a rebind the held seek is the position the transport keeps. The
       // call settles at once (the monitor clears the user's request), so the published
       // frame must already be the held one or the ruler jumps back to the kept frame.
-      // IMPORTANT (B-M2564-04): also when the rebind began before any frame was presented
+      // IMPORTANT: also when the rebind began before any frame was presented
       // (a selection accepted during the first opening), where there is no kept frame yet.
       // Requiring one left the frame null while the press settled: the timeline cleared its
       // requested frame and rendered its tools from no playhead, and Split stayed disabled.
@@ -379,7 +379,7 @@ export function createNleMonitor(
         await session.pause();
       },
       seek,
-      // IMPORTANT (B-M2564-09): a frame step during a rebind is a held seek from the position
+      // IMPORTANT: a frame step during a rebind is a held seek from the position
       // the transport shows (the held seek, else the kept frame), like a ruler press. The
       // session's own step pauses first, and pausing an owner that is still opening is refused
       // and latches source_unavailable: a `.` straight after a selection broke the monitor.
@@ -399,7 +399,7 @@ export function createNleMonitor(
       },
       play: async () => {
         if (disposed) return;
-        // B-M2561-04: a Play during a rebind is held for the new owner, like a seek. During the
+        // a Play during a rebind is held for the new owner, like a seek. During the
         // first opening the transport is unavailable and there is nothing to hold it for.
         if (replacing) {
           transportIntent++;

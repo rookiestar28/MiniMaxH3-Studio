@@ -11,7 +11,7 @@ from pathlib import Path
 from types import ModuleType
 
 import pytest
-from test_m25_29_production_authoring_import import _qualified_test_adapter
+from test_production_authoring_import import _qualified_test_adapter
 from test_retained_asset_source import OWNER, ready_claim
 
 from comfyui_h3_context.adapters.retained_asset_source import (

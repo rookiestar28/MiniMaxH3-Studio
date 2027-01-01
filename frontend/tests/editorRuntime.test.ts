@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import fixture from "../../tests/fixtures/m25_10_composition_contract_v1.json";
+import fixture from "../../tests/fixtures/composition_contract_v1.json";
 import {
   RESOLVED_SCENE_SCHEMA,
   decodePublicCompositionSnapshot,
@@ -368,7 +368,7 @@ function privateKeys(value: unknown): string[] {
   ]);
 }
 
-describe("M25-12 media capability profile", () => {
+describe("media capability profile", () => {
   it("pins the exact accepted profile and requires encoded-corpus qualification", () => {
     expect(RUNTIME_PROFILE_FINGERPRINT).toBe(
       "sha256:f0a226902d89e48113905b43c09fd99c63b2307f8d39ae740330431e091861ff",
@@ -557,7 +557,7 @@ describe("M25-12 media capability profile", () => {
   });
 });
 
-describe("M25-12 public runtime asset manifest", () => {
+describe("public runtime asset manifest", () => {
   it("derives a frozen, fingerprint-bound and private-free manifest", () => {
     const value = snapshot();
     const manifest = buildPublicAssetManifest(value);
@@ -602,7 +602,7 @@ describe("M25-12 public runtime asset manifest", () => {
   });
 });
 
-describe("M25-12 editor runtime lifecycle", () => {
+describe("editor runtime lifecycle", () => {
   it.each([true, false])(
     "drives the intrinsic media element through %s frame observation and owns teardown",
     async (useRvfc) => {

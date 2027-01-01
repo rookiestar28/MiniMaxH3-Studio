@@ -394,7 +394,7 @@ def main(argv: list[str] | None = None) -> int:
         print(_canonical(expected).decode("utf-8"), end="")
     except OSError as exc:
         # CRITICAL: an OSError carries the absolute path it failed on. Formatting it here would
-        # write a private path into Full Gate evidence, which AGENTS.md section 3 forbids; name
+        # write a private path into Full Gate evidence, which the project policy forbids; name
         # the kind of failure instead.
         print(f"BUILD PROVENANCE: FAIL: provenance record is unreadable ({type(exc).__name__})")
         return 1

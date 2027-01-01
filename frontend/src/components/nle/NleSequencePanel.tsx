@@ -1,4 +1,4 @@
-//  sequence pane: the M26 whole-video planning flow (prepare → admit → propose →
+// sequence pane: the whole-video planning flow (prepare → admit → propose →
 // approve/import), the readiness gate, the managed serial start with the B1
 // leave/return controls, and the assembly actions. Every button is one explicit
 // accepted action; mount, remount and polling never plan, qualify, queue or assemble.

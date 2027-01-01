@@ -224,7 +224,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe("M26-105 managed run follow after a host reconnect", () => {
+describe("managed run follow after a host reconnect", () => {
   it("T1 delivers a prompt that finished in the gap once, through the ordinary close", async () => {
     const h = harness(
       [

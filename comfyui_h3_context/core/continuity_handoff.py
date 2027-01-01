@@ -59,7 +59,7 @@ QUALIFIED_DECODER_VERSION = "16.1.0"
 #
 # GUARD: the two PLAN fingerprints below are a function of this tree (the job and plan wire,
 # including `fingerprint_domain` and the duration model) and of the fixed video bytes in
-# `scripts/_supported_host_smoke.py`, whose sha256 and length enter the plan through the
+# `scripts/supported_host_smoke.py`, whose sha256 and length enter the plan through the
 # reusable receipt.  They are re-derived, never copied: when either input changes, rebuild the plan
 # with the smoke's `_workspace_setup` (`tests/test_continuity_plan_pin_drift.py` does exactly that),
 # in two PyAV builds, and enter the value only when both agree.  Violating this makes the

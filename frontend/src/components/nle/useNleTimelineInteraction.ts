@@ -114,7 +114,7 @@ export function useNleTimelineInteraction({
 
   // A zoom/scroll/viewport change invalidates any draft: its pixel mapping is gone.
   useEffect(() => {
-    // IMPORTANT ( B3-D56): same rule as the effect below -- do not enqueue an updater that
+    // IMPORTANT (B3-D56): same rule as the effect below -- do not enqueue an updater that
     // cannot change the state. `mapping_changed` returns the current state untouched unless a
     // draft is live, but enqueuing it still schedules a render React then bails out of, and that
     // bailed-out pass is a real commit against the per-edit commit ceiling: it was measured at
@@ -159,7 +159,7 @@ export function useNleTimelineInteraction({
     if (active === null || active === document.body || !active.isConnected)
       scrollRef.current?.focus();
   }, [draftOwnerMounted]);
-  // IMPORTANT: bin inserts and click-only moves are not owned by a clip element (B-M2561-08);
+  // IMPORTANT: bin inserts and click-only moves are not owned by a clip element;
   // `draftOwnerPresent` holds that rule so a virtualized origin never cancels them.
   useEffect(() => {
     const cancelUncommitted = () => {

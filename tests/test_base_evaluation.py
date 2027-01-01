@@ -1,4 +1,4 @@
-"""M5-06 offline Base-mode evaluation and fixed-H3 comparison tests."""
+"""offline Base-mode evaluation and fixed-H3 comparison tests."""
 
 from __future__ import annotations
 
@@ -102,7 +102,7 @@ def case(
 class BaseEvaluationTests(unittest.TestCase):
     def test_versioned_fixture_and_schema_are_explicit(self) -> None:
         fixture = json.loads(
-            (ROOT / "tests" / "fixtures" / "m5_base_evaluation_corpus.json").read_text(
+            (ROOT / "tests" / "fixtures" / "base_evaluation_corpus.json").read_text(
                 encoding="utf-8"
             )
         )

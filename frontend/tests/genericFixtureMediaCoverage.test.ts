@@ -1,4 +1,4 @@
-// D45-01 (plan section 11.2), registered as B-M2545-23. The generic `/nle-media/<member>` table
+// D45-01 (plan section 11.2), registered as. The generic `/nle-media/<member>` table
 // and the workspace fixture are written in different files by different hands, and nothing tied
 // them together: the fixture had placed an `img-still` clip on an overlay track since `57ea7cf`,
 // and once `7ba938f` made every named asset a real request, the table's missing `image` member

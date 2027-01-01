@@ -33,13 +33,11 @@ export default defineConfig({
     // an unrelated shell cannot silently change the qualification venue.
     headless: process.env.H3_CONTEXT_HOST_HEADED !== "1",
     viewport: { width: 1280, height: 900 },
-    // 's explicitly enabled read-only composition must intercept the provider projection
+    // the explicitly enabled read-only composition must intercept the provider projection
     // before it reaches an older installed backend. Service-worker owned requests bypass
     // Playwright routing unless this one bounded lane blocks them.
     serviceWorkers:
-      process.env.H3_CONTEXT_M22_16_READ_ONLY_COMPOSITION === "1"
-        ? "block"
-        : "allow",
+      process.env.H3_CONTEXT_READ_ONLY_COMPOSITION === "1" ? "block" : "allow",
     trace: "off",
     screenshot: "off",
     video: "off",

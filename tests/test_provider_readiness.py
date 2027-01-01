@@ -276,7 +276,7 @@ class ProviderReadinessProbeTests(unittest.TestCase):
         )
 
     def test_an_openai_shaped_listing_past_the_ceiling_also_answers(self) -> None:
-        # . The Ollama case above has a twin here deliberately. This is the family the item
+        # The Ollama case above has a twin here deliberately. This is the family the item
         # was written for -- a hosted catalogue is what overflowed the old ceiling -- so it is the
         # likelier target of a future "harden resolve_live_identity" change, and a trap that
         # misses the likely target is not a trap. An oversized listing is an answer either way.
@@ -376,7 +376,7 @@ class ProviderReadinessProbeTests(unittest.TestCase):
         self.assertIsNone(observation.identity)
 
 
-# --- : a qualified profile has to prove it, and proving it costs exactly two requests ----
+# ---: a qualified profile has to prove it, and proving it costs exactly two requests ----
 
 QUALIFIED_LICENSE = "Fixture licence notice, present only so that it can be hashed away."
 QUALIFIED_LICENSE_SHA = "sha256:" + sha256(QUALIFIED_LICENSE.encode("utf-8")).hexdigest()
@@ -397,7 +397,7 @@ QUALIFIED_EVIDENCE = build_qualification_evidence(
     license_text_sha256=QUALIFIED_LICENSE_SHA,
     adapter_version="1.0.0",
     parser_version="h3.prompt_model.draft_json.v1",
-    evidence_basis_id="M22-13.fixture.1",
+    evidence_basis_id="census.fixture.1",
 )
 
 

@@ -110,7 +110,7 @@ def _m26_store(root: Path) -> PrivateAVReconstructionStore:
 def authorized_m26_assembly_runtime(
     artifact_store: PrivateSegmentArtifactStore,
 ) -> M26ProductionAssemblyRuntime | None:
-    """One M26 runtime on the active binding; the single-writer store is kept per scratch root."""
+    """One runtime on the active binding; the single-writer store is kept per scratch root."""
 
     if type(artifact_store) is not PrivateSegmentArtifactStore:
         raise TypeError("artifact_store authority is invalid")

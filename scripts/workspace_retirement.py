@@ -684,7 +684,7 @@ def apply_entry(context: Context, entry_id: str) -> dict[str, Any]:
     resumable = {"admitted", "quarantined", "verified", "deregistered"}
     resuming = prior_state in resumable and os.path.lexists(_io_path(quarantine))
     if resuming:
-        # GUARD ( R1 finding 1): an interrupted entry resumes only from its own receipt, only
+        # GUARD (R1 finding 1): an interrupted entry resumes only from its own receipt, only
         # when the quarantined tree is still the admitted directory, and -- unless the receipt
         # already says "verified" -- only after the quarantined content is compared with the
         # manifest again.  Resuming straight from "quarantined" once deleted a file that arrived

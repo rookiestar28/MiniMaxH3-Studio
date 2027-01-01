@@ -1,4 +1,4 @@
-/*  expanded workspace. Rendered inside the owned overlay root (which carries `h3c`), so
+/* expanded workspace. Rendered inside the owned overlay root (which carries `h3c`), so
    every colour, spacing and type value is an existing design token from tokens.css; this file
    adds only layout. It ships inline inside the overlay and never enters the sidebar budget. */
 .h3-nle-backdrop {
@@ -15,7 +15,7 @@
   --h3-nle-waveform: var(--h3-tone-ok);
   --h3-nle-text-clip: var(--h3-tone-info);
   --h3-nle-label-backing: color-mix(in srgb, var(--h3-well) 80%, transparent);
-  /*  control targets (nleReferenceUiContract `controlTargetPx`): 30 px under a fine
+  /* control targets (nleReferenceUiContract `controlTargetPx`): 30 px under a fine
      pointer, 44 px under a coarse one; never below 24 px anywhere in the editor. */
   --h3-nle-target: 30px;
   --h3-nle-ruler-height: 26px;
@@ -35,7 +35,7 @@
 .h3-nle-dialog {
   position: relative;
   display: grid;
-  /* IMPORTANT ( B-M2545-09): the column is stated, not left implicit. An implicit `auto`
+  /* IMPORTANT: the column is stated, not left implicit. An implicit `auto`
      track takes the widest row's min-content as its floor, so the chrome bar -- one nowrap flex
      row -- sized the whole dialog to its own content below the scroll floor and pushed the Close
      button outside the workspace. Bounded at `minmax(0, 1fr)` the bar is squeezed to the dialog
@@ -215,7 +215,7 @@
   gap: 12px;
   min-height: 40px;
   padding: 0 5px 0 16px;
-  /* B-M2563-12: as in the canvas, the bar sits on the page colour with no rule under it; the
+  /* as in the canvas, the bar sits on the page colour with no rule under it; the
      areas below are the panels. */
   background: var(--h3-canvas);
 }
@@ -315,7 +315,7 @@
   border-radius: var(--h3-radius-panel);
   box-shadow: var(--h3-overlay-shadow, 0 18px 48px rgba(0, 0, 0, 0.55));
 }
-/*  reference shell (master plan sections 2.1 and 5.1). The stage is the only scroll
+/* reference shell (master plan sections 2.1 and 5.1). The stage is the only scroll
    container; the shell below it never shrinks past the scroll floor (688 x 404). */
 .h3-nle-stage {
   min-width: 0;
@@ -343,7 +343,7 @@
   min-height: 0;
   overflow: hidden;
   background: var(--h3-panel-1);
-  /*  (A64-6): the canvas draws each region as a rounded panel on the page colour. */
+  /* (A64-6): the canvas draws each region as a rounded panel on the page colour. */
   border-radius: 6px;
 }
 .h3-nle-area[data-h3-nle-area="bin"] {
@@ -380,7 +380,7 @@
   grid-column: 1 / -1;
   grid-row: 2;
 }
-/* IMPORTANT: the separator is the 44 px target ( floor) centred on the 4 px gutter, so it
+/* IMPORTANT: the separator is the 44 px target (floor) centred on the 4 px gutter, so it
    overlaps each neighbour by 20 px. It is transparent there and draws only the 4 px line; do not
    shrink it to the gutter, which the target-size measurement would reject. */
 .h3-nle-dialog .h3-nle-splitter {
@@ -404,7 +404,7 @@
 }
 .h3-nle-splitter::after {
   position: absolute;
-  /*  (A64-6): at rest the 4 px gutter shows the page colour between the panels, as the
+  /* (A64-6): at rest the 4 px gutter shows the page colour between the panels, as the
      canvas draws it; the line appears on hover, focus and drag below. */
   background: transparent;
   content: "";
@@ -484,7 +484,7 @@
 /* the media pane is the bin (toolbar, count line, cards) over the bin-foot notice slot.
    It is a size container so the toolbar can fold below 240 px (R7: four 30 px icons and three
    gaps are 132 px, and the search field takes its own row). */
-/* IMPORTANT (B-M2564-02): 8 px more on the right, beside the bin/monitor splitter's 20 px overlap.
+/* IMPORTANT: 8 px more on the right, beside the bin/monitor splitter's 20 px overlap.
    Without it the view toggle kept 17 of its 30 px and a right-hand card's "+" 17 of its 24 px
    clear of the separator. The left, at the dialog edge, keeps the 8 px the R7 toolbar arithmetic at
    the 160 px bin minimum needs (160 - 8 - 16 = 136 >= 132). */
@@ -532,7 +532,7 @@
   outline: 2px solid var(--h3-page-outline-production);
   outline-offset: 1px;
 }
-/* IMPORTANT (B-M2563-03): four classes and an element. `.h3c :is(input:not([type="checkbox"])
+/* IMPORTANT: four classes and an element. `.h3c :is(input:not([type="checkbox"])
    :not([type="radio"]), textarea)` in tokens.css scores (0,3,1) and draws its own frame and well,
    which put a second border inside this field. The input is the whole target, so it stretches to
    the field's height. */
@@ -554,7 +554,7 @@
   width: 14px;
   height: 14px;
 }
-/* IMPORTANT (B-M2563-03): the bin's chrome-less buttons (tabs, icon buttons, the card, "+" and
+/* IMPORTANT: the bin's chrome-less buttons (tabs, icon buttons, the card, "+" and
    "…"), the top bar's Close and the resize grip carry `data-h3-plain`. `.h3c :is(button, select)
    :not([data-h3-plain])` in tokens.css scores (0,2,1) and paints a frame, a lift shadow and a
    control face on every button in the sidebar tree, which this editor sits in; two-class rules
@@ -634,7 +634,7 @@
   min-height: 0;
   overflow: auto;
 }
-/* IMPORTANT (, R7): `grid-auto-rows` is `CARD_ROW_HEIGHT` in NleMediaBin.tsx and the column
+/* IMPORTANT (R7): `grid-auto-rows` is `CARD_ROW_HEIGHT` in NleMediaBin.tsx and the column
    gap is its `CARD_GAP`. The virtualizer's spacers assume exactly this row height; change both
    together or scrolled cards drift from their spacers. */
 .h3-nle-media-grid {
@@ -715,10 +715,10 @@
   color: var(--h3-text-dim);
   font-size: 0.6875rem;
 }
-/* A source the editor cannot use (, D17a): the card's own look with nothing to press. No hover
+/* A source the editor cannot use (D17a): the card's own look with nothing to press. No hover
    ring and no add control; focus shows the card's ring through the shared rule above. The list is not
    virtualized, so its rows may grow: the sentence wraps instead of being cut at one line. The art and
-   the name take the colour the toolbar already uses for an unavailable control (B-M2564-07); the
+   the name take the colour the toolbar already uses for an unavailable control; the
    sentence keeps the dim text colour so it stays readable. */
 .h3-nle-media-unusable-heading {
   margin: 8px 0 4px;
@@ -872,7 +872,7 @@
   min-height: 0;
   overflow: auto;
 }
-/*  (rows #25-#27, R7): a 36 px header, the picture area, and one transport row. R7's height
+/* (rows #25-#27, R7): a 36 px header, the picture area, and one transport row. R7's height
    budget at the 480 px overlay minimum: 36 + 46 leaves the picture area at least 183 px. There is
    still no seek row; gave seek authority to the timeline ruler. */
 .h3-nle-monitor {
@@ -890,7 +890,7 @@
 .h3-nle-monitor:fullscreen {
   background: var(--h3-surface-1);
 }
-/*  (row #26): "Preview" and the output's `W × H · N fps`, muted, on one line. */
+/* (row #26): "Preview" and the output's `W × H · N fps`, muted, on one line. */
 .h3-nle-monitor-header {
   display: flex;
   align-items: center;
@@ -927,7 +927,7 @@
   justify-content: center;
   min-width: 0;
   min-height: 0;
-  /* IMPORTANT (B-M2564-02): the canvas's 8 px. The side splitters overlap the monitor by 20 px
+  /* IMPORTANT: the canvas's 8 px. The side splitters overlap the monitor by 20 px
 , so the picture's outer 12 px on each side lie under a separator. A wider margin
      cannot clear them: 22 px would cost a width-limited picture 28 px and break AC45-01's 700 px
      at the reference layout. The transform handles move instead (`handleInsets`). */
@@ -949,7 +949,7 @@
   position: absolute;
   z-index: 1;
   box-sizing: border-box;
-  /*  (A64-6): the canvas draws the transform box and its handles in the selection colour,
+  /* (A64-6): the canvas draws the transform box and its handles in the selection colour,
      the same as the timeline's selected clip. */
   border: 1px solid var(--h3-nle-selection);
   transform-origin: center;
@@ -1020,7 +1020,7 @@
 .h3-nle-transform-move::after {
   display: none;
 }
-/* IMPORTANT ( D-3): the 44 px handles are centred on the layer's edges and corners and the
+/* IMPORTANT (D-3): the 44 px handles are centred on the layer's edges and corners and the
    rotate handle stands above the top edge, so only 22 px of each handle lies inside the layer and
    the body inset by 22 px remains the move target. Handles laid inside the edges (`left: 0`,
    `top: 0`, rotate at `top: 44px`) cover a layer narrower than about 172 CSS px completely, and
@@ -1065,7 +1065,7 @@
   top: calc(50% - 22px);
   cursor: ew-resize;
 }
-/* IMPORTANT (B-M2564-02): a handle whose layer edge meets the picture area's left or right side
+/* IMPORTANT: a handle whose layer edge meets the picture area's left or right side
    is drawn a half-handle inside (`handleInsets` in nleTransformGesture.ts sets the attribute).
    Centred on the edge there, it lay partly under a side splitter's 20 px overlap and half outside
    the clipped picture, with its centre often under the splitter. The scale gesture keeps the
@@ -1091,7 +1091,7 @@
   cursor: grab;
 }
 .h3-nle-transform-rotate::before {
-  /* B-M2564-02: the 1 px stalk is drawing, not target; it ran through the north handle's centre. */
+  /* the 1 px stalk is drawing, not target; it ran through the north handle's centre. */
   pointer-events: none;
   content: "";
   position: absolute;
@@ -1125,10 +1125,10 @@
   background: var(--h3-well);
   border-radius: var(--h3-radius-control, 0.25rem);
 }
-/*  (row #27): the empty-timeline and preview-unavailable overlays. Centred and sized to
+/* (row #27): the empty-timeline and preview-unavailable overlays. Centred and sized to
    their content, never in the flow, so they cannot change the area the picture is measured from.
 
-   IMPORTANT (A64-1, after B-M2563-09): only the overlay's own action takes pointer events. The
+   IMPORTANT (A64-1): only the overlay's own action takes pointer events. The
    card is the size of its text, not of the picture, so a box check against a transform handle
    means something, and a handle or move target beneath it still receives the pointer. */
 .h3-nle-picture-overlay {
@@ -1210,7 +1210,7 @@
   max-width: 100%;
   transform: none;
 }
-/*  (row #25, R7): one row, never wrapped -- the timecode on the left, the step and play
+/* (row #25, R7): one row, never wrapped -- the timecode on the left, the step and play
    group centred, the view group on the right. The side columns are `1fr` with their automatic
    minimum, so they split the space evenly (the play group centred, as in the canvas) until the
    timecode needs more than half of what is left, and then the timecode keeps its width and the
@@ -1221,12 +1221,12 @@
    6 px column gaps = 260 fits. The total timecode is hidden below a 360 px row and stays in the
    output's name and tooltip.
 
-   IMPORTANT ( finalization F10, kept): a wrapped row would take a second row of height out
+   IMPORTANT (finalization F10, kept): a wrapped row would take a second row of height out
    of the picture at exactly the width where the picture is smallest. Under a coarse pointer the
    44 px controls do not fit beside the current timecode below a 340 px row, so there the timecode
    leaves the row and sits over the picture's bottom-left corner as non-interactive text.
 
-   IMPORTANT (B-M2564-02): the timeline splitter overlaps the monitor's bottom 20 px and the
+   IMPORTANT: the timeline splitter overlaps the monitor's bottom 20 px and the
    inspector splitter its right 20 px. The 10 px under the 46 px row (the accepted checkpoint's
    padding) and the 16 px on the right keep at least 24 px of every control clear of them; with the
    row flush to the bottom, Play and the step buttons lost 40-44 % of their height to the
@@ -1259,7 +1259,7 @@
    two classes, and the sidebar and the planning tiles keep their 44 px bordered tiles (R2); only
    this region is overridden, as the timeline toolbar and the bin toolbar are.
 
-   IMPORTANT ( B-M2545-07): flex, not the shared grid. `repeat(auto-fill,...)` resolves to
+   IMPORTANT: flex, not the shared grid. `repeat(auto-fill,...)` resolves to
    one column when the container's width is intrinsic, and the tiles stack into a column that
    pushes the picture area over the transport. */
 .h3-nle-transport .h3-icon-group .h3-icon-row {
@@ -1370,7 +1370,7 @@
   white-space: nowrap;
   pointer-events: none;
 }
-/* IMPORTANT ( B-M2544-06): the audio state changes several times a second during playback
+/* IMPORTANT: the audio state changes several times a second during playback
    ("Following primary video", "Seeking", "Suspended"). While it was a text row under the canvas a
    wrapping line grew and shrank with it and the picture jumped 25 px on every frame. moved
    it into the chrome bar, where the same rule holds for the same reason: one line, clipped, with
@@ -1404,7 +1404,7 @@
   --h3-nle-roll-target: 24px;
   position: relative;
   display: grid;
-  /* IMPORTANT (, R7): toolbar, then one surface (ruler + tracks + scroll bar), then the
+  /* IMPORTANT (R7): toolbar, then one surface (ruler + tracks + scroll bar), then the
      rail and the roll alternative only while they exist. The surface's floor is the ruler plus
      one 56 px row plus the 8 px scroll bar, so the timeline fits the 163 px R7 gives it at the
      480 px overlay minimum, and a collapsed track viewport can never hide its clips behind the
@@ -1416,7 +1416,7 @@
     10px + var(--h3-nle-target) + 6px + var(--h3-nle-ruler-height) + 64px +
       var(--h3-nle-corner-inset)
   );
-  /* IMPORTANT ( B-M2563-09): the dialog's resize grip is a `--h3-nle-target` square that
+  /* IMPORTANT: the dialog's resize grip is a `--h3-nle-target` square that
      paints above this section's bottom-right corner. The lanes must end above it, or a press on
      the lowest lane's right end (a marquee, a clip) resizes the editor instead. The 8 px scroll
      bar row may lie under the grip because it keeps `RESIZE_CORNER_CLEARANCE_PX`; this inset is
@@ -1434,7 +1434,7 @@
     --h3-nle-roll-target: 44px;
   }
 }
-/* B-M2563-09: the trim rail and the roll alternative are each at least the target height plus
+/* the trim rail and the roll alternative are each at least the target height plus
    padding, and keep the corner clear on their own (`RESIZE_CORNER_CLEARANCE_PX`). While either
    follows the surface it holds the lanes above the grip, so the inset would only shorten them. */
 .h3-nle-timeline:has(> .h3-nle-trim-rail, > .h3-nle-roll-alternative) {
@@ -1498,7 +1498,7 @@
 /* borderless 30 px icons (44 px under a coarse pointer) in an edit group and a view group
    on one 36 px row. The split and the separators are CSS on the slots, so the toolbar keeps the
    node budget of `nleTimelineToolbar.test.tsx`. */
-/* IMPORTANT (B-M2564-02): the 4 px above the row keep 26 of each 30 px button clear of the top
+/* IMPORTANT: the 4 px above the row keep 26 of each 30 px button clear of the top
    splitter's 20 px overlap into the timeline; flush, they kept 22. R7's timeline budget absorbs it
    (40 + 26 + 56 + 8 = 130 <= 163). */
 .h3-nle-timeline-toolbar {
@@ -1576,7 +1576,7 @@
   background: color-mix(in srgb, var(--h3-nle-accent) 16%, transparent);
   box-shadow: none;
 }
-/* IMPORTANT (B-M2564-07): the toolbar's unavailable controls stay focusable (`aria-disabled`), so
+/* IMPORTANT: the toolbar's unavailable controls stay focusable (`aria-disabled`), so
    the shared `:disabled` opacity never reaches them, and the dim text colour alone read almost as
    bright as an available control. The canvas draws them near `#4d5868`. A colour, not opacity, so
    a focused unavailable control keeps a full-strength focus ring. */
@@ -1664,7 +1664,7 @@
   padding: 0;
   background: none;
 }
-/* IMPORTANT (B-M2562-07): two classes. `.h3-nle-dialog button` (one class and an element) sets
+/* IMPORTANT: two classes. `.h3-nle-dialog button` (one class and an element) sets
    the 30 px floor and 12 px padding; with one class here the fine target rendered 30 px wide while
    the transform centred 24, so it sat 3 px right of the cut and overhung the row by 4 px. */
 .h3-nle-timeline .h3-nle-roll-cut {
@@ -1729,9 +1729,9 @@
      exactly 4..52 and the raster bounds (5..51 inside its 1 px ring) match it. */
   box-shadow: inset 0 -1px 0 var(--h3-line-subtle);
 }
-/*  (R7, D-2): fine pointer, two lines in 112 px -- 3 + name line 24 + 2 + toggle line 24 +
+/* (R7, D-2): fine pointer, two lines in 112 px -- 3 + name line 24 + 2 + toggle line 24 +
    3 = 56. The name line is the track-menu trigger, so it is 24 px tall like every other fine
-   target (R2, B-M2562-04); the plan's 18 px line was below that floor. The trigger and both
+   target (R2); the plan's 18 px line was below that floor. The trigger and both
    toggles are direct children (NleTrackHeader.tsx). */
 .h3-nle-track-header {
   position: sticky;
@@ -1809,7 +1809,7 @@
   .h3-nle-track-toggle[data-h3-nle-control="track.enabled"][aria-pressed="false"] {
   color: var(--h3-accent-ink-raised);
 }
-/* Coarse pointer (R2, B-M2562-01): today's touch-safe layout on one line in 160 px
+/* Coarse pointer (R2): today's touch-safe layout on one line in 160 px
    (COARSE_TRACK_HEADER_WIDTH_PX) -- the trigger with the kind icon and name, then two 44 px
    toggles: 4 + 56 + 4 + 44 + 4 + 44 + 4. The three targets are disjoint, so a tap on the name
    never lands on Lock. 112 px cannot hold three 44 px targets. */
@@ -1837,7 +1837,7 @@
 .h3-nle-track-row[data-kind="primary_video"] .h3-nle-track-lane {
   background: var(--h3-nle-track-band);
 }
-/*  (A62-7): the Main lane of a timeline with tracks and no clip. Presentation only; the
+/* (A62-7): the Main lane of a timeline with tracks and no clip. Presentation only; the
    grid's existing bin-insert target owns the drop. */
 .h3-nle-empty-lane {
   position: absolute;
@@ -2111,7 +2111,7 @@
 .h3-nle-context-menu [role="menuitem"] {
   min-height: var(--h3-nle-target);
 }
-/* IMPORTANT ( B-M2563-10): the bin's sort and filter menu is two radio groups. A group is
+/* IMPORTANT: the bin's sort and filter menu is two radio groups. A group is
    one grid item of the menu, so its buttons are inline boxes that wrap into rows unless the group
    is a column itself. Each group shows its heading, and the chosen option its check; an unchosen
    option keeps the mark's slot so every label starts at the same edge. The item face stays the
@@ -2155,7 +2155,7 @@
   height: 100%;
   pointer-events: none;
 }
-/* IMPORTANT (, R7): fine grips are 8 px hit areas inside the clip edges with a 6 px bar, so
+/* IMPORTANT (R7): fine grips are 8 px hit areas inside the clip edges with a 6 px bar, so
    a pointer on a neighbour always reaches the neighbour; they outrank the generic dialog button
    floor, whose min-width and padding would push them out of short clips. A coarse pointer keeps
    the 44 px touch grips (shown from 144 px, below which the rail owns trimming). */
@@ -2225,7 +2225,7 @@
     min-height: 44px;
   }
 }
-/*  (A62-6): an 8 px pointer affordance under the lanes. `transport.scroll` in More is the
+/* (A62-6): an 8 px pointer affordance under the lanes. `transport.scroll` in More is the
    accessible, full-size equivalent, so the bar is `aria-hidden`. */
 .h3-nle-scroll-bar {
   position: relative;
@@ -2245,7 +2245,7 @@
 .h3-nle-scroll-bar:hover .h3-nle-scroll-thumb {
   background: var(--h3-text-dim);
 }
-/* IMPORTANT (, A62-3): the playhead layer spans the ruler top to the lane bottom, clipped to
+/* IMPORTANT (A62-3): the playhead layer spans the ruler top to the lane bottom, clipped to
    the lane columns so it never draws over a header, above clips, the raster and the selection
    ring. The line's left edge is the boundary x; the 11 px head centres on the 2 px line. */
 .h3-nle-playhead-layer {
@@ -2284,11 +2284,11 @@
   stroke: color-mix(in srgb, var(--h3-canvas) 55%, transparent);
   stroke-width: 1;
 }
-/*  (rows #28-#31, R2, R7): the inspector as the canvas draws it -- a full-bleed 40 px bar
+/* (rows #28-#31, R2, R7): the inspector as the canvas draws it -- a full-bleed 40 px bar
    (the Project title, or the clip's text tab strip with an underline), then 16 px inset content:
    the Project settings list, or the clip header and its property sections, each a title with a
    reset icon over label, slider and value rows. */
-/* IMPORTANT (B-M2564-02): the timeline splitter overlaps the inspector's bottom 20 px. The bottom
+/* IMPORTANT: the timeline splitter overlaps the inspector's bottom 20 px. The bottom
    padding lets the last row scroll clear of it, and the scroll padding keeps a row brought into
    view by focus or `scrollIntoView` clear of it too. */
 .h3-nle-inspector-scroll {
@@ -2306,7 +2306,7 @@
   align-content: start;
   min-width: 0;
 }
-/* IMPORTANT (B-M2564-06): the bar is an h4, and tokens.css sets every `.h3c` h4 at (0,1,1), which
+/* IMPORTANT: the bar is an h4, and tokens.css sets every `.h3c` h4 at (0,1,1), which
    outranked a one-class rule: the bar rendered at 13.5 px / 640. The dialog prefix is what lets
    the canvas's 12 px / 600 win; keep it. */
 .h3-nle-dialog .h3-nle-inspector-bar {
@@ -2359,7 +2359,7 @@
   /* IMPORTANT: keep equal to the inline padding. In a narrow inspector the five tabs overflow and
      the strip scrolls; a tab scrolled into view (focus, a click on a partly hidden tab) otherwise
      lands flush with the strip's left edge, inside the splitter's 20 px overlap, where the
-     splitter takes the pointer ( A64-5). */
+     splitter takes the pointer (A64-5). */
   scroll-padding-inline: 16px;
   border-bottom: 1px solid var(--h3-line-subtle);
 }
@@ -2608,7 +2608,7 @@
 .h3-nle-value:has(input:disabled) {
   cursor: not-allowed;
 }
-/* IMPORTANT (B-M2564-06): tokens.css styles every `.h3c` input at (0,3,1). A (0,2,1) rule here
+/* IMPORTANT: tokens.css styles every `.h3c` input at (0,3,1). A (0,2,1) rule here
    lost its font, border, radius and shadow to it, so the value fields rendered in the body face
    with the strong border. The `.h3c` prefix and the type make this rule (0,4,1); keep both. The
    focus ring is the well's (`:focus-within` above), so the input draws none of its own. */
@@ -2726,7 +2726,7 @@
   align-items: center;
   color: var(--h3-text-muted);
 }
-/* B-M2564-06: the same `.h3c` input rule outranked these fields; the prefix makes them (0,3,2). */
+/* the same `.h3c` input rule outranked these fields; the prefix makes them (0,3,2). */
 .h3c .h3-nle-dialog .h3-nle-property-body > label > select,
 .h3c .h3-nle-dialog .h3-nle-property-body > label > input,
 .h3c .h3-nle-dialog .h3-nle-property-body > label > textarea {
@@ -2903,7 +2903,7 @@
 .h3-nle-dialog .h3-nle-resize:hover {
   color: var(--h3-text-primary);
 }
-/* B-M2563-12: the plan's 14 px corner glyph (row 17) inside the target-sized hit area. */
+/* the plan's 14 px corner glyph (row 17) inside the target-sized hit area. */
 .h3-nle-dialog .h3-nle-resize svg.h3-icon {
   width: 14px;
   height: 14px;

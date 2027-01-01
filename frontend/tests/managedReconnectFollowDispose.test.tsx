@@ -1,4 +1,4 @@
-//  review F3: disposing the extension must stop a managed reconnect follow that is in flight.
+// review F3: disposing the extension must stop a managed reconnect follow that is in flight.
 // A real registration and a real follow share one session; only the host-facing parts are stubs.
 // Removing the stop call from `disposeExtension` leaves a timer and further reads, which fails this file.
 

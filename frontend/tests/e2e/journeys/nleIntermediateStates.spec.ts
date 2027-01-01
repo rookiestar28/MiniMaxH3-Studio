@@ -1,4 +1,4 @@
-//  Section 6 intermediate states, exercised on the real overlay component tree with
+// Section 6 intermediate states, exercised on the real overlay component tree with
 // decoded media and the real Python core behind every transaction (`canonical=1&media=1`):
 //
 // - an accepted receipt whose history refresh is still pending keeps the monitor on the
@@ -230,7 +230,7 @@ test("edits and a trim pause intent during delayed media opening coalesce onto t
   );
 });
 
-// B-M2563-14: the lease scheduler preempts an in-flight decoration whenever the monitor starts a
+// the lease scheduler preempts an in-flight decoration whenever the monitor starts a
 // playback acquisition (`nleLeaseScheduler` "playback_priority"), by design. The harness fetched a
 // decoration's image with its own signal, so a preempted request still completed, decoded and
 // minted an owner; `acquired` then counted every preemption. Images are delayed here so every

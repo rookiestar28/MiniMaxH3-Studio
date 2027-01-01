@@ -24,7 +24,7 @@ import {
 import { findContextRepositoryRoot } from "./support/findContextRepositoryRoot";
 import { hostShapedPrompt } from "./support/hostShapedPrompt";
 
-//  gate A7, the offline half of the supplied-host rows: the reader of a queued prompt, the owner's
+// gate A7, the offline half of the supplied-host rows: the reader of a queued prompt, the owner's
 // queue guard and the row's outcome, each proved able to fail before a window spends a real generation.
 
 const fields = (

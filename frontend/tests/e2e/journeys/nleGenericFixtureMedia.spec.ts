@@ -1,4 +1,4 @@
-// D45-01 (plan section 11.2), registered as B-M2545-23: the generic `/nle-media/<member>` routes
+// D45-01 (plan section 11.2), registered as: the generic `/nle-media/<member>` routes
 // served only video and font while the workspace fixture had long placed an image clip on an
 // overlay track. `7ba938f` armed it -- before that commit the harness page kept its own list of
 // corpus asset ids and fetched only those, so a generic image never touched the network and the
@@ -43,8 +43,8 @@ test("the shell serves every fixture asset kind and the monitor becomes playable
     const url = request.url();
     if (!url.includes("/nle-media/")) return;
     const errorText = request.failure()?.errorText ?? "unknown";
-    //  (B-M2564-08): `net::ERR_ABORTED` is the caller's own cancellation. The lease
-    // scheduler preempts a decoration's fetch while the monitor opens, and since B-M2563-14 the
+    // `net::ERR_ABORTED` is the caller's own cancellation. The lease
+    // scheduler preempts a decoration's fetch while the monitor opens, and since the
     // harness hands that signal to `fetch`. A route that cannot serve a member refuses with
     // `route.abort()` (`net::ERR_FAILED`) or a reset, and stays a failure here.
     if (errorText === "net::ERR_ABORTED") {

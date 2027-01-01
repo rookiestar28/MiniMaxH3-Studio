@@ -47,7 +47,7 @@ def _socket(
 
 
 def default_node_contract_registry() -> NodeContractRegistry:
-    """Return the reviewed declarative M3 node/socket contract set."""
+    """Return the reviewed declarative node/socket contract set."""
 
     host_api = HostApiFamily.V1
     host_version = HostVersion(0, 30, 0)

@@ -1,4 +1,4 @@
-"""Deterministic ordered contact-sheet sampling and composition contracts for.
+"""Deterministic ordered contact-sheet sampling and composition contracts.
 
 A contact sheet is the *internal* visual representation of one video: a bounded, ordered set of
 frames sampled from an already-decoded document and composed into a single numbered image.  This

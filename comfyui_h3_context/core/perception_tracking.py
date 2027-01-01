@@ -1,4 +1,4 @@
-"""Source-owned detection, segmentation, tracking, and cross-shot re-ID contracts for.
+"""Source-owned detection, segmentation, tracking, and cross-shot re-ID contracts.
 
 The module is pure Python. It consumes an already admitted decode document and records
 bounded, timestamped observations without importing a detector, segmenter, embedding runtime, or

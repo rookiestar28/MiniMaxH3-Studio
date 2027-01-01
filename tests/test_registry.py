@@ -1,4 +1,4 @@
-"""M1-04 asset/reference registry contract tests."""
+"""asset/reference registry contract tests."""
 
 from __future__ import annotations
 

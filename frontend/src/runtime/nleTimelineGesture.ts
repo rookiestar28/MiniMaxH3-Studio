@@ -75,7 +75,7 @@ export const NLE_GESTURE_IDLE: NleTimelineGestureState = Object.freeze({
  * Whether an open move or insert draft still has its owner. A pointer or keyboard draft is owned
  * by its first origin clip's element, so unmounting that clip ends the draft (`owner_removed`).
  *
- * IMPORTANT (B-M2561-08): a click-only draft is owned by the move panel and a bin insert by its
+ * IMPORTANT: a click-only draft is owned by the move panel and a bin insert by its
  * card, so a virtualized origin never ends them. Treating a click draft's first origin as its
  * owner cancelled a 33-member `group_limit` refusal before it could be shown, whenever the
  * selection walk had scrolled that origin out of the mounted window.

@@ -1,4 +1,4 @@
-"""M3-08 bounded supported-host driver contract tests."""
+"""bounded supported-host driver contract tests."""
 
 from __future__ import annotations
 
@@ -21,14 +21,14 @@ from unittest.mock import patch
 
 from comfyui_h3_context.core.capability_manifest import PUBLIC_NODE_IDS
 from comfyui_h3_context.core.errors import MediaProcessError
-from scripts.m3_08_host_e2e import (
+from scripts.host_e2e import (
     EXPECTED_HOST_REVISION,
     EXPECTED_HOST_VERSION,
+    FIXTURE_OBSERVER_COUNTS,
     HOST_REQUIRED_MODULES,
     LATEST_COMPATIBLE_HOST_REVISION,
     LATEST_COMPATIBLE_HOST_VERSION,
     LATEST_COMPATIBLE_NATIVE_SOURCE_BLOB,
-    M7_FIXTURE_OBSERVER_COUNTS,
     PROJECT_NODE_IDS,
     PROVIDER_TRANSPARENCY_NODE_ID,
     RELIABILITY_NODE_ID,
@@ -200,7 +200,7 @@ def _native_object_info_fixture() -> dict[str, Any]:
 
 class SupportedHostDriverTests(unittest.TestCase):
     def test_native_mode_contract_lane_is_explicit_and_not_model_free(self) -> None:
-        from scripts import m3_08_host_e2e as driver
+        from scripts import host_e2e as driver
 
         self.assertIn("native_mode_contract", SUPPORTED_FIXTURE_MODES)
         self.assertTrue(hasattr(driver, "_native_contract_probe_evidence"))
@@ -262,7 +262,7 @@ class SupportedHostDriverTests(unittest.TestCase):
             "mode_receipts": receipts,
         }
         evidence = __import__(
-            "scripts.m3_08_host_e2e", fromlist=["_native_contract_probe_evidence"]
+            "scripts.host_e2e", fromlist=["_native_contract_probe_evidence"]
         )._native_contract_probe_evidence(probe, native_schema)
         self.assertEqual(evidence["status"], "PASS")
         self.assertEqual(evidence["qualification_scope"], "structural_native_contract_only")
@@ -300,11 +300,11 @@ class SupportedHostDriverTests(unittest.TestCase):
             mutate(hostile)
             with self.assertRaisesRegex(HostDriverError, message):
                 __import__(
-                    "scripts.m3_08_host_e2e", fromlist=["_native_contract_probe_evidence"]
+                    "scripts.host_e2e", fromlist=["_native_contract_probe_evidence"]
                 )._native_contract_probe_evidence(hostile, native_schema)
 
     def test_native_contract_prompts_queue_real_nodes_for_all_five_modes(self) -> None:
-        from scripts import m3_08_host_e2e as driver
+        from scripts import host_e2e as driver
 
         prompts = driver._native_contract_prompts()
         self.assertEqual(tuple(prompts), ("t2va", "i2va", "fl2va", "l2va", "ref2va"))
@@ -331,13 +331,13 @@ class SupportedHostDriverTests(unittest.TestCase):
         self.assertNotIn('NODE_CLASS_MAPPINGS["MiniMaxH3', source)
 
     def test_h0_registration_authority_covers_every_public_node_id(self) -> None:
-        from scripts import m3_08_host_e2e as driver
+        from scripts import host_e2e as driver
 
         expected = _expected_registration_ids() - driver.NATIVE_NODE_IDS
         self.assertEqual(expected, frozenset(PUBLIC_NODE_IDS))
 
     def test_media_lifecycle_h2_mode_and_report_contract_are_declared(self) -> None:
-        from scripts import m3_08_host_e2e as driver
+        from scripts import host_e2e as driver
 
         self.assertIn("media_lifecycle", SUPPORTED_FIXTURE_MODES)
         self.assertTrue(hasattr(driver, "H2_CANARY_NODE_ID"))
@@ -431,7 +431,7 @@ class SupportedHostDriverTests(unittest.TestCase):
         self.assertEqual(prompt["14"]["inputs"]["native_h3_wiring"], ["13", 1])
 
     def test_exact_host_frontend_canary_is_truthful_and_bounded(self) -> None:
-        from scripts import m3_08_host_e2e as driver
+        from scripts import host_e2e as driver
 
         self.assertTrue(hasattr(driver, "build_exact_host_canary_report"))
         public_count = len(PUBLIC_NODE_IDS)
@@ -507,7 +507,7 @@ class SupportedHostDriverTests(unittest.TestCase):
         self.assertEqual(latest_report["authority"], "latest_compatible_observation")
 
     def test_latest_native_source_profile_is_explicit_and_non_substituting(self) -> None:
-        from scripts import m3_08_host_e2e as driver
+        from scripts import host_e2e as driver
 
         source = "\n".join(
             (
@@ -534,7 +534,7 @@ class SupportedHostDriverTests(unittest.TestCase):
     def test_coinstallation_host_state_and_auth_are_process_local(self) -> None:
         with tempfile.TemporaryDirectory(dir=ROOT / ".tmp") as raw:
             base_root = Path(raw)
-            with patch("scripts.m3_08_host_e2e.subprocess.Popen") as popen:
+            with patch("scripts.host_e2e.subprocess.Popen") as popen:
                 _start_host(
                     host_python=Path("python.exe"),
                     host_root=Path("host"),
@@ -552,7 +552,7 @@ class SupportedHostDriverTests(unittest.TestCase):
             )
 
     def test_product_shell_fixtures_retain_real_backend_outputs_model_free(self) -> None:
-        from scripts import m3_08_host_e2e as driver
+        from scripts import host_e2e as driver
 
         self.assertIn("product_shell_base", SUPPORTED_FIXTURE_MODES)
         self.assertIn("product_shell_reference", SUPPORTED_FIXTURE_MODES)
@@ -576,8 +576,8 @@ class SupportedHostDriverTests(unittest.TestCase):
             self.assertIn((shell_id, 0), observed)
             self.assertIn((shell_id, 1), observed)
 
-    def test_m15_09_assistant_fixtures_retain_shell_and_reference_edges(self) -> None:
-        from scripts import m3_08_host_e2e as driver
+    def test_assistant_fixtures_retain_shell_and_reference_edges(self) -> None:
+        from scripts import host_e2e as driver
 
         for name in ("base", "reference"):
             fixture = driver.load_fixture(ROOT / "workflows" / f"m15_09_assistant_{name}.json")
@@ -603,7 +603,7 @@ class SupportedHostDriverTests(unittest.TestCase):
                 )
 
     def test_artifact_version_is_read_from_the_deployed_subject(self) -> None:
-        from scripts import m3_08_host_e2e as driver
+        from scripts import host_e2e as driver
 
         self.assertTrue(hasattr(driver, "_project_version"))
         (ROOT / ".tmp").mkdir(exist_ok=True)
@@ -675,7 +675,7 @@ class SupportedHostDriverTests(unittest.TestCase):
                             module._invocation("timeout", root)
 
     def test_exact_sdist_deploys_without_a_privileged_symlink(self) -> None:
-        from scripts import m3_08_host_e2e as driver
+        from scripts import host_e2e as driver
 
         self.assertTrue(hasattr(driver, "_deploy_subject"))
         deploy_subject = driver._deploy_subject
@@ -705,7 +705,7 @@ class SupportedHostDriverTests(unittest.TestCase):
             )
 
     def test_exact_sdist_rejects_link_member(self) -> None:
-        from scripts import m3_08_host_e2e as driver
+        from scripts import host_e2e as driver
 
         self.assertTrue(hasattr(driver, "_deploy_subject"))
         (ROOT / ".tmp").mkdir(exist_ok=True)
@@ -728,7 +728,7 @@ class SupportedHostDriverTests(unittest.TestCase):
             self.assertFalse(subject.exists())
 
     def test_host_stop_reaps_real_owned_process(self) -> None:
-        from scripts import m3_08_host_e2e as driver
+        from scripts import host_e2e as driver
 
         creationflags = (
             getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) if sys.platform == "win32" else 0
@@ -751,7 +751,7 @@ class SupportedHostDriverTests(unittest.TestCase):
                 process.wait(timeout=5)
 
     def test_host_stop_returns_false_when_taskkill_and_hard_kill_both_fail(self) -> None:
-        from scripts import m3_08_host_e2e as driver
+        from scripts import host_e2e as driver
 
         class BrokenProcess:
             pid = 123
@@ -769,11 +769,11 @@ class SupportedHostDriverTests(unittest.TestCase):
                 del timeout
                 raise OSError("wait failed")
 
-        with patch("scripts.m3_08_host_e2e.subprocess.run", side_effect=OSError("taskkill failed")):
+        with patch("scripts.host_e2e.subprocess.run", side_effect=OSError("taskkill failed")):
             self.assertFalse(driver._stop_host(BrokenProcess(), timeout=1))  # type: ignore[arg-type]
 
     def test_combined_host_failure_preserves_primary_and_cleanup_evidence(self) -> None:
-        from scripts import m3_08_host_e2e as driver
+        from scripts import host_e2e as driver
 
         lifecycle = [
             {
@@ -796,7 +796,7 @@ class SupportedHostDriverTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(dir=ROOT / ".tmp") as temporary:
             report = Path(temporary) / "combined-failure.json"
             with (
-                patch("scripts.m3_08_host_e2e.run_supported_host", side_effect=error),
+                patch("scripts.host_e2e.run_supported_host", side_effect=error),
                 patch("builtins.print"),
             ):
                 exit_code = driver.main(
@@ -816,7 +816,7 @@ class SupportedHostDriverTests(unittest.TestCase):
             self.assertEqual(persisted["loopback_cycles"], lifecycle)
 
     def test_owned_host_temp_root_cleanup_denial_fails_closed(self) -> None:
-        from scripts import m3_08_host_e2e as driver
+        from scripts import host_e2e as driver
 
         planning_root = ROOT / ".tmp"
         planning_root.mkdir(exist_ok=True)
@@ -824,7 +824,7 @@ class SupportedHostDriverTests(unittest.TestCase):
         try:
             with (
                 patch(
-                    "scripts.m3_08_host_e2e.shutil.rmtree",
+                    "scripts.host_e2e.shutil.rmtree",
                     side_effect=PermissionError("cleanup denied"),
                 ),
                 self.assertRaises(driver.HostDriverError) as captured,
@@ -851,7 +851,7 @@ class SupportedHostDriverTests(unittest.TestCase):
             with tempfile.TemporaryDirectory(dir=planning_root) as temporary:
                 report = Path(temporary) / "cleanup-denial.json"
                 with (
-                    patch("scripts.m3_08_host_e2e.run_supported_host", side_effect=error),
+                    patch("scripts.host_e2e.run_supported_host", side_effect=error),
                     patch("builtins.print"),
                 ):
                     exit_code = driver.main(
@@ -871,7 +871,7 @@ class SupportedHostDriverTests(unittest.TestCase):
                 shutil.rmtree(retained_root)
 
     def test_owned_host_temp_root_preserves_identity_replacement(self) -> None:
-        from scripts import m3_08_host_e2e as driver
+        from scripts import host_e2e as driver
 
         planning_root = ROOT / ".tmp"
         planning_root.mkdir(exist_ok=True)
@@ -900,7 +900,7 @@ class SupportedHostDriverTests(unittest.TestCase):
                 shutil.rmtree(replacement_root)
 
     def test_owned_host_temp_root_path_cannot_be_reassigned_out_of_root(self) -> None:
-        from scripts import m3_08_host_e2e as driver
+        from scripts import host_e2e as driver
 
         planning_root = ROOT / ".tmp"
         planning_root.mkdir(exist_ok=True)
@@ -922,7 +922,7 @@ class SupportedHostDriverTests(unittest.TestCase):
                     shutil.rmtree(original_root)
 
     def test_owned_host_temp_root_symlink_boundary_never_calls_rmtree(self) -> None:
-        from scripts import m3_08_host_e2e as driver
+        from scripts import host_e2e as driver
 
         planning_root = ROOT / ".tmp"
         planning_root.mkdir(exist_ok=True)
@@ -931,7 +931,7 @@ class SupportedHostDriverTests(unittest.TestCase):
         try:
             with (
                 patch.object(Path, "is_symlink", return_value=True),
-                patch("scripts.m3_08_host_e2e.shutil.rmtree") as remove,
+                patch("scripts.host_e2e.shutil.rmtree") as remove,
                 self.assertRaises(driver.HostDriverError) as captured,
             ):
                 with manager:
@@ -988,7 +988,7 @@ class SupportedHostDriverTests(unittest.TestCase):
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:
-            with patch("scripts.m3_08_host_e2e.MAX_JSON_RESPONSE_BYTES", 32):
+            with patch("scripts.host_e2e.MAX_JSON_RESPONSE_BYTES", 32):
                 with self.assertRaises(HostDriverError):
                     _http_json(f"http://127.0.0.1:{server.server_port}", "/object_info")
         finally:
@@ -1009,7 +1009,7 @@ class SupportedHostDriverTests(unittest.TestCase):
             stdout=json.dumps(payload),
             stderr="",
         )
-        with patch("scripts.m3_08_host_e2e.subprocess.run", return_value=completed):
+        with patch("scripts.host_e2e.subprocess.run", return_value=completed):
             versions = _host_dependency_versions(Path(sys.executable))
         self.assertEqual(versions, payload)
         incomplete = subprocess.CompletedProcess(
@@ -1019,13 +1019,13 @@ class SupportedHostDriverTests(unittest.TestCase):
             stderr="",
         )
         with (
-            patch("scripts.m3_08_host_e2e.subprocess.run", return_value=incomplete),
+            patch("scripts.host_e2e.subprocess.run", return_value=incomplete),
             self.assertRaises(HostBlockedError),
         ):
             _host_dependency_versions(Path(sys.executable))
 
     def test_browser_report_declares_live_app_and_subgraph_execution(self) -> None:
-        from scripts import m3_08_host_e2e as driver
+        from scripts import host_e2e as driver
 
         receipt = {
             "schema": "h3.frontend.performance.v1",
@@ -1059,9 +1059,9 @@ class SupportedHostDriverTests(unittest.TestCase):
             return run
 
         with (
-            patch("scripts.m3_08_host_e2e.shutil.which", return_value="pnpm"),
+            patch("scripts.host_e2e.shutil.which", return_value="pnpm"),
             patch(
-                "scripts.m3_08_host_e2e.subprocess.run",
+                "scripts.host_e2e.subprocess.run",
                 side_effect=browser_result(completed_wire),
             ),
         ):
@@ -1096,9 +1096,9 @@ class SupportedHostDriverTests(unittest.TestCase):
         invalid_utf8 = completed_wire + b"\xff"
         for hostile_stdout in (duplicate, invalid_utf8):
             with (
-                patch("scripts.m3_08_host_e2e.shutil.which", return_value="pnpm"),
+                patch("scripts.host_e2e.shutil.which", return_value="pnpm"),
                 patch(
-                    "scripts.m3_08_host_e2e.subprocess.run",
+                    "scripts.host_e2e.subprocess.run",
                     side_effect=browser_result(hostile_stdout),
                 ),
                 self.assertRaises(HostDriverError),
@@ -1110,7 +1110,7 @@ class SupportedHostDriverTests(unittest.TestCase):
                 )
 
     def test_registration_evidence_inventories_exact_ids_and_object_info(self) -> None:
-        from scripts import m3_08_host_e2e as driver
+        from scripts import host_e2e as driver
 
         expected = driver._expected_registration_ids(include_h2_canary=True)
         info = {node_id: {"name": node_id, "output": ["STRING"]} for node_id in expected}
@@ -1336,7 +1336,7 @@ to["minimax_h3_sigma_shift_audio"] = shift_audio
             ),
             stderr="",
         )
-        with patch("scripts.m3_08_host_e2e.subprocess.run", return_value=completed):
+        with patch("scripts.host_e2e.subprocess.run", return_value=completed):
             result = _run_registration_safety_probe(Path(sys.executable), ROOT)
         self.assertEqual(result["status"], "PASS")
         failed = subprocess.CompletedProcess(
@@ -1355,7 +1355,7 @@ to["minimax_h3_sigma_shift_audio"] = shift_audio
             stderr="",
         )
         with (
-            patch("scripts.m3_08_host_e2e.subprocess.run", return_value=failed),
+            patch("scripts.host_e2e.subprocess.run", return_value=failed),
             self.assertRaises(HostDriverError),
         ):
             _run_registration_safety_probe(Path(sys.executable), ROOT)
@@ -1364,9 +1364,9 @@ to["minimax_h3_sigma_shift_audio"] = shift_audio
         self.assertIn("audit_override", SUPPORTED_FIXTURE_MODES)
         self.assertIn("provider_transparency", SUPPORTED_FIXTURE_MODES)
         self.assertIn("reliability", SUPPORTED_FIXTURE_MODES)
-        self.assertEqual(M7_FIXTURE_OBSERVER_COUNTS["m7-03-audit-override"], 6)
-        self.assertEqual(M7_FIXTURE_OBSERVER_COUNTS["m7-04-provider-transparency"], 6)
-        self.assertEqual(M7_FIXTURE_OBSERVER_COUNTS["m7-05-reliability"], 7)
+        self.assertEqual(FIXTURE_OBSERVER_COUNTS["m7-03-audit-override"], 6)
+        self.assertEqual(FIXTURE_OBSERVER_COUNTS["m7-04-provider-transparency"], 6)
+        self.assertEqual(FIXTURE_OBSERVER_COUNTS["m7-05-reliability"], 7)
 
     def test_observer_marker_assertion_rejects_unrelated_global_marker(self) -> None:
         observed = {
@@ -1434,7 +1434,7 @@ to["minimax_h3_sigma_shift_audio"] = shift_audio
         )
 
     def test_registration_falls_back_to_bounded_per_node_requests(self) -> None:
-        from scripts import m3_08_host_e2e as driver
+        from scripts import host_e2e as driver
 
         expected_ids = set(PUBLIC_NODE_IDS) | set(driver.NATIVE_NODE_IDS)
 
@@ -1453,7 +1453,7 @@ to["minimax_h3_sigma_shift_audio"] = shift_audio
                 return {node_id: _native_object_info_fixture()[node_id]}
             return {node_id: {"name": node_id}}
 
-        with patch("scripts.m3_08_host_e2e._wait_for_json", side_effect=fake_wait):
+        with patch("scripts.host_e2e._wait_for_json", side_effect=fake_wait):
             info = _fetch_registration("http://127.0.0.1:8188", timeout=1.0)
         self.assertEqual(set(info), expected_ids)
 
@@ -1505,12 +1505,12 @@ to["minimax_h3_sigma_shift_audio"] = shift_audio
         self.assertIn("[REDACTED]", redacted)
 
     def test_persisted_host_failure_redacts_repo_and_interpreter_roots(self) -> None:
-        from scripts import m3_08_host_e2e as driver
+        from scripts import host_e2e as driver
 
         (ROOT / ".tmp").mkdir(exist_ok=True)
         with tempfile.TemporaryDirectory(dir=ROOT / ".tmp") as temporary:
             report = Path(temporary) / "failure.json"
-            host_python = ROOT / ".tmp" / "hc05-host-venv" / "Scripts" / "python.exe"
+            host_python = ROOT / ".tmp" / "host-venv" / "Scripts" / "python.exe"
             artifact = ROOT / ".tmp" / "candidate" / "subject.tar.gz"
             leaked = (
                 f"host failed at {ROOT / 'private-run'}; "
@@ -1518,7 +1518,7 @@ to["minimax_h3_sigma_shift_audio"] = shift_audio
             )
             with (
                 patch(
-                    "scripts.m3_08_host_e2e.run_supported_host",
+                    "scripts.host_e2e.run_supported_host",
                     side_effect=HostDriverError(leaked),
                 ),
                 patch("builtins.print"),

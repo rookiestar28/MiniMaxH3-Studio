@@ -16,7 +16,7 @@ from typing import Any
 from unittest.mock import patch
 
 import pytest
-from test_m23_47_route_seam import _Headers, _ReadableContent, _Routes, _UnreadableContent, _web
+from test_owned_route_edge import _Headers, _ReadableContent, _Routes, _UnreadableContent, _web
 from test_recovery_owner import server_facts
 from test_retained_asset_service import dispatch, enable_and_retain, service_fixture
 
@@ -24,7 +24,7 @@ from comfyui_h3_context.adapters import composition_root
 from comfyui_h3_context.adapters.av_reconstruction_media import QualifiedAVMediaAdapter
 from comfyui_h3_context.adapters.recovery_owner import RecoveryOwnerPort
 from comfyui_h3_context.adapters.retained_asset_service import RetainedAssetService
-from scripts.hc_09_host_seam_test_double import host_prompt_server_module
+from scripts.host_seam_test_double import host_prompt_server_module
 
 MODULE = "comfyui_h3_context.adapters.comfyui_retained_assets"
 

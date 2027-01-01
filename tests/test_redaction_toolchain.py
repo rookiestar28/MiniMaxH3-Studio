@@ -23,7 +23,7 @@ INPUTS = (
     "frontend/package.json",
     "frontend/pnpm-lock.yaml",
 )
-SOURCE = {"frontend/src/seed.ts": b"// M25-88: preserve guard\nexport const value = 1;\n"}
+SOURCE = {"frontend/src/seed.ts": b"// M99-88: preserve guard\nexport const value = 1;\n"}
 
 
 def seed(root: Path) -> Path:

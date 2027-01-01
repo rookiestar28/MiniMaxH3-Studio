@@ -1,6 +1,6 @@
 // Owned canvas write transaction. This is the only module allowed to call the host's
 // `loadGraphData`; every write and rollback passes the captured active-workflow identity
-// as the fourth argument ( rule, guarded by scripts/architecture_fitness.py and
+// as the fourth argument (rule, guarded by scripts/architecture_fitness.py and
 // tests/test_frontend_module_budget.py).
 
 import {

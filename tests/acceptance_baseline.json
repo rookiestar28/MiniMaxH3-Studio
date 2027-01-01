@@ -32,7 +32,7 @@
     },
     {
       "id": "dialogue.production-binding-preservation",
-      "path": "tests/test_m26_03_context_materializer.py",
+      "path": "tests/test_production_context_materializer.py",
       "runner": "pytest",
       "selector": "test_materializer_preserves_source_speaker_ids_and_rebases_owned_bindings"
     },

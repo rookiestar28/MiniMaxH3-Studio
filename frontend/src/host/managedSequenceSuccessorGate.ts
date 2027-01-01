@@ -17,7 +17,7 @@ export function createSuccessorGate(
   let held: ManagedSerialHoldReason | null = null;
   let revocations = 0;
 
-  // IMPORTANT (B-M2522-RESUME-01): the backend fences resume and retry with the opaque workflow
+  // IMPORTANT: the backend fences resume and retry with the opaque workflow
   // label the parent's children were bound with, never a hash of the canvas now. Only a child
   // bound by this runner establishes it; it is process-local and the reattach pointer carries
   // none, so a runner created after a reload has no label and resume stays unavailable.

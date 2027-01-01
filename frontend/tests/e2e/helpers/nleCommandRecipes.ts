@@ -124,7 +124,7 @@ export function clipButton(page: Page, clipId: string): Locator {
 /**
  * The clip's selection button, scrolled into the timeline's mounted rows first.
  *
- * IMPORTANT ( B-M2544-08): the tracks grid mounts only the rows inside its scroll window
+ * IMPORTANT: the tracks grid mounts only the rows inside its scroll window
  * (`NleTimeline.tsx` virtual window). The reference shell's timeline region shows three rows at
  * the default layout, and an earlier recipe can leave the grid scrolled, so a clip on another track
  * has no button at all and a click on its locator waits for the whole test budget. Scroll the grid
@@ -235,7 +235,7 @@ export async function openClipMenu(page: Page, clipId: string) {
     `[data-h3-nle-clip="${clipId}"] [data-h3-nle-menu-trigger="clip"], ` +
       `.h3-nle-trim-rail[data-h3-nle-trim-clip="${clipId}"] [data-h3-nle-menu-trigger="clip"]`,
   );
-  //  (B-M2562-03): under a fine pointer a selected clip narrower than 96 px has no inline
+  // under a fine pointer a selected clip narrower than 96 px has no inline
   // trigger and opens its menu by a context click. A coarse pointer still requires the trigger or
   // the rail, so a touch regression cannot hide behind the fallback.
   const coarse = await page.evaluate(
@@ -640,7 +640,7 @@ export function commandRecipes(snapshot: SnapshotReader) {
       kind: "trim_clip",
       prepare: selectClip0,
       act: async (page, via, _context, mark) => {
-        //  (R7): a clip wide enough for its grips trims inline (8 px fine, 44 px coarse);
+        // (R7): a clip wide enough for its grips trims inline (8 px fine, 44 px coarse);
         // a narrower one trims through the rail.
         const handle = page.locator(
           '[data-h3-nle-clip="clip-0"] .h3-nle-grip[data-h3-nle-trim-edge="end"]:not([hidden]), ' +

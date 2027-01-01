@@ -57,7 +57,7 @@ function payload(command: TimelineCommandWire) {
   return command.payload as Record<string, unknown>;
 }
 
-describe("M25-47 timeline tool decisions", () => {
+describe("timeline tool decisions", () => {
   it("uses the latest ruler request until it settles, then falls back to the monitor frame", () => {
     expect(
       toolPlayheadFrame({
@@ -364,7 +364,7 @@ describe("M25-47 timeline tool decisions", () => {
   });
 });
 
-describe("M25-47 overlay shortcut resolver", () => {
+describe("overlay shortcut resolver", () => {
   const key = (overrides: Record<string, unknown>) => ({
     key: "",
     ctrlKey: false,

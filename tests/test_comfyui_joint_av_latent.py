@@ -39,7 +39,7 @@ _AUTHORITY = build_joint_av_latent_authority(
                     row="joint_av_latent_descriptor",
                     status=CapabilityStatus.SUPPORTED,
                     reason_code="descriptor_measured_live",
-                    consumer="M20-04",
+                    consumer="joint-av-latent",
                 ),
             ),
         )

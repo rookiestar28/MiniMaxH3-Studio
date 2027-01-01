@@ -433,7 +433,7 @@ test("public editor completes the imported two-clip edit, recovery, and render j
   const imported = await startImportFixture(page, { realOutput: true });
   try {
     await page.goto(
-      "/nleShell.html?import=1&target=absent&segments=2&importMedia=m25_56_tone124&render=1&outputJob=1",
+      "/nleShell.html?import=1&target=absent&segments=2&importMedia=tone124&render=1&outputJob=1",
     );
     await expectImportBootstrap(imported);
     await openPublicEditor(page);

@@ -1,4 +1,4 @@
-"""Deterministic producer invalidation closure over M17 segment manifests."""
+"""Deterministic producer invalidation closure over segment manifests."""
 
 from __future__ import annotations
 

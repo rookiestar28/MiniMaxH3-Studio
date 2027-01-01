@@ -26,7 +26,7 @@ import pytest
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import ValidationError
 from test_av_reconstruction_media import _fp, _stub_media_pins
-from test_m25_media_derivative_generator import _fingerprint, _video_facts
+from test_media_derivative_generator import _fingerprint, _video_facts
 
 from comfyui_h3_context import host_canary
 from comfyui_h3_context.adapters import (
@@ -446,7 +446,7 @@ class MediaSubprocessHardeningTests(unittest.TestCase):
     def _require_ffmpeg(self) -> str:
         found = shutil.which("ffmpeg")
         if found is None:
-            self.fail("HC-03 real-process lane requires allowlisted ffmpeg")
+            self.fail("real-process lane requires allowlisted ffmpeg")
         return os.path.abspath(found)
 
     def _sleep_argv(self) -> tuple[str, ...]:
@@ -561,7 +561,7 @@ class MediaSubprocessHardeningTests(unittest.TestCase):
                 link.symlink_to(target, target_is_directory=True)
             except OSError:
                 if os.name != "nt":
-                    self.fail("HC-03 symlink safety lane could not create its fixture")
+                    self.fail("symlink safety lane could not create its fixture")
                 result = subprocess.run(
                     [os.environ["COMSPEC"], "/d", "/c", "mklink", "/J", str(link), str(target)],
                     stdin=subprocess.DEVNULL,

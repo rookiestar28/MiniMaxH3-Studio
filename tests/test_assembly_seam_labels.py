@@ -27,13 +27,13 @@ from test_media_pin_identity_change import (
 from test_production_import import (
     _JOINED_PARTS,
     _JOINED_SHOTS,
-    _m26_execute,
-    _m26_measure,
-    _m26_runtime,
-    _m26_subject,
-    _m26_successful_low_level_executor,
-    _M26Clock,
-    _M26OriginalSource,
+    _assembly_execute,
+    _assembly_measure,
+    _assembly_runtime,
+    _assembly_subject,
+    _assembly_successful_low_level_executor,
+    _AssemblyClock,
+    _AssemblyOriginalSource,
     _seam,
 )
 
@@ -176,16 +176,18 @@ def _cut_subject_execution(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> A
     )
     with monkeypatch.context() as recorded, answering_host_class(HostClass.WINDOWS_X86_64):
         recorded.setitem(MEDIA_TOOL_PINS, HostClass.WINDOWS_X86_64, recorded_with)
-        _c, _p, _r, _w, authority, sequence, receipts = _m26_subject(SegmentationPolicyV1.FIXED_15)
+        _c, _p, _r, _w, authority, sequence, receipts = _assembly_subject(
+            SegmentationPolicyV1.FIXED_15
+        )
         store = PrivateSegmentArtifactStore(tmp_path / "artifacts", clock_ms=lambda: 2_000)
-        runtime, _bridge = _m26_runtime(tmp_path, store)
-        return _m26_execute(
+        runtime, _bridge = _assembly_runtime(tmp_path, store)
+        return _assembly_execute(
             runtime=runtime,
             authority=authority,
             sequence=sequence,
             receipts=receipts,
-            clock=_M26Clock(),
-            seam_measurer=_m26_measure(_seam(1_000, 2_000)),
+            clock=_AssemblyClock(),
+            seam_measurer=_assembly_measure(_seam(1_000, 2_000)),
         )
 
 
@@ -265,7 +267,7 @@ def _joined_execution(tmp_path: Path, *, degrade: bool = False) -> tuple[Any, An
     receipts, which hold a cut receipt there, and the authorization binds the degraded-join record.
     """
 
-    _c, _p, _r, _w, authority, sequence, receipts = _m26_subject(
+    _c, _p, _r, _w, authority, sequence, receipts = _assembly_subject(
         SegmentationPolicyV1.FIXED_10, parts=_JOINED_PARTS, shots=_JOINED_SHOTS
     )
     boundaries = authority.cut_boundary_receipts
@@ -278,7 +280,7 @@ def _joined_execution(tmp_path: Path, *, degrade: bool = False) -> tuple[Any, An
         )
         boundaries = effective_boundary_receipts(authority, joins)
     store = PrivateSegmentArtifactStore(tmp_path / "artifacts", clock_ms=lambda: 2_000)
-    runtime, _bridge = _m26_runtime(tmp_path, store)
+    runtime, _bridge = _assembly_runtime(tmp_path, store)
     authorization = mint_m26_assembly_authorization(
         authorization_id="m26auth.test.seam.labels",
         automatic_plan=authority,
@@ -298,10 +300,10 @@ def _joined_execution(tmp_path: Path, *, degrade: bool = False) -> tuple[Any, An
         generation_sequence=sequence,
         artifact_receipts=receipts,
         cut_boundary_receipts=boundaries,
-        clock_ms=_M26Clock(),
-        low_level_executor=_m26_successful_low_level_executor,
-        source_factory=_M26OriginalSource,
-        seam_measurer=cast(SeamMeasurer, _m26_measure(_seam(3_999, 16_912))),
+        clock_ms=_AssemblyClock(),
+        low_level_executor=_assembly_successful_low_level_executor,
+        source_factory=_AssemblyOriginalSource,
+        seam_measurer=cast(SeamMeasurer, _assembly_measure(_seam(3_999, 16_912))),
     )
     return execution, authority, boundaries
 

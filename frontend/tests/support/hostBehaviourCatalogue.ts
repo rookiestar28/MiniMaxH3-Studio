@@ -1,10 +1,10 @@
 /**
- * Host behaviour catalogue (D13, `tests/E2E_TESTING_SOP.md` section 2).
+ * Host behaviour catalogue (D13, the test procedure).
  *
  * Every entry is a seam behaviour observed on a supplied host, implemented so the
  * hermetic double carries it. The catalogue is a fixture: it changes only when a
  * supported frontend is observed to behave differently, and each entry names the
- * observation it came from. Item owns its growth; opened it.
+ * observation it came from. This stage owns its growth; this stage opened it.
  *
  * Observed on ComfyUI 0.34.0 / frontend 1.51.9 (2026-08-28):
  *
@@ -32,7 +32,7 @@
  *    candidate publishes its graph-store-backed widget state to the live
  *    canvas. Constructing empty and calling `configure()` has the same effect.
  *
- * Observed on the supplied pinned host, frontend 1.51.9 (2026-09-14,):
+ * Observed on the supplied pinned host, frontend 1.51.9 (2026-09-14):
  *
  * 4. Entry 3 is not limited to subgraph definitions. The frontend's widget value
  *    store keys widget state by graph id, node id and widget name, and
@@ -80,10 +80,10 @@ export function createHostWorkflowBehaviourFixture(
 ): HostWorkflowBehaviourFixture {
   const authority = Object.freeze({ path: "workflows/catalogue-active.json" });
   const createdWorkflow = Object.freeze({
-    path: "workflows/m25-08-authorized-video-acceptance.json",
+    path: "workflows/authorized-video-acceptance.json",
   });
   const openedAuthority = Object.freeze({
-    path: "workflows/m25-08-authorized-video-acceptance.json",
+    path: "workflows/authorized-video-acceptance.json",
   });
   const foreignWorkflow = Object.freeze({
     path: "workflows/catalogue-foreign.json",
@@ -99,7 +99,7 @@ export function createHostWorkflowBehaviourFixture(
           ? [foreignWorkflow]
           : ([] as object[]),
     createNewTemporary(path?: string, initialState?: unknown): object {
-      if (path !== "m25-08-authorized-video-acceptance.json")
+      if (path !== "authorized-video-acceptance.json")
         throw new Error("catalogue temporary workflow name changed");
       if (
         initialState === null ||

@@ -14,13 +14,13 @@ from types import ModuleType, SimpleNamespace
 from typing import Any
 from unittest.mock import patch
 
-from test_m23_47_route_seam import _Headers, _ReadableContent, _Routes, _UnreadableContent, _web
+from test_owned_route_edge import _Headers, _ReadableContent, _Routes, _UnreadableContent, _web
 from test_recovery_owner import server_facts
 
 from comfyui_h3_context.adapters import composition_root
 from comfyui_h3_context.adapters.recovery_owner import RecoveryOwnerPort
 from comfyui_h3_context.adapters.workspace_state_service import WorkspaceStateService
-from scripts.hc_09_host_seam_test_double import host_prompt_server_module
+from scripts.host_seam_test_double import host_prompt_server_module
 
 MODULE = "comfyui_h3_context.adapters.comfyui_workspace_state"
 

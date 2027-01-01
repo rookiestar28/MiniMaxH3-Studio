@@ -183,7 +183,7 @@ test("the qualified native Anthropic profile remains behind remote consent", asy
   const section = page.locator(".h3s-pv");
   await expect(section).toContainText("Anthropic");
   await expect(page.getByLabel(MODEL_FIELD)).toHaveValue("");
-  // B-M1605-COPY-01: the internal qualification state is not product copy.
+  // the internal qualification state is not product copy.
   await expect(section).not.toContainText("Qualification");
   await expect(section).not.toContainText("qualified");
   // Disclosures remain finite without historical price fields.
@@ -275,7 +275,7 @@ test("withdrawing consent takes readiness back and is visible immediately", asyn
 }) => {
   await openSettings(page);
   await configureRemote(page);
-  //  board 07: the consent controls sit in their disclosure row.
+  // board 07: the consent controls sit in their disclosure row.
   await page.locator(".h3s-pv-consent summary").click();
 
   await page
@@ -517,7 +517,7 @@ test("the section is reachable and operable by keyboard alone", async ({
 async function expandEverything(page: import("@playwright/test").Page) {
   await openSettings(page);
   await configureRemote(page);
-  //  board 07: consent is a disclosure row too. The disclosure and the credential rows are
+  // board 07: consent is a disclosure row too. The disclosure and the credential rows are
   // already open, because their step was pending when the profile was selected.
   for (const detail of [
     ".h3s-pv-identity",

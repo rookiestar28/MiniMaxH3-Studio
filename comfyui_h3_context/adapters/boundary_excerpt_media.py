@@ -1,4 +1,4 @@
-"""Read 39 pictures and their sound from either edge of a video the user already has ( D7).
+"""Read 39 pictures and their sound from either edge of a video the user already has (D7).
 
 A longer video can start from the end of such a video, so its last 39 pictures on the 24 fps grid,
 and the 1.625 s of sound under them, are read into the shape a generated segment's tail has. The

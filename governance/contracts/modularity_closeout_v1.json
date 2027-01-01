@@ -1,0 +1,603 @@
+{
+  "checkpoints": [
+    {
+      "commit": "210da75e45b53b1285af7c530fde307b3a12dd01",
+      "item": "modularity-1",
+      "summary": "architecture inventory and fitness baseline"
+    },
+    {
+      "commit": "02efed8839b2ac16d196056d89368c9e03fa53a3",
+      "item": "modularity-2",
+      "summary": "public surface authority; two import-time payloads deferred"
+    },
+    {
+      "commit": "68f6bdfdbf4fa818991ee2edccabfb2fe6f9f66c",
+      "item": "modularity-3",
+      "summary": "ComfyUI node adapter decomposition behind a node-surface record"
+    },
+    {
+      "commit": "93a374c5ff9cb5b79db9393c80665b397bd863cf",
+      "item": "modularity-4",
+      "summary": "product shell frontend decomposition and its layering guard"
+    },
+    {
+      "commit": "fe0fae37180d14fbae8f732ad3a1552f6d9d18f4",
+      "item": "modularity-5",
+      "summary": "three pure-core modules decomposed and their layering guard"
+    }
+  ],
+  "fingerprint": "sha256:ed36a4bad3782c3eb178c0dccd576615a0b2c0cae30bbd221a13c580889e7d24",
+  "rows": [
+    {
+      "domain": "architecture",
+      "expectation": "constant",
+      "introduced_by": "modularity-1",
+      "metric": "forbidden_imports",
+      "readings": [
+        {
+          "item": "modularity-1",
+          "value": "0"
+        },
+        {
+          "item": "modularity-2",
+          "value": "0"
+        },
+        {
+          "item": "modularity-3",
+          "value": "0"
+        },
+        {
+          "item": "modularity-4",
+          "value": "0"
+        },
+        {
+          "item": "modularity-5",
+          "value": "0"
+        }
+      ],
+      "source": "comfyui_h3_context/contracts/architecture_inventory_v1.json",
+      "verdict": "held"
+    },
+    {
+      "domain": "architecture",
+      "expectation": "constant",
+      "introduced_by": "modularity-1",
+      "metric": "layer_inversions",
+      "readings": [
+        {
+          "item": "modularity-1",
+          "value": "0"
+        },
+        {
+          "item": "modularity-2",
+          "value": "0"
+        },
+        {
+          "item": "modularity-3",
+          "value": "0"
+        },
+        {
+          "item": "modularity-4",
+          "value": "0"
+        },
+        {
+          "item": "modularity-5",
+          "value": "0"
+        }
+      ],
+      "source": "comfyui_h3_context/contracts/architecture_inventory_v1.json",
+      "verdict": "held"
+    },
+    {
+      "domain": "architecture",
+      "expectation": "constant",
+      "introduced_by": "modularity-1",
+      "metric": "runtime_cycles",
+      "readings": [
+        {
+          "item": "modularity-1",
+          "value": "0"
+        },
+        {
+          "item": "modularity-2",
+          "value": "0"
+        },
+        {
+          "item": "modularity-3",
+          "value": "0"
+        },
+        {
+          "item": "modularity-4",
+          "value": "0"
+        },
+        {
+          "item": "modularity-5",
+          "value": "0"
+        }
+      ],
+      "source": "comfyui_h3_context/contracts/architecture_inventory_v1.json",
+      "verdict": "held"
+    },
+    {
+      "domain": "architecture",
+      "expectation": "informational",
+      "introduced_by": "modularity-1",
+      "metric": "modules",
+      "readings": [
+        {
+          "item": "modularity-1",
+          "value": "158"
+        },
+        {
+          "item": "modularity-2",
+          "value": "159"
+        },
+        {
+          "item": "modularity-3",
+          "value": "168"
+        },
+        {
+          "item": "modularity-4",
+          "value": "168"
+        },
+        {
+          "item": "modularity-5",
+          "value": "180"
+        }
+      ],
+      "source": "comfyui_h3_context/contracts/architecture_inventory_v1.json",
+      "verdict": "reported"
+    },
+    {
+      "domain": "architecture",
+      "expectation": "informational",
+      "introduced_by": "modularity-1",
+      "metric": "largest_module_lines",
+      "readings": [
+        {
+          "item": "modularity-1",
+          "value": "4423"
+        },
+        {
+          "item": "modularity-2",
+          "value": "4422"
+        },
+        {
+          "item": "modularity-3",
+          "value": "4422"
+        },
+        {
+          "item": "modularity-4",
+          "value": "4422"
+        },
+        {
+          "item": "modularity-5",
+          "value": "4422"
+        }
+      ],
+      "source": "comfyui_h3_context/contracts/architecture_inventory_v1.json",
+      "verdict": "reported"
+    },
+    {
+      "domain": "architecture",
+      "expectation": "informational",
+      "introduced_by": "modularity-1",
+      "metric": "largest_authored_module_lines",
+      "readings": [
+        {
+          "item": "modularity-1",
+          "value": "3330"
+        },
+        {
+          "item": "modularity-2",
+          "value": "3330"
+        },
+        {
+          "item": "modularity-3",
+          "value": "2569"
+        },
+        {
+          "item": "modularity-4",
+          "value": "2569"
+        },
+        {
+          "item": "modularity-5",
+          "value": "2181"
+        }
+      ],
+      "source": "comfyui_h3_context/contracts/architecture_inventory_v1.json",
+      "verdict": "reported"
+    },
+    {
+      "domain": "surface",
+      "expectation": "constant",
+      "introduced_by": "modularity-2",
+      "metric": "pure_core_declared",
+      "readings": [
+        {
+          "item": "modularity-1",
+          "value": "absent"
+        },
+        {
+          "item": "modularity-2",
+          "value": "2093"
+        },
+        {
+          "item": "modularity-3",
+          "value": "2093"
+        },
+        {
+          "item": "modularity-4",
+          "value": "2093"
+        },
+        {
+          "item": "modularity-5",
+          "value": "2093"
+        }
+      ],
+      "source": "comfyui_h3_context/contracts/public_surface_v1.json",
+      "verdict": "held"
+    },
+    {
+      "domain": "surface",
+      "expectation": "constant",
+      "introduced_by": "modularity-2",
+      "metric": "pure_core_names_digest",
+      "readings": [
+        {
+          "item": "modularity-1",
+          "value": "absent"
+        },
+        {
+          "item": "modularity-2",
+          "value": "sha256:340d713ed3798388272b1bc28bb3f2ac7bd1fdfcd5f3044892f06e1ef5652f76"
+        },
+        {
+          "item": "modularity-3",
+          "value": "sha256:340d713ed3798388272b1bc28bb3f2ac7bd1fdfcd5f3044892f06e1ef5652f76"
+        },
+        {
+          "item": "modularity-4",
+          "value": "sha256:340d713ed3798388272b1bc28bb3f2ac7bd1fdfcd5f3044892f06e1ef5652f76"
+        },
+        {
+          "item": "modularity-5",
+          "value": "sha256:340d713ed3798388272b1bc28bb3f2ac7bd1fdfcd5f3044892f06e1ef5652f76"
+        }
+      ],
+      "source": "comfyui_h3_context/contracts/public_surface_v1.json",
+      "verdict": "held"
+    },
+    {
+      "domain": "surface",
+      "expectation": "constant",
+      "introduced_by": "modularity-2",
+      "metric": "shadowed_exports",
+      "readings": [
+        {
+          "item": "modularity-1",
+          "value": "absent"
+        },
+        {
+          "item": "modularity-2",
+          "value": "7"
+        },
+        {
+          "item": "modularity-3",
+          "value": "7"
+        },
+        {
+          "item": "modularity-4",
+          "value": "7"
+        },
+        {
+          "item": "modularity-5",
+          "value": "7"
+        }
+      ],
+      "source": "comfyui_h3_context/contracts/public_surface_v1.json",
+      "verdict": "held"
+    },
+    {
+      "domain": "contracts",
+      "expectation": "constant",
+      "introduced_by": "modularity-1",
+      "metric": "baseline_identities_retained",
+      "readings": [
+        {
+          "item": "modularity-1",
+          "value": "285"
+        },
+        {
+          "item": "modularity-2",
+          "value": "285"
+        },
+        {
+          "item": "modularity-3",
+          "value": "285"
+        },
+        {
+          "item": "modularity-4",
+          "value": "285"
+        },
+        {
+          "item": "modularity-5",
+          "value": "285"
+        }
+      ],
+      "source": "comfyui_h3_context/contracts/contract_inventory_v1.json",
+      "verdict": "held"
+    },
+    {
+      "domain": "host",
+      "expectation": "constant",
+      "introduced_by": "modularity-3",
+      "metric": "node_surface_fingerprint",
+      "readings": [
+        {
+          "item": "modularity-1",
+          "value": "absent"
+        },
+        {
+          "item": "modularity-2",
+          "value": "absent"
+        },
+        {
+          "item": "modularity-3",
+          "value": "sha256:30230269bf4f368d9dac55d0e238f3fefbbc7ec4090059d356e51383a2528ede"
+        },
+        {
+          "item": "modularity-4",
+          "value": "sha256:30230269bf4f368d9dac55d0e238f3fefbbc7ec4090059d356e51383a2528ede"
+        },
+        {
+          "item": "modularity-5",
+          "value": "sha256:30230269bf4f368d9dac55d0e238f3fefbbc7ec4090059d356e51383a2528ede"
+        }
+      ],
+      "source": "comfyui_h3_context/contracts/node_surface_v1.json",
+      "verdict": "held"
+    },
+    {
+      "domain": "host",
+      "expectation": "constant",
+      "introduced_by": "modularity-3",
+      "metric": "nodes",
+      "readings": [
+        {
+          "item": "modularity-1",
+          "value": "absent"
+        },
+        {
+          "item": "modularity-2",
+          "value": "absent"
+        },
+        {
+          "item": "modularity-3",
+          "value": "28"
+        },
+        {
+          "item": "modularity-4",
+          "value": "28"
+        },
+        {
+          "item": "modularity-5",
+          "value": "28"
+        }
+      ],
+      "source": "comfyui_h3_context/contracts/node_surface_v1.json",
+      "verdict": "held"
+    },
+    {
+      "domain": "host",
+      "expectation": "constant",
+      "introduced_by": "modularity-3",
+      "metric": "exported_names",
+      "readings": [
+        {
+          "item": "modularity-1",
+          "value": "absent"
+        },
+        {
+          "item": "modularity-2",
+          "value": "absent"
+        },
+        {
+          "item": "modularity-3",
+          "value": "112"
+        },
+        {
+          "item": "modularity-4",
+          "value": "112"
+        },
+        {
+          "item": "modularity-5",
+          "value": "112"
+        }
+      ],
+      "source": "comfyui_h3_context/contracts/node_surface_v1.json",
+      "verdict": "held"
+    },
+    {
+      "domain": "frontend",
+      "expectation": "informational",
+      "introduced_by": "modularity-1",
+      "metric": "bundle_sha256",
+      "readings": [
+        {
+          "item": "modularity-1",
+          "value": "sha256:1ea03caad21bdc5d20e07f7bc6e1af282c50b6d3cd133c0c4110d0c3d63ac27b"
+        },
+        {
+          "item": "modularity-2",
+          "value": "sha256:1ea03caad21bdc5d20e07f7bc6e1af282c50b6d3cd133c0c4110d0c3d63ac27b"
+        },
+        {
+          "item": "modularity-3",
+          "value": "sha256:1ea03caad21bdc5d20e07f7bc6e1af282c50b6d3cd133c0c4110d0c3d63ac27b"
+        },
+        {
+          "item": "modularity-4",
+          "value": "sha256:4cbb0647477affbe60d8a03df483d60eb15733ec4c947b2d80d638c7059739f3"
+        },
+        {
+          "item": "modularity-5",
+          "value": "sha256:4cbb0647477affbe60d8a03df483d60eb15733ec4c947b2d80d638c7059739f3"
+        }
+      ],
+      "source": "comfyui_h3_context/web/h3-context-sidebar.js",
+      "verdict": "reported"
+    },
+    {
+      "domain": "frontend",
+      "expectation": "informational",
+      "introduced_by": "modularity-1",
+      "metric": "bundle_bytes",
+      "readings": [
+        {
+          "item": "modularity-1",
+          "value": "560041"
+        },
+        {
+          "item": "modularity-2",
+          "value": "560041"
+        },
+        {
+          "item": "modularity-3",
+          "value": "560041"
+        },
+        {
+          "item": "modularity-4",
+          "value": "560008"
+        },
+        {
+          "item": "modularity-5",
+          "value": "560008"
+        }
+      ],
+      "source": "comfyui_h3_context/web/h3-context-sidebar.js",
+      "verdict": "reported"
+    },
+    {
+      "domain": "frontend",
+      "expectation": "informational",
+      "introduced_by": "modularity-1",
+      "metric": "largest_graph_module_bytes",
+      "readings": [
+        {
+          "item": "modularity-1",
+          "value": "116685"
+        },
+        {
+          "item": "modularity-2",
+          "value": "116685"
+        },
+        {
+          "item": "modularity-3",
+          "value": "116685"
+        },
+        {
+          "item": "modularity-4",
+          "value": "26645"
+        },
+        {
+          "item": "modularity-5",
+          "value": "26645"
+        }
+      ],
+      "source": "frontend/src/host",
+      "verdict": "reported"
+    },
+    {
+      "domain": "frontend",
+      "expectation": "informational",
+      "introduced_by": "modularity-1",
+      "metric": "largest_host_module_bytes",
+      "readings": [
+        {
+          "item": "modularity-1",
+          "value": "120109"
+        },
+        {
+          "item": "modularity-2",
+          "value": "120109"
+        },
+        {
+          "item": "modularity-3",
+          "value": "120109"
+        },
+        {
+          "item": "modularity-4",
+          "value": "120109"
+        },
+        {
+          "item": "modularity-5",
+          "value": "120109"
+        }
+      ],
+      "source": "frontend/src/host",
+      "verdict": "reported"
+    },
+    {
+      "domain": "acceptance",
+      "expectation": "constant",
+      "introduced_by": "modularity-1",
+      "metric": "registered_criteria",
+      "readings": [
+        {
+          "item": "modularity-1",
+          "value": "23"
+        },
+        {
+          "item": "modularity-2",
+          "value": "23"
+        },
+        {
+          "item": "modularity-3",
+          "value": "23"
+        },
+        {
+          "item": "modularity-4",
+          "value": "23"
+        },
+        {
+          "item": "modularity-5",
+          "value": "23"
+        }
+      ],
+      "source": "tests/acceptance_baseline.json",
+      "verdict": "held"
+    },
+    {
+      "domain": "acceptance",
+      "expectation": "constant",
+      "introduced_by": "modularity-1",
+      "metric": "public_python_abi",
+      "readings": [
+        {
+          "item": "modularity-1",
+          "value": "14"
+        },
+        {
+          "item": "modularity-2",
+          "value": "14"
+        },
+        {
+          "item": "modularity-3",
+          "value": "14"
+        },
+        {
+          "item": "modularity-4",
+          "value": "14"
+        },
+        {
+          "item": "modularity-5",
+          "value": "14"
+        }
+      ],
+      "source": "tests/acceptance_baseline.json",
+      "verdict": "held"
+    }
+  ],
+  "schema": "h3-context-modularity-closeout/1"
+}

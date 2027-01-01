@@ -83,7 +83,7 @@ export type NleTimelineProps = Readonly<{
   onTogglePlay?(): void;
   onStep?(direction: -1 | 1): void;
   bindShortcuts?(handler: NleTimelineShortcutHandler | null): () => void;
-  /**  exact failed command/base provenance, owned by the workspace dispatch seam. */
+  /** exact failed command/base provenance, owned by the workspace dispatch seam. */
   rebaseAttempt?: TimelineRebaseAttempt | null;
   /** zoom, snap and scroll survive view release for the same workspace. */
   retention?: SidebarRetention;

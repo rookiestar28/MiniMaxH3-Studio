@@ -15,7 +15,7 @@ from unittest.mock import Mock, patch
 
 from comfyui_h3_context.adapters import perception_host as host
 from comfyui_h3_context.core.perception_execution import AUDIO_PROFILE, VISUAL_PROFILE
-from scripts.hc_09_host_seam_test_double import host_folder_paths_module
+from scripts.host_seam_test_double import host_folder_paths_module
 
 # IMPORTANT: these methods enter Windows-only guards; portable refusal tests stay active.
 windows_perception = unittest.skipUnless(

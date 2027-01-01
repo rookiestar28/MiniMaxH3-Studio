@@ -638,7 +638,7 @@ def test_selective_sequence_cancel_retry_reload_and_wire_privacy_are_bounded() -
         )
 
 
-def test_approval_is_bound_to_current_plan_and_m17_08_rejects_duplicate_submission() -> None:
+def test_approval_is_bound_to_current_plan_and_rejects_duplicate_submission() -> None:
     workspace, previous, current, specs = _fixture(count=1)
     plan = build_selective_rerun_plan(
         workspace,

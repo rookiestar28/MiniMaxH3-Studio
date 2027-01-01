@@ -15,7 +15,7 @@
  * assertions are about exactly that identity.
  *
  * It carries neither subgraph definitions nor a root graph `id`, which is the
- * only candidate shape the detached compile still serves (B-M1605-EXIST-01): a
+ * only candidate shape the detached compile still serves: a
  * root id sends the candidate through the host load before its root compile.
  * Tests of that route add the id explicitly.
  */

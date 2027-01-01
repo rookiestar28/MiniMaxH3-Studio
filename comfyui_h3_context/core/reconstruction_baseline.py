@@ -1,6 +1,6 @@
 """Offline reconstruction baselines and immutable program-envelope controls.
 
-M9-07 records what is actually known before concrete perception/runtime work.  A
+this stage records what is actually known before concrete perception/runtime work. A
 baseline observation is scoped to one evidence layer and one frozen metadata
 case; missing execution remains missing.  The program envelope is a separate
 immutable admission boundary for bounded local work and never expands itself.

@@ -28,7 +28,7 @@ from test_continuation_service import (  # noqa: E402
     _join_authorization,
     _registry,
 )
-from test_m23_15_sequence_coordinator import _observation  # noqa: E402
+from test_sequence_coordinator import _observation  # noqa: E402
 
 from comfyui_h3_context import sequence_continuation_nodes as nodes  # noqa: E402
 from comfyui_h3_context.adapters.managed_sequence_service import (  # noqa: E402

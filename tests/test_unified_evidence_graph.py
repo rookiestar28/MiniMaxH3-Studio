@@ -37,7 +37,7 @@ from comfyui_h3_context.core import (
     ValidationSeverity,
     build_unified_evidence_graph,
 )
-from scripts.m13_01_unified_evidence_graph_fixture import run
+from scripts.unified_evidence_graph_fixture import run
 
 ROOT = Path(__file__).resolve().parents[1]
 FP_A = "sha256:" + "a" * 64

@@ -33,16 +33,16 @@ test.use({
   launchOptions: { ignoreDefaultArgs: ["--mute-audio"] },
 });
 
-type M2555HostWorkspace = Readonly<{
+type HostWorkspace = Readonly<{
   overlay: Locator;
   successfulTransactions: null[];
   cleanup(): Promise<void>;
 }>;
 
-async function openM2555HostWorkspace(
+async function openHostWorkspace(
   page: Page,
   context: BrowserContext,
-): Promise<M2555HostWorkspace> {
+): Promise<HostWorkspace> {
   if (!hostUrl) throw new Error("supplied host required");
   const configured = process.env.H3_CONTEXT_NLE_WORKSPACE_FIXTURE;
   if (!configured) throw new Error("owned fixture required");
@@ -131,8 +131,8 @@ async function openM2555HostWorkspace(
     anchor.id = anchorId;
     app.graph.add(anchor);
     app.graph.add(native);
-    runtime.__m2555HostAnchor = anchor;
-    runtime.__m2555HostNative = native;
+    runtime.__workspaceHostAnchor = anchor;
+    runtime.__workspaceHostNative = native;
     runtime.comfyAPI.api.api.dispatchEvent(
       new CustomEvent("executed", {
         detail: { node: anchorId, prompt_id: promptId, output },
@@ -191,10 +191,10 @@ async function openM2555HostWorkspace(
       await page.evaluate(() => {
         const runtime = window as any;
         const app = runtime.comfyAPI.app.app;
-        if (runtime.__m2555HostAnchor)
-          app.graph.remove(runtime.__m2555HostAnchor);
-        if (runtime.__m2555HostNative)
-          app.graph.remove(runtime.__m2555HostNative);
+        if (runtime.__workspaceHostAnchor)
+          app.graph.remove(runtime.__workspaceHostAnchor);
+        if (runtime.__workspaceHostNative)
+          app.graph.remove(runtime.__workspaceHostNative);
         document.getElementById("h3-nle-m2555-host-container")?.remove();
       });
     },
@@ -216,11 +216,11 @@ test("A55: position survives rebind and unavailable recovery", async ({
   context,
 }) => {
   test.skip(
-    process.env.H3_CONTEXT_M25_55_HOST !== "1",
-    "explicit M25-55 supplied-host sample required",
+    process.env.H3_CONTEXT_WORKSPACE_HOST !== "1",
+    "explicit supplied-host sample required",
   );
   test.setTimeout(180_000);
-  const workspace = await openM2555HostWorkspace(page, context);
+  const workspace = await openHostWorkspace(page, context);
   const { overlay, successfulTransactions } = workspace;
   try {
     await overlay.locator('[data-h3-nle-pane="assets"]').click();
@@ -238,7 +238,7 @@ test("A55: position survives rebind and unavailable recovery", async ({
     await expect(canvas).toHaveAttribute("data-h3-nle-presented-frame", "12");
     await canvas.evaluate((element) => {
       const paints: string[] = [];
-      (window as any).__m2555HostPaints = paints;
+      (window as any).__workspaceHostPaints = paints;
       new MutationObserver(() => {
         const frame = element.getAttribute("data-h3-nle-presented-frame");
         if (frame !== null) paints.push(frame);
@@ -258,7 +258,9 @@ test("A55: position survives rebind and unavailable recovery", async ({
     await expect(ruler).toHaveAttribute("aria-valuenow", "12");
     await expect(canvas).toHaveAttribute("data-h3-nle-presented-frame", "12");
     expect(
-      await page.evaluate(() => (window as any).__m2555HostPaints as string[]),
+      await page.evaluate(
+        () => (window as any).__workspaceHostPaints as string[],
+      ),
     ).not.toContain("0");
 
     await loseCanvasContext(page, true);
@@ -302,11 +304,11 @@ test("A55: empty transition and owned navigation", async ({
   context,
 }) => {
   test.skip(
-    process.env.H3_CONTEXT_M25_55_HOST !== "1",
-    "explicit M25-55 supplied-host sample required",
+    process.env.H3_CONTEXT_WORKSPACE_HOST !== "1",
+    "explicit supplied-host sample required",
   );
   test.setTimeout(180_000);
-  const workspace = await openM2555HostWorkspace(page, context);
+  const workspace = await openHostWorkspace(page, context);
   const { overlay } = workspace;
   try {
     await expect(
@@ -330,7 +332,7 @@ test("A55: empty transition and owned navigation", async ({
         if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key))
           event.preventDefault();
       };
-      (window as any).__m2555CancelOwnedKeys = cancelOwnedKeys;
+      (window as any).__workspaceCancelOwnedKeys = cancelOwnedKeys;
       document.addEventListener("keydown", cancelOwnedKeys);
     });
     await ruler.press("ArrowRight");
@@ -358,10 +360,10 @@ test("A55: empty transition and owned navigation", async ({
     ).toHaveCount(0);
   } finally {
     await page.evaluate(() => {
-      const listener = (window as any).__m2555CancelOwnedKeys as
+      const listener = (window as any).__workspaceCancelOwnedKeys as
         EventListener | undefined;
       if (listener) document.removeEventListener("keydown", listener);
-      delete (window as any).__m2555CancelOwnedKeys;
+      delete (window as any).__workspaceCancelOwnedKeys;
     });
     await workspace.cleanup();
   }

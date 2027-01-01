@@ -1,4 +1,4 @@
-//  section 14.4: Sidebar editing-state retention.
+// section 14.4: Sidebar editing-state retention.
 //
 // One bounded, in-memory snapshot per surface slot, owned by the shell session. A slot is written
 // under the authority scope its values were typed against (a workspace, a workspace revision, a
@@ -42,12 +42,12 @@ export type SidebarRetentionSlots = {
     layout?: NleLayout;
   }>;
   "nle.timeline": Readonly<{
-    /**  continuous geometry. `zoomIndex` is read once only as a legacy migration input. */
+    /** continuous geometry. `zoomIndex` is read once only as a legacy migration input. */
     pixelsPerFrame: number;
     fitLocked: boolean;
     zoomIndex?: number;
     snapEnabled: boolean;
-    /**  local edit mode; view state only, never timeline history. */
+    /** local edit mode; view state only, never timeline history. */
     rippleEnabled?: boolean;
     viewStart: number;
     scrollTop: number;

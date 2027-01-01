@@ -298,7 +298,7 @@ def test_schema_fixture_and_serialization_bound_are_frozen() -> None:
         "comfyui-h3-context://contracts/task_mode_retention_classifier_v1.schema.json"
     )
     fixture = json.loads(
-        (ROOT / "tests" / "fixtures" / "m13_05_task_mode_retention_classifier.json").read_text(
+        (ROOT / "tests" / "fixtures" / "task_mode_retention_classifier.json").read_text(
             encoding="utf-8"
         )
     )

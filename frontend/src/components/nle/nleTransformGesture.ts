@@ -46,7 +46,7 @@ const ROTATION_MAX = 180_000;
 const HANDLE_PX = 44;
 /**
  * The shortest layer side along which handles may be drawn inside the edge: three handles, so
- * the move body keeps at least one handle's width between them ( D-3).
+ * the move body keeps at least one handle's width between them (D-3).
  */
 const INSET_MIN_EXTENT_PX = 3 * HANDLE_PX;
 const SCALE_HANDLE_NAMES: readonly Exclude<TransformHandle, "move">[] = [
@@ -139,7 +139,7 @@ export function gestureTransform(
     output.y - start.layer.centerY,
     -angle,
   );
-  // IMPORTANT (B-M2564-02): the edge follows the pointer's travel from where the handle was
+  // IMPORTANT: the edge follows the pointer's travel from where the handle was
   // pressed, not the pointer itself. A handle is 44 px wide and may be drawn a half-handle inside
   // the edge (`handleInsets`), so taking the pointer as the edge jumped the edge up to 44 px on
   // the first move of a press anywhere but the edge line.
@@ -229,13 +229,13 @@ export function rotateTransform(
 }
 
 /**
- * B-M2564-02: the scale handles to draw a half-handle inside the layer's edge.
+ * the scale handles to draw a half-handle inside the layer's edge.
  *
  * The side splitters overlap the monitor by 20 px, and the picture area clips whatever
  * lies outside it. A handle centred on an edge within one handle of the area's left or right side
  * is therefore partly under a separator and half cut off; it is drawn inside instead, along each
  * axis it lies on. A layer shorter than three handles along such an axis keeps its handles on the
- * edge, so the move body between them survives ( D-3). The positions are the rotated
+ * edge, so the move body between them survives (D-3). The positions are the rotated
  * handle centres in the picture area's coordinates.
  */
 export function handleInsets(

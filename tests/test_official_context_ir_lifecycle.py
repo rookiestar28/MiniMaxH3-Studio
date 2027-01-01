@@ -1,4 +1,4 @@
-"""M4-04 bounded official Context-IR lifecycle and error taxonomy tests."""
+"""bounded official Context-IR lifecycle and error taxonomy tests."""
 
 from __future__ import annotations
 

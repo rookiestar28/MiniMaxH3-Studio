@@ -14,8 +14,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from test_m25_35_production_membership import _Harness
 from test_production_import import _authorities, _Materializer, _production, _request
+from test_production_membership import _Harness
 
 from comfyui_h3_context.adapters.comfyui_production_workspace import (
     PRODUCTION_ACTION_SCHEMA,
@@ -196,7 +196,7 @@ def _plan_in_a_new_project(
     prefix: str, *, canonical: bool
 ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
     """Plan twice from one Context: the second project is the one a replay would plan into."""
-    from test_m26_03_planning_service import action, environment, selectors
+    from test_planning_service import action, environment, selectors
 
     from comfyui_h3_context.core.production_storyboard import StoryboardShotV1
 

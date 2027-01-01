@@ -1,4 +1,4 @@
-"""M7-08 comparative Base/Reference protocol and regression threshold tests."""
+"""comparative Base/Reference protocol and regression threshold tests."""
 
 from __future__ import annotations
 
@@ -114,7 +114,7 @@ def _corpus(
 class ComparativeEvaluationTests(unittest.TestCase):
     def test_fixture_and_schema_are_versioned_with_two_profiles_and_four_routes(self) -> None:
         fixture = json.loads(
-            (ROOT / "tests" / "fixtures" / "m7_comparative_evaluation_corpus.json").read_text(
+            (ROOT / "tests" / "fixtures" / "comparative_evaluation_corpus.json").read_text(
                 encoding="utf-8"
             )
         )

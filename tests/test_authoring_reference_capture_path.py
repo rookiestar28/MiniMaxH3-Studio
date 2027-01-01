@@ -32,6 +32,7 @@ from types import SimpleNamespace
 from typing import Any, cast
 
 import pytest
+from test_authoring_initialization import action, initialize
 from test_authoring_reference_video_conversion import (
     _COLOUR,
     READABLE,
@@ -39,9 +40,8 @@ from test_authoring_reference_video_conversion import (
     _refused_wire,
     _timed_wire,
 )
-from test_m25_authoring_initialization import action, initialize
-from test_m25_authoring_video_facts import _probe_wire
-from test_m25_render_source_currentness import TYPE_AUTHORITY, _file_video
+from test_authoring_video_facts import _probe_wire
+from test_render_source_currentness import TYPE_AUTHORITY, _file_video
 
 from comfyui_h3_context.adapters import authoring_render_source as render_source
 from comfyui_h3_context.adapters import authoring_source_binding as source_binding
